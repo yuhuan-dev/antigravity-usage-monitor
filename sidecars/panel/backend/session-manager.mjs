@@ -8,16 +8,19 @@
  * 3. 双通道删除（离线两阶段事务清理 + 运行中官方 `DeleteConversation` 在线删除）与历史已删会话账本隐私补扫。
  */
 
-import { closeSync, existsSync, lstatSync, openSync, readdirSync, readFileSync, readSync, statSync } from 'node:fs';
-import { join } from 'node:path';
+import { closeSync, existsSync, lstatSync, openSync, readFileSync, readSync } from 'node:fs';
+import { basename, join } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 import { extractShortPromptTitle } from '../shared/prompt-clean.mjs';
 import {
   parseWorkspaceDisplayLabel,
   parseWorkspaceUrisColumn,
 } from '../shared/workspace-uri.mjs';
 import { parseIsoMs } from '../trajectory-metrics.mjs';
+import { clearSessionArtifactIndex, readSessionArtifactDirectory } from './session-artifact-index.mjs';
 import { parseAnnotationPbtxtTitle } from './cli-sqlite-reader.mjs';
 import { getLocalTrajectoryCacheStore } from './config.mjs';
+import { getPricingPhaseEpoch, pricingCatalogRevision } from './pricing-catalog.mjs';
 import { computeStepCost, createStepModelResolver } from './model-pricing.mjs';
 import {
   parseSummaryProtoIndexIds,
@@ -66,6 +69,7 @@ import {
   resolveNoFollowPath,
   resolveScopedTrajectoryCacheStore,
   sumVerifiedDirTreeBytes,
+  walkVerifiedDirBytes,
 } from './session-store.mjs';
 import {
   computeSqliteWalSig,
@@ -98,14 +102,15 @@ export function getAuthorizedRevealSnapshot() {
 // 轻量磁盘/SQLite 读取辅助
 // ---------------------------------------------------------------------------
 
-const MAX_BRAIN_SIZE_CACHE = 8192;
 const MAX_SESSION_META_CACHE = 4096;
 const MAX_SUMMARY_SNAPSHOT_CACHE = 16;
-const brainInfoMemo = new Map(); // absBrainPath -> { sig, sizeBytes, hasTranscript, transcriptPath, transcriptStat }
+const indexFileMemo = new Map();
+const sessionRowsByClient = new Map();
 const dbLightMemo = new Map(); // absDbPath -> { sig: string, hasPromptTitle: boolean, data: object | null }
 const transcriptTitleMemo = new Map(); // absTranscriptPath -> { sig: string, title: string }
 const annotationTitleMemo = new Map(); // absAnnPath -> { sig: string, title: string }
 const summarySnapshotMemo = new Map(); // `${dbPath}|${expectedAppDataDir}` -> { sig, snapshot }
+const ledgerIndexMemo = new WeakMap();
 const ledgerEntrySummaryMemo = new WeakMap(); // entry -> { stepsRef, stepCount, archived, summary }
 
 function lruGet(map, key) {
@@ -127,7 +132,9 @@ function lruSet(map, key, val, maxSize) {
 }
 
 export function clearSessionManagerScanCaches() {
-  brainInfoMemo.clear();
+  clearSessionArtifactIndex();
+  indexFileMemo.clear();
+  sessionRowsByClient.clear();
   dbLightMemo.clear();
   transcriptTitleMemo.clear();
   annotationTitleMemo.clear();
@@ -177,7 +184,8 @@ function lstatVerifiedChild(verifiedParentDir, childName, { expectFile = false, 
   }
   const fullPath = join(verifiedParentDir, seg);
   try {
-    const st = lstatSync(fullPath);
+    const st = lstatSync(fullPath, { throwIfNoEntry: false });
+    if (!st) return { ok: true, path: fullPath, exists: false, stat: null };
     if (st.isSymbolicLink()) return { ok: false, path: fullPath, exists: true, stat: st };
     if (expectFile && !st.isFile()) return { ok: false, path: fullPath, exists: true, stat: st };
     if (expectDir && !st.isDirectory()) return { ok: false, path: fullPath, exists: true, stat: st };
@@ -198,65 +206,56 @@ function lstatMtimeAndSizeSig(filePath) {
   }
 }
 
-function inspectBrainDirInfo(brainPath, brainStat, extraSig = '') {
-  if (!brainPath || !brainStat || !brainStat.isDirectory()) {
-    return { sizeBytes: 0, truncated: false, hasTranscript: false, transcriptPath: '', transcriptStat: null };
+function* inspectBrainDirInfoChunks(brainPath) {
+  const logsDir = join(brainPath, '.system_generated', 'logs');
+  const full = join(logsDir, 'transcript_full.jsonl');
+  const short = join(logsDir, 'transcript.jsonl');
+  const fullKey = process.platform === 'win32' ? full.toLowerCase() : full;
+  const shortKey = process.platform === 'win32' ? short.toLowerCase() : short;
+  let transcriptPath = '';
+  let transcriptStat;
+  const size = yield* walkVerifiedDirBytes(brainPath, {
+    onFile(path, stat) {
+      const key = process.platform === 'win32' ? path.toLowerCase() : path;
+      if (key === fullKey || (key === shortKey && !transcriptPath)) {
+        transcriptPath = path;
+        transcriptStat = stat;
+      }
+    },
+  });
+  if (size.truncated) {
+    for (const name of ['transcript_full.jsonl', 'transcript.jsonl']) {
+      const file = resolveNoFollowFile(brainPath, ['.system_generated', 'logs', name]);
+      if (file.ok && file.exists) {
+        transcriptPath = file.path;
+        transcriptStat = file.stat;
+        break;
+      }
+    }
   }
-  const sysCheck = lstatVerifiedChild(brainPath, '.system_generated', { expectDir: true });
-  const sysDir = sysCheck.ok && sysCheck.exists ? sysCheck.path : '';
-  const logsCheck = sysDir ? lstatVerifiedChild(sysDir, 'logs', { expectDir: true }) : null;
-  const logsDir = logsCheck && logsCheck.ok && logsCheck.exists ? logsCheck.path : '';
-  const stepsDir = sysDir ? join(sysDir, 'steps') : '';
-  const tasksDir = sysDir ? join(sysDir, 'tasks') : '';
-  const uploadsDir = join(brainPath, '.user_uploaded');
-  const scratchDir = join(brainPath, 'scratch');
-  const browserSandboxDir = join(brainPath, 'browser_sandbox');
+  return { ...size, hasTranscript: Boolean(transcriptPath), transcriptPath, transcriptStat };
+}
 
-  const fullLogCheck = logsDir
-    ? lstatVerifiedChild(logsDir, 'transcript_full.jsonl', { expectFile: true })
-    : null;
-  const fullLogStat = fullLogCheck && fullLogCheck.ok && fullLogCheck.exists ? fullLogCheck.stat : null;
-  const fullLogPath = fullLogStat ? fullLogCheck.path : '';
+function sessionFileStamp(stat) {
+  return [stat.dev, stat.ino, stat.ctimeMs, stat.mtimeMs, stat.size].join(':');
+}
 
-  const shortLogCheck = logsDir
-    ? lstatVerifiedChild(logsDir, 'transcript.jsonl', { expectFile: true })
-    : null;
-  const shortLogStat = shortLogCheck && shortLogCheck.ok && shortLogCheck.exists ? shortLogCheck.stat : null;
-  const shortLogPath = shortLogStat ? shortLogCheck.path : '';
-
-  const transcriptPath = fullLogStat ? fullLogPath : shortLogStat ? shortLogPath : '';
-  const transcriptStat = fullLogStat || shortLogStat || null;
-  const hasTranscript = Boolean(transcriptStat);
-
-  const sig = [
-    Math.trunc(brainStat.mtimeMs),
-    fullLogStat ? `${Math.trunc(fullLogStat.mtimeMs)}:${fullLogStat.size}` : '0',
-    shortLogStat ? `${Math.trunc(shortLogStat.mtimeMs)}:${shortLogStat.size}` : '0',
-    sysCheck.ok && sysCheck.exists && sysCheck.stat ? `${Math.trunc(sysCheck.stat.mtimeMs)}:${sysCheck.stat.size}` : '0',
-    logsCheck && logsCheck.ok && logsCheck.exists && logsCheck.stat ? `${Math.trunc(logsCheck.stat.mtimeMs)}:${logsCheck.stat.size}` : '0',
-    stepsDir ? lstatMtimeAndSizeSig(stepsDir) : '0',
-    tasksDir ? lstatMtimeAndSizeSig(tasksDir) : '0',
-    lstatMtimeAndSizeSig(uploadsDir),
-    lstatMtimeAndSizeSig(scratchDir),
-    lstatMtimeAndSizeSig(browserSandboxDir),
-    extraSig || '',
-  ].join('|');
-
-  const hit = lruGet(brainInfoMemo, brainPath);
-  if (hit && hit.sig === sig) {
-    return hit;
+function readSessionIndexFile(check, parse, empty) {
+  if (!check.ok || !check.stat) return empty;
+  const sig = sessionFileStamp(check.stat);
+  const hit = lruGet(indexFileMemo, check.path);
+  if (hit?.sig === sig) return hit.value;
+  try {
+    const value = parse(readFileSync(check.path), hit?.value);
+    lruSet(indexFileMemo, check.path, { sig, value }, MAX_SUMMARY_SNAPSHOT_CACHE);
+    return value;
+  } catch {
+    return empty;
   }
-
-  // 全量递归统计 brain/<cid> 磁盘占用（含 .system_generated/steps、browser_sandbox、媒体与嵌套子目录），
-  // 严格拦截符号链接并对遍历深度与条目数设置安全上界，通过 signature + LRU 缓存规避重复冷扫开销
-  const { sizeBytes, truncated } = sumVerifiedDirTreeBytes(brainPath);
-  const info = { sig, sizeBytes, truncated, hasTranscript, transcriptPath, transcriptStat };
-  lruSet(brainInfoMemo, brainPath, info, MAX_BRAIN_SIZE_CACHE);
-  return info;
 }
 
 function readAnnotationTitleCached(annPath, annStat) {
-  const sig = annStat ? `${Math.trunc(annStat.mtimeMs)}:${annStat.size}` : lstatMtimeAndSizeSig(annPath);
+  const sig = annStat ? sessionFileStamp(annStat) : lstatMtimeAndSizeSig(annPath);
   if (sig && sig !== '0' && sig !== 'sym') {
     const cached = lruGet(annotationTitleMemo, annPath);
     if (cached && cached.sig === sig) return cached.title;
@@ -330,9 +329,9 @@ function extractTranscriptTextContent(entry) {
   return '';
 }
 
-function extractFirstUserTitleFromTranscriptFile(filePath, fileStat = null) {
+function extractFirstUserTitleFromTranscriptFile(filePath, fileStat, clientRoot, cid) {
   const sig = fileStat
-    ? `${Math.trunc(fileStat.mtimeMs)}:${fileStat.size}`
+    ? sessionFileStamp(fileStat)
     : lstatMtimeAndSizeSig(filePath);
   if (sig && sig !== '0' && sig !== 'sym') {
     const cached = lruGet(transcriptTitleMemo, filePath);
@@ -340,7 +339,9 @@ function extractFirstUserTitleFromTranscriptFile(filePath, fileStat = null) {
       return cached.title;
     }
   }
-  const chunk = readTranscriptHeadText(filePath, TITLE_TRANSCRIPT_HEAD_BYTES);
+  const verified = resolveNoFollowFile(clientRoot, ['brain', cid, '.system_generated', 'logs', basename(filePath)]);
+  if (!verified.ok || !verified.exists) return '';
+  const chunk = readTranscriptHeadText(verified.path, TITLE_TRANSCRIPT_HEAD_BYTES);
   let title = '';
   if (chunk) {
     for (const rawLine of chunk.split(/\r?\n/)) {
@@ -418,13 +419,13 @@ function decodeUserPromptFromStepPayload(rawBlob) {
 
 function inspectConversationDbLight(
   dbPath,
-  { needPromptTitle = false, dbStat = null, walStat = null } = {}
+  { needPromptTitle = false, dbStat = null, walStat = null, clientRoot } = {}
 ) {
   const dbSig = dbStat
-    ? `${Math.trunc(dbStat.mtimeMs)}:${dbStat.size}`
+    ? sessionFileStamp(dbStat)
     : lstatMtimeAndSizeSig(dbPath);
   const walSize = Number(walStat?.size || 0);
-  const walSig = walSize > 0 ? `${Math.trunc(walStat.mtimeMs)}:${walSize}` : '0';
+  const walSig = walSize > 0 ? sessionFileStamp(walStat) : '0';
   const sig = `${dbSig}|${walSig}`;
   if (dbSig && dbSig !== '0' && dbSig !== 'sym') {
     const cached = lruGet(dbLightMemo, dbPath);
@@ -433,6 +434,12 @@ function inspectConversationDbLight(
     }
   }
 
+  if (clientRoot) {
+    const name = basename(dbPath);
+    const db = resolveNoFollowFile(clientRoot, ['conversations', name]);
+    const wal = resolveNoFollowFile(clientRoot, ['conversations', name + '-wal']);
+    if (!db.ok || !db.exists || !wal.ok) return null;
+  }
   let result = null;
   try {
     result = withReadOnlySqliteDb(
@@ -529,13 +536,11 @@ function readClientSummarySnapshot(clientRoot, expectedAppDataDir) {
     return { hasSummaryDb: Boolean(sumCheck.exists), summaryMap, parentTableMap, sideQuestionParentMap };
   }
   const walSig = computeSqliteWalSig(sumCheck.path);
+  const sig = sessionFileStamp(sumCheck.stat) + '|' + walSig.sig;
   const cacheKey = `${sumCheck.path}|${expectedAppDataDir || ''}`;
-  if (walSig.exists && walSig.sig) {
-    const cached = lruGet(summarySnapshotMemo, cacheKey);
-    if (cached && cached.sig === walSig.sig) {
-      return cached.snapshot;
-    }
-  }
+  const cached = lruGet(summarySnapshotMemo, cacheKey);
+  if (walSig.exists && cached?.sig === sig) return cached.snapshot;
+  let readSucceeded = false;
   try {
     withReadOnlySqliteDb(sumCheck.path, (db) => {
       let rows = [];
@@ -561,7 +566,7 @@ function readClientSummarySnapshot(clientRoot, expectedAppDataDir) {
             )
             .all();
         } catch {
-          rows = [];
+          return;
         }
       }
 
@@ -572,9 +577,13 @@ function readClientSummarySnapshot(clientRoot, expectedAppDataDir) {
         const isNative = !rowDir || rowDir === expectedAppDataDir;
         const prev = summaryMap.get(cid);
         if (!prev || (isNative && !prev._isNative)) {
-          const rel = decodeSummaryRelationsLight(row);
-          summaryMap.set(cid, { ...row, _isNative: isNative, _relations: rel });
-          for (const sqId of rel.sideQuestionChildren) {
+          const oldRow = cached?.snapshot.summaryMap.get(cid);
+          const same = oldRow && oldRow._isNative === isNative &&
+            Object.keys(row).every((key) => isDeepStrictEqual(row[key], oldRow[key])) &&
+            Object.keys(oldRow).length === Object.keys(row).length + 2;
+          const entry = same ? oldRow : { ...row, _isNative: isNative, _relations: decodeSummaryRelationsLight(row) };
+          summaryMap.set(cid, entry);
+          for (const sqId of entry._relations.sideQuestionChildren) {
             if (sqId !== cid) {
               sideQuestionParentMap.set(sqId, cid);
             }
@@ -583,13 +592,14 @@ function readClientSummarySnapshot(clientRoot, expectedAppDataDir) {
       }
 
       parentTableMap = readConversationParentsMap(db);
+      readSucceeded = true;
     });
   } catch {
     // 忽略读取异常
   }
   const snapshot = { hasSummaryDb: true, summaryMap, parentTableMap, sideQuestionParentMap };
-  if (walSig.exists && walSig.sig) {
-    lruSet(summarySnapshotMemo, cacheKey, { sig: walSig.sig, snapshot }, MAX_SUMMARY_SNAPSHOT_CACHE);
+  if (readSucceeded && walSig.exists && walSig.sig) {
+    lruSet(summarySnapshotMemo, cacheKey, { sig, snapshot }, MAX_SUMMARY_SNAPSHOT_CACHE);
   }
   return snapshot;
 }
@@ -597,16 +607,15 @@ function readClientSummarySnapshot(clientRoot, expectedAppDataDir) {
 function readClientMetadataCache(clientRoot) {
   const map = new Map();
   const check = resolveNoFollowFile(clientRoot, ['cache', 'conversation_metadata.json']);
-  if (!check.ok || !check.exists) return map;
-  try {
-    const parsed = JSON.parse(readFileSync(check.path, 'utf8'));
+  return readSessionIndexFile(check, (bytes, previous) => {
+    const parsed = JSON.parse(bytes.toString('utf8'));
     const convs = parsed?.conversations;
     if (convs && typeof convs === 'object') {
       for (const [rawId, val] of Object.entries(convs)) {
         const cid = normalizeSessionUuid(rawId);
         if (!cid || !val || typeof val !== 'object') continue;
         const sum = val.summary && typeof val.summary === 'object' ? val.summary : val;
-        map.set(cid, {
+        const record = {
           title: String(sum.Title || sum.title || '').trim(),
           preview: String(sum.Preview || sum.preview || '').trim(),
           workspaceUris: Array.isArray(sum.WorkspaceURIs)
@@ -614,13 +623,98 @@ function readClientMetadataCache(clientRoot) {
             : parseWorkspaceUrisColumn(sum.workspace_uris || ''),
           updatedAtMs:
             parseIsoMs(sum.UpdatedAt || sum.updated_at || normalizeSqliteIsoTime(sum.last_modified_time)) || 0,
-        });
+        };
+        const old = previous?.get(cid);
+        map.set(cid, old && isDeepStrictEqual(old, record) ? old : record);
       }
     }
-  } catch {
-    // ignore corrupt cache json
+    return map;
+  }, map);
+}
+
+function* sumSessionTelemetry(steps, archived, resolveStepModel) {
+  let totalTokens = 0;
+  let costUsd = 0;
+  for (let i = 0; i < steps.length; i++) {
+    if (i && i % 128 === 0) yield;
+    const st = steps[i];
+    if (!st || typeof st !== 'object') continue;
+    const inTok = Math.max(0, Number(st.inputTokens || 0));
+    const cacheTok = Math.max(0, Number(st.cacheReadTokens || 0));
+    const outTok = Math.max(0, Number(st.outputTokens || 0));
+    totalTokens += inTok + cacheTok + outTok;
+    if (resolveStepModel) {
+      try {
+        const mInfo = resolveStepModel(st);
+        const c = computeStepCost(st, mInfo?.pricing);
+        if (Number.isFinite(c) && c > 0) costUsd += c;
+      } catch {
+        // ignore
+      }
+    }
   }
-  return map;
+  return {
+    recorded: true,
+    stepCount: steps.length,
+    totalTokens,
+    costUsd: +costUsd.toFixed(4),
+    archived,
+    hasUsage: steps.length > 0 || totalTokens > 0,
+  };
+}
+
+function* cachedSessionTelemetry(entry, resolveStepModel, phase) {
+  const steps = Array.isArray(entry.steps) ? entry.steps : [];
+  const archived = Boolean(entry.archived);
+  const revision = pricingCatalogRevision;
+  const cached = ledgerEntrySummaryMemo.get(entry);
+  if (cached && cached.stepsRef.deref() === steps && cached.stepCount === steps.length &&
+      cached.archived === archived && cached.revision === revision && cached.phase === phase) {
+    return cached.summary;
+  }
+  const summary = yield* sumSessionTelemetry(steps, archived, resolveStepModel);
+  ledgerEntrySummaryMemo.set(entry, {
+    stepsRef: new WeakRef(steps), stepCount: steps.length, archived, revision, phase, summary,
+  });
+  return summary;
+}
+
+// Keep unflushed live usage from the service's ledger without sending step arrays
+// through postMessage. Slice long accounting runs before they can monopolize a turn.
+export async function prepareSessionScanOverlay(options) {
+  const store = resolveScopedTrajectoryCacheStore(options, getLocalTrajectoryCacheStore);
+  if (!store) return options.cacheStore === null ? { replace: true, totals: new Map() } : undefined;
+  // An injected store may use a different ledger path. Its snapshot is authoritative.
+  const overlay = options.cacheStore === undefined && typeof store.getSessionScanOverlay === 'function'
+    ? store.getSessionScanOverlay()
+    : { replace: true, entries: store.listCachedTrajectoryEntries?.({ shared: true }) || [] };
+  if (!overlay || (!overlay.replace && !overlay.entries.length)) return;
+  const totals = new Map();
+  const resolver = createStepModelResolver();
+  const phase = getPricingPhaseEpoch();
+  let deadline = performance.now() + 5;
+  for (const [id, entry] of overlay.entries) {
+    const cid = normalizeSessionUuid(id);
+    if (!cid) continue;
+    let summary = null;
+    if (entry) {
+      const chunks = cachedSessionTelemetry(entry, resolver, phase);
+      for (;;) {
+        const part = chunks.next();
+        if (part.done) { summary = part.value; break; }
+        if (performance.now() >= deadline) {
+          await yieldMacrotask();
+          deadline = performance.now() + 5;
+        }
+      }
+    }
+    totals.set(cid, summary);
+    if (performance.now() >= deadline) {
+      await yieldMacrotask();
+      deadline = performance.now() + 5;
+    }
+  }
+  return { replace: overlay.replace, totals };
 }
 
 function buildLedgerTelemetryLookup(cacheStore, warnings = null) {
@@ -630,79 +724,82 @@ function buildLedgerTelemetryLookup(cacheStore, warnings = null) {
   }
   let entries = [];
   try {
-    entries = cacheStore.listCachedTrajectoryEntries();
+    entries = cacheStore.listCachedTrajectoryEntries({ shared: true });
   } catch (err) {
     if (Array.isArray(warnings)) {
       warnings.push(`ledger_telemetry_unavailable: ${err?.message || 'read_failed'}`);
     }
     return map;
   }
-  let resolveStepModel = null;
-  try {
-    resolveStepModel = createStepModelResolver();
-  } catch {
-    resolveStepModel = null;
-  }
-
-  for (const [rawId, entry] of entries) {
-    const cid = normalizeSessionUuid(rawId);
-    if (!cid || !entry || typeof entry !== 'object') continue;
-    const steps = Array.isArray(entry.steps) ? entry.steps : [];
-    const archived = Boolean(entry.archived);
-    let summary = null;
-    const cached = ledgerEntrySummaryMemo.get(entry);
-    if (
-      cached &&
-      cached.stepsRef.deref() === steps &&
-      cached.stepCount === steps.length &&
-      cached.archived === archived
-    ) {
-      summary = cached.summary;
-    } else {
-      let totalTokens = 0;
-      let costUsd = 0;
-      for (const st of steps) {
-        if (!st || typeof st !== 'object') continue;
-        const inTok = Math.max(0, Number(st.inputTokens || 0));
-        const cacheTok = Math.max(0, Number(st.cacheReadTokens || 0));
-        const outTok = Math.max(0, Number(st.outputTokens || 0));
-        totalTokens += inTok + cacheTok + outTok;
-        if (resolveStepModel) {
-          try {
-            const mInfo = resolveStepModel(st);
-            const c = computeStepCost(st, mInfo?.pricing);
-            if (Number.isFinite(c) && c > 0) costUsd += c;
-          } catch {
-            // ignore
-          }
-        }
-      }
-      summary = {
-        recorded: true,
-        stepCount: steps.length,
-        totalTokens,
-        costUsd: +costUsd.toFixed(4),
-        archived,
-        hasUsage: steps.length > 0 || totalTokens > 0,
-      };
-      ledgerEntrySummaryMemo.set(entry, {
-        stepsRef: new WeakRef(steps),
-        stepCount: steps.length,
-        archived,
-        summary,
-      });
+  let byId = ledgerIndexMemo.get(entries);
+  if (!byId) {
+    byId = new Map();
+    for (const [rawId, entry] of entries) {
+      const cid = normalizeSessionUuid(rawId);
+      if (!cid || !entry || typeof entry !== 'object') continue;
+      const prev = byId.get(cid);
+      if (!prev || (entry.steps?.length || 0) > (prev.steps?.length || 0)) byId.set(cid, entry);
     }
-    const prev = map.get(cid);
-    if (!prev || summary.stepCount > prev.stepCount) {
-      map.set(cid, summary);
-    }
+    ledgerIndexMemo.set(entries, byId);
   }
-  return map;
+  const phase = getPricingPhaseEpoch();
+  let resolveStepModel;
+  function get(cid) {
+    const entry = byId.get(cid);
+    if (!entry) return null;
+    if (resolveStepModel === undefined) {
+      try { resolveStepModel = createStepModelResolver(); } catch { resolveStepModel = null; }
+    }
+    const chunks = cachedSessionTelemetry(entry, resolveStepModel, phase);
+    let part = chunks.next();
+    while (!part.done) part = chunks.next();
+    return part.value;
+  }
+  return { get };
 }
 
 // ---------------------------------------------------------------------------
 // 四路扫描 + 账本遥测融合
 // ---------------------------------------------------------------------------
+
+function classifySessionArtifact(name, allowed) {
+  const match = /^([a-f0-9-]{36})(?:\.(db|db-wal|db-shm|pb|pbtxt))?$/i.exec(name);
+  if (!match) return null;
+  const id = normalizeSessionUuid(match[1]);
+  const kind = match[2]?.toLowerCase() || 'brain';
+  return id && allowed.includes(kind) ? { id, kind } : null;
+}
+
+function readVerifiedSessionFile(dir, name) {
+  const child = lstatVerifiedChild(dir, name, { expectFile: true });
+  return child.ok && child.exists ? child : null;
+}
+
+function readClientSessionArtifacts(clientRoot) {
+  const convCheck = resolveNoFollowPath(clientRoot, ['conversations']);
+  const verifiedConvDir = convCheck.ok && convCheck.stat?.isDirectory() ? convCheck.path : '';
+  const convFiles = readSessionArtifactDirectory(convCheck, {
+    classify: (name) => classifySessionArtifact(name, ['db', 'db-wal', 'db-shm', 'pb']),
+    read: readVerifiedSessionFile,
+  });
+  const brainDirs = readSessionArtifactDirectory(resolveNoFollowPath(clientRoot, ['brain']), {
+    recursive: true,
+    classify: (name) => classifySessionArtifact(name, ['brain']),
+    read(dir, name) {
+      const child = lstatVerifiedChild(dir, name, { expectDir: true });
+      return child.ok && child.exists ? child : null;
+    },
+  });
+  const annotations = readSessionArtifactDirectory(resolveNoFollowPath(clientRoot, ['annotations']), {
+    classify: (name) => classifySessionArtifact(name, ['pbtxt']),
+    read(dir, name) {
+      const file = readVerifiedSessionFile(dir, name);
+      return file ? { ...file, title: readAnnotationTitleCached(file.path, file.stat) } : null;
+    },
+  });
+
+  return { verifiedConvDir, convFiles, brainDirs, annotations };
+}
 
 function scanSingleClientSessions(
   def,
@@ -713,6 +810,7 @@ function scanSingleClientSessions(
     runningClients,
     onlineDeleteClients,
     telemetryLookup,
+    artifactSnapshot,
     options,
     warnings,
   }
@@ -774,96 +872,17 @@ function scanSingleClientSessions(
     clientRoot,
   });
 
-  // 读取 .pb 摘要索引 UUID
-  const protoIds = new Set();
-  if (def.summaryProtoFile) {
-    const pfCheck = resolveNoFollowFile(clientRoot, [def.summaryProtoFile]);
-    if (pfCheck.ok && pfCheck.exists) {
-      try {
-        const parsed = parseSummaryProtoIndexIds(readFileSync(pfCheck.path), {
-          isDesktop: Boolean(def.isDesktopProto),
-          strict: false,
-        });
-        for (const id of parsed) protoIds.add(id);
-      } catch {
-        // ignore
-      }
-    }
-  }
+  const protoIds = def.summaryProtoFile
+    ? readSessionIndexFile(resolveNoFollowFile(clientRoot, [def.summaryProtoFile]),
+      (bytes) => parseSummaryProtoIndexIds(bytes, { isDesktop: Boolean(def.isDesktopProto), strict: false }), new Set())
+    : new Set();
 
-  // 扫描实体产物目录（仅对目录祖先做一次 no-follow 校验，热循环内仅校验单段子项）
-  const dbFileSet = new Set();
-  const pbFileSet = new Set();
-  const walFileSet = new Set();
-  const shmFileSet = new Set();
-  const convCheck = resolveNoFollowPath(clientRoot, ['conversations']);
-  const verifiedConvDir =
-    convCheck.ok && convCheck.exists && convCheck.stat?.isDirectory() ? convCheck.path : '';
-  if (verifiedConvDir) {
-    try {
-      for (const name of readdirSync(verifiedConvDir)) {
-        const lower = name.toLowerCase();
-        if (lower.endsWith('.db')) {
-          const id = normalizeSessionUuid(lower.slice(0, -3));
-          if (id) dbFileSet.add(id);
-        } else if (lower.endsWith('.pb')) {
-          const id = normalizeSessionUuid(lower.slice(0, -3));
-          if (id) pbFileSet.add(id);
-        } else if (lower.endsWith('.db-wal')) {
-          walFileSet.add(lower);
-        } else if (lower.endsWith('.db-shm')) {
-          shmFileSet.add(lower);
-        }
-      }
-    } catch {
-      // ignore
-    }
-  }
-
-  const brainSet = new Set();
-  const brainCheck = resolveNoFollowPath(clientRoot, ['brain']);
-  const verifiedBrainDir =
-    brainCheck.ok && brainCheck.exists && brainCheck.stat?.isDirectory() ? brainCheck.path : '';
-  if (verifiedBrainDir) {
-    try {
-      for (const name of readdirSync(verifiedBrainDir)) {
-        const id = normalizeSessionUuid(name);
-        if (id) brainSet.add(id);
-      }
-    } catch {
-      // ignore
-    }
-  }
-
-  const annSet = new Set();
-  const annCheck = resolveNoFollowPath(clientRoot, ['annotations']);
-  const verifiedAnnDir =
-    annCheck.ok && annCheck.exists && annCheck.stat?.isDirectory() ? annCheck.path : '';
-  if (verifiedAnnDir) {
-    try {
-      for (const name of readdirSync(verifiedAnnDir)) {
-        const lower = name.toLowerCase();
-        if (lower.endsWith('.pbtxt')) {
-          const id = normalizeSessionUuid(lower.slice(0, -6));
-          if (id) annSet.add(id);
-        }
-      }
-    } catch {
-      // ignore
-    }
-  }
-
-  // 合并四路全部候选 ID
-  const candidateIds = new Set([
-    ...summaryMap.keys(),
-    ...metadataCacheMap.keys(),
-    ...protoIds,
-    ...dbFileSet,
-    ...pbFileSet,
-    ...brainSet,
-    ...annSet,
-  ]);
-
+  const { verifiedConvDir, convFiles, brainDirs, annotations } =
+    artifactSnapshot || readClientSessionArtifacts(clientRoot);
+  const candidateIds = new Set([...summaryMap.keys(), ...metadataCacheMap.keys(), ...protoIds,
+    ...convFiles.keys(), ...brainDirs.keys(), ...annotations.keys()]);
+  const previousRows = sessionRowsByClient.get(clientRoot);
+  const nextRows = new Map();
   const rawRecords = new Map();
   const prelimCandidates = [];
   let coldTitleInspectCount = 0;
@@ -873,100 +892,57 @@ function scanSingleClientSessions(
   for (const cid of candidateIds) {
     const summary = summaryMap.get(cid) || null;
     const metaCache = metadataCacheMap.get(cid) || null;
-    const hasDb = dbFileSet.has(cid);
-    const hasPb = pbFileSet.has(cid);
-    const hasBrain = brainSet.has(cid);
-    const hasAnn = annSet.has(cid);
+    const dbFiles = convFiles.get(cid);
+    const { db, pb, 'db-wal': wal, 'db-shm': shm } = dbFiles || {};
+    const brain = brainDirs.get(cid)?.brain;
+    const annotation = annotations.get(cid)?.pbtxt;
+    const hasDb = Boolean(db);
+    const hasPb = Boolean(pb);
+    const hasBrain = Boolean(brain);
+    const hasAnn = Boolean(annotation);
     const hasIndex = Boolean(summary || metaCache || protoIds.has(cid));
-    const protection = protectedArchives.get(cid) || null;
+    if (!hasIndex && !hasDb && !hasPb && !hasBrain && !hasAnn) continue;
+    const protection = protectedArchives.has(cid);
 
     // 仅剩跨端迁移归档保护 brain/<cid> 媒体目录、本地已无任何会话文件或索引时，属于已迁出静态附件池而非会话
     if (!hasDb && !hasPb && !hasAnn && !hasIndex && protection) {
       continue;
     }
 
+    if (brain && !brain.info && options.deferBrainSize) options.pendingBrains?.push(brain);
+    if (brain && !brain.info && !options.deferBrainSize) {
+      // Revalidate ancestry before using an entry retained across directory notifications.
+      const verified = resolveNoFollowPath(clientRoot, ['brain', basename(brain.path)]);
+      if (verified.ok && verified.stat?.isDirectory()) {
+        const chunks = inspectBrainDirInfoChunks(verified.path);
+        let result = chunks.next();
+        while (!result.done) result = chunks.next();
+        brain.info = result.value;
+      }
+    }
+    const brainInfo = brain?.info;
+    const previous = previousRows?.get(cid);
+    if (previous && previous.dbFiles === dbFiles && previous.brain === brain && previous.brainInfo === brainInfo &&
+        previous.annotation === annotation && previous.summary === summary && previous.metaCache === metaCache &&
+        previous.hasIndex === hasIndex && previous.protection === protection) {
+      prelimCandidates.push(previous);
+      nextRows.set(cid, previous);
+      continue;
+    }
+
     const indexOnly = hasIndex && !hasDb && !hasPb && !hasBrain && !hasAnn;
 
     // 精确统计磁盘体积与文件修改时间（涵盖 .db / .db-wal / .db-shm / .pb / brain/<cid> / annotations）
-    let sizeBytes = 0;
-    let dbSizeBytes = 0;
-    let brainSizeBytes = 0;
-    let fileMtimeMs = 0;
-    let hasNonEmptyWal = false;
-    let primaryFilePath = '';
-    let dbStat = null;
-    let walStat = null;
-    let dbFilesSig = '';
-
-    if (hasDb && verifiedConvDir) {
-      const dbCheck = lstatVerifiedChild(verifiedConvDir, `${cid}.db`, { expectFile: true });
-      if (dbCheck.ok && dbCheck.exists && dbCheck.stat) {
-        dbStat = dbCheck.stat;
-        primaryFilePath = dbCheck.path;
-        const dbBytes = Number(dbCheck.stat.size || 0);
-        sizeBytes += dbBytes;
-        dbSizeBytes += dbBytes;
-        fileMtimeMs = Math.max(fileMtimeMs, Number(dbCheck.stat.mtimeMs || 0));
-        let walSigPart = '0';
-        let shmSigPart = '0';
-        if (walFileSet.has(`${cid}.db-wal`)) {
-          const walCheck = lstatVerifiedChild(verifiedConvDir, `${cid}.db-wal`, { expectFile: true });
-          if (walCheck.ok && walCheck.exists && walCheck.stat) {
-            walStat = walCheck.stat;
-            const ws = Number(walCheck.stat.size || 0);
-            sizeBytes += ws;
-            dbSizeBytes += ws;
-            walSigPart = `${Math.trunc(walCheck.stat.mtimeMs)}:${ws}`;
-            if (ws > 0) {
-              hasNonEmptyWal = true;
-              fileMtimeMs = Math.max(fileMtimeMs, Number(walCheck.stat.mtimeMs || 0));
-            }
-          }
-        }
-        if (shmFileSet.has(`${cid}.db-shm`)) {
-          const shmCheck = lstatVerifiedChild(verifiedConvDir, `${cid}.db-shm`, { expectFile: true });
-          if (shmCheck.ok && shmCheck.exists && shmCheck.stat) {
-            const ss = Number(shmCheck.stat.size || 0);
-            sizeBytes += ss;
-            dbSizeBytes += ss;
-            shmSigPart = `${Math.trunc(shmCheck.stat.mtimeMs)}:${ss}`;
-          }
-        }
-        dbFilesSig = `${Math.trunc(dbCheck.stat.mtimeMs)}:${dbBytes}:${walSigPart}:${shmSigPart}`;
-      }
-    }
-    if (hasPb && verifiedConvDir) {
-      const pbCheck = lstatVerifiedChild(verifiedConvDir, `${cid}.pb`, { expectFile: true });
-      if (pbCheck.ok && pbCheck.exists && pbCheck.stat) {
-        if (!primaryFilePath) primaryFilePath = pbCheck.path;
-        sizeBytes += Number(pbCheck.stat.size || 0);
-        fileMtimeMs = Math.max(fileMtimeMs, Number(pbCheck.stat.mtimeMs || 0));
-      }
-    }
-
-    let brainPath = '';
-    let brainInfo = null;
-    if (hasBrain && verifiedBrainDir) {
-      const brCheck = lstatVerifiedChild(verifiedBrainDir, cid, { expectDir: true });
-      if (brCheck.ok && brCheck.exists && brCheck.stat) {
-        brainPath = brCheck.path;
-        brainInfo = inspectBrainDirInfo(brCheck.path, brCheck.stat, dbFilesSig);
-        brainSizeBytes = Number(brainInfo.sizeBytes || 0);
-        sizeBytes += brainSizeBytes;
-        if (!primaryFilePath) primaryFilePath = brCheck.path;
-        fileMtimeMs = Math.max(fileMtimeMs, Number(brCheck.stat.mtimeMs || 0));
-      }
-    }
-
-    let annTitle = '';
-    if (hasAnn && verifiedAnnDir) {
-      const annFile = lstatVerifiedChild(verifiedAnnDir, `${cid}.pbtxt`, { expectFile: true });
-      if (annFile.ok && annFile.exists && annFile.stat) {
-        sizeBytes += Number(annFile.stat.size || 0);
-        if (!primaryFilePath) primaryFilePath = annFile.path;
-        annTitle = readAnnotationTitleCached(annFile.path, annFile.stat);
-      }
-    }
+    const dbStat = db?.stat;
+    const walStat = db && wal ? wal.stat : null;
+    const hasNonEmptyWal = Number(walStat?.size || 0) > 0;
+    const dbSizeBytes = db ? dbStat.size + (walStat?.size || 0) + (shm?.stat.size || 0) : 0;
+    const brainSizeBytes = brainInfo?.sizeBytes || 0;
+    const sizeBytes = dbSizeBytes + (pb?.stat.size || 0) + brainSizeBytes + (annotation?.stat.size || 0);
+    const primaryFilePath = db?.path || pb?.path || brain?.path || annotation?.path || '';
+    const fileMtimeMs = Math.max(dbStat?.mtimeMs || 0, hasNonEmptyWal ? walStat.mtimeMs : 0,
+      pb?.stat.mtimeMs || 0, brain?.stat.mtimeMs || 0);
+    const annTitle = annotation?.title || '';
 
     const summaryLastModMs = summary
       ? parseIsoMs(normalizeSqliteIsoTime(summary.last_modified_time)) || 0
@@ -979,7 +955,10 @@ function scanSingleClientSessions(
           : summaryLastModMs
         : Math.max(cacheUpdatedMs, fileMtimeMs);
 
-    prelimCandidates.push({
+    const item = {
+      dbFiles,
+      brain,
+      annotation,
       cid,
       summary,
       metaCache,
@@ -994,13 +973,14 @@ function scanSingleClientSessions(
       dbSizeBytes,
       brainSizeBytes,
       primaryFilePath,
-      brainPath,
       brainInfo,
       dbStat,
       walStat,
       annTitle,
       effectiveLastModMs,
-    });
+    };
+    prelimCandidates.push(item);
+    nextRows.set(cid, item);
   }
 
   // 按有效修改时间降序分配 .db 冷启动探测配额，确保最新会话始终优先解析标题与工作区
@@ -1011,6 +991,7 @@ function scanSingleClientSessions(
   const MIGRATION_MAX_SESSIONS = 5000;
 
   for (const item of prelimCandidates) {
+    if (item.emptyDb) continue;
     const {
       cid,
       summary,
@@ -1033,6 +1014,21 @@ function scanSingleClientSessions(
       effectiveLastModMs,
     } = item;
 
+    const ledgerTelemetry = telemetryLookup.get(cid) || null;
+    const tableParent = parentTableMap.get(cid);
+    const questionParent = sideQuestionParentMap.get(cid);
+    const cached = item.projection;
+    if (cached && cached.ledgerTelemetry === ledgerTelemetry && cached.tableParent === tableParent &&
+        cached.questionParent === questionParent && cached.runningChecked === runningClients.checked &&
+        cached.isClientRunning === isClientRunning && cached.onlineDeleteSupported === onlineDeleteSupported) {
+      rawRecords.set(cid, { ...cached.record });
+      if (cached.migration && migrationSessions.length < MIGRATION_MAX_SESSIONS) {
+        migrationSessions.push({ ...cached.migration });
+      }
+      rememberAuthorizedProjectDir(cached.record.projectDir);
+      continue;
+    }
+
     const sumTitle = String(summary?.title || '').trim();
     const sumPreview = String(summary?.preview || '').trim();
     const cacheTitle = String(metaCache?.title || '').trim();
@@ -1040,17 +1036,21 @@ function scanSingleClientSessions(
     const missingAllTitles = !annTitle && !sumTitle && !cacheTitle && !sumPreview && !cachePreview;
 
     let dbLight = null;
-    if (hasDb && hasBuiltinNodeSqlite() && (!summary || missingAllTitles)) {
+    const needsDb = hasDb && sqliteSupported && (!summary || missingAllTitles);
+    let completeProbe = !needsDb;
+    if (needsDb) {
       const allowPromptProbe = missingAllTitles && coldTitleInspectCount < MAX_COLD_DB_INSPECTS_PER_CLIENT;
       const allowMetaProbe = !summary && coldMetaInspectCount < MAX_COLD_META_INSPECTS_PER_CLIENT;
       if (allowPromptProbe || allowMetaProbe) {
         if (allowPromptProbe) coldTitleInspectCount += 1;
         if (!summary) coldMetaInspectCount += 1;
-        dbLight = inspectConversationDbLight(join(verifiedConvDir || join(clientRoot, 'conversations'), `${cid}.db`), {
+        dbLight = inspectConversationDbLight(primaryFilePath, {
+          clientRoot,
           needPromptTitle: allowPromptProbe,
           dbStat,
           walStat,
         });
+        completeProbe = Boolean(dbLight && (!missingAllTitles || allowPromptProbe));
       }
     }
 
@@ -1064,6 +1064,7 @@ function scanSingleClientSessions(
       dbLight.stepCount === 0 &&
       dbLight.genCount === 0
     ) {
+      item.emptyDb = true;
       continue;
     }
 
@@ -1071,7 +1072,9 @@ function scanSingleClientSessions(
     if (missingAllTitles && brainInfo?.hasTranscript && brainInfo.transcriptPath) {
       transcriptTitle = extractFirstUserTitleFromTranscriptFile(
         brainInfo.transcriptPath,
-        brainInfo.transcriptStat
+        brainInfo.transcriptStat,
+        clientRoot,
+        basename(item.brain.path)
       );
     }
 
@@ -1101,8 +1104,8 @@ function scanSingleClientSessions(
     const isSubagent = Boolean(sumRel?.isSubagent) || isDbLightSubagent(dbLight);
     const directParentId =
       sumRel?.parentConversationId ||
-      normalizeSessionUuid(parentTableMap.get(cid)) ||
-      (isSubagent ? normalizeSessionUuid(sideQuestionParentMap.get(cid)) : '') ||
+      normalizeSessionUuid(tableParent) ||
+      (isSubagent ? normalizeSessionUuid(questionParent) : '') ||
       normalizeSessionUuid(dbLight?.parentConversationId) ||
       '';
     const fallbackRootId =
@@ -1123,8 +1126,6 @@ function scanSingleClientSessions(
 
     const hasTranscript = Boolean(brainInfo?.hasTranscript);
 
-    const ledgerTelemetry = telemetryLookup.get(cid) || null;
-
     const deleteCap = evaluateSessionDeleteCapability({
       runningClients,
       onlineDeleteClients,
@@ -1137,14 +1138,14 @@ function scanSingleClientSessions(
       ? Math.max(0, Number(summary.step_count || 0))
       : Math.max(0, Number(dbLight?.stepCount || 0));
     const projectId = String(summary?.project_id || dbLight?.projectId || '').trim();
+    let migration = null;
     if (
       sqliteSupported &&
       hasDb &&
       !isSubagent &&
-      dbStepCount > 0 &&
-      migrationSessions.length < MIGRATION_MAX_SESSIONS
+      dbStepCount > 0
     ) {
-      migrationSessions.push({
+      migration = {
         cascadeId: cid,
         clientId: def.id,
         title,
@@ -1158,10 +1159,11 @@ function scanSingleClientSessions(
         dbSizeBytes,
         hasBrain,
         isRunning: sessionRunning,
-      });
+      };
+      if (migrationSessions.length < MIGRATION_MAX_SESSIONS) migrationSessions.push({ ...migration });
     }
 
-    rawRecords.set(cid, {
+    const record = {
       sessionId: cid,
       cascadeId: cid,
       clientId: def.id,
@@ -1175,6 +1177,8 @@ function scanSingleClientSessions(
       dbSizeBytes,
       brainSizeBytes,
       subagentSizeBytes: 0,
+      ...(hasBrain && !brainInfo ? { sizePending: true } : {}),
+      ...(brainInfo?.truncated ? { sizeTruncated: true } : {}),
       lastModifiedMs: effectiveLastModMs,
       stepCount: Math.max(
         0,
@@ -1206,8 +1210,16 @@ function scanSingleClientSessions(
         archived: false,
         hasUsage: false,
       },
-    });
+    };
+    rawRecords.set(cid, { ...record });
+    if (completeProbe) {
+      item.projection = {
+        record, migration, ledgerTelemetry, tableParent, questionParent,
+        runningChecked: runningClients.checked, isClientRunning, onlineDeleteSupported,
+      };
+    }
   }
+  lruSet(sessionRowsByClient, clientRoot, nextRows, MAX_SUMMARY_SNAPSHOT_CACHE);
 
   // 将同源有效父会话下的嵌套子代理（含多级嵌套）隐藏并累加父会话的 subagentCount 与占用存储体积（/fork 保持独立可见）
   const hiddenSubagents = new Set();
@@ -1231,6 +1243,8 @@ function scanSingleClientSessions(
     }
     if (rootParent) {
       const subBytes = Number(rec.sizeBytes || 0);
+      if (rec.sizePending) rootParent.sizePending = true;
+      if (rec.sizeTruncated) rootParent.sizeTruncated = true;
       rootParent.subagentCount += 1;
       rootParent.sizeBytes += subBytes;
       rootParent.dbSizeBytes += Number(rec.dbSizeBytes || 0);
@@ -1246,6 +1260,7 @@ function scanSingleClientSessions(
     const rec = rawRecords.get(migItem.cascadeId);
     if (rec) {
       migItem.sizeBytes = Number(rec.sizeBytes || 0);
+      if (rec.sizeTruncated) migItem.sizeTruncated = true;
     }
   }
 
@@ -1258,7 +1273,7 @@ function scanSingleClientSessions(
     visibleCount += 1;
     if (rec.indexOnly) indexOnlyCount += 1;
     totalSizeBytes += Number(rec.sizeBytes || 0);
-    clientSessions.push(rec);
+    clientSessions.push({ ...rec, telemetry: { ...rec.telemetry } });
   }
 
   const convExists = Boolean(verifiedConvDir);
@@ -1279,6 +1294,11 @@ function scanSingleClientSessions(
       totalSizeBytes,
     },
     sessions: clientSessions,
+    // Pin the membership of this preview while the worker yields to attachment I/O.
+    // Watcher reconciliation and concurrent readers still update the shared index.
+    artifactSnapshot: options.pendingBrains?.length ? {
+      verifiedConvDir, convFiles: new Map(convFiles), brainDirs: new Map(brainDirs), annotations: new Map(annotations),
+    } : undefined,
     migrationInfo: {
       clientInfo: {
         id: def.id,
@@ -1310,10 +1330,10 @@ function finalizeLocalSessionsScan(
     cli: clients.find((c) => c.id === 'cli')?.totalSizeBytes || 0,
     ide_legacy: clients.find((c) => c.id === 'ide_legacy')?.totalSizeBytes || 0,
   };
-  const totalSizeBytes = allSessions.reduce((sum, s) => sum + Number(s.sizeBytes || 0), 0);
+  const totalSizeBytes = clients.reduce((sum, client) => sum + client.totalSizeBytes, 0);
   const counts = {
-    total: allSessions.length,
-    indexOnly: allSessions.filter((s) => s.indexOnly).length,
+    total: clients.reduce((sum, client) => sum + client.sessionCount, 0),
+    indexOnly: clients.reduce((sum, client) => sum + client.indexOnlyCount, 0),
     totalSizeBytes,
     byClient: {
       desktop: clients.find((c) => c.id === 'desktop')?.sessionCount || 0,
@@ -1409,7 +1429,7 @@ const yieldMacrotask = () => new Promise((resolve) => setImmediate(resolve));
  * 异步非阻塞版三端扫描（专供 Worker HTTP API 使用）：异步探测运行态进程与在线删除端点，
  * 并在各客户端间让出事件循环，避免同步进程枚举或大规模本地扫描阻塞 `/api/telemetry` 与 RPC 心跳。
  */
-export async function scanLocalSessionsAsync(options = {}) {
+async function prepareAsyncSessionScan(options) {
   const rawGeminiOverride = String(options.geminiDir || '').trim();
   const geminiDir = resolveGeminiDir(options.geminiDir);
   const backupDir = resolveMigrationBackupRoot(options.backupDir, rawGeminiOverride);
@@ -1418,7 +1438,7 @@ export async function scanLocalSessionsAsync(options = {}) {
   const warnings = [];
   await yieldMacrotask();
   const telemetryLookup = buildLedgerTelemetryLookup(
-    resolveScopedTrajectoryCacheStore(options, getLocalTrajectoryCacheStore),
+    options.telemetryOverlay?.replace ? null : resolveScopedTrajectoryCacheStore(options, getLocalTrajectoryCacheStore),
     warnings
   );
   const runningClients = await runningClientsPromise;
@@ -1426,34 +1446,97 @@ export async function scanLocalSessionsAsync(options = {}) {
     warnings.push(`process_detection_unavailable: ${runningClients.error || 'unknown'}`);
   }
   const onlineDeleteClients = await detectOnlineDeleteClientsAsync(runningClients, options);
+  const overlay = options.telemetryOverlay;
+  const usage = overlay ? {
+    get: (cid) => overlay.totals.has(cid) ? overlay.totals.get(cid) : telemetryLookup.get(cid),
+  } : telemetryLookup;
+  return { geminiDir, rawGeminiOverride, backupDir, runningClients, onlineDeleteClients,
+    telemetryLookup: usage, options, warnings };
+}
+
+export async function scanLocalSessionsAsync(options = {}) {
+  const ctx = await prepareAsyncSessionScan(options);
   const clients = [];
-  const allSessions = [];
-  const migrationParts = [];
-  const ctx = {
-    geminiDir,
-    rawGeminiOverride,
-    backupDir,
-    runningClients,
-    onlineDeleteClients,
-    telemetryLookup,
-    options,
-    warnings,
-  };
+  const sessions = [];
+  const migration = [];
   for (const def of SESSION_CLIENT_DEFS) {
     await yieldMacrotask();
     const out = scanSingleClientSessions(def, ctx);
     clients.push(out.clientInfo);
-    if (out.migrationInfo) migrationParts.push(out.migrationInfo);
-    for (const s of out.sessions) allSessions.push(s);
+    migration.push(out.migrationInfo);
+    for (const row of out.sessions) sessions.push(row);
   }
-  return finalizeLocalSessionsScan(
-    clients,
-    allSessions,
-    runningClients,
-    onlineDeleteClients,
-    warnings,
-    migrationParts
-  );
+  return finalizeLocalSessionsScan(clients, sessions, ctx.runningClients, ctx.onlineDeleteClients, ctx.warnings, migration);
+}
+
+const SESSION_PAGE_SIZE = 96;
+
+// The worker advances only when the consumer requests another page. Resolve roots
+// and child visibility first, then measure attachments after the preview is visible.
+export async function* streamSessionPages(options = {}) {
+  const ctx = await prepareAsyncSessionScan(options);
+  const clients = [];
+  const migration = [];
+  const pending = [];
+  function* clientPages(def, out, preview) {
+    const rows = out.sessions;
+    const moves = preview ? [] : out.migrationInfo.sessions;
+    const projects = preview ? [] : out.migrationInfo.desktopProjects || [];
+    const count = Math.max(1, rows.length, moves.length, projects.length);
+    for (let offset = 0; offset < count; offset += SESSION_PAGE_SIZE) {
+      const end = offset + SESSION_PAGE_SIZE;
+      yield { clientId: def.id, preview,
+        sessions: rows.slice(offset, end), moves: moves.slice(offset, end), projects: projects.slice(offset, end) };
+    }
+  }
+  function finish(out) {
+    clients.push(out.clientInfo);
+    migration.push({ clientInfo: out.migrationInfo.clientInfo });
+  }
+  for (const def of SESSION_CLIENT_DEFS) {
+    options.signal?.throwIfAborted();
+    const pendingBrains = [];
+    const out = scanSingleClientSessions(def, { ...ctx, options: { ...options, deferBrainSize: true, pendingBrains } });
+    const needsSizes = out.sessions.some((row) => row.sizePending);
+    if (needsSizes) pending.push({ def, pendingBrains, artifactSnapshot: out.artifactSnapshot });
+    else finish(out);
+    if (!needsSizes || options.includePreview !== false) yield* clientPages(def, out, needsSizes);
+  }
+  for (const { def, pendingBrains, artifactSnapshot } of pending) {
+    const root = join(ctx.geminiDir, def.dirName);
+    let deadline = performance.now() + 8;
+    for (const brain of pendingBrains) {
+      if (brain.info) continue;
+      const path = resolveNoFollowPath(root, ['brain', basename(brain.path)]);
+      if (!path.ok || !path.stat?.isDirectory()) {
+        brain.info = { sizeBytes: 0, truncated: true };
+        continue;
+      }
+      const chunks = inspectBrainDirInfoChunks(path.path);
+      try {
+        for (;;) {
+          if (performance.now() >= deadline) {
+            await yieldMacrotask();
+            options.signal?.throwIfAborted();
+            deadline = performance.now() + 8;
+          }
+          const result = chunks.next();
+          if (result.done) { brain.info = result.value; break; }
+        }
+      } finally {
+        chunks.return();
+      }
+    }
+    const out = scanSingleClientSessions(def, { ...ctx, artifactSnapshot, options: { ...options, skipRecovery: true } });
+    finish(out);
+    yield* clientPages(def, out, false);
+  }
+  const order = (a, b) => SESSION_CLIENT_DEFS.findIndex((def) => def.id === a.id) -
+    SESSION_CLIENT_DEFS.findIndex((def) => def.id === b.id);
+  clients.sort(order);
+  migration.sort((a, b) => order(a.clientInfo, b.clientInfo));
+  const catalog = finalizeLocalSessionsScan(clients, [], ctx.runningClients, ctx.onlineDeleteClients, ctx.warnings, migration);
+  yield { done: true, catalog };
 }
 
 /**
@@ -1599,27 +1682,21 @@ function computeClientTargetsDiskSizeBytes(clientRoot, idIterable) {
 
   let total = 0;
   for (const cid of uniqueIds) {
-    let dbFilesSig = '';
     if (verifiedConvDir) {
       const dbCheck = lstatVerifiedChild(verifiedConvDir, `${cid}.db`, { expectFile: true });
       if (dbCheck.ok && dbCheck.exists && dbCheck.stat) {
         const dbBytes = Number(dbCheck.stat.size || 0);
         total += dbBytes;
-        let walSigPart = '0';
-        let shmSigPart = '0';
         const walCheck = lstatVerifiedChild(verifiedConvDir, `${cid}.db-wal`, { expectFile: true });
         if (walCheck.ok && walCheck.exists && walCheck.stat) {
           const ws = Number(walCheck.stat.size || 0);
           total += ws;
-          walSigPart = `${Math.trunc(walCheck.stat.mtimeMs)}:${ws}`;
         }
         const shmCheck = lstatVerifiedChild(verifiedConvDir, `${cid}.db-shm`, { expectFile: true });
         if (shmCheck.ok && shmCheck.exists && shmCheck.stat) {
           const ss = Number(shmCheck.stat.size || 0);
           total += ss;
-          shmSigPart = `${Math.trunc(shmCheck.stat.mtimeMs)}:${ss}`;
         }
-        dbFilesSig = `${Math.trunc(dbCheck.stat.mtimeMs)}:${dbBytes}:${walSigPart}:${shmSigPart}`;
       }
       const pbCheck = lstatVerifiedChild(verifiedConvDir, `${cid}.pb`, { expectFile: true });
       if (pbCheck.ok && pbCheck.exists && pbCheck.stat) {
@@ -1629,7 +1706,7 @@ function computeClientTargetsDiskSizeBytes(clientRoot, idIterable) {
     if (verifiedBrainDir) {
       const brCheck = lstatVerifiedChild(verifiedBrainDir, cid, { expectDir: true });
       if (brCheck.ok && brCheck.exists && brCheck.stat) {
-        total += Number(inspectBrainDirInfo(brCheck.path, brCheck.stat, dbFilesSig).sizeBytes || 0);
+        total += sumVerifiedDirTreeBytes(brCheck.path).sizeBytes;
       }
     }
     if (verifiedAnnDir) {

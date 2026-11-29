@@ -14,6 +14,7 @@ import { promisify } from 'node:util';
 import {
   existsSync,
   lstatSync,
+  opendirSync,
   readdirSync,
   readFileSync,
   readlinkSync,
@@ -1855,12 +1856,19 @@ const DEFAULT_MAX_DIR_WALK_ENTRIES = 20000;
  * - 对最大深度与最大遍历条目数做安全上界，防止畸形目录树拖死扫描。
  *
  * @param {string} rootDir
- * @param {{ maxDepth?: number, maxEntries?: number }} [options={}]
+ * @param {{ maxDepth?: number, maxEntries?: number, onFile?: (path: string, stat: import('node:fs').Stats) => void }} [options={}]
  * @returns {{ sizeBytes: number, truncated: boolean }}
  */
-export function sumVerifiedDirTreeBytes(
+export function sumVerifiedDirTreeBytes(rootDir, options) {
+  const walk = walkVerifiedDirBytes(rootDir, options);
+  let result = walk.next();
+  while (!result.done) result = walk.next();
+  return result.value;
+}
+
+export function* walkVerifiedDirBytes(
   rootDir,
-  { maxDepth = DEFAULT_MAX_DIR_WALK_DEPTH, maxEntries = DEFAULT_MAX_DIR_WALK_ENTRIES } = {}
+  { maxDepth = DEFAULT_MAX_DIR_WALK_DEPTH, maxEntries = DEFAULT_MAX_DIR_WALK_ENTRIES, onFile } = {}
 ) {
   const cleanRoot = String(rootDir || '').trim();
   if (!cleanRoot) return { sizeBytes: 0, truncated: false };
@@ -1869,53 +1877,78 @@ export function sumVerifiedDirTreeBytes(
     if (rootStat.isSymbolicLink() || !rootStat.isDirectory()) {
       return { sizeBytes: 0, truncated: false };
     }
-  } catch {
-    return { sizeBytes: 0, truncated: false };
+  } catch (error) {
+    return { sizeBytes: 0, truncated: error.code !== 'ENOENT' };
   }
 
   const depthLimit = Math.max(0, Number(maxDepth) || 0);
   const entryLimit = Math.max(1, Number(maxEntries) || DEFAULT_MAX_DIR_WALK_ENTRIES);
-  const stack = [{ dirPath: cleanRoot, depth: 0 }];
+  let generation = 0;
+  const stack = [{ dirPath: cleanRoot, depth: 0, generation }];
+  function stillVerifiedDirectory(dirPath) {
+    const rel = relative(cleanRoot, dirPath);
+    const check = resolveNoFollowPath(cleanRoot, rel ? rel.split(sep) : []);
+    return check.ok && check.exists && (!rel || check.stat?.isDirectory());
+  }
   let sizeBytes = 0;
   let visitedEntries = 0;
   let truncated = false;
 
   while (stack.length > 0) {
-    const { dirPath, depth } = stack.pop();
-    let entries = [];
-    try {
-      entries = readdirSync(dirPath, { withFileTypes: true });
-    } catch {
+    const frame = stack.pop();
+    const { dirPath, depth } = frame;
+    if (frame.generation !== generation && !stillVerifiedDirectory(dirPath)) {
+      truncated = true;
       continue;
     }
-    for (const entry of entries) {
-      if (visitedEntries >= entryLimit) {
-        truncated = true;
-        return { sizeBytes, truncated };
-      }
-      visitedEntries += 1;
-      if (!entry || entry.isSymbolicLink()) continue;
-      const name = String(entry.name || '');
-      if (!name || name === '.' || name === '..' || name.includes('/') || name.includes('\\') || name.includes('\0')) {
-        continue;
-      }
-      const childPath = join(dirPath, name);
-      let st = null;
-      try {
-        st = lstatSync(childPath);
-      } catch {
-        continue;
-      }
-      if (!st || st.isSymbolicLink()) continue;
-      if (st.isFile()) {
-        sizeBytes += Number(st.size || 0);
-      } else if (st.isDirectory()) {
-        if (depth < depthLimit) {
-          stack.push({ dirPath: childPath, depth: depth + 1 });
-        } else {
+    let directory;
+    try {
+      directory = opendirSync(dirPath, { bufferSize: 64 });
+      let entry;
+      while ((entry = directory.readSync())) {
+        if (visitedEntries >= entryLimit) {
           truncated = true;
+          return { sizeBytes, truncated };
+        }
+        visitedEntries += 1;
+        if (visitedEntries % 128 === 0) {
+          yield;
+          generation++;
+          // A directory queued before a pause can have been replaced by a link.
+          if (!stillVerifiedDirectory(dirPath)) {
+            truncated = true;
+            break;
+          }
+        }
+        if (!entry || entry.isSymbolicLink()) continue;
+        const name = String(entry.name || '');
+        if (!name || name === '.' || name === '..' || name.includes('/') || name.includes('\\') || name.includes('\0')) {
+          continue;
+        }
+        const childPath = join(dirPath, name);
+        let st = null;
+        try {
+          st = lstatSync(childPath);
+        } catch (error) {
+          if (error.code !== 'ENOENT') truncated = true;
+          continue;
+        }
+        if (!st || st.isSymbolicLink()) continue;
+        if (st.isFile()) {
+          sizeBytes += Number(st.size || 0);
+          onFile?.(childPath, st);
+        } else if (st.isDirectory()) {
+          if (depth < depthLimit) {
+            stack.push({ dirPath: childPath, depth: depth + 1, generation });
+          } else {
+            truncated = true;
+          }
         }
       }
+    } catch {
+      truncated = true;
+    } finally {
+      directory?.closeSync();
     }
   }
 

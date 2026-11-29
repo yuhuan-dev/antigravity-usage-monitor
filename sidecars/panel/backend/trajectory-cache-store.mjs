@@ -581,6 +581,14 @@ export function createTrajectoryCacheStore({
     getHotSessionCount() {
       return hotLru.size;
     },
+    getSessionScanOverlay() {
+      if (!loadedOnce) return null;
+      if (!useSqlite) return { replace: true, entries: Object.entries(cacheObj) };
+      const entries = [];
+      for (const id of dirtyUpserts) entries.push([id, cacheObj[byLower.get(id)]]);
+      for (const id of dirtyRemovals) entries.push([id, null]);
+      return { replace: pendingEpochBump, entries: pendingEpochBump ? Object.entries(cacheObj) : entries };
+    },
     getDirtySessionCount() {
       return dirtyUpserts.size;
     },

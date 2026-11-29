@@ -538,7 +538,8 @@ const localTrajectoryCacheStore = createTrajectoryCacheStore({
   writeCacheFn: (targetPath, dataObj) => saveJson(targetPath, dataObj),
   shouldBypassThrottleFn: (allowThrottleInTest) =>
     lsRuntimeEndpoint.addr === 'test.invalid' && !allowThrottleInTest,
-  registerExitHook: !isUnscopedHostTestRunner,
+  // The scan worker only reads the ledger. The service owns pending legacy JSON writes.
+  registerExitHook: !isUnscopedHostTestRunner && process.env.USAGE_MONITOR_SESSION_SCAN_WORKER !== '1',
 });
 
 export function getLocalTrajectoryCacheStore() {

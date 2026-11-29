@@ -70,7 +70,7 @@ import {
   setSidecarRestartHandler,
   syncCloudCatalog,
 } from './plugin-updater.mjs';
-import { getCloudStatus } from './pricing-catalog.mjs';
+import { getCloudStatus, pricingCatalogRevision } from './pricing-catalog.mjs';
 import { syncFxRates } from './fx-rates.mjs';
 import { buildTelemetryPayload, clearTelemetryBuilderMemo } from './telemetry-builder.mjs';
 import {
@@ -102,6 +102,7 @@ import {
   deleteLocalSessions,
   deleteLocalSessionsAsync,
   getAuthorizedRevealSnapshot,
+  prepareSessionScanOverlay,
   previewSessionCleanup,
   previewSessionCleanupAsync,
   scanLocalSessions,
@@ -1173,6 +1174,7 @@ export function executeRevealFileAction(data, opts = {}) {
 }
 
 let inFlightSessionsListPromise = null;
+let sessionPagesApi;
 
 export async function executeSessionsListAction(data = undefined, opts = {}) {
   const epCtx = resolveActionEndpoint(data, opts);
@@ -1193,6 +1195,23 @@ export async function executeSessionsListAction(data = undefined, opts = {}) {
         warnings: [],
       }),
     };
+  }
+  if (data?.stream === true) {
+    sessionPagesApi ??= await import('./session-pages.mjs');
+    // Only server-provided options may select a filesystem root.
+    const source = opts?.sessionOptions || {};
+    const { geminiDir, backupDir, electronAppDataDir, runningClientsOverride, onlineDeleteClientsOverride, skipRecovery } = source;
+    try {
+      const telemetryOverlay = data.scanId ? undefined : await prepareSessionScanOverlay(source);
+      const page = await sessionPagesApi.readSessionPage(data, {
+        geminiDir, backupDir, electronAppDataDir, runningClientsOverride, onlineDeleteClientsOverride, skipRecovery,
+        includePreview: data.includePreview !== false, telemetryOverlay, runtimeEndpoint: { ...lsRuntimeEndpoint }, pricingRevision: pricingCatalogRevision,
+      });
+
+      return { status: 200, contentType: 'application/json', headers: { 'Cache-Control': 'no-store' }, body: JSON.stringify(page) };
+    } catch (error) {
+      return { status: 409, contentType: 'application/json', body: JSON.stringify({ ok: false, error: error.message }) };
+    }
   }
   const sessionOpts = opts?.sessionOptions || {};
   const isDefaultLocal = !opts?.sessionOptions;
@@ -1239,6 +1258,7 @@ export async function executeSessionsCleanupPreviewAction(data = undefined, opts
 }
 
 function invalidateLocalSessionDisplayCaches() {
+  sessionPagesApi?.invalidateSessionPages();
   displayConversationLists.delete(LOCAL_ENDPOINT_ID);
   const localPrefix = `${LOCAL_ENDPOINT_ID}::`;
   for (const key of Array.from(displayStepsCache.keys())) {
@@ -1460,6 +1480,8 @@ export async function dispatchBridgeApiRequest(pathname, method, data, opts = un
       return executeHostI18nGetAction(opts);
     case 'host_i18n_action':
       return executeHostI18nPostAction(data, opts);
+    case 'sessions_list_page':
+      return executeSessionsListAction({ ...data, stream: true }, opts);
     case 'sessions_list':
       return executeSessionsListAction(data, opts);
     case 'sessions_cleanup_preview':

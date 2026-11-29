@@ -2839,6 +2839,9 @@ async function callSessionManagerEndpoint(path, method, fallbackAction, payload 
       ...(method === 'POST' ? { body: payload || {} } : {}),
     });
   } catch (err) {
+    if (payload?.stream && fallbackAction === 'list' && Number(err?.httpStatus) === 405) {
+      return callSessionManagerEndpoint(path, 'GET', 'list');
+    }
     if (!isUnregisteredSessionRouteError(err)) {
       if (err?.data && typeof err.data === 'object' && err.data.ok === false) {
         return err.data;
@@ -2866,8 +2869,50 @@ async function callSessionManagerEndpoint(path, method, fallbackAction, payload 
   }
 }
 
-export async function fetchLocalSessionsList() {
-  return callSessionManagerEndpoint('/api/sessions/list', 'GET', 'list');
+export async function fetchLocalSessionsList({ onPage, includePreview = true, isCurrent = () => true } = {}) {
+  const sessions = [];
+  const sessionsByClient = {};
+  const desktopProjects = [];
+  let scanId;
+  let index = 0;
+  let complete = false;
+  const read = (extra) => callSessionManagerEndpoint('/api/sessions/list', 'POST', 'list',
+    { stream: true, scanId, index, includePreview, ...extra });
+  try {
+    while (isCurrent()) {
+      const page = await read();
+      // Older hosts return the complete catalog from the settings fallback.
+      if (!page?.scanId) {
+        if (page?.ok === false && page.error !== 'unsupported_remote') throw new Error(page.error);
+        if (Array.isArray(page?.sessions)) return page;
+        throw new Error('Invalid session scan response');
+      }
+      if ((scanId && scanId !== page.scanId) || page.index !== index) throw new Error('Session scan changed');
+      scanId = page.scanId;
+      if (!isCurrent()) break;
+      if (page.pending) continue;
+      if (page.done) {
+        complete = true;
+        const catalog = page.catalog;
+        catalog.sessions = sessions.sort((a, b) => (b.lastModifiedMs || 0) - (a.lastModifiedMs || 0));
+        Object.assign(catalog.migrationCatalog.sessionsByClient, sessionsByClient);
+        catalog.migrationCatalog.desktopProjects = desktopProjects;
+        return catalog;
+      }
+      if (!page.preview) {
+        sessions.push(...page.sessions);
+        (sessionsByClient[page.clientId] ??= []).push(...page.moves);
+        desktopProjects.push(...page.projects);
+      }
+      onPage?.(page);
+      index += 1;
+      // Yield to input, layout and paint even if the bridge resolves immediately.
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    }
+    throw new Error('Session scan cancelled');
+  } finally {
+    if (!complete && scanId) void read({ cancel: true }).catch(() => {});
+  }
 }
 
 export async function fetchSessionCleanupPreview(payload) {
