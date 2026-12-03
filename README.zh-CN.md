@@ -163,6 +163,8 @@ git clone --filter=blob:none --single-branch https://github.com/yuhuan-dev/antig
 1. 打开左侧边栏 **Customizations → Installed**，找到 `usage-monitor` 并开启。
 2. **Antigravity 2.0 桌面端**：
    - 主窗口右上角挂载悬浮胶囊（**悬停**查看速览，**左键**打开四标签面板，**右键**强制刷新），同时可在右侧辅助栏打开「用量监控」。
+   - 速览卡支持鼠标移入停留：底部操作条可直达四个标签页、立即刷新，并可**固定**卡片（点击外部或按 `Esc` 关闭）。
+   - 左侧「运行中」会话列表每行右侧提供**跳转图标**，可直接在 Antigravity 中打开对应会话；点击会话标题仍为在监控面板中检视。
 3. **Antigravity IDE**：
    - 首次启用后**重启一次 Antigravity IDE**，保持挂载方式为「双栖挂载」，点击顶栏胶囊即可打开面板。
 4. **VS Code（官方扩展 / Remote-SSH）**：

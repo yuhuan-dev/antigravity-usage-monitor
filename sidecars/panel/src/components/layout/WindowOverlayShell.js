@@ -35,6 +35,10 @@ import {
   patchClasses,
   patchText,
 } from '../../core/domPatch.js';
+import {
+  canNavigateHostConversation,
+  navigateHostToConversation,
+} from '../../core/hostNavigation.js';
 import { deliverCdpBridgeResponses, getWindowBridgeConfig } from '../../core/httpClient.js';
 import { i18nStore, setI18nLanguage, t } from '../../i18n/index.js';
 import { createSvgIcon, patchSvgIcon } from '../../icons/SvgIcon.js';
@@ -72,7 +76,7 @@ import {
   telemetryStore,
   triggerPluginUpdate,
 } from '../../store/telemetryStore.js';
-import { uiStore } from '../../store/uiStore.js';
+import { getViewTabs, uiStore } from '../../store/uiStore.js';
 
 import {
   CAPSULE_HOST_ID,
@@ -94,6 +98,9 @@ const POPOVER_BASE_WIDTH = 540;
 const POPOVER_MAX_AUTO_WIDTH = 960;
 const MULTI_PANEL_WIDTH = 522;
 const MULTI_PANEL_EMPTY_WIDTH = 256;
+// 指针离开胶囊/速览卡后的关闭宽限：足够跨过两者间隙与轻微越界，又不至于让浮层滞留
+const HOVER_CLOSE_GRACE_MS = 160;
+const HOST_CASCADE_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 
 export function mountWindowOverlay() {
@@ -102,6 +109,7 @@ export function mountWindowOverlay() {
   // 先读取旧实例缓存的遥测快照与展开态（热升级时无缝承接数据与悬停状态，杜绝闪烁或关开），再安全卸载旧实例
   let carryOverTelemetry = null;
   let carryOverTooltipOpen = false;
+  let carryOverTooltipPinned = false;
   let carryOverPopoverOpen = false;
   let carryOverMultiHoverOpen = false;
   let carryOverMultiPinnedOpen = false;
@@ -110,6 +118,7 @@ export function mountWindowOverlay() {
     const prevOv = window[WINDOW_OVERLAY_KEY];
     carryOverTelemetry = prevOv?.getTelemetrySnapshot?.() || null;
     carryOverTooltipOpen = Boolean(prevOv?.isHoverOpen?.());
+    carryOverTooltipPinned = Boolean(prevOv?.isHoverPinnedOpen?.());
     carryOverPopoverOpen = Boolean(prevOv?.isOpen?.());
     carryOverMultiHoverOpen = Boolean(prevOv?.isMultiHoverOpen?.());
     carryOverMultiPinnedOpen = Boolean(prevOv?.isMultiPinnedOpen?.());
@@ -157,6 +166,7 @@ export function mountWindowOverlay() {
   let disposed = false;
   let popoverOpen = false;
   let tooltipOpen = false;
+  let tooltipPinned = false;
   let multiOpen = false;
   let multiPinned = false;
   let hoverLeaveTimer = null;
@@ -200,6 +210,59 @@ export function mountWindowOverlay() {
       lastPointerY >= r.top - 1 &&
       lastPointerY <= r.bottom + 1
     );
+  }
+
+  function isPointerInHoverZone() {
+    if (isPointerStillInCapsule()) return true;
+    if (!tooltipOpen || !hasPointerCoords || document.hidden) return false;
+    if (!hoverTipEl.getBoundingClientRect || !capsuleBtn.getBoundingClientRect) return false;
+    const tr = hoverTipEl.getBoundingClientRect();
+    if (tr.width <= 0 || tr.height <= 0) return false;
+    const pad = 6;
+    if (
+      lastPointerX >= tr.left - pad &&
+      lastPointerX <= tr.right + pad &&
+      lastPointerY >= tr.top - pad &&
+      lastPointerY <= tr.bottom + pad
+    ) {
+      return true;
+    }
+    // 胶囊与速览卡之间的间隙走廊（卡片在胶囊下方或上方均适用）
+    const cr = capsuleBtn.getBoundingClientRect();
+    if (cr.width <= 0 || cr.height <= 0) return false;
+    const corridorTop = Math.min(cr.bottom, tr.bottom);
+    const corridorBottom = Math.max(cr.top, tr.top);
+    return (
+      corridorBottom > corridorTop &&
+      lastPointerX >= Math.min(cr.left, tr.left) - pad &&
+      lastPointerX <= Math.max(cr.right, tr.right) + pad &&
+      lastPointerY >= corridorTop - 1 &&
+      lastPointerY <= corridorBottom + 1
+    );
+  }
+
+  function scheduleHoverClose() {
+    if (hoverLeaveTimer) {
+      clearTimeout(hoverLeaveTimer);
+    }
+    hoverLeaveTimer = setTimeout(() => {
+      hoverLeaveTimer = null;
+      if (disposed || popoverOpen || tooltipPinned || !tooltipOpen) return;
+      let nativeHover = false;
+      try {
+        nativeHover = Boolean(
+          capsuleBtn.matches?.(':hover') ||
+            topbarUpdateBtn.matches?.(':hover') ||
+            hoverTipEl.matches?.(':hover')
+        );
+      } catch {
+        nativeHover = false;
+      }
+      if (nativeHover || isPointerInHoverZone()) {
+        return;
+      }
+      setTooltipOpen(false);
+    }, HOVER_CLOSE_GRACE_MS);
   }
 
   function isPointerInMultiZone() {
@@ -272,6 +335,19 @@ export function mountWindowOverlay() {
     setPopoverOpen(true);
   }
 
+  async function openSessionInHost(cascadeId) {
+    const res = await navigateHostToConversation(cascadeId);
+    if (disposed) return false;
+    if (!res.ok) return false;
+    syncHostRouteIfChanged();
+    if (multiOpen && !multiPinned) {
+      setMultiOpen(false);
+    } else if (multiOpen) {
+      renderCapsuleTelemetry();
+    }
+    return true;
+  }
+
   // --- 1. 创建顶栏/输入框双胶囊 Shadow Host（左：多会话实时信息；右：单会话指标胶囊） ---
   const capsuleHost = document.createElement('div');
   capsuleHost.id = CAPSULE_HOST_ID;
@@ -318,7 +394,7 @@ export function mountWindowOverlay() {
           clearTimeout(multiLeaveTimer);
           multiLeaveTimer = null;
         }
-        if (!popoverOpen && !multiPinned) {
+        if (!popoverOpen && !multiPinned && !tooltipPinned) {
           setMultiOpen(true, { pinned: false });
         }
       },
@@ -419,25 +495,9 @@ export function mountWindowOverlay() {
       },
       onMouseleave: (e) => {
         recordPointerCoords(e);
-        if (hoverLeaveTimer) {
-          clearTimeout(hoverLeaveTimer);
+        if (!tooltipPinned) {
+          scheduleHoverClose();
         }
-        hoverLeaveTimer = setTimeout(() => {
-          hoverLeaveTimer = null;
-          if (disposed || popoverOpen) return;
-          let nativeHover = false;
-          try {
-            nativeHover = Boolean(
-              capsuleBtn.matches?.(':hover') || topbarUpdateBtn.matches?.(':hover')
-            );
-          } catch {
-            nativeHover = false;
-          }
-          if (nativeHover || isPointerStillInCapsule()) {
-            return;
-          }
-          setTooltipOpen(false);
-        }, 40);
       },
     },
     [topbarUpdateIcon, topbarUpdateLabel]
@@ -474,25 +534,9 @@ export function mountWindowOverlay() {
       },
       onMouseleave: (e) => {
         recordPointerCoords(e);
-        if (hoverLeaveTimer) {
-          clearTimeout(hoverLeaveTimer);
+        if (!tooltipPinned) {
+          scheduleHoverClose();
         }
-        hoverLeaveTimer = setTimeout(() => {
-          hoverLeaveTimer = null;
-          if (disposed || popoverOpen) return;
-          let nativeHover = false;
-          try {
-            nativeHover = Boolean(
-              capsuleBtn.matches?.(':hover') || topbarUpdateBtn.matches?.(':hover')
-            );
-          } catch {
-            nativeHover = false;
-          }
-          if (nativeHover || isPointerStillInCapsule()) {
-            return;
-          }
-          setTooltipOpen(false);
-        }, 40);
       },
     },
     [
@@ -555,13 +599,177 @@ export function mountWindowOverlay() {
       ),
   });
 
+  // 速览卡底部操作条：视图直达 / 跳转宿主会话 / 刷新 / 固定
+  const hoverViewBtns = getViewTabs().map((tab) => {
+    const labelEl = h('span', { className: 'wm-hover-action-label', text: tab.label });
+    const btn = h(
+      'button',
+      {
+        type: 'button',
+        className: 'wm-hover-action wm-hover-action-view',
+        'data-view': tab.value,
+        title: t('capsule.hoverOpenView', { view: tab.label }),
+        onClick: (e) => {
+          e.stopPropagation();
+          uiStore.setState({ activeView: tab.value });
+          setPopoverOpen(true);
+        },
+      },
+      [createSvgIcon(tab.icon, { size: 12 }), labelEl]
+    );
+    return { value: tab.value, btn, labelEl };
+  });
+  let hoverJumpTargetId = '';
+  let hoverJumpFeedbackTimer = null;
+  const hoverJumpBtn = h(
+    'button',
+    {
+      type: 'button',
+      className: 'wm-hover-action wm-hover-action-jump',
+      hidden: true,
+      onClick: async (e) => {
+        e.stopPropagation();
+        const targetId = hoverJumpTargetId;
+        if (!targetId || hoverJumpBtn.classList.contains('is-busy')) return;
+        clearTimeout(hoverJumpFeedbackTimer);
+        patchClasses(hoverJumpBtn, { 'is-busy': true, 'is-failed': false });
+        const ok = await openSessionInHost(targetId);
+        if (disposed) return;
+        patchClasses(hoverJumpBtn, { 'is-busy': false, 'is-failed': !ok });
+        if (ok) {
+          syncHoverActions();
+          return;
+        }
+        patchAttr(hoverJumpBtn, 'title', t('multi.openInHostFailed'));
+        hoverJumpFeedbackTimer = setTimeout(() => {
+          hoverJumpFeedbackTimer = null;
+          patchClasses(hoverJumpBtn, { 'is-failed': false });
+          syncHoverActions();
+        }, 2600);
+      },
+    },
+    [createSvgIcon('open-external', { size: 12 })]
+  );
+  const hoverRefreshBtn = h(
+    'button',
+    {
+      type: 'button',
+      className: 'wm-hover-action wm-hover-action-refresh',
+      title: t('capsule.hoverRefresh'),
+      'aria-label': t('capsule.hoverRefresh'),
+      onClick: async (e) => {
+        e.stopPropagation();
+        if (hoverRefreshBtn.classList.contains('is-busy')) return;
+        patchClasses(hoverRefreshBtn, { 'is-busy': true });
+        try {
+          await fetchTelemetry({ force: true });
+        } catch {
+          // 刷新失败由遥测状态机自行呈现
+        } finally {
+          patchClasses(hoverRefreshBtn, { 'is-busy': false });
+        }
+      },
+    },
+    [createSvgIcon('refresh', { size: 12 })]
+  );
+  const hoverPinBtn = h(
+    'button',
+    {
+      type: 'button',
+      className: 'wm-hover-action wm-hover-action-pin',
+      title: t('capsule.hoverPin'),
+      'aria-label': t('capsule.hoverPin'),
+      'aria-pressed': 'false',
+      onClick: (e) => {
+        e.stopPropagation();
+        setTooltipPinned(!tooltipPinned);
+      },
+    },
+    [createSvgIcon('pin', { size: 12 })]
+  );
+  const hoverActionsEl = h(
+    'div',
+    {
+      className: 'wm-hover-actions',
+      role: 'toolbar',
+      'aria-label': t('capsule.hoverActions'),
+      // 鼠标点击操作条不抢占宿主输入框焦点（键盘 Tab 聚焦不受影响）
+      onMousedown: (e) => e.preventDefault(),
+    },
+    [
+      h(
+        'div',
+        { className: 'wm-hover-actions-group' },
+        hoverViewBtns.map((v) => v.btn)
+      ),
+      h('div', { className: 'wm-hover-actions-group' }, [
+        hoverJumpBtn,
+        hoverRefreshBtn,
+        hoverPinBtn,
+      ]),
+    ]
+  );
+
+  function syncHoverActions() {
+    const tabs = getViewTabs();
+    for (const v of hoverViewBtns) {
+      const label = tabs.find((tab) => tab.value === v.value)?.label || v.value;
+      patchText(v.labelEl, label);
+      patchAttr(v.btn, 'title', t('capsule.hoverOpenView', { view: label }));
+    }
+    patchAttr(hoverActionsEl, 'aria-label', t('capsule.hoverActions'));
+    patchAttr(hoverRefreshBtn, 'title', t('capsule.hoverRefresh'));
+    patchAttr(hoverRefreshBtn, 'aria-label', t('capsule.hoverRefresh'));
+    const pinLabel = tooltipPinned ? t('capsule.hoverUnpin') : t('capsule.hoverPin');
+    patchAttr(hoverPinBtn, 'title', pinLabel);
+    patchAttr(hoverPinBtn, 'aria-label', pinLabel);
+    patchAttr(hoverPinBtn, 'aria-pressed', tooltipPinned ? 'true' : 'false');
+    patchClasses(hoverPinBtn, { 'is-active': tooltipPinned });
+
+    // 监控面板正在检视的会话与宿主当前会话不一致时，提供“在 Antigravity 中打开”
+    const telemetry = telemetryStore.getState().telemetry;
+    const activeConv = telemetry?.activeConversation || null;
+    const activeId = String(activeConv?.cascadeId || '').trim();
+    const routeId = String(extractHostRouteCascadeId() || '').trim();
+    const routeMatch = routeId ? resolveHostRouteMatch(telemetry, routeId) : null;
+    const routeBelongsToActive =
+      Boolean(routeId) &&
+      (routeId.toLowerCase() === activeId.toLowerCase() ||
+        (Boolean(routeMatch?.isChildRoute) &&
+          String(routeMatch?.rootConv?.cascadeId || '').toLowerCase() === activeId.toLowerCase()));
+    const canJump =
+      HOST_CASCADE_UUID_RE.test(activeId) && !routeBelongsToActive && canNavigateHostConversation();
+    hoverJumpTargetId = canJump ? activeId : '';
+    patchAttr(hoverJumpBtn, 'hidden', !canJump);
+    if (canJump && !hoverJumpBtn.classList.contains('is-failed')) {
+      const jumpLabel = t('multi.openInHostTitle', {
+        title: activeConv?.title || activeId.slice(0, 8),
+      });
+      patchAttr(hoverJumpBtn, 'title', jumpLabel);
+      patchAttr(hoverJumpBtn, 'aria-label', jumpLabel);
+    }
+  }
+
   const hoverTipEl = h(
     'div',
     {
       className: 'wm-hover-tip',
       hidden: true,
+      onMouseenter: (e) => {
+        recordPointerCoords(e);
+        if (hoverLeaveTimer) {
+          clearTimeout(hoverLeaveTimer);
+          hoverLeaveTimer = null;
+        }
+      },
+      onMouseleave: (e) => {
+        recordPointerCoords(e);
+        if (!tooltipPinned) {
+          scheduleHoverClose();
+        }
+      },
     },
-    [hoverUpdateBar, hoverWidgetsContainer]
+    [hoverUpdateBar, hoverWidgetsContainer, hoverActionsEl]
   );
 
   // 左侧多会话实时看板浮层（受控复用 LiveActivityWidget，保持零硬编码与同一套计时器状态机）
@@ -586,6 +794,9 @@ export function mountWindowOverlay() {
     showSessionExtras: true,
     isVisibleFn: () => Boolean(multiOpen && !document.hidden && !disposed),
     onSelectSession: inspectSessionInMonitor,
+    onOpenHostSession: openSessionInHost,
+    canOpenHostSession: (cascadeId) =>
+      HOST_CASCADE_UUID_RE.test(String(cascadeId || '')) && canNavigateHostConversation(),
     onLayoutChange: () => {
       if (multiOpen) {
         patchClasses(multiPanelEl, { 'is-instant': true });
@@ -1579,7 +1790,18 @@ export function mountWindowOverlay() {
     return hoverMods.length > 0 || hasUpd;
   }
 
-  function setTooltipOpen(nextOpen, { instant = false } = {}) {
+  function setTooltipPinned(nextPinned) {
+    const target = Boolean(nextPinned && tooltipOpen);
+    if (tooltipPinned === target) return;
+    tooltipPinned = target;
+    patchClasses(hoverTipEl, { 'is-pinned': tooltipPinned });
+    syncHoverActions();
+    if (!tooltipPinned && tooltipOpen && !isPointerInHoverZone()) {
+      scheduleHoverClose();
+    }
+  }
+
+  function setTooltipOpen(nextOpen, { instant = false, pinned = false } = {}) {
     const targetOpen = Boolean(
       nextOpen && !popoverOpen && !(multiOpen && multiPinned) && canOpenHoverTooltip()
     );
@@ -1596,9 +1818,16 @@ export function mountWindowOverlay() {
       clearTimeout(hoverLeaveTimer);
       hoverLeaveTimer = null;
     }
+    if (!tooltipOpen) {
+      setTooltipPinned(false);
+    }
     patchClasses(hoverTipEl, { 'is-instant': Boolean(instant && targetOpen) });
     patchAttr(hoverTipEl, 'hidden', !tooltipOpen);
     if (tooltipOpen) {
+      if (pinned) {
+        setTooltipPinned(true);
+      }
+      syncHoverActions();
       renderHoverWidgets();
       hoverWidgetHost.resumeTickers();
       positionFloatingElements();
@@ -1839,6 +2068,7 @@ export function mountWindowOverlay() {
       setTooltipOpen(false);
     }
     if (tooltipOpen) {
+      syncHoverActions();
       renderHoverWidgets();
       positionFloatingElements();
     }
@@ -1916,6 +2146,7 @@ export function mountWindowOverlay() {
       patchText(multiPinBadge, t('multi.pinned'));
       patchText(multiEmptyTextEl, t('multi.empty'));
       patchText(multiTitleTextEl, t('multi.title'));
+      syncHoverActions();
       renderCapsuleTelemetry();
     }
   );
@@ -1965,7 +2196,7 @@ export function mountWindowOverlay() {
     if (multiOpen && !isEventInside(e, multiPanelEl) && !isEventInside(e, capsuleHost)) {
       setMultiOpen(false);
     }
-    if (tooltipOpen && !isEventInside(e, capsuleHost)) {
+    if (tooltipOpen && !isEventInside(e, capsuleHost) && !isEventInside(e, hoverTipEl)) {
       setTooltipOpen(false);
     }
   };
@@ -1986,9 +2217,10 @@ export function mountWindowOverlay() {
 
   const onWindowPointerMove = (e) => {
     recordPointerCoords(e);
-    // 悬停态自愈：未收到胶囊 mouseleave（如指针掠入系统菜单栏后返回）时，按实时坐标兜底关闭
-    if (tooltipOpen && !isPointerStillInCapsule()) {
-      setTooltipOpen(false);
+    // 悬停态自愈：未收到胶囊 mouseleave（如指针掠入系统菜单栏后返回）时，按实时坐标兜底关闭；
+    // 胶囊、速览卡及两者间隙同属悬停区，离开后经短暂宽限再关闭，指针可移入卡片继续操作
+    if (tooltipOpen && !tooltipPinned && !hoverLeaveTimer && !isPointerInHoverZone()) {
+      scheduleHoverClose();
     }
     if (multiOpen && !multiPinned && !multiLeaveTimer && !isPointerInMultiZone()) {
       scheduleMultiHoverClose();
@@ -1997,7 +2229,7 @@ export function mountWindowOverlay() {
   const onDocMouseLeave = (e) => {
     if (e?.relatedTarget) return;
     hasPointerCoords = false;
-    if (tooltipOpen) {
+    if (tooltipOpen && !tooltipPinned) {
       setTooltipOpen(false);
     }
     if (multiOpen && !multiPinned) {
@@ -2006,7 +2238,7 @@ export function mountWindowOverlay() {
   };
   const onWindowBlur = () => {
     hasPointerCoords = false;
-    if (tooltipOpen) {
+    if (tooltipOpen && !tooltipPinned) {
       setTooltipOpen(false);
     }
     if (multiOpen && !multiPinned) {
@@ -2021,7 +2253,7 @@ export function mountWindowOverlay() {
       uiStore.setState({ monitorVisible: false });
       multiRunningWidget.refs.pauseTicker();
       hasPointerCoords = false;
-      if (tooltipOpen) {
+      if (tooltipOpen && !tooltipPinned) {
         setTooltipOpen(false);
       }
       if (multiOpen && !multiPinned) {
@@ -2154,7 +2386,7 @@ export function mountWindowOverlay() {
   } else if (carryOverMultiHoverOpen && allowMultiCarryOver) {
     setMultiOpen(true, { pinned: false, instant: true });
   } else if (carryOverTooltipOpen) {
-    setTooltipOpen(true, { instant: true });
+    setTooltipOpen(true, { instant: true, pinned: carryOverTooltipPinned });
   }
   const stopPolling = startAsyncTelemetryLoop(2000);
 
@@ -2265,6 +2497,7 @@ export function mountWindowOverlay() {
     },
     isOpen: () => popoverOpen,
     isHoverOpen: () => tooltipOpen,
+    isHoverPinnedOpen: () => Boolean(tooltipOpen && tooltipPinned),
     isMultiOpen: () => multiOpen,
     isMultiHoverOpen: () => Boolean(multiOpen && !multiPinned),
     isMultiPinnedOpen: () => Boolean(multiOpen && multiPinned),
@@ -2326,6 +2559,10 @@ export function mountWindowOverlay() {
       if (multiLeaveTimer) {
         clearTimeout(multiLeaveTimer);
         multiLeaveTimer = null;
+      }
+      if (hoverJumpFeedbackTimer) {
+        clearTimeout(hoverJumpFeedbackTimer);
+        hoverJumpFeedbackTimer = null;
       }
       multiRunningWidget.refs.stopLiveTicker();
       if (dockRafId && typeof cancelAnimationFrame === 'function') {

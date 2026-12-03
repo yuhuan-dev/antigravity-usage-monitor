@@ -650,6 +650,7 @@ export function buildBundle(panelDir = PANEL_DIR) {
     'src/core/fileExportClient.js',
     'src/core/hostI18nClient.js',
     'src/store/telemetryStore.js',
+    'src/core/hostNavigation.js',
     'src/components/ui/TopLongPillNav.js',
     'src/components/ui/SearchInput.js',
     'src/components/ui/CustomSelect.js',

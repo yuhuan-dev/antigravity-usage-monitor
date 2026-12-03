@@ -10128,8 +10128,9 @@ html[data-standalone="true"] .app-shell {
   border: 1px solid var(--border-hairline);
   border-radius: var(--radius-sm);
   box-shadow: var(--shadow-overlay);
-  pointer-events: none;
+  pointer-events: auto;
   overflow: hidden;
+  -webkit-app-region: no-drag;
   contain: layout style;
   z-index: 2147483001;
   transform-origin: top right;
@@ -10205,6 +10206,155 @@ html[data-standalone="true"] .app-shell {
   flex-direction: column;
   gap: var(--space-3);
   min-width: 0;
+}
+
+.wm-hover-tip:not(.is-preview) > .wm-hover-widgets {
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+.wm-hover-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  flex-shrink: 0;
+  min-width: 0;
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--border-hairline);
+}
+
+.wm-hover-actions-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+
+.wm-hover-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: calc(24px * var(--ui-font-scale, 1));
+  min-width: calc(24px * var(--ui-font-scale, 1));
+  padding: 0 7px;
+  font: inherit;
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  line-height: 1;
+  color: var(--text-secondary);
+  background: transparent;
+  border: none;
+  border-radius: var(--radius-xs);
+  outline: none;
+  cursor: pointer;
+  white-space: nowrap;
+  user-select: none;
+  transition:
+    background-color var(--dur-instant) var(--ease-fast),
+    color var(--dur-instant) var(--ease-fast);
+}
+
+.wm-hover-action[hidden] {
+  display: none !important;
+}
+
+.wm-hover-action:hover {
+  color: var(--text-primary);
+  background: var(--surface-hover);
+}
+
+.wm-hover-action:focus-visible,
+.live-task-action:focus-visible {
+  box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--accent-primary) 55%, transparent);
+}
+
+.wm-hover-action:active {
+  transform: scale(0.96);
+}
+
+.wm-hover-action.is-active {
+  color: var(--accent-primary);
+  background: var(--accent-primary-soft);
+}
+
+.wm-hover-action.is-failed {
+  color: var(--metric-warn);
+}
+
+.wm-hover-action.is-busy {
+  pointer-events: none;
+  opacity: 0.6;
+}
+
+.wm-hover-action-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.live-task-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.live-task-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: calc(26px * var(--ui-font-scale, 1));
+  height: calc(26px * var(--ui-font-scale, 1));
+  padding: 0;
+  color: var(--text-secondary);
+  background: color-mix(in srgb, var(--text-primary) 5%, transparent);
+  border: 1px solid color-mix(in srgb, var(--text-primary) 9%, transparent);
+  border-radius: var(--radius-xs);
+  outline: none;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition:
+    background-color var(--dur-instant) var(--ease-fast),
+    border-color var(--dur-instant) var(--ease-fast),
+    color var(--dur-instant) var(--ease-fast),
+    transform var(--dur-instant) var(--ease-fast);
+}
+
+.live-task-action[hidden] {
+  display: none !important;
+}
+
+.live-task-action:hover {
+  color: var(--accent-primary);
+  background: var(--accent-primary-soft);
+  border-color: var(--accent-primary-border);
+}
+
+.live-task-action:active {
+  transform: scale(0.94);
+}
+
+.live-task-jump.is-current,
+.live-task-jump.is-current:hover {
+  color: var(--text-muted);
+  opacity: 0.42;
+  cursor: default;
+  background: transparent;
+  border-color: color-mix(in srgb, var(--text-primary) 6%, transparent);
+}
+
+.live-task-jump.is-pending {
+  pointer-events: none;
+  opacity: 0.55;
+}
+
+.live-task-jump.is-failed,
+.live-task-jump.is-failed:hover {
+  color: var(--metric-warn);
+  background: var(--metric-warn-soft);
+  border-color: color-mix(in srgb, var(--metric-warn) 38%, transparent);
 }
 
 .wm-hover-update-bar {
@@ -10302,15 +10452,41 @@ html[data-standalone="true"] .app-shell {
 }
 
 .wm-multi-panel .live-activity-list {
-  gap: 0;
+  gap: 8px;
+  padding-top: 8px;
 }
 
 .wm-multi-panel .live-task-card {
   gap: 7px;
-  padding: 10px 0;
-  border: none;
-  border-radius: 0;
-  background: transparent;
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--text-primary) 10%, transparent);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--text-primary) 3.5%, var(--surface-panel));
+  transition:
+    border-color var(--dur-instant) var(--ease-fast),
+    background-color var(--dur-instant) var(--ease-fast),
+    box-shadow var(--dur-instant) var(--ease-fast);
+}
+
+.wm-multi-panel .live-task-card.is-clickable {
+  cursor: pointer;
+}
+
+.wm-multi-panel .live-task-card.is-clickable:hover {
+  border-color: var(--accent-primary-border);
+  background: color-mix(in srgb, var(--accent-primary) 6%, var(--surface-panel));
+}
+
+.wm-multi-panel .live-task-card.is-host-current {
+  border-color: color-mix(in srgb, var(--accent-primary) 34%, transparent);
+}
+
+.wm-multi-panel .live-task-card:not(.is-clickable) .live-task-title {
+  cursor: default;
+}
+
+.wm-multi-panel .live-task-card:not(.is-clickable) .live-task-title:hover {
+  color: var(--text-primary);
 }
 
 .wm-multi-panel .live-task-header {
@@ -10328,18 +10504,6 @@ html[data-standalone="true"] .app-shell {
 
 .wm-multi-panel .live-task-meta-row[hidden] {
   display: none !important;
-}
-
-.wm-multi-panel .live-task-card:first-child {
-  padding-top: 9px;
-}
-
-.wm-multi-panel .live-task-card:last-child {
-  padding-bottom: 0;
-}
-
-.wm-multi-panel .live-task-card + .live-task-card {
-  border-top: 1px solid var(--border-hairline);
 }
 
 .wm-multi-empty {
@@ -11580,11 +11744,6 @@ html[data-standalone="true"][data-modern-ui="true"] .app-shell {
   padding-bottom: 4px;
 }
 
-[data-modern-ui="true"].wm-multi-panel .live-task-card + .live-task-card,
-:host([data-modern-ui="true"]) .wm-multi-panel .live-task-card + .live-task-card {
-  border: none;
-}
-
 [data-modern-ui="true"].wm-multi-panel,
 :host([data-modern-ui="true"]) .wm-multi-panel {
   background: var(--modern-surface-card);
@@ -11592,25 +11751,28 @@ html[data-standalone="true"][data-modern-ui="true"] .app-shell {
 
 [data-modern-ui="true"].wm-multi-panel .live-activity-list,
 :host([data-modern-ui="true"]) .wm-multi-panel .live-activity-list {
-  gap: 2px;
+  gap: 8px;
+  padding-top: 8px;
 }
 
 [data-modern-ui="true"].wm-multi-panel .live-task-card,
 :host([data-modern-ui="true"]) .wm-multi-panel .live-task-card {
-  padding: 8px 0;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
+  padding: 10px 12px;
+  border-radius: var(--modern-radius-md, 10px);
+  border: 1px solid var(--modern-border-subtle, var(--border-hairline));
+  background: color-mix(in srgb, var(--text-primary) 3.5%, var(--modern-surface-elevated, var(--surface-panel)));
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
 }
 
-[data-modern-ui="true"].wm-multi-panel .live-task-card:first-child,
-:host([data-modern-ui="true"]) .wm-multi-panel .live-task-card:first-child {
-  padding-top: 8px;
+[data-modern-ui="true"].wm-multi-panel .live-task-card.is-clickable:hover,
+:host([data-modern-ui="true"]) .wm-multi-panel .live-task-card.is-clickable:hover {
+  border-color: var(--accent-primary-border);
+  background: color-mix(in srgb, var(--accent-primary) 6%, var(--modern-surface-elevated, var(--surface-panel)));
 }
 
-[data-modern-ui="true"].wm-multi-panel .live-task-card:last-child,
-:host([data-modern-ui="true"]) .wm-multi-panel .live-task-card:last-child {
-  padding-bottom: 0;
+[data-modern-ui="true"].wm-multi-panel .live-task-card.is-host-current,
+:host([data-modern-ui="true"]) .wm-multi-panel .live-task-card.is-host-current {
+  border-color: color-mix(in srgb, var(--accent-primary) 36%, transparent);
 }
 
 :host([data-modern-ui="true"]) .wm-cap-slot,

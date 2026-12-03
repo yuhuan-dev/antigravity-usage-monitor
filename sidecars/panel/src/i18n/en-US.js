@@ -133,6 +133,14 @@ export const I18N_MESSAGES_EN_US = Object.freeze({
   'multi.metaMainOnly': '{main} sessions active',
   'multi.hereTag': 'Here',
   'multi.inspectSessionTitle': 'Inspect session in monitor: {title}',
+  'multi.openInHostTitle': 'Open session in Antigravity: {title}',
+  'multi.openInHostCurrent': 'This session is already open in this window',
+  'multi.openInHostFailed': 'Could not jump to this session. Open it from the conversation list instead.',
+  'capsule.hoverActions': 'Quick view actions',
+  'capsule.hoverOpenView': 'Open {view}',
+  'capsule.hoverRefresh': 'Refresh now',
+  'capsule.hoverPin': 'Pin quick view (click outside or press Esc to close)',
+  'capsule.hoverUnpin': 'Unpin',
 
   // Live Overview & Widgets
   'module.metrics': 'Live Metrics',

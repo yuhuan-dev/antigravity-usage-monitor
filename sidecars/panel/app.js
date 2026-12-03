@@ -1949,6 +1949,16 @@ shield:[
 {tag: 'path',attrs:{d: 'M8 2L3 4v3.8c0 3.1 2.1 5.3 5 6.2 2.9-.9 5-3.1 5-6.2V4L8 2z'}},
 {tag: 'path',attrs:{d: 'M6 8l1.4 1.4L10.3 6.5'}},
 ],
+'open-external':[
+{tag: 'path',attrs:{d: 'M6.6 3.6H4.2a1.6 1.6 0 0 0-1.6 1.6v6.6a1.6 1.6 0 0 0 1.6 1.6h6.6a1.6 1.6 0 0 0 1.6-1.6V9.4'}},
+{tag: 'path',attrs:{d: 'M9.4 2.6h4v4'}},
+{tag: 'path',attrs:{d: 'M13.4 2.6L7.6 8.4'}},
+],
+pin:[
+{tag: 'path',attrs:{d: 'M9.4 2.4l4.2 4.2'}},
+{tag: 'path',attrs:{d: 'M10.3 3.3L7 6.6l-2.9-.2-1 1 5.5 5.5 1-1L9.4 9l3.3-3.3'}},
+{tag: 'path',attrs:{d: 'M5.9 10.1L2.6 13.4'}},
+],
 database:[
 {tag: 'ellipse',attrs:{cx: '8',cy: '4',rx: '5',ry: '1.8'}},
 {tag: 'path',attrs:{d: 'M3 4v8c0 1 2.24 1.8 5 1.8s5-.8 5-1.8V4'}},
@@ -2235,6 +2245,14 @@ const I18N_MESSAGES_ZH_CN = Object.freeze({
 'multi.metaMainOnly': '{main} 个会话运行中',
 'multi.hereTag': '本窗',
 'multi.inspectSessionTitle': '点击在监控面板中检视会话：{title}',
+'multi.openInHostTitle': '在 Antigravity 中打开会话：{title}',
+'multi.openInHostCurrent': '当前窗口已打开该会话',
+'multi.openInHostFailed': '未能跳转到该会话，请在左侧会话列表中打开',
+'capsule.hoverActions': '速览卡操作',
+'capsule.hoverOpenView': '打开{view}',
+'capsule.hoverRefresh': '立即刷新数据',
+'capsule.hoverPin': '固定速览卡（点击外部或按 Esc 关闭）',
+'capsule.hoverUnpin': '取消固定',
 
 'module.metrics': '实时指标',
 'module.context': '上下文窗口',
@@ -3574,6 +3592,14 @@ const I18N_MESSAGES_ZH_TW = Object.freeze({
 "multi.metaMainOnly": "{main} 個工作階段執行中",
 "multi.hereTag": "本窗",
 "multi.inspectSessionTitle": "點擊在監控面板中檢視工作階段：{title}",
+"multi.openInHostTitle": "在 Antigravity 中開啟工作階段：{title}",
+"multi.openInHostCurrent": "目前視窗已開啟該工作階段",
+"multi.openInHostFailed": "無法跳轉到該工作階段，請在左側工作階段清單中開啟",
+"capsule.hoverActions": "速覽卡操作",
+"capsule.hoverOpenView": "開啟{view}",
+"capsule.hoverRefresh": "立即重新整理資料",
+"capsule.hoverPin": "釘選速覽卡（點擊外部或按 Esc 關閉）",
+"capsule.hoverUnpin": "取消釘選",
 "module.metrics": "即時指標",
 "module.context": "上下文視窗",
 "module.quotas": "可用額度",
@@ -4898,6 +4924,14 @@ const I18N_MESSAGES_EN_US = Object.freeze({
 'multi.metaMainOnly': '{main} sessions active',
 'multi.hereTag': 'Here',
 'multi.inspectSessionTitle': 'Inspect session in monitor: {title}',
+'multi.openInHostTitle': 'Open session in Antigravity: {title}',
+'multi.openInHostCurrent': 'This session is already open in this window',
+'multi.openInHostFailed': 'Could not jump to this session. Open it from the conversation list instead.',
+'capsule.hoverActions': 'Quick view actions',
+'capsule.hoverOpenView': 'Open {view}',
+'capsule.hoverRefresh': 'Refresh now',
+'capsule.hoverPin': 'Pin quick view (click outside or press Esc to close)',
+'capsule.hoverUnpin': 'Unpin',
 
 'module.metrics': 'Live Metrics',
 'module.context': 'Context Window',
@@ -6237,6 +6271,14 @@ const I18N_MESSAGES_JA_JP = Object.freeze({
 "multi.metaMainOnly": "{main} セッション実行中",
 "multi.hereTag": "現在",
 "multi.inspectSessionTitle": "モニターでセッションを確認：{title}",
+"multi.openInHostTitle": "Antigravity でセッションを開く：{title}",
+"multi.openInHostCurrent": "このセッションは現在のウィンドウで開いています",
+"multi.openInHostFailed": "セッションへ移動できませんでした。会話リストから開いてください。",
+"capsule.hoverActions": "クイックビューの操作",
+"capsule.hoverOpenView": "{view}を開く",
+"capsule.hoverRefresh": "今すぐ更新",
+"capsule.hoverPin": "クイックビューを固定（外側をクリックまたは Esc で閉じる）",
+"capsule.hoverUnpin": "固定を解除",
 "module.metrics": "ライブ指標",
 "module.context": "コンテキストウィンドウ",
 "module.quotas": "利用可能クォータ",
@@ -7556,6 +7598,14 @@ const I18N_MESSAGES_KO_KR = Object.freeze({
 "multi.metaMainOnly": "{main}개 세션 실행 중",
 "multi.hereTag": "현재 창",
 "multi.inspectSessionTitle": "모니터에서 세션 살펴보기: {title}",
+"multi.openInHostTitle": "Antigravity에서 세션 열기: {title}",
+"multi.openInHostCurrent": "이 세션은 현재 창에 이미 열려 있습니다",
+"multi.openInHostFailed": "세션으로 이동하지 못했습니다. 대화 목록에서 열어 주세요.",
+"capsule.hoverActions": "빠른 보기 작업",
+"capsule.hoverOpenView": "{view} 열기",
+"capsule.hoverRefresh": "지금 새로고침",
+"capsule.hoverPin": "빠른 보기 고정(바깥쪽 클릭 또는 Esc로 닫기)",
+"capsule.hoverUnpin": "고정 해제",
 "module.metrics": "실시간 지표",
 "module.context": "컨텍스트 창",
 "module.quotas": "사용 가능한 할당량",
@@ -8875,6 +8925,14 @@ const I18N_MESSAGES_DE_DE = Object.freeze({
 "multi.metaMainOnly": "{main} Sitzungen aktiv",
 "multi.hereTag": "Hier",
 "multi.inspectSessionTitle": "Sitzung im Monitor prüfen: {title}",
+"multi.openInHostTitle": "Sitzung in Antigravity öffnen: {title}",
+"multi.openInHostCurrent": "Diese Sitzung ist in diesem Fenster bereits geöffnet",
+"multi.openInHostFailed": "Sprung zur Sitzung fehlgeschlagen. Bitte über die Unterhaltungsliste öffnen.",
+"capsule.hoverActions": "Aktionen der Schnellansicht",
+"capsule.hoverOpenView": "{view} öffnen",
+"capsule.hoverRefresh": "Jetzt aktualisieren",
+"capsule.hoverPin": "Schnellansicht fixieren (Klick außerhalb oder Esc schließt)",
+"capsule.hoverUnpin": "Fixierung lösen",
 "module.metrics": "Live-Metriken",
 "module.context": "Kontextfenster",
 "module.quotas": "Verfügbare Kontingente",
@@ -10194,6 +10252,14 @@ const I18N_MESSAGES_FR_FR = Object.freeze({
 "multi.metaMainOnly": "{main} sessions actives",
 "multi.hereTag": "Ici",
 "multi.inspectSessionTitle": "Inspecter la session dans le moniteur : {title}",
+"multi.openInHostTitle": "Ouvrir la session dans Antigravity : {title}",
+"multi.openInHostCurrent": "Cette session est déjà ouverte dans cette fenêtre",
+"multi.openInHostFailed": "Impossible d’ouvrir cette session. Ouvrez-la depuis la liste des conversations.",
+"capsule.hoverActions": "Actions de l’aperçu rapide",
+"capsule.hoverOpenView": "Ouvrir {view}",
+"capsule.hoverRefresh": "Actualiser maintenant",
+"capsule.hoverPin": "Épingler l’aperçu rapide (clic à l’extérieur ou Échap pour fermer)",
+"capsule.hoverUnpin": "Désépingler",
 "module.metrics": "Métriques en direct",
 "module.context": "Fenêtre de contexte",
 "module.quotas": "Quotas disponibles",
@@ -11518,6 +11584,14 @@ const I18N_MESSAGES_VI_VN = Object.freeze({
 'multi.metaMainOnly': '{main} phiên đang chạy',
 'multi.hereTag': 'Tại đây',
 'multi.inspectSessionTitle': 'Xem phiên trong trình giám sát: {title}',
+'multi.openInHostTitle': 'Mở phiên trong Antigravity: {title}',
+'multi.openInHostCurrent': 'Phiên này đang mở trong cửa sổ hiện tại',
+'multi.openInHostFailed': 'Không thể chuyển đến phiên này. Hãy mở từ danh sách hội thoại.',
+'capsule.hoverActions': 'Thao tác xem nhanh',
+'capsule.hoverOpenView': 'Mở {view}',
+'capsule.hoverRefresh': 'Làm mới ngay',
+'capsule.hoverPin': 'Ghim xem nhanh (bấm ra ngoài hoặc nhấn Esc để đóng)',
+'capsule.hoverUnpin': 'Bỏ ghim',
 
 'module.metrics': 'Chỉ số trực tiếp',
 'module.context': 'Cửa sổ Context',
@@ -12862,6 +12936,14 @@ const I18N_MESSAGES_RU_RU = Object.freeze({
 'multi.metaMainOnly': 'Активных сессий: {main}',
 'multi.hereTag': 'Здесь',
 'multi.inspectSessionTitle': 'Открыть сессию в мониторе: {title}',
+'multi.openInHostTitle': 'Открыть сессию в Antigravity: {title}',
+'multi.openInHostCurrent': 'Эта сессия уже открыта в этом окне',
+'multi.openInHostFailed': 'Не удалось перейти к сессии. Откройте её из списка бесед.',
+'capsule.hoverActions': 'Действия быстрого обзора',
+'capsule.hoverOpenView': 'Открыть: {view}',
+'capsule.hoverRefresh': 'Обновить сейчас',
+'capsule.hoverPin': 'Закрепить быстрый обзор (клик снаружи или Esc закрывает)',
+'capsule.hoverUnpin': 'Открепить',
 
 'module.metrics': 'Живые метрики',
 'module.context': 'Окно контекста',
@@ -23691,6 +23773,184 @@ return /\b(?:mac|darwin)\b|macintosh|mac\s*os/i.test(ua);
 return false;
 }
 return { extractHostRouteCascadeId, telemetryStore, clearConsumptionRangeCache, clearConversationViewCache, CLIENT_TOPBAR_SLOT_KEYS, DEFAULT_CLIENT_TOPBAR_SLOTS, CLIENT_TOPBAR_MULTI_SESSION_MODES, DEFAULT_CLIENT_TOPBAR_MULTI_SESSION_MODE, DEFAULT_CLIENT_CONTEXT_AGENT_MODE, CLIENT_CLI_STATUSLINE_PRESETS, DEFAULT_CLIENT_CLI_STATUSLINE_SLOTS, CLIENT_OVERVIEW_MODULE_KEYS, DEFAULT_CLIENT_OVERVIEW_MODULES, DEFAULT_CLIENT_HOVER_MODULES, DEFAULT_CLIENT_HOVER_SYNC_OVERVIEW_METRICS, DEFAULT_CLIENT_HOVER_METRIC_STYLE, DEFAULT_CLIENT_HOVER_METRIC_ROWS, DEFAULT_CLIENT_HOVER_METRIC_SIZES, DEFAULT_CLIENT_HOVER_METRIC_TEXT_MODE, DEFAULT_CLIENT_HOVER_METRICS, DEFAULT_CLIENT_OVERVIEW_METRIC_STYLE, DEFAULT_CLIENT_OVERVIEW_METRIC_ROWS, DEFAULT_CLIENT_OVERVIEW_METRIC_SIZES, DEFAULT_CLIENT_OVERVIEW_METRIC_TEXT_MODE, DEFAULT_CLIENT_METRIC_ROWS, DEFAULT_CLIENT_METRIC_TEXT_MODE, CLIENT_METRIC_GRID_COLS, CLIENT_METRIC_GRID_ROWS, CLIENT_METRIC_CARD_SIZES, CLIENT_METRIC_TEXT_MODES, MAX_CLIENT_OVERVIEW_METRICS, MAX_CLIENT_LARGE_METRIC_SLOTS, CLIENT_OVERVIEW_METRIC_KEYS, DEFAULT_CLIENT_OVERVIEW_METRICS, CLIENT_STEP_COLUMN_KEYS, DEFAULT_CLIENT_STEP_COLUMNS, DEFAULT_CLIENT_STEP_TOKEN_COMBO_FORMAT, MIN_CLIENT_POPOVER_WIDTH, MAX_CLIENT_POPOVER_WIDTH, DEFAULT_CLIENT_POPOVER_WIDTH, DEFAULT_CLIENT_QUOTA_DISPLAY_MODE, parseClientStepTokenComboSegments, normalizeClientStepTokenComboFormat, normalizeClientPopoverWidthMode, normalizeClientPopoverWidth, normalizeClientModelDisplayMode, normalizeClientTopbarSlots, normalizeClientTopbarMultiSessionMode, isClientTopbarMultiSessionVisible, normalizeClientContextAgentMode, normalizeClientQuotaDisplayMode, normalizeClientExperimentalQuotaReservation, normalizeClientAccountQuotaRefreshMinutes, normalizeClientCliStatusLineSlots, getDefaultCtxInspectorAgentId, resolveOverlayCtxInspectorAgentId, resolveEffectiveClientCliStatusLineSlots, normalizeClientHoverModules, normalizeClientHoverSyncOverviewMetrics, normalizeClientHoverMetricStyle, normalizeClientHoverMetricRows, normalizeClientHoverMetricSizes, normalizeClientHoverMetricTextMode, normalizeClientHoverMetrics, normalizeClientOverviewModules, normalizeClientOverviewMetricStyle, normalizeClientOverviewMetricRows, normalizeClientOverviewMetricSizes, normalizeClientOverviewMetricTextMode, normalizeClientOverviewMetrics, normalizeClientMetricCardSize, normalizeClientMetricCardSizes, normalizeClientMetricGridRows, normalizeClientMetricTextMode, deriveClientMetricCardStyle, packClientMetricBentoLayout, resolveEffectiveClientMetricMatrixConfig, normalizeClientStepColumns, normalizeClientUpdateMode, normalizeClientWindowMountMode, normalizeClientVsCodeMountMode, normalizeClientDisplayCurrency, isEquivalentTelemetry, resetTelemetryForEndpointSwitch, fetchTelemetry, selectConversation, selectConsumptionTimeRange, selectConsumptionCyclePool, prefetchConsumptionPresets, saveSettingsPatch, saveModelContextWindow, resetAllSettings, rebuildTrajectoryCache, triggerCloudSync, triggerFxSync, normalizeClientAutoConfigureLaunch, normalizeClientEnableRemoteSshTelemetry, triggerBridgeHostRelaunch, triggerCliStatusLineAction, fetchSessionMigrationCatalog, fetchQuotaReservationLog, executeSessionMigration, fetchLocalSessionsList, fetchSessionCleanupPreview, deleteLocalSessionsAction, redactLocalLedgerPrivacy, revealLocalSessionPathAction, triggerPluginUpdate, startAsyncTelemetryLoop, stopAsyncTelemetryLoop, resolveHostRouteMatch, resolveScopedConversation, isMacHostPlatform };
+})();
+
+// --- src/core/hostNavigation.js ---
+const { canNavigateHostConversation, navigateHostToConversation } = (() => {
+const HOST_CASCADE_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const HOST_CONVERSATION_HREF_RE = /\/c\/([0-9a-f-]{36})(?:[/?#]|$)/i;
+const HOST_ROW_SELECTOR = '[data-testid^="conversation-row-"][data-cascade-id]';
+const HOST_SIDEBAR_ROW_TESTID = 'conversation-row-sidebar';
+
+const HOST_TRANSIENT_SEARCH_PARAMS =['q','focused','tab','skipBattleRedirect'];
+const HOST_ROUTE_POLL_MS = 40;
+
+const HOST_LINK_SETTLE_MS = 1200;
+const HOST_HISTORY_SETTLE_MS = 2500;
+function normalizeHostCascadeId(raw){
+const id = String(raw || '').trim();
+return HOST_CASCADE_UUID_RE.test(id)? id : '';
+}
+function readHostRouteLower(){
+try{
+return String(extractHostRouteCascadeId()|| '').trim().toLowerCase();
+} catch{
+return '';
+}
+}
+
+function canNavigateHostConversation(){
+if(typeof window === 'undefined' || typeof document === 'undefined')return false;
+if(!isWindowOverlayMode())return false;
+try{
+if(!/^https?:$/i.test(String(window.location?.protocol || '')))return false;
+if(typeof document.querySelector === 'function' && document.querySelector('.monaco-workbench')){
+return false;
+}
+return typeof window.history?.pushState === 'function';
+} catch{
+return false;
+}
+}
+function findHostConversationActivator(idLower){
+if(typeof document.querySelectorAll !== 'function')return null;
+let fallbackRowTarget = null;
+try{
+for(const row of document.querySelectorAll(HOST_ROW_SELECTOR)){
+const rowId = String(row?.getAttribute?.('data-cascade-id')|| '').trim().toLowerCase();
+if(rowId !== idLower)continue;
+const target = row.querySelector?.('a[href]')|| row;
+if(row.getAttribute?.('data-testid')=== HOST_SIDEBAR_ROW_TESTID)return target;
+fallbackRowTarget = fallbackRowTarget || target;
+}
+} catch{
+
+}
+if(fallbackRowTarget)return fallbackRowTarget;
+try{
+for(const link of document.querySelectorAll('a[href*="/c/"]')){
+const rawHref = String(link?.getAttribute?.('href')|| '');
+const m = rawHref.match(HOST_CONVERSATION_HREF_RE);
+if(!m || m[1].toLowerCase()!== idLower)continue;
+const isSameOrigin =
+(rawHref.startsWith('/')&& !rawHref.startsWith('//'))||
+(Boolean(link.origin)&& link.origin === window.location?.origin);
+if(!isSameOrigin)continue;
+const linkTarget = String(link.getAttribute?.('target')|| '').trim();
+if(linkTarget && linkTarget !== '_self')continue;
+if(link.hasAttribute?.('download'))continue;
+return link;
+}
+} catch{
+
+}
+return null;
+}
+function activateHostElement(el){
+try{
+if(typeof el.click === 'function'){
+el.click();
+return true;
+}
+if(typeof el.dispatchEvent === 'function' && typeof MouseEvent === 'function'){
+el.dispatchEvent(new MouseEvent('click',{bubbles: true,cancelable: true,view: window}));
+return true;
+}
+} catch{
+
+}
+return false;
+}
+function waitForHostRoute(idLower,timeoutMs){
+return new Promise((resolve)=>{
+const deadline = Date.now()+ timeoutMs;
+const check =()=>{
+if(readHostRouteLower()=== idLower){
+resolve(true);
+} else if(Date.now()>= deadline){
+resolve(false);
+} else{
+setTimeout(check,HOST_ROUTE_POLL_MS);
+}
+};
+check();
+});
+}
+function buildHostConversationUrl(cascadeId){
+let qs = '';
+try{
+const params = new URLSearchParams(String(window.location?.search || ''));
+for(const key of HOST_TRANSIENT_SEARCH_PARAMS)params.delete(key);
+qs = params.toString();
+} catch{
+qs = '';
+}
+return `/c/${cascadeId}${qs ? `?${qs}` : ''}`;
+}
+function buildHostHistoryState(){
+const cur = window.history.state;
+const key = Math.random().toString(36).slice(2,9);
+if(cur && typeof cur === 'object'){
+if(cur.__TSR_key !== undefined || cur.__TSR_index !== undefined){
+return{
+routerPatchesHistory: true,
+state:{__TSR_index:(Number(cur.__TSR_index)|| 0)+ 1,key,__TSR_key: key},
+};
+}
+if(Number.isInteger(cur.idx)){
+return{routerPatchesHistory: false,state:{usr: null,key,idx: cur.idx + 1}};
+}
+}
+return{routerPatchesHistory: false,state: null};
+}
+
+function isHostUrlRouted(){
+const search = String(window.location?.search || '');
+const isExtView =
+readInjectedWindowBridge()?.isIdeChatFrame === true ||
+/[?&]extension(?:View|Variant)=/i.test(search);
+if(!isExtView)return true;
+const m = String(window.location?.pathname || '').match(/^\/c\/([0-9a-f-]{36})(?:\/|$)/i);
+return Boolean(m && m[1].toLowerCase()=== readHostRouteLower());
+}
+function pushHostConversationRoute(cascadeId){
+if(!isHostUrlRouted())return false;
+try{
+const{state,routerPatchesHistory} = buildHostHistoryState();
+window.history.pushState(state,'',buildHostConversationUrl(cascadeId));
+if(
+!routerPatchesHistory &&
+typeof window.dispatchEvent === 'function' &&
+typeof PopStateEvent === 'function'
+){
+window.dispatchEvent(new PopStateEvent('popstate',{state}));
+}
+return true;
+} catch{
+return false;
+}
+}
+
+async function navigateHostToConversation(rawCascadeId){
+const cascadeId = normalizeHostCascadeId(rawCascadeId);
+if(!cascadeId)return{ok: false,method: '',reason: 'invalid'};
+if(!canNavigateHostConversation())return{ok: false,method: '',reason: 'unsupported'};
+const idLower = cascadeId.toLowerCase();
+if(readHostRouteLower()=== idLower)return{ok: true,method: 'current'};
+const activator = findHostConversationActivator(idLower);
+if(activator && activateHostElement(activator)){
+if(await waitForHostRoute(idLower,HOST_LINK_SETTLE_MS)){
+return{ok: true,method: 'link'};
+}
+}
+if(pushHostConversationRoute(cascadeId)){
+if(await waitForHostRoute(idLower,HOST_HISTORY_SETTLE_MS)){
+return{ok: true,method: 'history'};
+}
+}
+return{ok: false,method: '',reason: 'unconfirmed'};
+}
+return { canNavigateHostConversation, navigateHostToConversation };
 })();
 
 // --- src/components/ui/TopLongPillNav.js ---
@@ -36408,6 +36668,12 @@ const defaultExpandRunningSubs = Boolean(props.defaultExpandRunningSubs);
 const showSessionExtras = Boolean(props.showSessionExtras);
 const onSelectSession =
 typeof props.onSelectSession === 'function' ? props.onSelectSession : null;
+const onOpenHostSession =
+typeof props.onOpenHostSession === 'function' ? props.onOpenHostSession : null;
+const canOpenHostSession =
+typeof props.canOpenHostSession === 'function' ? props.canOpenHostSession :()=> true;
+const hasHostJump = showSessionExtras && interactive && !preview && Boolean(onOpenHostSession);
+const hasMonitorInspect = showSessionExtras && interactive && !preview && Boolean(onSelectSession);
 const onLayoutChange =
 typeof props.onLayoutChange === 'function' ? props.onLayoutChange : null;
 const getCtxAgentId =
@@ -36511,6 +36777,30 @@ host.style.overflow = '';
 host.style.transition = '';
 }
 }
+async function runHostJump(refs,cascadeId,convTitle){
+const btn = refs.jumpBtn;
+if(!btn || btn.classList.contains('is-pending'))return;
+clearTimeout(refs.jumpFeedbackTimer);
+patchClasses(btn,{'is-pending': true,'is-failed': false});
+let ok = false;
+try{
+ok =(await onOpenHostSession(cascadeId))!== false;
+} catch{
+ok = false;
+}
+patchClasses(btn,{'is-pending': false,'is-failed': !ok});
+if(ok)return;
+const failLabel = t('multi.openInHostFailed');
+patchAttr(btn,'title',failLabel);
+patchAttr(btn,'aria-label',failLabel);
+refs.jumpFeedbackTimer = setTimeout(()=>{
+refs.jumpFeedbackTimer = null;
+patchClasses(btn,{'is-failed': false});
+const label = t('multi.openInHostTitle',{title: convTitle});
+patchAttr(btn,'title',label);
+patchAttr(btn,'aria-label',label);
+},2600);
+}
 function createLiveTaskCard(){
 const dotIcon = createSvgIcon('dot',{size: 11});
 patchClasses(dotIcon,{'is-pulsing': true});
@@ -36554,6 +36844,38 @@ const elapsedEl = h('span',{
 className: 'live-activity-elapsed text-mono',
 text: '0s',
 });
+const jumpBtn = hasHostJump
+? h(
+'button',
+{
+type: 'button',
+className: 'live-task-action live-task-jump',
+hidden: true,
+
+onMousedown:(e)=> e.preventDefault(),
+},
+[createSvgIcon('open-external',{size: 15})]
+)
+: null;
+const inspectBtn = hasMonitorInspect
+? h(
+'button',
+{
+type: 'button',
+className: 'live-task-action live-task-inspect',
+hidden: true,
+onMousedown:(e)=> e.preventDefault(),
+},
+[createSvgIcon('chart-bar',{size: 15})]
+)
+: null;
+const actionGroupEl =
+jumpBtn || inspectBtn
+? h('div',{className: 'live-task-actions'},[
+...(jumpBtn ?[jumpBtn]:[]),
+...(inspectBtn ?[inspectBtn]:[]),
+])
+: null;
 const headerEl = h('div',{className: 'live-task-header'},[
 h('div',{className: 'live-task-title-wrap'},[
 dotWrap,
@@ -36563,7 +36885,9 @@ titleEl,
 h(
 'div',
 {className: 'live-task-header-right'},
-showSessionExtras ?[elapsedEl]:[subToggleBtn,elapsedEl]
+showSessionExtras
+?[elapsedEl,...(actionGroupEl ?[actionGroupEl]:[])]
+:[subToggleBtn,elapsedEl]
 ),
 ]);
 const metaRowEl = showSessionExtras
@@ -36651,6 +36975,9 @@ subToggleBtn,
 subToggleLabel,
 subToggleChevron,
 elapsedEl,
+jumpBtn,
+inspectBtn,
+jumpFeedbackTimer: null,
 mainBadge,
 mainPhase,
 mainProgress,
@@ -36737,6 +37064,7 @@ stopLiveTicker();
 patchKeyedList(liveActivityBar,[],{
 destroyRow:(refs)=>{
 clearSubExpandAnim(refs);
+clearTimeout(refs?.jumpFeedbackTimer);
 refs?.subScroll?.destroy?.();
 },
 });
@@ -36774,6 +37102,9 @@ Boolean(hostRouteLower)&&
 (item.subagents ||[]).some(
 (s)=> String(s?.cascadeId || '').toLowerCase()=== hostRouteLower
 ));
+const jumpSig = hasHostJump
+? `${canOpenHostSession(item.cascadeId)? 1 : 0}${String(item.cascadeId || '').toLowerCase()=== hostRouteLower ? 1 : 0}`
+: '';
 const stepsSig = getTaskStepsSignature(item.mainActivity?.taskSteps);
 const isStepsExp = Boolean(manualStepsExpandMap.get(item.cascadeId));
 const subSig =(item.subagents ||[])
@@ -36782,7 +37113,7 @@ const subSig =(item.subagents ||[])
 `${s.cascadeId}:${s.isRunning}:${s.swarmState || ''}:${s.stepCount}:${s.liveActivity?.signature || ''}:${s.liveActivity?.startedAtMs || 0}`
 )
 .join('|');
-return `${locale}:${item.cascadeId}:${item.title}:${isHere}:${item.isMainRunning}:${item.subagentCount}:${item.swarmCount || 0}:${item.runningSubagentCount}:${isExp}:${isStepsExp}:${stepsSig}:${item.latestTokPerSec ?? ''}:${item.contextUsedPct ?? ''}:${item.mainActivity?.signature || ''}:${item.mainActivity?.startedAtMs || 0}:${subSig}`;
+return `${locale}:${item.cascadeId}:${item.title}:${isHere}:${jumpSig}:${item.isMainRunning}:${item.subagentCount}:${item.swarmCount || 0}:${item.runningSubagentCount}:${isExp}:${isStepsExp}:${stepsSig}:${item.latestTokPerSec ?? ''}:${item.contextUsedPct ?? ''}:${item.mainActivity?.signature || ''}:${item.mainActivity?.startedAtMs || 0}:${subSig}`;
 },
 createRow: createLiveTaskCard,
 updateRow:(refs,item)=>{
@@ -36804,7 +37135,39 @@ patchClasses(refs.cardEl,{
 patchClasses(refs.dotIcon,{'is-pulsing': true});
 const convTitle = item.title || item.cascadeId?.slice(0,8)|| t('live.currentSession');
 patchText(refs.titleEl,convTitle);
+const jumpId = String(item.cascadeId || '');
+const isHostCurrent = Boolean(hostRouteLower)&& jumpId.toLowerCase()=== hostRouteLower;
+const canJump = hasHostJump && jumpId !== 'current' && Boolean(canOpenHostSession(jumpId));
 if(interactive && !preview){
+if(hasHostJump){
+const cardTitle = canJump
+? isHostCurrent
+? t('multi.openInHostCurrent')
+: t('multi.openInHostTitle',{title: convTitle})
+: onSelectSession
+? t('multi.inspectSessionTitle',{title: convTitle})
+: '';
+const canClickCard =(canJump && !isHostCurrent)||(!canJump && Boolean(onSelectSession));
+patchClasses(refs.cardEl,{
+'is-clickable': canClickCard,
+'is-host-current': isHostCurrent,
+});
+patchAttr(refs.cardEl,'title',cardTitle || null);
+patchAttr(refs.titleEl,'title',cardTitle || null);
+refs.cardEl.onclick =(e)=>{
+e?.stopPropagation?.();
+if(canJump){
+if(!isHostCurrent){
+void runHostJump(refs,jumpId,convTitle);
+}
+return;
+}
+if(onSelectSession){
+onSelectSession(item.cascadeId);
+}
+};
+refs.titleEl.onclick = null;
+} else{
 patchAttr(
 refs.titleEl,
 'title',
@@ -36819,6 +37182,39 @@ onSelectSession(item.cascadeId);
 } else if(item.cascadeId && item.cascadeId !== 'current'){
 uiStore.setState({selectedAgentScope: 'all',ctxInspectorAgentId: 'auto'});
 void selectConversation(item.cascadeId);
+}
+};
+}
+}
+if(refs.jumpBtn){
+patchAttr(refs.jumpBtn,'hidden',!canJump);
+patchClasses(refs.jumpBtn,{'is-current': isHostCurrent});
+patchAttr(refs.jumpBtn,'aria-disabled',isHostCurrent ? 'true' : null);
+if(!refs.jumpBtn.classList.contains('is-failed')){
+const jumpLabel = isHostCurrent
+? t('multi.openInHostCurrent')
+: t('multi.openInHostTitle',{title: convTitle});
+patchAttr(refs.jumpBtn,'title',jumpLabel);
+patchAttr(refs.jumpBtn,'aria-label',jumpLabel);
+}
+refs.jumpBtn.onclick =(e)=>{
+e?.stopPropagation?.();
+e?.preventDefault?.();
+if(isHostCurrent || !canJump)return;
+void runHostJump(refs,jumpId,convTitle);
+};
+}
+if(refs.inspectBtn){
+const canInspect = Boolean(onSelectSession);
+patchAttr(refs.inspectBtn,'hidden',!canInspect);
+const inspectLabel = t('multi.inspectSessionTitle',{title: convTitle});
+patchAttr(refs.inspectBtn,'title',inspectLabel);
+patchAttr(refs.inspectBtn,'aria-label',inspectLabel);
+refs.inspectBtn.onclick =(e)=>{
+e?.stopPropagation?.();
+e?.preventDefault?.();
+if(onSelectSession){
+onSelectSession(item.cascadeId);
 }
 };
 }
@@ -37220,6 +37616,7 @@ refs.subScroll.refresh();
 },
 destroyRow:(refs)=>{
 clearSubExpandAnim(refs);
+clearTimeout(refs?.jumpFeedbackTimer);
 refs?.subScroll?.destroy?.();
 },
 });
@@ -37236,6 +37633,7 @@ stopLiveTicker();
 patchKeyedList(liveActivityBar,[],{
 destroyRow:(refs)=>{
 clearSubExpandAnim(refs);
+clearTimeout(refs?.jumpFeedbackTimer);
 refs?.subScroll?.destroy?.();
 },
 });
@@ -58232,11 +58630,15 @@ const POPOVER_BASE_WIDTH = 540;
 const POPOVER_MAX_AUTO_WIDTH = 960;
 const MULTI_PANEL_WIDTH = 522;
 const MULTI_PANEL_EMPTY_WIDTH = 256;
+
+const HOVER_CLOSE_GRACE_MS = 160;
+const HOST_CASCADE_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 function mountWindowOverlay(){
 if(typeof window === 'undefined' || typeof document === 'undefined')return null;
 
 let carryOverTelemetry = null;
 let carryOverTooltipOpen = false;
+let carryOverTooltipPinned = false;
 let carryOverPopoverOpen = false;
 let carryOverMultiHoverOpen = false;
 let carryOverMultiPinnedOpen = false;
@@ -58245,6 +58647,7 @@ try{
 const prevOv = window[WINDOW_OVERLAY_KEY];
 carryOverTelemetry = prevOv?.getTelemetrySnapshot?.()|| null;
 carryOverTooltipOpen = Boolean(prevOv?.isHoverOpen?.());
+carryOverTooltipPinned = Boolean(prevOv?.isHoverPinnedOpen?.());
 carryOverPopoverOpen = Boolean(prevOv?.isOpen?.());
 carryOverMultiHoverOpen = Boolean(prevOv?.isMultiHoverOpen?.());
 carryOverMultiPinnedOpen = Boolean(prevOv?.isMultiPinnedOpen?.());
@@ -58290,6 +58693,7 @@ setI18nLanguage(telemetryStore.getState().telemetry?.settings?.language);
 let disposed = false;
 let popoverOpen = false;
 let tooltipOpen = false;
+let tooltipPinned = false;
 let multiOpen = false;
 let multiPinned = false;
 let hoverLeaveTimer = null;
@@ -58331,6 +58735,57 @@ lastPointerX <= rightBound + 1 &&
 lastPointerY >= r.top - 1 &&
 lastPointerY <= r.bottom + 1
 );
+}
+function isPointerInHoverZone(){
+if(isPointerStillInCapsule())return true;
+if(!tooltipOpen || !hasPointerCoords || document.hidden)return false;
+if(!hoverTipEl.getBoundingClientRect || !capsuleBtn.getBoundingClientRect)return false;
+const tr = hoverTipEl.getBoundingClientRect();
+if(tr.width <= 0 || tr.height <= 0)return false;
+const pad = 6;
+if(
+lastPointerX >= tr.left - pad &&
+lastPointerX <= tr.right + pad &&
+lastPointerY >= tr.top - pad &&
+lastPointerY <= tr.bottom + pad
+){
+return true;
+}
+
+const cr = capsuleBtn.getBoundingClientRect();
+if(cr.width <= 0 || cr.height <= 0)return false;
+const corridorTop = Math.min(cr.bottom,tr.bottom);
+const corridorBottom = Math.max(cr.top,tr.top);
+return(
+corridorBottom > corridorTop &&
+lastPointerX >= Math.min(cr.left,tr.left)- pad &&
+lastPointerX <= Math.max(cr.right,tr.right)+ pad &&
+lastPointerY >= corridorTop - 1 &&
+lastPointerY <= corridorBottom + 1
+);
+}
+function scheduleHoverClose(){
+if(hoverLeaveTimer){
+clearTimeout(hoverLeaveTimer);
+}
+hoverLeaveTimer = setTimeout(()=>{
+hoverLeaveTimer = null;
+if(disposed || popoverOpen || tooltipPinned || !tooltipOpen)return;
+let nativeHover = false;
+try{
+nativeHover = Boolean(
+capsuleBtn.matches?.(':hover')||
+topbarUpdateBtn.matches?.(':hover')||
+hoverTipEl.matches?.(':hover')
+);
+} catch{
+nativeHover = false;
+}
+if(nativeHover || isPointerInHoverZone()){
+return;
+}
+setTooltipOpen(false);
+},HOVER_CLOSE_GRACE_MS);
 }
 function isPointerInMultiZone(){
 if(!hasPointerCoords || document.hidden || multiBtn.hasAttribute('hidden')){
@@ -58399,6 +58854,18 @@ void selectConversation(cascadeId);
 setMultiOpen(false);
 setPopoverOpen(true);
 }
+async function openSessionInHost(cascadeId){
+const res = await navigateHostToConversation(cascadeId);
+if(disposed)return false;
+if(!res.ok)return false;
+syncHostRouteIfChanged();
+if(multiOpen && !multiPinned){
+setMultiOpen(false);
+} else if(multiOpen){
+renderCapsuleTelemetry();
+}
+return true;
+}
 
 const capsuleHost = document.createElement('div');
 capsuleHost.id = CAPSULE_HOST_ID;
@@ -58444,7 +58911,7 @@ if(multiLeaveTimer){
 clearTimeout(multiLeaveTimer);
 multiLeaveTimer = null;
 }
-if(!popoverOpen && !multiPinned){
+if(!popoverOpen && !multiPinned && !tooltipPinned){
 setMultiOpen(true,{pinned: false});
 }
 },
@@ -58542,25 +59009,9 @@ setTooltipOpen(true);
 },
 onMouseleave:(e)=>{
 recordPointerCoords(e);
-if(hoverLeaveTimer){
-clearTimeout(hoverLeaveTimer);
+if(!tooltipPinned){
+scheduleHoverClose();
 }
-hoverLeaveTimer = setTimeout(()=>{
-hoverLeaveTimer = null;
-if(disposed || popoverOpen)return;
-let nativeHover = false;
-try{
-nativeHover = Boolean(
-capsuleBtn.matches?.(':hover')|| topbarUpdateBtn.matches?.(':hover')
-);
-} catch{
-nativeHover = false;
-}
-if(nativeHover || isPointerStillInCapsule()){
-return;
-}
-setTooltipOpen(false);
-},40);
 },
 },
 [topbarUpdateIcon,topbarUpdateLabel]
@@ -58596,25 +59047,9 @@ setTooltipOpen(true);
 },
 onMouseleave:(e)=>{
 recordPointerCoords(e);
-if(hoverLeaveTimer){
-clearTimeout(hoverLeaveTimer);
+if(!tooltipPinned){
+scheduleHoverClose();
 }
-hoverLeaveTimer = setTimeout(()=>{
-hoverLeaveTimer = null;
-if(disposed || popoverOpen)return;
-let nativeHover = false;
-try{
-nativeHover = Boolean(
-capsuleBtn.matches?.(':hover')|| topbarUpdateBtn.matches?.(':hover')
-);
-} catch{
-nativeHover = false;
-}
-if(nativeHover || isPointerStillInCapsule()){
-return;
-}
-setTooltipOpen(false);
-},40);
 },
 },
 [
@@ -58672,13 +59107,174 @@ telemetryStore.getState().telemetry,
 uiStore.getState().ctxInspectorAgentId
 ),
 });
+
+const hoverViewBtns = getViewTabs().map((tab)=>{
+const labelEl = h('span',{className: 'wm-hover-action-label',text: tab.label});
+const btn = h(
+'button',
+{
+type: 'button',
+className: 'wm-hover-action wm-hover-action-view',
+'data-view': tab.value,
+title: t('capsule.hoverOpenView',{view: tab.label}),
+onClick:(e)=>{
+e.stopPropagation();
+uiStore.setState({activeView: tab.value});
+setPopoverOpen(true);
+},
+},
+[createSvgIcon(tab.icon,{size: 12}),labelEl]
+);
+return{value: tab.value,btn,labelEl};
+});
+let hoverJumpTargetId = '';
+let hoverJumpFeedbackTimer = null;
+const hoverJumpBtn = h(
+'button',
+{
+type: 'button',
+className: 'wm-hover-action wm-hover-action-jump',
+hidden: true,
+onClick: async(e)=>{
+e.stopPropagation();
+const targetId = hoverJumpTargetId;
+if(!targetId || hoverJumpBtn.classList.contains('is-busy'))return;
+clearTimeout(hoverJumpFeedbackTimer);
+patchClasses(hoverJumpBtn,{'is-busy': true,'is-failed': false});
+const ok = await openSessionInHost(targetId);
+if(disposed)return;
+patchClasses(hoverJumpBtn,{'is-busy': false,'is-failed': !ok});
+if(ok){
+syncHoverActions();
+return;
+}
+patchAttr(hoverJumpBtn,'title',t('multi.openInHostFailed'));
+hoverJumpFeedbackTimer = setTimeout(()=>{
+hoverJumpFeedbackTimer = null;
+patchClasses(hoverJumpBtn,{'is-failed': false});
+syncHoverActions();
+},2600);
+},
+},
+[createSvgIcon('open-external',{size: 12})]
+);
+const hoverRefreshBtn = h(
+'button',
+{
+type: 'button',
+className: 'wm-hover-action wm-hover-action-refresh',
+title: t('capsule.hoverRefresh'),
+'aria-label': t('capsule.hoverRefresh'),
+onClick: async(e)=>{
+e.stopPropagation();
+if(hoverRefreshBtn.classList.contains('is-busy'))return;
+patchClasses(hoverRefreshBtn,{'is-busy': true});
+try{
+await fetchTelemetry({force: true});
+} catch{
+
+} finally{
+patchClasses(hoverRefreshBtn,{'is-busy': false});
+}
+},
+},
+[createSvgIcon('refresh',{size: 12})]
+);
+const hoverPinBtn = h(
+'button',
+{
+type: 'button',
+className: 'wm-hover-action wm-hover-action-pin',
+title: t('capsule.hoverPin'),
+'aria-label': t('capsule.hoverPin'),
+'aria-pressed': 'false',
+onClick:(e)=>{
+e.stopPropagation();
+setTooltipPinned(!tooltipPinned);
+},
+},
+[createSvgIcon('pin',{size: 12})]
+);
+const hoverActionsEl = h(
+'div',
+{
+className: 'wm-hover-actions',
+role: 'toolbar',
+'aria-label': t('capsule.hoverActions'),
+
+onMousedown:(e)=> e.preventDefault(),
+},
+[
+h(
+'div',
+{className: 'wm-hover-actions-group'},
+hoverViewBtns.map((v)=> v.btn)
+),
+h('div',{className: 'wm-hover-actions-group'},[
+hoverJumpBtn,
+hoverRefreshBtn,
+hoverPinBtn,
+]),
+]
+);
+function syncHoverActions(){
+const tabs = getViewTabs();
+for(const v of hoverViewBtns){
+const label = tabs.find((tab)=> tab.value === v.value)?.label || v.value;
+patchText(v.labelEl,label);
+patchAttr(v.btn,'title',t('capsule.hoverOpenView',{view: label}));
+}
+patchAttr(hoverActionsEl,'aria-label',t('capsule.hoverActions'));
+patchAttr(hoverRefreshBtn,'title',t('capsule.hoverRefresh'));
+patchAttr(hoverRefreshBtn,'aria-label',t('capsule.hoverRefresh'));
+const pinLabel = tooltipPinned ? t('capsule.hoverUnpin'): t('capsule.hoverPin');
+patchAttr(hoverPinBtn,'title',pinLabel);
+patchAttr(hoverPinBtn,'aria-label',pinLabel);
+patchAttr(hoverPinBtn,'aria-pressed',tooltipPinned ? 'true' : 'false');
+patchClasses(hoverPinBtn,{'is-active': tooltipPinned});
+
+const telemetry = telemetryStore.getState().telemetry;
+const activeConv = telemetry?.activeConversation || null;
+const activeId = String(activeConv?.cascadeId || '').trim();
+const routeId = String(extractHostRouteCascadeId()|| '').trim();
+const routeMatch = routeId ? resolveHostRouteMatch(telemetry,routeId): null;
+const routeBelongsToActive =
+Boolean(routeId)&&
+(routeId.toLowerCase()=== activeId.toLowerCase()||
+(Boolean(routeMatch?.isChildRoute)&&
+String(routeMatch?.rootConv?.cascadeId || '').toLowerCase()=== activeId.toLowerCase()));
+const canJump =
+HOST_CASCADE_UUID_RE.test(activeId)&& !routeBelongsToActive && canNavigateHostConversation();
+hoverJumpTargetId = canJump ? activeId : '';
+patchAttr(hoverJumpBtn,'hidden',!canJump);
+if(canJump && !hoverJumpBtn.classList.contains('is-failed')){
+const jumpLabel = t('multi.openInHostTitle',{
+title: activeConv?.title || activeId.slice(0,8),
+});
+patchAttr(hoverJumpBtn,'title',jumpLabel);
+patchAttr(hoverJumpBtn,'aria-label',jumpLabel);
+}
+}
 const hoverTipEl = h(
 'div',
 {
 className: 'wm-hover-tip',
 hidden: true,
+onMouseenter:(e)=>{
+recordPointerCoords(e);
+if(hoverLeaveTimer){
+clearTimeout(hoverLeaveTimer);
+hoverLeaveTimer = null;
+}
 },
-[hoverUpdateBar,hoverWidgetsContainer]
+onMouseleave:(e)=>{
+recordPointerCoords(e);
+if(!tooltipPinned){
+scheduleHoverClose();
+}
+},
+},
+[hoverUpdateBar,hoverWidgetsContainer,hoverActionsEl]
 );
 
 const multiPinBadge = h('span',{
@@ -58702,6 +59298,9 @@ defaultExpandRunningSubs: true,
 showSessionExtras: true,
 isVisibleFn:()=> Boolean(multiOpen && !document.hidden && !disposed),
 onSelectSession: inspectSessionInMonitor,
+onOpenHostSession: openSessionInHost,
+canOpenHostSession:(cascadeId)=>
+HOST_CASCADE_UUID_RE.test(String(cascadeId || ''))&& canNavigateHostConversation(),
 onLayoutChange:()=>{
 if(multiOpen){
 patchClasses(multiPanelEl,{'is-instant': true});
@@ -59646,7 +60245,17 @@ curTel?.settings?.autoUpdatePlugin
 const hasUpd = Boolean(curTel?.cloudStatus?.updateAvailable)&& curUpdateMode !== 'off';
 return hoverMods.length > 0 || hasUpd;
 }
-function setTooltipOpen(nextOpen,{instant = false} ={}){
+function setTooltipPinned(nextPinned){
+const target = Boolean(nextPinned && tooltipOpen);
+if(tooltipPinned === target)return;
+tooltipPinned = target;
+patchClasses(hoverTipEl,{'is-pinned': tooltipPinned});
+syncHoverActions();
+if(!tooltipPinned && tooltipOpen && !isPointerInHoverZone()){
+scheduleHoverClose();
+}
+}
+function setTooltipOpen(nextOpen,{instant = false,pinned = false} ={}){
 const targetOpen = Boolean(
 nextOpen && !popoverOpen && !(multiOpen && multiPinned)&& canOpenHoverTooltip()
 );
@@ -59663,9 +60272,16 @@ if(!tooltipOpen && hoverLeaveTimer){
 clearTimeout(hoverLeaveTimer);
 hoverLeaveTimer = null;
 }
+if(!tooltipOpen){
+setTooltipPinned(false);
+}
 patchClasses(hoverTipEl,{'is-instant': Boolean(instant && targetOpen)});
 patchAttr(hoverTipEl,'hidden',!tooltipOpen);
 if(tooltipOpen){
+if(pinned){
+setTooltipPinned(true);
+}
+syncHoverActions();
 renderHoverWidgets();
 hoverWidgetHost.resumeTickers();
 positionFloatingElements();
@@ -59889,6 +60505,7 @@ if(hoverModuleKeys.length === 0 && !showUpdatePrompt && tooltipOpen){
 setTooltipOpen(false);
 }
 if(tooltipOpen){
+syncHoverActions();
 renderHoverWidgets();
 positionFloatingElements();
 }
@@ -59962,6 +60579,7 @@ patchAttr(popoverEl,'aria-label',t('capsule.ariaMonitor'));
 patchText(multiPinBadge,t('multi.pinned'));
 patchText(multiEmptyTextEl,t('multi.empty'));
 patchText(multiTitleTextEl,t('multi.title'));
+syncHoverActions();
 renderCapsuleTelemetry();
 }
 );
@@ -60009,7 +60627,7 @@ setPopoverOpen(false);
 if(multiOpen && !isEventInside(e,multiPanelEl)&& !isEventInside(e,capsuleHost)){
 setMultiOpen(false);
 }
-if(tooltipOpen && !isEventInside(e,capsuleHost)){
+if(tooltipOpen && !isEventInside(e,capsuleHost)&& !isEventInside(e,hoverTipEl)){
 setTooltipOpen(false);
 }
 };
@@ -60029,8 +60647,8 @@ setTooltipOpen(false);
 const onWindowPointerMove =(e)=>{
 recordPointerCoords(e);
 
-if(tooltipOpen && !isPointerStillInCapsule()){
-setTooltipOpen(false);
+if(tooltipOpen && !tooltipPinned && !hoverLeaveTimer && !isPointerInHoverZone()){
+scheduleHoverClose();
 }
 if(multiOpen && !multiPinned && !multiLeaveTimer && !isPointerInMultiZone()){
 scheduleMultiHoverClose();
@@ -60039,7 +60657,7 @@ scheduleMultiHoverClose();
 const onDocMouseLeave =(e)=>{
 if(e?.relatedTarget)return;
 hasPointerCoords = false;
-if(tooltipOpen){
+if(tooltipOpen && !tooltipPinned){
 setTooltipOpen(false);
 }
 if(multiOpen && !multiPinned){
@@ -60048,7 +60666,7 @@ setMultiOpen(false);
 };
 const onWindowBlur =()=>{
 hasPointerCoords = false;
-if(tooltipOpen){
+if(tooltipOpen && !tooltipPinned){
 setTooltipOpen(false);
 }
 if(multiOpen && !multiPinned){
@@ -60063,7 +60681,7 @@ if(document.hidden){
 uiStore.setState({monitorVisible: false});
 multiRunningWidget.refs.pauseTicker();
 hasPointerCoords = false;
-if(tooltipOpen){
+if(tooltipOpen && !tooltipPinned){
 setTooltipOpen(false);
 }
 if(multiOpen && !multiPinned){
@@ -60192,7 +60810,7 @@ setMultiOpen(true,{pinned: true,instant: true});
 } else if(carryOverMultiHoverOpen && allowMultiCarryOver){
 setMultiOpen(true,{pinned: false,instant: true});
 } else if(carryOverTooltipOpen){
-setTooltipOpen(true,{instant: true});
+setTooltipOpen(true,{instant: true,pinned: carryOverTooltipPinned});
 }
 const stopPolling = startAsyncTelemetryLoop(2000);
 const handle ={
@@ -60302,6 +60920,7 @@ setMultiOpen(false);
 },
 isOpen:()=> popoverOpen,
 isHoverOpen:()=> tooltipOpen,
+isHoverPinnedOpen:()=> Boolean(tooltipOpen && tooltipPinned),
 isMultiOpen:()=> multiOpen,
 isMultiHoverOpen:()=> Boolean(multiOpen && !multiPinned),
 isMultiPinnedOpen:()=> Boolean(multiOpen && multiPinned),
@@ -60363,6 +60982,10 @@ hoverLeaveTimer = null;
 if(multiLeaveTimer){
 clearTimeout(multiLeaveTimer);
 multiLeaveTimer = null;
+}
+if(hoverJumpFeedbackTimer){
+clearTimeout(hoverJumpFeedbackTimer);
+hoverJumpFeedbackTimer = null;
 }
 multiRunningWidget.refs.stopLiveTicker();
 if(dockRafId && typeof cancelAnimationFrame === 'function'){

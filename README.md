@@ -163,6 +163,8 @@ Clone https://github.com/yuhuan-dev/antigravity-usage-monitor with --filter=blob
 1. Open **Customizations → Installed** in the left sidebar and enable `usage-monitor`.
 2. **Antigravity 2.0 (Desktop)**:
    - Mounts a capsule in the top-right titlebar (**hover** for summary, **click** for the 4-tab popover, **right-click** to refresh), alongside the right auxiliary sidebar pane.
+   - The hover summary card stays open while the pointer is on it: its action bar jumps straight to any of the 4 tabs, refreshes on demand, and can **pin** the card (click outside or press `Esc` to close).
+   - Each row in the running-sessions list has a **jump icon** that opens that conversation in Antigravity itself; clicking the session title still inspects it in the monitor.
 3. **Antigravity IDE**:
    - **Restart Antigravity IDE once** after enabling for the first time. Keep **Mount Mode** on **Dual-mount** and click the top-bar capsule to open the panel.
 4. **VS Code (Extension / Remote-SSH)**:

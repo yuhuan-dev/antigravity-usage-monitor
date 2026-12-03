@@ -332,7 +332,7 @@ test('applyAppearanceToRoot and SettingsGeneralTab toggle data-modern-ui + data-
   );
   assert.match(
     builtStyles,
-    /\[data-modern-ui="true"\]\.wm-multi-panel\s+\.live-task-card[\s\S]*?background:\s*transparent;/
+    /\[data-modern-ui="true"\]\.wm-multi-panel\s+\.live-task-card[\s\S]*?padding:\s*10px\s+12px;[\s\S]*?border:\s*1px\s+solid/
   );
   assert.match(
     builtStyles,
@@ -341,13 +341,8 @@ test('applyAppearanceToRoot and SettingsGeneralTab toggle data-modern-ui + data-
   );
   assert.match(
     builtStyles,
-    /\.wm-multi-panel\s+\.live-task-card\s*\{[^}]*gap:\s*7px;[^}]*padding:\s*10px\s+0;/s,
-    'Floating multi-session task cards must match sidebar 7px row gap and 0px horizontal inset alignment'
-  );
-  assert.match(
-    builtStyles,
-    /\[data-modern-ui="true"\]\.wm-multi-panel\s+\.live-task-card:last-child[\s\S]*?padding-bottom:\s*0;/,
-    'Modern UI multi-session panel must preserve symmetric bottom padding on last task card'
+    /\.wm-multi-panel\s+\.live-task-card\s*\{[^}]*gap:\s*7px;[^}]*padding:\s*10px\s+12px;[^}]*border:\s*1px\s+solid/s,
+    'Floating multi-session task cards must render as distinct cards with 7px gap and 10px 12px padding'
   );
   assert.match(
     builtStyles,

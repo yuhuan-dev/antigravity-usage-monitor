@@ -133,6 +133,14 @@ export const I18N_MESSAGES_ZH_CN = Object.freeze({
   'multi.metaMainOnly': '{main} 个会话运行中',
   'multi.hereTag': '本窗',
   'multi.inspectSessionTitle': '点击在监控面板中检视会话：{title}',
+  'multi.openInHostTitle': '在 Antigravity 中打开会话：{title}',
+  'multi.openInHostCurrent': '当前窗口已打开该会话',
+  'multi.openInHostFailed': '未能跳转到该会话，请在左侧会话列表中打开',
+  'capsule.hoverActions': '速览卡操作',
+  'capsule.hoverOpenView': '打开{view}',
+  'capsule.hoverRefresh': '立即刷新数据',
+  'capsule.hoverPin': '固定速览卡（点击外部或按 Esc 关闭）',
+  'capsule.hoverUnpin': '取消固定',
 
   // Live Overview & Widgets
   'module.metrics': '实时指标',

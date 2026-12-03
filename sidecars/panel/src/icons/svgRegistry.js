@@ -159,6 +159,16 @@ export const SVG_ICON_DEFS = Object.freeze({
     { tag: 'path', attrs: { d: 'M8 2L3 4v3.8c0 3.1 2.1 5.3 5 6.2 2.9-.9 5-3.1 5-6.2V4L8 2z' } },
     { tag: 'path', attrs: { d: 'M6 8l1.4 1.4L10.3 6.5' } },
   ],
+  'open-external': [
+    { tag: 'path', attrs: { d: 'M6.6 3.6H4.2a1.6 1.6 0 0 0-1.6 1.6v6.6a1.6 1.6 0 0 0 1.6 1.6h6.6a1.6 1.6 0 0 0 1.6-1.6V9.4' } },
+    { tag: 'path', attrs: { d: 'M9.4 2.6h4v4' } },
+    { tag: 'path', attrs: { d: 'M13.4 2.6L7.6 8.4' } },
+  ],
+  pin: [
+    { tag: 'path', attrs: { d: 'M9.4 2.4l4.2 4.2' } },
+    { tag: 'path', attrs: { d: 'M10.3 3.3L7 6.6l-2.9-.2-1 1 5.5 5.5 1-1L9.4 9l3.3-3.3' } },
+    { tag: 'path', attrs: { d: 'M5.9 10.1L2.6 13.4' } },
+  ],
   database: [
     { tag: 'ellipse', attrs: { cx: '8', cy: '4', rx: '5', ry: '1.8' } },
     { tag: 'path', attrs: { d: 'M3 4v8c0 1 2.24 1.8 5 1.8s5-.8 5-1.8V4' } },

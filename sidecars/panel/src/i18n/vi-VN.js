@@ -133,6 +133,14 @@ export const I18N_MESSAGES_VI_VN = Object.freeze({
   'multi.metaMainOnly': '{main} phiên đang chạy',
   'multi.hereTag': 'Tại đây',
   'multi.inspectSessionTitle': 'Xem phiên trong trình giám sát: {title}',
+  'multi.openInHostTitle': 'Mở phiên trong Antigravity: {title}',
+  'multi.openInHostCurrent': 'Phiên này đang mở trong cửa sổ hiện tại',
+  'multi.openInHostFailed': 'Không thể chuyển đến phiên này. Hãy mở từ danh sách hội thoại.',
+  'capsule.hoverActions': 'Thao tác xem nhanh',
+  'capsule.hoverOpenView': 'Mở {view}',
+  'capsule.hoverRefresh': 'Làm mới ngay',
+  'capsule.hoverPin': 'Ghim xem nhanh (bấm ra ngoài hoặc nhấn Esc để đóng)',
+  'capsule.hoverUnpin': 'Bỏ ghim',
 
   // Live Overview & Widgets
   'module.metrics': 'Chỉ số trực tiếp',

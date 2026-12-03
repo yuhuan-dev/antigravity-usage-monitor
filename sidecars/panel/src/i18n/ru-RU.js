@@ -133,6 +133,14 @@ export const I18N_MESSAGES_RU_RU = Object.freeze({
   'multi.metaMainOnly': 'Активных сессий: {main}',
   'multi.hereTag': 'Здесь',
   'multi.inspectSessionTitle': 'Открыть сессию в мониторе: {title}',
+  'multi.openInHostTitle': 'Открыть сессию в Antigravity: {title}',
+  'multi.openInHostCurrent': 'Эта сессия уже открыта в этом окне',
+  'multi.openInHostFailed': 'Не удалось перейти к сессии. Откройте её из списка бесед.',
+  'capsule.hoverActions': 'Действия быстрого обзора',
+  'capsule.hoverOpenView': 'Открыть: {view}',
+  'capsule.hoverRefresh': 'Обновить сейчас',
+  'capsule.hoverPin': 'Закрепить быстрый обзор (клик снаружи или Esc закрывает)',
+  'capsule.hoverUnpin': 'Открепить',
 
   // Live Overview & Widgets
   'module.metrics': 'Живые метрики',

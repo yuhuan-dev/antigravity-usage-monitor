@@ -121,6 +121,12 @@ export const LiveActivityWidget = defineComponent({
     const showSessionExtras = Boolean(props.showSessionExtras);
     const onSelectSession =
       typeof props.onSelectSession === 'function' ? props.onSelectSession : null;
+    const onOpenHostSession =
+      typeof props.onOpenHostSession === 'function' ? props.onOpenHostSession : null;
+    const canOpenHostSession =
+      typeof props.canOpenHostSession === 'function' ? props.canOpenHostSession : () => true;
+    const hasHostJump = showSessionExtras && interactive && !preview && Boolean(onOpenHostSession);
+    const hasMonitorInspect = showSessionExtras && interactive && !preview && Boolean(onSelectSession);
     const onLayoutChange =
       typeof props.onLayoutChange === 'function' ? props.onLayoutChange : null;
     const getCtxAgentId =
@@ -236,6 +242,31 @@ export const LiveActivityWidget = defineComponent({
       }
     }
 
+    async function runHostJump(refs, cascadeId, convTitle) {
+      const btn = refs.jumpBtn;
+      if (!btn || btn.classList.contains('is-pending')) return;
+      clearTimeout(refs.jumpFeedbackTimer);
+      patchClasses(btn, { 'is-pending': true, 'is-failed': false });
+      let ok = false;
+      try {
+        ok = (await onOpenHostSession(cascadeId)) !== false;
+      } catch {
+        ok = false;
+      }
+      patchClasses(btn, { 'is-pending': false, 'is-failed': !ok });
+      if (ok) return;
+      const failLabel = t('multi.openInHostFailed');
+      patchAttr(btn, 'title', failLabel);
+      patchAttr(btn, 'aria-label', failLabel);
+      refs.jumpFeedbackTimer = setTimeout(() => {
+        refs.jumpFeedbackTimer = null;
+        patchClasses(btn, { 'is-failed': false });
+        const label = t('multi.openInHostTitle', { title: convTitle });
+        patchAttr(btn, 'title', label);
+        patchAttr(btn, 'aria-label', label);
+      }, 2600);
+    }
+
     function createLiveTaskCard() {
       const dotIcon = createSvgIcon('dot', { size: 11 });
       patchClasses(dotIcon, { 'is-pulsing': true });
@@ -279,6 +310,38 @@ export const LiveActivityWidget = defineComponent({
         className: 'live-activity-elapsed text-mono',
         text: '0s',
       });
+      const jumpBtn = hasHostJump
+        ? h(
+            'button',
+            {
+              type: 'button',
+              className: 'live-task-action live-task-jump',
+              hidden: true,
+              // 鼠标点击跳转不抢占宿主输入框焦点（键盘 Tab 聚焦不受影响）
+              onMousedown: (e) => e.preventDefault(),
+            },
+            [createSvgIcon('open-external', { size: 15 })]
+          )
+        : null;
+      const inspectBtn = hasMonitorInspect
+        ? h(
+            'button',
+            {
+              type: 'button',
+              className: 'live-task-action live-task-inspect',
+              hidden: true,
+              onMousedown: (e) => e.preventDefault(),
+            },
+            [createSvgIcon('chart-bar', { size: 15 })]
+          )
+        : null;
+      const actionGroupEl =
+        jumpBtn || inspectBtn
+          ? h('div', { className: 'live-task-actions' }, [
+              ...(jumpBtn ? [jumpBtn] : []),
+              ...(inspectBtn ? [inspectBtn] : []),
+            ])
+          : null;
 
       const headerEl = h('div', { className: 'live-task-header' }, [
         h('div', { className: 'live-task-title-wrap' }, [
@@ -289,7 +352,9 @@ export const LiveActivityWidget = defineComponent({
         h(
           'div',
           { className: 'live-task-header-right' },
-          showSessionExtras ? [elapsedEl] : [subToggleBtn, elapsedEl]
+          showSessionExtras
+            ? [elapsedEl, ...(actionGroupEl ? [actionGroupEl] : [])]
+            : [subToggleBtn, elapsedEl]
         ),
       ]);
 
@@ -383,6 +448,9 @@ export const LiveActivityWidget = defineComponent({
           subToggleLabel,
           subToggleChevron,
           elapsedEl,
+          jumpBtn,
+          inspectBtn,
+          jumpFeedbackTimer: null,
           mainBadge,
           mainPhase,
           mainProgress,
@@ -477,6 +545,7 @@ export const LiveActivityWidget = defineComponent({
         patchKeyedList(liveActivityBar, [], {
           destroyRow: (refs) => {
             clearSubExpandAnim(refs);
+            clearTimeout(refs?.jumpFeedbackTimer);
             refs?.subScroll?.destroy?.();
           },
         });
@@ -518,6 +587,9 @@ export const LiveActivityWidget = defineComponent({
               (item.subagents || []).some(
                 (s) => String(s?.cascadeId || '').toLowerCase() === hostRouteLower
               ));
+          const jumpSig = hasHostJump
+            ? `${canOpenHostSession(item.cascadeId) ? 1 : 0}${String(item.cascadeId || '').toLowerCase() === hostRouteLower ? 1 : 0}`
+            : '';
           const stepsSig = getTaskStepsSignature(item.mainActivity?.taskSteps);
           const isStepsExp = Boolean(manualStepsExpandMap.get(item.cascadeId));
           const subSig = (item.subagents || [])
@@ -526,7 +598,7 @@ export const LiveActivityWidget = defineComponent({
                 `${s.cascadeId}:${s.isRunning}:${s.swarmState || ''}:${s.stepCount}:${s.liveActivity?.signature || ''}:${s.liveActivity?.startedAtMs || 0}`
             )
             .join('|');
-          return `${locale}:${item.cascadeId}:${item.title}:${isHere}:${item.isMainRunning}:${item.subagentCount}:${item.swarmCount || 0}:${item.runningSubagentCount}:${isExp}:${isStepsExp}:${stepsSig}:${item.latestTokPerSec ?? ''}:${item.contextUsedPct ?? ''}:${item.mainActivity?.signature || ''}:${item.mainActivity?.startedAtMs || 0}:${subSig}`;
+          return `${locale}:${item.cascadeId}:${item.title}:${isHere}:${jumpSig}:${item.isMainRunning}:${item.subagentCount}:${item.swarmCount || 0}:${item.runningSubagentCount}:${isExp}:${isStepsExp}:${stepsSig}:${item.latestTokPerSec ?? ''}:${item.contextUsedPct ?? ''}:${item.mainActivity?.signature || ''}:${item.mainActivity?.startedAtMs || 0}:${subSig}`;
         },
         createRow: createLiveTaskCard,
         updateRow: (refs, item) => {
@@ -550,21 +622,89 @@ export const LiveActivityWidget = defineComponent({
 
           const convTitle = item.title || item.cascadeId?.slice(0, 8) || t('live.currentSession');
           patchText(refs.titleEl, convTitle);
+          const jumpId = String(item.cascadeId || '');
+          const isHostCurrent = Boolean(hostRouteLower) && jumpId.toLowerCase() === hostRouteLower;
+          const canJump = hasHostJump && jumpId !== 'current' && Boolean(canOpenHostSession(jumpId));
+
           if (interactive && !preview) {
-            patchAttr(
-              refs.titleEl,
-              'title',
-              onSelectSession
-                ? t('multi.inspectSessionTitle', { title: convTitle })
-                : t('live.switchSessionTitle', { title: convTitle })
-            );
-            refs.titleEl.onclick = (e) => {
+            if (hasHostJump) {
+              const cardTitle = canJump
+                ? isHostCurrent
+                  ? t('multi.openInHostCurrent')
+                  : t('multi.openInHostTitle', { title: convTitle })
+                : onSelectSession
+                  ? t('multi.inspectSessionTitle', { title: convTitle })
+                  : '';
+              const canClickCard = (canJump && !isHostCurrent) || (!canJump && Boolean(onSelectSession));
+              patchClasses(refs.cardEl, {
+                'is-clickable': canClickCard,
+                'is-host-current': isHostCurrent,
+              });
+              patchAttr(refs.cardEl, 'title', cardTitle || null);
+              patchAttr(refs.titleEl, 'title', cardTitle || null);
+              refs.cardEl.onclick = (e) => {
+                e?.stopPropagation?.();
+                if (canJump) {
+                  if (!isHostCurrent) {
+                    void runHostJump(refs, jumpId, convTitle);
+                  }
+                  return;
+                }
+                if (onSelectSession) {
+                  onSelectSession(item.cascadeId);
+                }
+              };
+              refs.titleEl.onclick = null;
+            } else {
+              patchAttr(
+                refs.titleEl,
+                'title',
+                onSelectSession
+                  ? t('multi.inspectSessionTitle', { title: convTitle })
+                  : t('live.switchSessionTitle', { title: convTitle })
+              );
+              refs.titleEl.onclick = (e) => {
+                e?.stopPropagation?.();
+                if (onSelectSession) {
+                  onSelectSession(item.cascadeId);
+                } else if (item.cascadeId && item.cascadeId !== 'current') {
+                  uiStore.setState({ selectedAgentScope: 'all', ctxInspectorAgentId: 'auto' });
+                  void selectConversation(item.cascadeId);
+                }
+              };
+            }
+          }
+
+          if (refs.jumpBtn) {
+            patchAttr(refs.jumpBtn, 'hidden', !canJump);
+            patchClasses(refs.jumpBtn, { 'is-current': isHostCurrent });
+            patchAttr(refs.jumpBtn, 'aria-disabled', isHostCurrent ? 'true' : null);
+            if (!refs.jumpBtn.classList.contains('is-failed')) {
+              const jumpLabel = isHostCurrent
+                ? t('multi.openInHostCurrent')
+                : t('multi.openInHostTitle', { title: convTitle });
+              patchAttr(refs.jumpBtn, 'title', jumpLabel);
+              patchAttr(refs.jumpBtn, 'aria-label', jumpLabel);
+            }
+            refs.jumpBtn.onclick = (e) => {
               e?.stopPropagation?.();
+              e?.preventDefault?.();
+              if (isHostCurrent || !canJump) return;
+              void runHostJump(refs, jumpId, convTitle);
+            };
+          }
+
+          if (refs.inspectBtn) {
+            const canInspect = Boolean(onSelectSession);
+            patchAttr(refs.inspectBtn, 'hidden', !canInspect);
+            const inspectLabel = t('multi.inspectSessionTitle', { title: convTitle });
+            patchAttr(refs.inspectBtn, 'title', inspectLabel);
+            patchAttr(refs.inspectBtn, 'aria-label', inspectLabel);
+            refs.inspectBtn.onclick = (e) => {
+              e?.stopPropagation?.();
+              e?.preventDefault?.();
               if (onSelectSession) {
                 onSelectSession(item.cascadeId);
-              } else if (item.cascadeId && item.cascadeId !== 'current') {
-                uiStore.setState({ selectedAgentScope: 'all', ctxInspectorAgentId: 'auto' });
-                void selectConversation(item.cascadeId);
               }
             };
           }
@@ -984,6 +1124,7 @@ export const LiveActivityWidget = defineComponent({
         },
         destroyRow: (refs) => {
           clearSubExpandAnim(refs);
+          clearTimeout(refs?.jumpFeedbackTimer);
           refs?.subScroll?.destroy?.();
         },
       });
@@ -1002,6 +1143,7 @@ export const LiveActivityWidget = defineComponent({
       patchKeyedList(liveActivityBar, [], {
         destroyRow: (refs) => {
           clearSubExpandAnim(refs);
+          clearTimeout(refs?.jumpFeedbackTimer);
           refs?.subScroll?.destroy?.();
         },
       });

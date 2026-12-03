@@ -2,6 +2,15 @@
 
 All notable changes to **Antigravity Usage & Speed Monitor** are documented in this file.
 
+## [Unreleased]
+
+### Added
+- **Open Running Sessions in Antigravity**: Each card in the titlebar running-sessions panel now carries a jump icon that opens that conversation in the host window itself (`hostNavigation.js`), by activating the host's own sidebar row when it is rendered and otherwise pushing `/c/<id>` through the History API. The icon is dimmed for the conversation already open in the window and hidden where in-page navigation is impossible (IDE `workbench.html` top window); clicking the session title still inspects it in the monitor.
+- **Hover Card Action Bar & Pin**: The capsule hover card gained a bottom action bar with direct shortcuts to the four monitor tabs, an on-demand refresh, a jump to the inspected conversation when it differs from the host's, and a pin toggle that keeps the card open until an outside click or `Escape`.
+
+### Fixed
+- **Hover Card Vanishing When the Pointer Moves Onto It**: The hover card now accepts pointer input and treats the capsule, the card, and the gap between them as one hover zone with a 160ms close grace period, while keeping the outside `mousedown`, `Escape`, `pointermove`, and viewport `mouseleave` auto-dismiss guards from #58.
+
 ## [1.5.8] - 2026-11
 
 ### Added

@@ -1401,8 +1401,8 @@ test('Compiled app.js mounts dual Shadow DOM hosts, tracks /c/<uuid> routes, pro
     assert.ok(hoverTipEl, 'Hover overview HUD mounted in portal shadow root');
     assert.equal(
       hoverTipEl.children.length,
-      2,
-      'Hover HUD has optional update banner + decoupled .wm-hover-widgets host'
+      3,
+      'Hover HUD has optional update banner + decoupled .wm-hover-widgets host + quick action bar'
     );
     const hoverWidgetsHost = hoverTipEl.querySelector('.wm-hover-widgets');
     assert.equal(
@@ -7413,7 +7413,7 @@ test('Issue #35: topbar capsule and hover HUD lock to main agent by default, tog
   }
 });
 
-test('Hover HUD (.wm-hover-tip) auto-dismiss regression: outside mousedown, Escape, pointermove outside capsule, and document mouseleave', async () => {
+test('Hover HUD (.wm-hover-tip) auto-dismiss regression: outside mousedown, Escape, pointermove outside hover zone, and document mouseleave', async () => {
   const appJs = fs.readFileSync(new URL('../app.js', import.meta.url), 'utf8');
   const stylesCss = fs.readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
   const rootUuid = '22222222-3333-4444-5555-666666666666';
@@ -7555,7 +7555,9 @@ test('Hover HUD (.wm-hover-tip) auto-dismiss regression: outside mousedown, Esca
     dispatchWin('pointermove', { type: 'pointermove', clientX: 1000, clientY: 20 });
     assert.equal(ov.isHoverOpen(), true, 'pointermove inside capsule rect keeps hover HUD open');
     dispatchWin('pointermove', { type: 'pointermove', clientX: 500, clientY: 400 });
-    assert.equal(ov.isHoverOpen(), false, 'pointermove outside capsule rect closes hover HUD without mouseleave');
+    assert.equal(ov.isHoverOpen(), true, 'Leaving the hover zone is debounced so the pointer can reach the hover card');
+    await new Promise((r) => setTimeout(r, 220));
+    assert.equal(ov.isHoverOpen(), false, 'pointermove outside hover zone closes hover HUD without mouseleave');
 
     // 2. Outside mousedown (document capture phase) closes hover HUD; mousedown inside capsule does not.
     await openHoverHud();
