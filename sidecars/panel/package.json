@@ -6,6 +6,9 @@
   "description": "Sidecar backend and web UI for Antigravity Usage & Speed Monitor.",
   "scripts": {
     "build": "node scripts/build-bundle.mjs",
+    "menubar:install": "node macos-menubar.mjs install",
+    "menubar:status": "node macos-menubar.mjs status",
+    "menubar:uninstall": "node macos-menubar.mjs uninstall",
     "pack:release": "node scripts/pack-release-zip.mjs",
     "standalone": "node standalone.mjs",
     "test": "node --test test/*.test.mjs"

@@ -111,6 +111,7 @@ Google Antigravity 2.0、Antigravity IDE、VS Code（官方扩展）与 Antigrav
 | **Antigravity IDE** | 顶栏 / 输入框停靠 | 点击胶囊展开面板 | 支持 | CDP 钩子 + 本机 CloudCode 反代 | 否 |
 | **VS Code（扩展 / Remote-SSH）** | 输入框（默认）/ 顶部栏 | 点击胶囊展开面板 | 支持 | 按主机 / 端点隔离 | 否 |
 | **Antigravity CLI (`agy`)** | 终端底栏 `statusLine` | 独立 Web (`--port`) | 支持（`node:sqlite` + `.pbtxt`） | `AGY_CLI_AUTO_COMPACT_OVERRIDE` | 否 |
+| **macOS 原生菜单栏（适配 `Gemini.app` 等）** | 系统右上角动态进度环 | 原生毛玻璃弹窗（三档尺寸 + 图钉置顶） | 支持 | 本机 CloudCode 反代 / CLI 变量 | 否 |
 | **无头服务器 / SSH 远程** | 按端点胶囊 / ANSI `statusLine` | SSH 悬浮窗 / `--token` Web | 支持 | 按端点钩子 / 环境变量 | 否 |
 
 > [!NOTE]
@@ -170,7 +171,18 @@ git clone --filter=blob:none --single-branch https://github.com/yuhuan-dev/antig
 5. **Antigravity CLI (`agy`) 底部胶囊**：
    - 检测到 `~/.gemini/antigravity-cli` 时自动写入原生 `statusLine` 配置（保留已有自定义 `statusLine.command`），在终端底栏单行显示当前活跃状态、输出速率、首字延迟与上下文占比（如 `● 1 运行中   38.1 t/s | 0.85s | ◎ 17%`）。
    - 可在 `agy` 中通过 `/statusline` 或在面板 **偏好设置 → 界面编排 → 挂载胶囊** 开关及调整显示顺序。
-6. **独立 Web 服务（纯终端 / 远程服务器）**：
+6. **macOS 原生菜单栏应用（`UsageMonitorBar.app`）**：
+   - 专为 **macOS 原生版 `Gemini.app`**（Swift 界面无 Electron 调试端口）以及不希望配置 `--remote-debugging-port` 的 macOS 用户提供：使用本机 `swiftc` 从纯源码一键编译为右上角菜单栏应用（带动态圆环配额表、原生 `NSVisualEffectView` 毛玻璃弹窗、紧凑/标准/宽屏切换、图钉置顶常驻与后台服务自愈）：
+
+```bash
+# 编译并安装到 ~/Applications/UsageMonitorBar.app（自动开启开机自启并立即启动）
+node ~/.gemini/config/plugins/usage-monitor/sidecars/panel/macos-menubar.mjs install
+
+# 干净卸载（退出进程、移除开机启动项并删除应用包）
+node ~/.gemini/config/plugins/usage-monitor/sidecars/panel/macos-menubar.mjs uninstall
+```
+
+7. **独立 Web 服务（纯终端 / 远程服务器）**：
 
 ```bash
 # 1. 在远程服务器上启动（默认监听 127.0.0.1:8787）
