@@ -105,13 +105,52 @@ Google Antigravity 2.0、Antigravity IDE、VS Code（官方扩展）与 Antigrav
 
 ## 客户端支持
 
-| 客户端 / 运行环境 | 状态胶囊 / 底栏 | 监控面板 | 离线 SQLite 及日志读取 | 按模型上下文限制 | 修改 `app.asar` |
-| :--- | :---: | :---: | :---: | :---: | :---: |
-| **Antigravity 2.0 桌面端** | 顶栏 / 输入框停靠 | 悬浮窗 + 右侧辅助栏 | 支持 | CDP 钩子 + 本机 CloudCode 反代 | 否 |
-| **Antigravity IDE** | 顶栏 / 输入框停靠 | 点击胶囊展开面板 | 支持 | CDP 钩子 + 本机 CloudCode 反代 | 否 |
-| **VS Code（扩展 / Remote-SSH）** | 输入框（默认）/ 顶部栏 | 点击胶囊展开面板 | 支持 | 按主机 / 端点隔离 | 否 |
-| **Antigravity CLI (`agy`)** | 终端底栏 `statusLine` | 独立 Web (`--port`) | 支持（`node:sqlite` + `.pbtxt`） | `AGY_CLI_AUTO_COMPACT_OVERRIDE` | 否 |
-| **无头服务器 / SSH 远程** | 按端点胶囊 / ANSI `statusLine` | SSH 悬浮窗 / `--token` Web | 支持 | 按端点钩子 / 环境变量 | 否 |
+五种客户端均支持离线读取 SQLite 和日志，并保留原始的 `app.asar`。
+
+<table width="100%">
+  <thead>
+    <tr>
+      <th align="left" width="25%">客户端</th>
+      <th align="left" width="24%">状态胶囊 / 底栏</th>
+      <th align="left" width="22%">监控面板</th>
+      <th align="left" width="29%">按模型设置上下文限制</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><strong>Antigravity 2.0 桌面端</strong></td>
+      <td>顶栏 / 输入框停靠</td>
+      <td>悬浮窗 + 右侧辅助栏</td>
+      <td>CDP 钩子 + 本机 CloudCode 反代</td>
+    </tr>
+    <tr>
+      <td><strong>Antigravity IDE</strong></td>
+      <td>顶栏 / 输入框停靠</td>
+      <td>点击胶囊展开面板</td>
+      <td>CDP 钩子 + 本机 CloudCode 反代</td>
+    </tr>
+    <tr>
+      <td><strong>VS Code（扩展 / Remote-SSH）</strong></td>
+      <td>输入框（默认）/ 顶部栏</td>
+      <td>点击胶囊展开面板</td>
+      <td>按主机 / 端点隔离</td>
+    </tr>
+    <tr>
+      <td><strong>Antigravity CLI (<code>agy</code>)</strong></td>
+      <td>终端底栏 <code>statusLine</code></td>
+      <td>独立 Web（<code>--port</code>）</td>
+      <td>CLI 环境变量</td>
+    </tr>
+    <tr>
+      <td><strong>无头服务器 / SSH 远程</strong></td>
+      <td>按端点胶囊 / ANSI <code>statusLine</code></td>
+      <td>SSH 悬浮窗 / 带 <code>--token</code> 的 Web 面板</td>
+      <td>按端点钩子 / 环境变量</td>
+    </tr>
+  </tbody>
+</table>
+
+CLI 通过 `node:sqlite` 和 `.pbtxt` 文件读取本地数据，可通过 `AGY_CLI_AUTO_COMPACT_OVERRIDE` 设置上下文限制。
 
 > [!NOTE]
 > 在 **Antigravity Desktop 2.33.0+** 和 **Antigravity IDE** 中启用插件时，后台会通过零工具开销的 MCP 保活入口（不消耗上下文 Token）自动补齐桌面端用户快捷方式启动参数或向 `~/.antigravity-ide/argv.json` 写入 `"remote-debugging-port": "0"`（保留原有注释及配置项）。桌面端可直接点击面板顶部的「一键带参重拉」生效，IDE 首次启用后重启一次即可挂载顶栏胶囊。

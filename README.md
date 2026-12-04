@@ -105,13 +105,52 @@ English · [简体中文](README.zh-CN.md)
 
 ## Client Support
 
-| Client | Status Capsule / Bar | Panel UI | Offline SQLite &amp; Logs | Per-Model Context Limit | Modifies `app.asar` |
-| :--- | :---: | :---: | :---: | :---: | :---: |
-| **Antigravity 2.0 (Desktop)** | Titlebar / Composer | Popover + Right Sidebar | Yes | CDP Hook + Local CloudCode Proxy | No |
-| **Antigravity IDE** | Titlebar / Composer | Capsule Popover | Yes | CDP Hook + Local CloudCode Proxy | No |
-| **VS Code (Extension / Remote-SSH)** | Input Box (Default) / Top Bar | Capsule Popover | Yes | Per-Host / Endpoint | No |
-| **Antigravity CLI (`agy`)** | Native ANSI `statusLine` | Standalone Web (`--port`) | Yes (`node:sqlite` + `.pbtxt`) | `AGY_CLI_AUTO_COMPACT_OVERRIDE` | No |
-| **SSH Remote / Headless Linux** | Per-Endpoint Capsule / ANSI `statusLine` | SSH Overlay / `--token` Web | Yes | Per-Endpoint Hook / Env | No |
+All five clients support offline SQLite and log reads and keep `app.asar` intact.
+
+<table width="100%">
+  <thead>
+    <tr>
+      <th align="left" width="25%">Client</th>
+      <th align="left" width="24%">Status capsule / bar</th>
+      <th align="left" width="22%">Panel</th>
+      <th align="left" width="29%">Per-model context limit</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><strong>Antigravity 2.0 (Desktop)</strong></td>
+      <td>Titlebar / composer</td>
+      <td>Popover + right sidebar</td>
+      <td>CDP hook + local CloudCode proxy</td>
+    </tr>
+    <tr>
+      <td><strong>Antigravity IDE</strong></td>
+      <td>Titlebar / composer</td>
+      <td>Capsule popover</td>
+      <td>CDP hook + local CloudCode proxy</td>
+    </tr>
+    <tr>
+      <td><strong>VS Code (Extension / Remote-SSH)</strong></td>
+      <td>Input box (default) / top bar</td>
+      <td>Capsule popover</td>
+      <td>Per host / endpoint</td>
+    </tr>
+    <tr>
+      <td><strong>Antigravity CLI (<code>agy</code>)</strong></td>
+      <td>Native ANSI <code>statusLine</code></td>
+      <td>Standalone web (<code>--port</code>)</td>
+      <td>CLI environment variable</td>
+    </tr>
+    <tr>
+      <td><strong>SSH remote / headless Linux</strong></td>
+      <td>Per-endpoint capsule / ANSI <code>statusLine</code></td>
+      <td>SSH overlay / web with <code>--token</code></td>
+      <td>Per-endpoint hook / environment variable</td>
+    </tr>
+  </tbody>
+</table>
+
+The CLI reads local data using `node:sqlite` and `.pbtxt` files. Set its context limit with `AGY_CLI_AUTO_COMPACT_OVERRIDE`.
 
 > [!NOTE]
 > On **Antigravity Desktop 2.33.0+** and **Antigravity IDE**, enabling the plugin automatically provisions user launch shortcuts / `~/.antigravity-ide/argv.json` with `"remote-debugging-port": "0"` via a zero-tool MCP keep-alive entry (`0` context tokens). On Desktop `2.33.0+` you can click **One-Click Relaunch** directly inside the panel banner; on IDE, restart once after first activation so the titlebar capsule can attach.
