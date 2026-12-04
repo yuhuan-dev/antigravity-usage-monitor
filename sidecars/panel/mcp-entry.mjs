@@ -11,7 +11,7 @@
  */
 
 import { execFile, spawn } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -743,8 +743,23 @@ function startMcpHostSupervisor() {
     });
 }
 
-const invokedPath = process.argv[1] ? resolve(process.argv[1]) : '';
-if (invokedPath && invokedPath === fileURLToPath(import.meta.url)) {
+function resolveCanonicalPath(targetPath) {
+  if (!targetPath) return '';
+  try {
+    return realpathSync(targetPath);
+  } catch {
+    return resolve(targetPath);
+  }
+}
+
+const invokedPath = resolveCanonicalPath(process.argv[1]);
+const modulePath = resolveCanonicalPath(fileURLToPath(import.meta.url));
+const isDirectEntry =
+  invokedPath &&
+  (process.platform === 'win32'
+    ? invokedPath.toLowerCase() === modulePath.toLowerCase()
+    : invokedPath === modulePath);
+if (isDirectEntry) {
   startMcpHostSupervisor();
 }
 
