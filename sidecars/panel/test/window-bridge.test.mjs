@@ -610,6 +610,7 @@ test('Capsule 4-stage responsive hysteresis and backend settings default/overrid
   assert.deepEqual(Array.from(defaultPayload.settings.topbarCapsuleSlots), [
     'tps',
     'ttft',
+    'cache_hit',
     'context',
   ]);
 
@@ -1994,16 +1995,17 @@ test('Compiled app.js mounts dual Shadow DOM hosts, tracks /c/<uuid> routes, pro
     );
     assert.equal(capSeps[0].hasAttribute('hidden'), true, 'All separators hidden when 1 slot');
 
-    // Reset Section 0 restores default 3 slots ['tps', 'ttft', 'context']
+    // Reset Section 0 restores the default four slots
     sec0.querySelector('.btn-ghost-sm').dispatchEvent({ type: 'click', stopPropagation() {} });
     await new Promise((r) => setTimeout(r, 40));
     assert.equal(strCanvasMenuEl.hasAttribute('hidden'), true, 'Reset closes open canvas menu');
-    assert.deepEqual(mockSettings.topbarCapsuleSlots, ['tps', 'ttft', 'context']);
+    assert.deepEqual(mockSettings.topbarCapsuleSlots, ['tps', 'ttft', 'cache_hit', 'context']);
     assert.equal(capSlots[0].getAttribute('data-metric'), 'tps');
     assert.equal(capSlots[1].getAttribute('data-metric'), 'ttft');
-    assert.equal(capSlots[2].getAttribute('data-metric'), 'context');
-    assert.equal(capSlots[2].children.length, 2, 'Ring SVG re-attached on Slot 2');
-    assert.equal(readCapVal(capSlots[2].querySelector('.wm-ctx-pct')), '50%');
+    assert.equal(capSlots[2].getAttribute('data-metric'), 'cache_hit');
+    assert.equal(capSlots[3].getAttribute('data-metric'), 'context');
+    assert.equal(capSlots[3].children.length, 2, 'Context slot contains the ring SVG');
+    assert.equal(readCapVal(capSlots[3].querySelector('.wm-ctx-pct')), '50%');
 
     // Pane 1 (3rd-level tab 'hover'): Hover Popup Modules (0..4) + real hover UI preview
     const sec1 = accordionSections[2];
@@ -3268,7 +3270,7 @@ test('Compiled app.js mounts dual Shadow DOM hosts, tracks /c/<uuid> routes, pro
     assert.equal(delivered, 1);
     await new Promise((r) => setTimeout(r, 20));
     assert.equal(
-      readCapVal(defaultCapSlots[2].querySelector('.wm-ctx-pct')),
+      readCapVal(defaultCapSlots[3].querySelector('.wm-ctx-pct')),
       '25%',
       'CDP relay delivered live telemetry without HTTP'
     );
@@ -4815,7 +4817,7 @@ test('Step table semantic tone classes (speed/cache/ttft/cost) and domain-aligne
   );
   assert.equal(
     resolveCapsuleMetricPresentation('cache_hit', { ...capBaseCtx, cacheHitPct: 77.6 }, 32.67).toneClass,
-    'tone-info'
+    'tone-warn'
   );
   assert.equal(
     resolveCapsuleMetricPresentation('ttft', capBaseCtx, 32.67).toneClass,

@@ -18,6 +18,8 @@ import { t } from '../../i18n/index.js';
 import { createSvgIcon, SVG_NS } from '../../icons/SvgIcon.js';
 import { resolveCapsuleMetricPresentation } from '../../registries/metricRegistry.js';
 import {
+  DEFAULT_TOPBAR_SLOTS,
+  MAX_TOPBAR_SLOTS,
   isTopbarMultiSessionVisible as isClientTopbarMultiSessionVisible,
   normalizeTopbarMultiSessionMode as normalizeClientTopbarMultiSessionMode,
   normalizeTopbarCapsuleSlots as normalizeClientTopbarSlots,
@@ -370,7 +372,11 @@ export function createCapsuleSlotNode(slotIndex, initialMetric) {
   const isCtx = initialMetric === 'context';
   const prefixSpan = h('span', { className: 'wm-slot-prefix' });
   const textSpan = h('span', {
-    className: isCtx ? 'wm-slot-text wm-ctx-pct' : 'wm-slot-text',
+    className: isCtx
+      ? 'wm-slot-text wm-ctx-pct'
+      : initialMetric === 'cache_hit'
+        ? 'wm-slot-text wm-cache-text'
+        : 'wm-slot-text',
     text: isNone
       ? ''
       : isCtx
@@ -392,7 +398,9 @@ export function createCapsuleSlotNode(slotIndex, initialMetric) {
             ? 'wm-cap-slot wm-seg-speed'
             : initialMetric === 'ttft'
               ? 'wm-cap-slot wm-seg-metric'
-              : 'wm-cap-slot wm-seg-quota',
+              : initialMetric === 'cache_hit'
+                ? 'wm-cap-slot wm-seg-cache'
+                : 'wm-cap-slot wm-seg-quota',
       hidden: isNone,
       'data-slot-idx': String(slotIndex),
       'data-metric': initialMetric,
@@ -514,7 +522,7 @@ export const CapsuleBarWidget = defineComponent({
       typeof props?.onReorderSlots === 'function' || typeof props?.onPreviewSlots === 'function';
     const hasClickCallback = typeof props?.onClickSlot === 'function';
     const isEditable = hasReorderCallbacks || hasClickCallback;
-    let currentSlotKeys = ['tps', 'ttft', 'context'];
+    let currentSlotKeys = [...DEFAULT_TOPBAR_SLOTS];
     let lastUpdatePayload = null;
     let pendingUpdatePayload = null;
     let activeDrag = null;
@@ -537,17 +545,13 @@ export const CapsuleBarWidget = defineComponent({
       [multiDot, multiLabel]
     );
 
-    const capsuleSlots = [
-      createCapsuleSlotNode(0, 'tps'),
-      createCapsuleSlotNode(1, 'ttft'),
-      createCapsuleSlotNode(2, 'context'),
-      createCapsuleSlotNode(3, 'none'),
-      createCapsuleSlotNode(4, 'none'),
-    ];
+    const capsuleSlots = Array.from({ length: MAX_TOPBAR_SLOTS }, (_, index) =>
+      createCapsuleSlotNode(index, DEFAULT_TOPBAR_SLOTS[index] ?? 'none')
+    );
     const capsuleSeps = [
       h('span', { className: 'wm-sep wm-sep-speed', 'data-sep-for-rank': '2' }),
       h('span', { className: 'wm-sep wm-sep-quota', 'data-sep-for-rank': '3' }),
-      h('span', { className: 'wm-sep', 'data-sep-for-rank': '', hidden: true }),
+      h('span', { className: 'wm-sep', 'data-sep-for-rank': '4' }),
       h('span', { className: 'wm-sep', 'data-sep-for-rank': '', hidden: true }),
     ];
 

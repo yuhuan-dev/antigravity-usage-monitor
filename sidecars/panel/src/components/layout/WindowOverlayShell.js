@@ -27,7 +27,7 @@ import {
   syncCapsuleSlotNodes,
 } from '../widgets/CapsuleBarWidget.js';
 
-import { isTopbarMultiSessionVisible as isClientTopbarMultiSessionVisible, normalizeHoverModules as normalizeClientHoverModules, normalizeTopbarMultiSessionMode as normalizeClientTopbarMultiSessionMode, normalizeTopbarCapsuleSlots as normalizeClientTopbarSlots, normalizePluginUpdateMode as normalizeClientUpdateMode } from '../../../shared/settings-normalization.mjs';
+import { DEFAULT_TOPBAR_SLOTS, MAX_TOPBAR_SLOTS, isTopbarMultiSessionVisible as isClientTopbarMultiSessionVisible, normalizeHoverModules as normalizeClientHoverModules, normalizeTopbarMultiSessionMode as normalizeClientTopbarMultiSessionMode, normalizeTopbarCapsuleSlots as normalizeClientTopbarSlots, normalizePluginUpdateMode as normalizeClientUpdateMode } from '../../../shared/settings-normalization.mjs';
 
 import { fetchTelemetry, selectConversation, setOverlayStepsDemand, startAsyncTelemetryLoop } from '../../store/telemetryActions.js';
 import { getDefaultCtxInspectorAgentId, resolveOverlayCtxInspectorAgentId, resolveScopedConversation } from '../../domain/telemetrySelectors.js';
@@ -173,20 +173,16 @@ export function mountWindowOverlay() {
     );
 
     // 构建可复用的预占胶囊槽位节点（由 CapsuleBarWidget 共享创建，支持 1..5 项动态槽位）
-    const capsuleSlots = [
-      createCapsuleSlotNode(0, 'tps'),
-      createCapsuleSlotNode(1, 'ttft'),
-      createCapsuleSlotNode(2, 'context'),
-      createCapsuleSlotNode(3, 'none'),
-      createCapsuleSlotNode(4, 'none'),
-    ];
+    const capsuleSlots = Array.from({ length: MAX_TOPBAR_SLOTS }, (_, index) =>
+      createCapsuleSlotNode(index, DEFAULT_TOPBAR_SLOTS[index] ?? 'none')
+    );
     const capsuleSeps = [
       h('span', { className: 'wm-sep wm-sep-speed', 'data-sep-for-rank': '2' }),
       h('span', { className: 'wm-sep wm-sep-quota', 'data-sep-for-rank': '3' }),
-      h('span', { className: 'wm-sep', 'data-sep-for-rank': '', hidden: true }),
+      h('span', { className: 'wm-sep', 'data-sep-for-rank': '4' }),
       h('span', { className: 'wm-sep', 'data-sep-for-rank': '', hidden: true }),
     ];
-    let lastSlotCount = 3;
+    let lastSlotCount = DEFAULT_TOPBAR_SLOTS.length;
     let lastShowMulti = true;
     let lastRunningCount = 0;
     let lastShowUpdate = false;

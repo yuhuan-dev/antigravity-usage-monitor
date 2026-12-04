@@ -107,7 +107,8 @@ export const TOPBAR_SLOT_KEYS = Object.freeze([
   'claude_weekly',
 ]);
 
-export const DEFAULT_TOPBAR_SLOTS = Object.freeze(['tps', 'ttft', 'context']);
+const LEGACY_DEFAULT_TOPBAR_SLOTS = Object.freeze(['tps', 'ttft', 'context']);
+export const DEFAULT_TOPBAR_SLOTS = Object.freeze(['tps', 'ttft', 'cache_hit', 'context']);
 export const MIN_TOPBAR_SLOTS = 1;
 export const MAX_TOPBAR_SLOTS = 5;
 
@@ -452,7 +453,7 @@ export function normalizeWeeklyLimitMode(mode) {
 }
 
 /**
- * 归一化顶栏/输入框胶囊槽位数组（1~5 项动态自添加，默认 3 项，自动清洗历史 `'none'` 与重复项）。
+ * 归一化顶栏/输入框胶囊槽位数组（1~5 项动态自添加，默认 4 项，自动清洗历史 `'none'` 与重复项）。
  *
  * @param {unknown} raw
  * @returns {string[]}
@@ -532,9 +533,9 @@ export function resolveEffectiveCliStatusLineSlots(settings) {
     return customCli;
   }
   const topbar = normalizeTopbarCapsuleSlots(settings?.topbarCapsuleSlots);
-  const isDefaultTopbar =
-    topbar.length === DEFAULT_TOPBAR_SLOTS.length &&
-    topbar.every((k, i) => k === DEFAULT_TOPBAR_SLOTS[i]);
+  const isDefaultTopbar = [DEFAULT_TOPBAR_SLOTS, LEGACY_DEFAULT_TOPBAR_SLOTS].some(
+    (defaults) => topbar.length === defaults.length && topbar.every((key, i) => key === defaults[i])
+  );
   if (!isDefaultTopbar) {
     return topbar;
   }

@@ -1128,7 +1128,7 @@ test('preferences schema defaults match pre-refactor UI, migrate legacy none slo
   assert.equal(def.showTopbarMultiSession, true);
   assert.equal(def.contextAgentMode, 'main');
   assert.equal(def.enableCliStatusLine, true);
-  assert.deepEqual([...def.topbarCapsuleSlots], ['tps', 'ttft', 'context']);
+  assert.deepEqual([...def.topbarCapsuleSlots], ['tps', 'ttft', 'cache_hit', 'context']);
   assert.deepEqual([...def.hoverModules], ['metrics', 'context', 'quotas']);
   assert.deepEqual([...def.overviewModules], ['metrics', 'context', 'quotas', 'live_tasks']);
   assert.deepEqual([...def.overviewMetrics], ['tps', 'ttft', 'avg_tps', 'step_cost']);
@@ -1227,7 +1227,7 @@ test('preferences schema defaults match pre-refactor UI, migrate legacy none slo
   assert.equal(resetRes.updated.showStepAgentBadge, true);
   assert.equal(resetRes.updated.showStepSpeedColor, false);
   assert.equal(resetRes.updated.showStepFilterToolbar, false);
-  assert.deepEqual([...resetRes.updated.topbarCapsuleSlots], ['tps', 'ttft', 'context']);
+  assert.deepEqual([...resetRes.updated.topbarCapsuleSlots], ['tps', 'ttft', 'cache_hit', 'context']);
 });
 
 test('assigns unified rootTurnIndex across interleaved main and subagent steps so multi-agent turn rail never fragments', async () => {

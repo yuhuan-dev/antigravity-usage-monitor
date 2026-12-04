@@ -614,9 +614,15 @@ export function resolveCapsuleMetricPresentation(metricKey, slotCtx, ringCircumf
 
   if (metricKey === 'cache_hit') {
     const cachePct = slotCtx.hasTelemetry ? slotCtx.cacheHitPct : null;
-    const valid = cachePct != null && Number.isFinite(Number(cachePct));
-    const numVal = valid ? Number(cachePct) : 0;
-    const toneClass = valid ? getCacheToneClass(numVal, slotCtx.latestPromptTokens) : '';
+    const value = Number(cachePct);
+    const valid = cachePct != null && Number.isFinite(value) && value >= 0 && value <= 100 &&
+      !(value === 0 && slotCtx.latestPromptTokens != null && Number(slotCtx.latestPromptTokens) <= 0);
+    let toneClass = 'tone-muted';
+    if (valid) {
+      if (value >= 85) toneClass = 'tone-good';
+      else if (value >= 50) toneClass = 'tone-warn';
+      else toneClass = 'tone-danger';
+    }
     return {
       hidden: false,
       metric: 'cache_hit',
@@ -624,7 +630,7 @@ export function resolveCapsuleMetricPresentation(metricKey, slotCtx, ringCircumf
       textClass: 'wm-slot-text wm-cache-text',
       showRing: false,
       dashOffset: ringCircumference,
-      text: valid ? `${Math.round(numVal)}%` : '--%',
+      text: valid ? `${Math.floor(value)}%` : '--%',
       toneClass,
       running: false,
       warn: toneClass === 'tone-warn',

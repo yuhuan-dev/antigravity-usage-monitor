@@ -89,6 +89,7 @@
   --metric-info-soft: color-mix(in srgb, var(--metric-info) 14%, transparent);
 
   --metric-warn: hsl(35 88% 47%);
+  --metric-cache-mid: hsl(48 92% 29%);
   --metric-warn-soft: color-mix(in srgb, var(--metric-warn) 15%, transparent);
 
   --metric-danger: hsl(4 78% 55%);
@@ -150,6 +151,7 @@
 :root[data-color-scheme="dark"],
 :host([data-color-scheme="dark"]),
 [data-color-scheme="dark"] {
+  --metric-cache-mid: hsl(48 92% 65%);
   --quota-reserved: hsl(264 86% 72%);
   --quota-safety: hsl(34 86% 60%);
   --ctx-assistant: hsl(216 30% 58%);

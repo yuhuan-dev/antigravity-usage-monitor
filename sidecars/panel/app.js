@@ -102,7 +102,8 @@ const TOPBAR_SLOT_KEYS = Object.freeze([
 'claude_5h',
 'claude_weekly',
 ]);
-const DEFAULT_TOPBAR_SLOTS = Object.freeze(['tps','ttft','context']);
+const LEGACY_DEFAULT_TOPBAR_SLOTS = Object.freeze(['tps','ttft','context']);
+const DEFAULT_TOPBAR_SLOTS = Object.freeze(['tps','ttft','cache_hit','context']);
 const MIN_TOPBAR_SLOTS = 1;
 const MAX_TOPBAR_SLOTS = 5;
 const DEFAULT_CLI_STATUSLINE_SLOTS = Object.freeze([
@@ -410,9 +411,9 @@ if(customCli && customCli.length > 0){
 return customCli;
 }
 const topbar = normalizeTopbarCapsuleSlots(settings?.topbarCapsuleSlots);
-const isDefaultTopbar =
-topbar.length === DEFAULT_TOPBAR_SLOTS.length &&
-topbar.every((k,i)=> k === DEFAULT_TOPBAR_SLOTS[i]);
+const isDefaultTopbar =[DEFAULT_TOPBAR_SLOTS,LEGACY_DEFAULT_TOPBAR_SLOTS].some(
+(defaults)=> topbar.length === defaults.length && topbar.every((key,i)=> key === defaults[i])
+);
 if(!isDefaultTopbar){
 return topbar;
 }
@@ -33497,9 +33498,15 @@ danger: toneClass === 'tone-danger',
 }
 if(metricKey === 'cache_hit'){
 const cachePct = slotCtx.hasTelemetry ? slotCtx.cacheHitPct : null;
-const valid = cachePct != null && Number.isFinite(Number(cachePct));
-const numVal = valid ? Number(cachePct): 0;
-const toneClass = valid ? getCacheToneClass(numVal,slotCtx.latestPromptTokens): '';
+const value = Number(cachePct);
+const valid = cachePct != null && Number.isFinite(value)&& value >= 0 && value <= 100 &&
+!(value === 0 && slotCtx.latestPromptTokens != null && Number(slotCtx.latestPromptTokens)<= 0);
+let toneClass = 'tone-muted';
+if(valid){
+if(value >= 85)toneClass = 'tone-good';
+else if(value >= 50)toneClass = 'tone-warn';
+else toneClass = 'tone-danger';
+}
 return{
 hidden: false,
 metric: 'cache_hit',
@@ -33507,7 +33514,7 @@ segClass: 'wm-cap-slot wm-seg-cache',
 textClass: 'wm-slot-text wm-cache-text',
 showRing: false,
 dashOffset: ringCircumference,
-text: valid ? `${Math.round(numVal)}%` : '--%',
+text: valid ? `${Math.floor(value)}%` : '--%',
 toneClass,
 running: false,
 warn: toneClass === 'tone-warn',
@@ -41310,7 +41317,11 @@ const isNone = initialMetric === 'none';
 const isCtx = initialMetric === 'context';
 const prefixSpan = h('span',{className: 'wm-slot-prefix'});
 const textSpan = h('span',{
-className: isCtx ? 'wm-slot-text wm-ctx-pct' : 'wm-slot-text',
+className: isCtx
+? 'wm-slot-text wm-ctx-pct'
+: initialMetric === 'cache_hit'
+? 'wm-slot-text wm-cache-text'
+: 'wm-slot-text',
 text: isNone
 ? ''
 : isCtx
@@ -41332,6 +41343,8 @@ className: isNone
 ? 'wm-cap-slot wm-seg-speed'
 : initialMetric === 'ttft'
 ? 'wm-cap-slot wm-seg-metric'
+: initialMetric === 'cache_hit'
+? 'wm-cap-slot wm-seg-cache'
 : 'wm-cap-slot wm-seg-quota',
 hidden: isNone,
 'data-slot-idx': String(slotIndex),
@@ -41439,7 +41452,7 @@ const hasReorderCallbacks =
 typeof props?.onReorderSlots === 'function' || typeof props?.onPreviewSlots === 'function';
 const hasClickCallback = typeof props?.onClickSlot === 'function';
 const isEditable = hasReorderCallbacks || hasClickCallback;
-let currentSlotKeys =['tps','ttft','context'];
+let currentSlotKeys =[...DEFAULT_TOPBAR_SLOTS];
 let lastUpdatePayload = null;
 let pendingUpdatePayload = null;
 let activeDrag = null;
@@ -41460,17 +41473,13 @@ tabindex: '-1',
 },
 [multiDot,multiLabel]
 );
-const capsuleSlots =[
-createCapsuleSlotNode(0,'tps'),
-createCapsuleSlotNode(1,'ttft'),
-createCapsuleSlotNode(2,'context'),
-createCapsuleSlotNode(3,'none'),
-createCapsuleSlotNode(4,'none'),
-];
+const capsuleSlots = Array.from({length: MAX_TOPBAR_SLOTS},(_,index)=>
+createCapsuleSlotNode(index,DEFAULT_TOPBAR_SLOTS[index]?? 'none')
+);
 const capsuleSeps =[
 h('span',{className: 'wm-sep wm-sep-speed','data-sep-for-rank': '2'}),
 h('span',{className: 'wm-sep wm-sep-quota','data-sep-for-rank': '3'}),
-h('span',{className: 'wm-sep','data-sep-for-rank': '',hidden: true}),
+h('span',{className: 'wm-sep','data-sep-for-rank': '4'}),
 h('span',{className: 'wm-sep','data-sep-for-rank': '',hidden: true}),
 ];
 const capsuleBtn = h(
@@ -63494,20 +63503,16 @@ scheduleMultiHoverClose();
 [multiDot,multiLabel]
 );
 
-const capsuleSlots =[
-createCapsuleSlotNode(0,'tps'),
-createCapsuleSlotNode(1,'ttft'),
-createCapsuleSlotNode(2,'context'),
-createCapsuleSlotNode(3,'none'),
-createCapsuleSlotNode(4,'none'),
-];
+const capsuleSlots = Array.from({length: MAX_TOPBAR_SLOTS},(_,index)=>
+createCapsuleSlotNode(index,DEFAULT_TOPBAR_SLOTS[index]?? 'none')
+);
 const capsuleSeps =[
 h('span',{className: 'wm-sep wm-sep-speed','data-sep-for-rank': '2'}),
 h('span',{className: 'wm-sep wm-sep-quota','data-sep-for-rank': '3'}),
-h('span',{className: 'wm-sep','data-sep-for-rank': '',hidden: true}),
+h('span',{className: 'wm-sep','data-sep-for-rank': '4'}),
 h('span',{className: 'wm-sep','data-sep-for-rank': '',hidden: true}),
 ];
-let lastSlotCount = 3;
+let lastSlotCount = DEFAULT_TOPBAR_SLOTS.length;
 let lastShowMulti = true;
 let lastRunningCount = 0;
 let lastShowUpdate = false;

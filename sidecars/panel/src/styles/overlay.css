@@ -401,6 +401,11 @@
   font-weight: 500;
 }
 
+.wm-seg-cache.tone-warn,
+.wm-seg-cache.tone-warn .wm-cache-text {
+  color: var(--metric-cache-mid);
+}
+
 .wm-cap-slot.tone-danger,
 .wm-cap-slot.tone-danger .wm-slot-text {
   color: var(--metric-danger);

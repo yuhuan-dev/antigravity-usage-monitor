@@ -97,6 +97,47 @@ test('modernUi schema normalization defaults to true, upgrades 1.5.2 settings wi
   );
 });
 
+test('CapsuleBarWidget shows the default cache slot with three threshold colors', (t) => {
+  const previousDocument = globalThis.document;
+  globalThis.document = createMockDom().document;
+  let widget;
+  t.after(() => {
+    widget?.destroy();
+    globalThis.document = previousDocument;
+  });
+  widget = CapsuleBarWidget();
+
+  const update = (latestCacheHitPct, latestPromptTokens = 100) => {
+    widget.refs.update({
+      data: {
+        settings: { windowMountMode: 'dual' },
+        activeConversation: { stepCount: 1, latestCacheHitPct, latestPromptTokens },
+      },
+    });
+  };
+  update(85);
+  const slots = Array.from(widget.el.querySelectorAll('.wm-cap-slot')).filter(
+    (slot) => !slot.hasAttribute('hidden')
+  );
+  assert.deepEqual(slots.map((slot) => slot.getAttribute('data-metric')), [
+    'tps', 'ttft', 'cache_hit', 'context',
+  ]);
+  const cache = slots[2];
+  for (const [value, tokens, tone, text] of [
+    [85, 100, 'good', '85%'],
+    [84.9, 100, 'warn', '84%'],
+    [50, 100, 'warn', '50%'],
+    [49.9, 100, 'danger', '49%'],
+    [0, 100, 'danger', '0%'],
+    [0, 0, 'muted', '--%'],
+    [null, 100, 'muted', '--%'],
+  ]) {
+    update(value, tokens);
+    assert.ok(cache.classList.contains(`tone-${tone}`), `Unexpected tone for ${value}%`);
+    assert.equal(cache.querySelector('.wm-cache-text').textContent, text);
+  }
+});
+
 test('detectHostColorScheme accurately distinguishes light vs dark host polarity across classes, CSS colors, and media queries', (t) => {
   const prevDoc = globalThis.document;
   const prevWin = globalThis.window;
