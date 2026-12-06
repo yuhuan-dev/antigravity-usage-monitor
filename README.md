@@ -156,6 +156,10 @@ Or ask Antigravity directly:
 Clone https://github.com/yuhuan-dev/antigravity-usage-monitor with --filter=blob:none --single-branch to ~/.gemini/config/plugins/usage-monitor and enable the plugin
 ```
 
+### Option 3: Windows One-Click Installer / Updater
+
+Run [`scripts/windows/usage-monitor-installer.bat`](scripts/windows/usage-monitor-installer.bat) to automatically check for updates on launch, install via Git (with Release ZIP fallback), or pull the latest updates (`--check`, `--install`, `--update` CLI flags are also supported).
+
 ---
 
 ## Usage

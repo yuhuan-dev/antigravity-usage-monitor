@@ -156,6 +156,10 @@ git clone --filter=blob:none --single-branch https://github.com/yuhuan-dev/antig
 把 https://github.com/yuhuan-dev/antigravity-usage-monitor 用 --filter=blob:none --single-branch 克隆到 ~/.gemini/config/plugins/usage-monitor 并启用插件
 ```
 
+### 方式三：Windows 一键安装 / 更新脚本
+
+运行 [`scripts/windows/usage-monitor-installer.bat`](scripts/windows/usage-monitor-installer.bat) 可在启动时自动检查 GitHub 更新，支持一键安装（优先 Git 克隆，无 Git 时自动回退为 Release 压缩包）及一键更新（也支持 `--check`、`--install`、`--update` 命令行参数）。
+
 ---
 
 ## 使用方式
