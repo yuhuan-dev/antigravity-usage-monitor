@@ -380,14 +380,24 @@ export async function enumerateAndSyncConversations({
     );
 
     const rawMeta = item?.trajectoryMetadata || item?.metadata || {};
+    const forkParentCid = String(
+      item?.forkParentConversationId || localSum?.forkParentConversationId || ''
+    ).toLowerCase();
+    const isStandaloneForkRoot =
+      !isSideQuestion &&
+      Boolean(forkParentCid) &&
+      !rawMeta.parentConversationId &&
+      !localSum?.parentConversationId &&
+      !sqParentInfo?.parentConversationId;
+    const cachedParentCid = isStandaloneForkRoot
+      ? ''
+      : String(cached?.parentConversationId || cached?.parentCascadeId || '').toLowerCase();
     const parentConversationId = String(
       rawMeta.parentConversationId ||
         sqParentInfo?.parentConversationId ||
-        item?.forkParentConversationId ||
+        (isSideQuestion ? forkParentCid : '') ||
         localSum?.parentConversationId ||
-        localSum?.forkParentConversationId ||
-        cached?.parentConversationId ||
-        cached?.parentCascadeId ||
+        cachedParentCid ||
         ''
     ).toLowerCase();
     const rawRootCid = String(
@@ -395,7 +405,9 @@ export async function enumerateAndSyncConversations({
     )
       .trim()
       .toLowerCase();
-    const cachedRootCid = String(cached?.rootConversationId || '').trim().toLowerCase();
+    const cachedRootCid = isStandaloneForkRoot
+      ? ''
+      : String(cached?.rootConversationId || '').trim().toLowerCase();
     const rootConversationId =
       (rawRootCid && rawRootCid !== cidLower ? rawRootCid : '') ||
       (cachedRootCid && cachedRootCid !== cidLower ? cachedRootCid : '') ||
@@ -424,7 +436,7 @@ export async function enumerateAndSyncConversations({
     const subagentRefs = Array.isArray(cached?.subagentRefs) ? cached.subagentRefs : null;
     const isSubagent =
       isSideQuestion ||
-      Boolean(cached?.isSubagent) ||
+      (!isStandaloneForkRoot && Boolean(cached?.isSubagent)) ||
       Boolean(parentConversationId) ||
       Boolean(rootConversationId && rootConversationId !== cidLower);
     const isKilled = Boolean(item?.killed || localSum?.killed);

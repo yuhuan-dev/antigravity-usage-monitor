@@ -1763,3 +1763,228 @@ test('readLocalSqliteTrajectoryIncremental matches full extraction bit-for-bit o
   const afterUndo = readLocalSqliteTrajectoryIncremental(dbPath, cursor, { cascadeId: cid, isRunning: false });
   assert.equal(afterUndo, null, 'incremental read returns null on prefix truncation so caller falls back to full scan');
 });
+
+test('standalone /fork conversations remain top-level roots instead of subagents of their fork parent', async (t) => {
+  const sqliteMod =
+    typeof process.getBuiltinModule === 'function' ? process.getBuiltinModule('node:sqlite') : null;
+  if (!sqliteMod?.DatabaseSync) {
+    t.skip('node:sqlite DatabaseSync unavailable');
+    return;
+  }
+  const { DatabaseSync } = sqliteMod;
+  const tempRoot = mkdtempSync(join(tmpdir(), 'agy-fork-root-'));
+  t.after(() => rmSync(tempRoot, { recursive: true, force: true }));
+
+  const mainCid = 'aaaaaaaa-1111-4111-8111-111111111111';
+  const forkCid = 'bbbbbbbb-2222-4222-8222-222222222222';
+  const sideCid = 'cccccccc-3333-4333-8333-333333333333';
+  const baseSec = Math.floor(Date.parse('2026-12-07T09:00:00Z') / 1000);
+
+  const agDir = join(tempRoot, 'antigravity');
+  const convDir = join(agDir, 'conversations');
+  mkdirSync(convDir, { recursive: true });
+
+  const sumDb = new DatabaseSync(join(agDir, 'conversation_summaries.db'));
+  sumDb.exec(`
+    PRAGMA journal_mode = WAL;
+    CREATE TABLE conversation_summaries (
+      conversation_id TEXT PRIMARY KEY,
+      title TEXT,
+      preview TEXT,
+      status TEXT,
+      source TEXT,
+      parent_conversation_id TEXT,
+      nesting_depth INTEGER,
+      agent_name TEXT,
+      not_fully_idle INTEGER,
+      killed INTEGER,
+      step_count INTEGER,
+      last_modified_time TEXT,
+      app_data_dir TEXT,
+      raw_summary BLOB
+    );
+    CREATE TABLE conversation_parents (
+      conversation_id TEXT PRIMARY KEY,
+      parent_id TEXT
+    );
+  `);
+  const insSum = sumDb.prepare(`
+    INSERT INTO conversation_summaries (
+      conversation_id, title, status, parent_conversation_id, step_count, last_modified_time, app_data_dir, raw_summary
+    ) VALUES (?, ?, ?, ?, ?, ?, 'antigravity', ?)
+  `);
+  insSum.run(
+    mainCid,
+    'Original Session',
+    'CASCADE_RUN_STATUS_IDLE',
+    '',
+    2,
+    '2026-12-07T09:10:00Z',
+    encodeSummaryBlob({
+      title: 'Original Session',
+      stepCount: 2,
+      lastModSec: baseSec + 600,
+      trajectoryType: 4,
+    })
+  );
+  insSum.run(
+    forkCid,
+    'Forked Session',
+    'CASCADE_RUN_STATUS_IDLE',
+    '',
+    4,
+    '2026-12-07T09:20:00Z',
+    encodeSummaryBlob({
+      title: 'Forked Session',
+      stepCount: 4,
+      lastModSec: baseSec + 1200,
+      trajectoryType: 4,
+      forkParentId: mainCid,
+    })
+  );
+  insSum.run(
+    sideCid,
+    '',
+    'CASCADE_RUN_STATUS_IDLE',
+    '',
+    2,
+    '2026-12-07T09:15:00Z',
+    encodeSummaryBlob({
+      stepCount: 2,
+      lastModSec: baseSec + 900,
+      trajectoryType: 22,
+      forkParentId: mainCid,
+    })
+  );
+  sumDb.close();
+
+  const writeSimpleDb = (cid, trajectoryType, promptText, createdSec, originCid = cid) => {
+    const db = new DatabaseSync(join(convDir, `${cid}.db`));
+    db.exec(`
+      PRAGMA journal_mode = WAL;
+      CREATE TABLE trajectory_meta (trajectory_id TEXT, cascade_id TEXT, trajectory_type INTEGER, source INTEGER);
+      CREATE TABLE steps (idx INTEGER PRIMARY KEY, step_type INTEGER, status INTEGER, metadata BLOB, step_payload BLOB);
+      CREATE TABLE gen_metadata (idx INTEGER PRIMARY KEY, data BLOB);
+    `);
+    db.prepare('INSERT INTO trajectory_meta VALUES (?, ?, ?, 1)').run(cid, cid, trajectoryType);
+    db.prepare('INSERT INTO steps VALUES (0, 14, 3, ?, ?)').run(
+      encodeStepMeta({ createdSec, stepIndex: 0, originCascadeId: originCid }),
+      encodeUserInputPayload(promptText)
+    );
+    db.prepare('INSERT INTO steps VALUES (1, 15, 3, ?, ?)').run(
+      encodeStepMeta({
+        createdSec: createdSec + 2,
+        finishedSec: createdSec + 4,
+        stepIndex: 1,
+        originCascadeId: cid,
+        modelEnumInt: 1429,
+        inputTokens: 1000,
+        outputTokens: 200,
+      }),
+      encodePlannerResponsePayload('Done.')
+    );
+    db.prepare('INSERT INTO gen_metadata VALUES (0, ?)').run(
+      encodeGenMeta({
+        stepIndex: 1,
+        cascadeId: cid,
+        responseModel: 'gemini-4-carbon-high',
+        modelDisplayName: 'Gemini 4 Carbon (High)',
+        estimatedTokensUsed: 1200,
+        maxContextTokens: 256_000,
+        userMsgTokens: 1200,
+      })
+    );
+    db.close();
+  };
+
+  writeSimpleDb(mainCid, 4, 'Original prompt', baseSec + 10);
+  writeSimpleDb(forkCid, 4, 'Forked prompt', baseSec + 1100);
+  writeSimpleDb(sideCid, 22, 'Side question prompt', baseSec + 800);
+
+  // Seed a stale cache entry simulating a pre-fix scan that misclassified forkCid as a subagent
+  const sidecarDataDir = join(tempRoot, 'sidecar-data');
+  mkdirSync(sidecarDataDir, { recursive: true });
+  writeFileSync(
+    join(sidecarDataDir, 'trajectory-cache.json'),
+    JSON.stringify({
+      version: 1,
+      entries: {
+        [forkCid]: {
+          signature: 'stale-sig',
+          title: 'Forked Session',
+          parentConversationId: mainCid,
+          rootConversationId: mainCid,
+          isSubagent: true,
+          steps: [],
+        },
+      },
+    })
+  );
+
+  const mockLsServer = http.createServer((req, res) => {
+    req.resume();
+    req.on('end', () => {
+      const method = req.url.split('/').pop();
+      res.setHeader('Content-Type', 'application/json');
+      if (method === 'GetUserStatus') {
+        res.end(JSON.stringify({ userStatus: { email: 'dev@example.com' } }));
+        return;
+      }
+      res.end(JSON.stringify({}));
+    });
+  });
+  await new Promise((resolve) => mockLsServer.listen(0, '127.0.0.1', resolve));
+  t.after(() => mockLsServer.close());
+  const { port: lsPort } = mockLsServer.address();
+
+  const builderUrl = new URL('../backend/telemetry/service.mjs', import.meta.url).href;
+  const { stdout: rawJson } = await promisify(execFile)(
+    process.execPath,
+    [
+      '--input-type=module',
+      '-e',
+      `const { buildTelemetryPayload } = await import(${JSON.stringify(builderUrl)});
+       const parentView = await buildTelemetryPayload(${JSON.stringify(mainCid)}, false, { range: 'all' });
+       const latest = await buildTelemetryPayload(null, false, { range: 'all' });
+       process.stdout.write(JSON.stringify({ latest, parentView }));`,
+    ],
+    {
+      env: {
+        ...process.env,
+        ANTIGRAVITY_GEMINI_DIR: tempRoot,
+        ANTIGRAVITY_APP_DATA_DIR: '',
+        USAGE_MONITOR_APP_DATA_DIR: '',
+        ANTIGRAVITY_EXECUTABLE_DATA_DIR: '',
+        USAGE_MONITOR_DATA_DIR: sidecarDataDir,
+        ANTIGRAVITY_LS_ADDRESS: `127.0.0.1:${lsPort}`,
+        ANTIGRAVITY_CSRF_TOKEN: 'test-csrf',
+      },
+      encoding: 'utf8',
+      maxBuffer: 16 * 1024 * 1024,
+    }
+  );
+
+  const { latest: payload, parentView } = JSON.parse(rawJson);
+  const topIds = payload.conversations.map((c) => c.cascadeId).sort();
+  assert.deepEqual(
+    topIds,
+    [mainCid, forkCid].sort(),
+    '/fork conversation must appear as a top-level root conversation while side question stays nested'
+  );
+  const parentAgents = parentView.activeConversation?.agents || [];
+  assert.equal(
+    parentAgents.some((a) => a.cascadeId === forkCid),
+    false,
+    '/fork conversation must not be nested under its fork parent'
+  );
+  assert.equal(
+    parentAgents.some((a) => a.cascadeId === sideCid && a.isSideQuestion),
+    true,
+    'side question with forkParentConversationId must remain nested under its parent'
+  );
+  assert.equal(
+    payload.activeConversation?.cascadeId,
+    forkCid,
+    'auto-latest selection must pick the more recently active /fork conversation'
+  );
+});
