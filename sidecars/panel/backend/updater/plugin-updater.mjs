@@ -70,6 +70,7 @@ import {
   formatCorruptedCoreFilesError,
   inspectRequiredPluginFiles,
   normalizeUpdatePathKey,
+  recoverStagedGitFastForwardUpdate,
   runUpdaterExecFile,
   verifyPluginJsSyntax,
 } from './staged-apply.mjs';
@@ -535,6 +536,24 @@ export async function performPluginUpdate({ isAuto = false } = {}) {
 
     try {
       if (hasGit) {
+        if (await recoverStagedGitFastForwardUpdate()) {
+          rebuildActiveCatalog();
+          const currentVersion = readInstalledPluginVersion();
+          const result = {
+            ok: true,
+            mode: 'git',
+            recovered: true,
+            previousVersion,
+            currentVersion,
+            restarting: true,
+            message: `已完成 Git 插件更新恢复 (v${currentVersion})，正在重启面板…`,
+            updatedAtMs: Date.now(),
+          };
+          pluginUpdateState.lastResult = result;
+          scheduleSidecarRestart();
+          return result;
+        }
+
         // 0. 开发仓库（非 ~/.gemini/config/plugins/）一律禁止后台自动更新
         if (isAuto && !isInstalledPluginDir) {
           const msg = '当前处于本地开发仓库，已自动禁用后台静默更新';
@@ -729,7 +748,6 @@ export async function performPluginUpdate({ isAuto = false } = {}) {
           oldHeadSha,
           targetSha,
           gitDir,
-          dataDir: DATA_DIR,
           previousVersion,
         });
         rebuildActiveCatalog();

@@ -1,10 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { execFile, execFileSync, spawnSync } from 'node:child_process';
+import { on } from 'node:events';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { backendHarness } from './backend-harness.mjs';
+import { basename, join } from 'node:path';
+import { promisify } from 'node:util';
+import { runInNewContext } from 'node:vm';
+import { Worker } from 'node:worker_threads';
+import { BACKEND_MODULE_FILES, backendHarness } from './backend-harness.mjs';
+import { stripModuleSyntax } from '../scripts/build-bundle.mjs';
 import {
   applyExtractedPluginUpdate,
   cleanupStaleUpdateStagingDirs,
@@ -13,6 +18,7 @@ import {
   applyStagedGitFastForwardUpdate,
   inspectPluginInstallHealth,
   parseGitDiffTreeNameStatusZ,
+  recoverStagedGitFastForwardUpdate,
 } from '../backend/updater/staged-apply.mjs';
 import { pluginUpdateState } from '../backend/pricing/catalog.mjs';
 
@@ -478,7 +484,11 @@ test('performPluginUpdate uses staged git fast-forward (never raw git pull) when
         return;
       }
       if (args.includes('rev-parse') && args.includes('--absolute-git-dir')) {
-        fn(null, `${pluginRoot}/.git\n`, '');
+        fn(null, `${pluginRoot}/.git\n${args.includes('HEAD') ? '1'.repeat(40) + '\n' : ''}`, '');
+        return;
+      }
+      if (args.includes('symbolic-ref')) {
+        fn(null, 'refs/heads/main\n', '');
         return;
       }
       if (args.includes('rev-parse') && args.includes('HEAD')) {
@@ -606,7 +616,11 @@ test('repository migration: scrubs legacy yuhuan2498281558 cache URLs/TTL and mi
         return;
       }
       if (args.includes('rev-parse') && args.includes('--absolute-git-dir')) {
-        fn(null, `${migrateRoot}/.git\n`, '');
+        fn(null, `${migrateRoot}/.git\n${args.includes('HEAD') ? 'a'.repeat(40) + '\n' : ''}`, '');
+        return;
+      }
+      if (args.includes('symbolic-ref')) {
+        fn(null, 'refs/heads/main\n', '');
         return;
       }
       if (args.includes('rev-parse') && args.includes('HEAD')) {
@@ -927,9 +941,7 @@ test('applyStagedGitFastForwardUpdate writes styles.css and advances HEAD/index 
 
   const originRepo = join(root, 'origin');
   const pluginRoot = join(root, 'plugin');
-  const dataDir = join(root, 'data');
   mkdirSync(originRepo, { recursive: true });
-  mkdirSync(dataDir, { recursive: true });
 
   const git = (cwd, args) =>
     execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf8', windowsHide: true }).trim();
@@ -989,6 +1001,7 @@ test('applyStagedGitFastForwardUpdate writes styles.css and advances HEAD/index 
   const targetSha = git(pluginRoot, ['rev-parse', '--verify', 'origin/main^{commit}']);
 
   // 1. Verify full rollback when a deferred trigger file write fails (simulated EPERM on plugin.json)
+  const writeError = new Error('simulated EPERM on plugin.json');
   await assert.rejects(
     () =>
       applyStagedGitFastForwardUpdate({
@@ -997,15 +1010,14 @@ test('applyStagedGitFastForwardUpdate writes styles.css and advances HEAD/index 
         oldHeadSha,
         targetSha,
         gitDir,
-        dataDir,
         previousVersion: '1.5.9',
         onBeforeWriteFile: (relPath) => {
           if (relPath === 'plugin.json') {
-            throw new Error('simulated EPERM on plugin.json');
+            throw writeError;
           }
         },
       }),
-    /simulated EPERM/
+    (err) => err === writeError
   );
   assert.equal(git(pluginRoot, ['rev-parse', 'HEAD']), oldHeadSha, 'HEAD must roll back to v1.5.9');
   assert.equal(git(pluginRoot, ['status', '--porcelain']), '', 'worktree and index must be clean after rollback');
@@ -1024,7 +1036,6 @@ test('applyStagedGitFastForwardUpdate writes styles.css and advances HEAD/index 
     oldHeadSha,
     targetSha,
     gitDir,
-    dataDir,
     previousVersion: '1.5.9',
     onBeforeUpdateRef: () => {
       sawBeforeUpdateRef = true;
@@ -1086,7 +1097,6 @@ test('applyStagedGitFastForwardUpdate writes styles.css and advances HEAD/index 
         oldHeadSha: targetSha,
         targetSha: brokenSha,
         gitDir,
-        dataDir,
         previousVersion: '1.6.0',
       }),
     /空文件\(0 字节\): sidecars\/panel\/styles\.css/
@@ -1094,6 +1104,256 @@ test('applyStagedGitFastForwardUpdate writes styles.css and advances HEAD/index 
   assert.equal(git(pluginRoot, ['rev-parse', 'HEAD']), targetSha);
   assert.equal(readFileSync(join(pluginRoot, 'sidecars', 'panel', 'styles.css'), 'utf8'), v160Css);
   assert.equal(git(pluginRoot, ['status', '--porcelain']), '');
+});
+
+test('staged Git update resumes after a subprocess exits and preserves subsequent user changes', async (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'um-git-recovery-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const origin = join(root, 'origin');
+  const git = (cwd, ...args) =>
+    execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf8', windowsHide: true }).trim();
+  const main = 'sidecars/panel/main.mjs';
+  const sidecar = 'sidecars/panel/sidecar.json';
+  const css = 'sidecars/panel/styles.css';
+  const manifest = 'plugin.json';
+  const v1 = '{"version":"1.0.0"}';
+  const v2 = '{"version":"2.0.0"}';
+  mkdirSync(join(origin, 'sidecars', 'panel'), { recursive: true });
+  git(origin, 'init', '-b', 'main');
+  git(origin, 'config', 'user.email', 'test@example.com');
+  git(origin, 'config', 'user.name', 'Test User');
+  for (const [rel, content] of [[manifest, v1], [sidecar, v1], [main, '// v1'], [css, '/* v1 */'],
+    ['sidecars/panel/app.js', '// app'], ['sidecars/panel/index.html', '<html>']]) {
+    writeFileSync(join(origin, rel), content);
+  }
+  git(origin, 'add', '.');
+  git(origin, 'commit', '-m', 'v1');
+  const oldHeadSha = git(origin, 'rev-parse', 'HEAD');
+  const oldTree = git(origin, 'rev-parse', 'HEAD^{tree}');
+  git(origin, 'checkout', '-b', 'release/2');
+  for (const [rel, content] of [[manifest, v2], [sidecar, v2], [main, '// v2'], [css, '/* v2 */']]) {
+    writeFileSync(join(origin, rel), content);
+  }
+  git(origin, 'commit', '-am', 'v2');
+  const targetSha = git(origin, 'rev-parse', 'HEAD');
+  const targetTree = git(origin, 'rev-parse', 'HEAD^{tree}');
+  git(origin, 'checkout', 'main');
+
+  const updaterUrl = new URL('../backend/updater/staged-apply.mjs', import.meta.url).href;
+  const child = `
+    import { parentPort, workerData } from 'node:worker_threads';
+    import { applyStagedGitFastForwardUpdate, runUpdaterExecFile } from ${JSON.stringify(updaterUrl)};
+    const [phase, pluginRoot, gitDir, oldHeadSha, targetSha] = workerData ?? process.argv.slice(1);
+    await applyStagedGitFastForwardUpdate({
+      pluginRoot, gitDir, oldHeadSha, targetSha,
+      execGit(cmd, args, opts) {
+        if (args[0] === '-C' && (
+          (phase === 'before-ref' && args[2] === 'update-ref') ||
+          (phase === 'before-index' && args[2] === 'read-tree')
+        )) process.exit(85);
+        return runUpdaterExecFile(cmd, args, opts);
+      },
+      onBeforeWriteFile(rel) {
+        if (rel !== ${JSON.stringify(sidecar)}) return;
+        if (phase === 'partial-triggers') process.exit(85);
+        if (phase === 'worker-reload') {
+          parentPort.postMessage({ type: 'paused', pid: process.pid });
+          Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0);
+        }
+      },
+    });
+  `;
+  for (const phase of ['before-ref', 'before-index', 'partial-triggers', 'worker-reload']) {
+    await t.test(phase, async (subtest) => {
+      const pluginRoot = join(root, phase);
+      git(root, 'clone', origin, pluginRoot);
+      const gitDir = git(pluginRoot, 'rev-parse', '--absolute-git-dir');
+      const path = join(gitDir, 'usage-monitor-update', 'pending.json');
+      const childOptions = {
+        encoding: 'utf8',
+        timeout: 15000,
+        env: {
+          ...process.env,
+          USAGE_MONITOR_DATA_DIR: join(root, 'data'),
+          ANTIGRAVITY_GEMINI_DIR: join(root, 'gemini'),
+          ANTIGRAVITY_LS_ADDRESS: 'test.invalid',
+        },
+      };
+      if (phase === 'worker-reload') {
+        const workers = [];
+        const resume = `
+          import { parentPort, workerData } from 'node:worker_threads';
+          import { recoverStagedGitFastForwardUpdate } from ${JSON.stringify(updaterUrl)};
+          const recovered = await recoverStagedGitFastForwardUpdate({ pluginRoot: workerData[1] });
+          parentPort.postMessage({ type: 'recovered', recovered, pid: process.pid });
+          parentPort.on('message', ({ id }) => parentPort.postMessage({ type: 'shutdown_ack', id }));
+        `;
+        class FixtureWorker extends Worker {
+          constructor() {
+            super(workers.length ? resume : child, {
+              eval: true,
+              execArgv: [],
+              workerData: [phase, pluginRoot, gitDir, oldHeadSha, targetSha],
+              env: childOptions.env,
+            });
+            workers.push(this);
+          }
+        }
+        const waitFor = async (worker, type) => {
+          for await (const [message] of on(worker, 'message', { signal: AbortSignal.timeout(10000) })) {
+            if (message.type === type) return message;
+          }
+        };
+        const mainUrl = new URL('../main.mjs', import.meta.url);
+        const source = stripModuleSyntax(readFileSync(mainUrl, 'utf8'))
+          .replaceAll('import.meta.url', JSON.stringify(mainUrl.href));
+        const runtime = runInNewContext(source + `
+          ({ reloadBackendWorker, async stop() {
+            const worker = activeWorker;
+            activeWorker = null;
+            await stopWorkerGracefully(worker);
+          } });
+        `, {
+          Worker: FixtureWorker, SidecarApp: class { page() {} api() {} run() {} },
+          BRIDGE_API_ROUTE_DEFS: [], URL, basename, rmSync, console, clearTimeout, setTimeout,
+          process: { pid: process.pid, env: { ANTIGRAVITY_LS_ADDRESS: 'fixture-host' }, versions: {}, execArgv: [], once() {} },
+        });
+        subtest.after(() => runtime.stop());
+        const [first] = workers;
+        const firstThread = first.threadId;
+        assert.equal((await waitFor(first, 'paused')).pid, process.pid);
+        assert.equal(readFileSync(join(pluginRoot, main), 'utf8'), '// v2');
+        assert.equal(readFileSync(join(pluginRoot, sidecar), 'utf8'), v1);
+        assert.equal(existsSync(path), true);
+
+        const otherClaim = join(root, `usage-monitor-update-claim-${process.pid}-${firstThread + 1}-00000000-0000-0000-0000-000000000000`);
+        writeFileSync(otherClaim, '');
+        first.emit('message', { type: 'git_update_claim', path: otherClaim });
+        const replacement = await runtime.reloadBackendWorker();
+        assert.notEqual(replacement.threadId, firstThread);
+        assert.deepEqual(await waitFor(replacement, 'recovered'), { type: 'recovered', recovered: true, pid: process.pid });
+        assert.equal(existsSync(otherClaim), true);
+        assert.equal(existsSync(path), false);
+        assert.equal(git(pluginRoot, 'status', '--porcelain'), '');
+        return;
+      }
+
+      const result = spawnSync(process.execPath, ['--input-type=module', '-e', child,
+        phase, pluginRoot, gitDir, oldHeadSha, targetSha], childOptions);
+      assert.equal(result.status, 85, result.stderr);
+      const read = (rel) => readFileSync(join(pluginRoot, rel), 'utf8');
+      const recover = () => recoverStagedGitFastForwardUpdate({ pluginRoot });
+      const partial = phase === 'partial-triggers';
+      assert.equal(existsSync(path), true);
+      assert.equal(inspectPluginInstallHealth({ pluginRoot, logWarning: false }).ok, false);
+      assert.equal(git(pluginRoot, 'rev-parse', 'HEAD'), phase === 'before-ref' ? oldHeadSha : targetSha);
+      assert.equal(git(pluginRoot, 'write-tree'), partial ? targetTree : oldTree);
+      assert.equal(read(main), partial ? '// v2' : '// v1');
+      assert.equal(read(sidecar), v1);
+      assert.equal(read(manifest), v1);
+      assert.equal(read(css), '/* v2 */');
+
+      if (phase === 'before-ref') {
+        git(pluginRoot, 'branch', 'other');
+        git(pluginRoot, 'symbolic-ref', 'HEAD', 'refs/heads/other');
+        await assert.rejects(recover, /分支与更新记录不匹配/);
+        assert.equal(git(pluginRoot, 'rev-parse', 'HEAD'), oldHeadSha);
+        git(pluginRoot, 'symbolic-ref', 'HEAD', 'refs/heads/main');
+      }
+
+      if (phase === 'before-index') {
+        const indexLock = join(gitDir, 'index.lock');
+        writeFileSync(indexLock, '');
+        await assert.rejects(recover, /检测到 Git 索引锁/);
+        assert.equal(existsSync(indexLock), true);
+        rmSync(indexLock);
+        git(pluginRoot, 'add', css);
+        const userTree = git(pluginRoot, 'write-tree');
+        await assert.rejects(recover, /索引与预期提交不匹配/);
+        assert.equal(git(pluginRoot, 'write-tree'), userTree);
+        assert.equal(read(main), '// v1');
+        git(pluginRoot, 'read-tree', oldHeadSha);
+      }
+
+      if (partial) {
+        for (const [rel, original] of [[main, '// v2'], [manifest, v1]]) {
+          writeFileSync(join(pluginRoot, rel), 'user edit');
+          await assert.rejects(recover, /触发文件与记录中的更新前、更新后内容均不匹配/);
+          assert.equal(read(rel), 'user edit');
+          assert.equal(read(sidecar), v1);
+          assert.equal(existsSync(path), true);
+          writeFileSync(join(pluginRoot, rel), original);
+        }
+        writeFileSync(join(pluginRoot, manifest), '');
+        const warning = t.mock.method(console, 'error', () => {});
+        try {
+          const health = inspectPluginInstallHealth({ pluginRoot });
+          assert.equal(health.ok, false);
+          assert.equal(realpathSync(health.pendingGitUpdate.path), realpathSync(path));
+          assert.deepEqual(health.emptyFiles, [manifest]);
+          assert.match(warning.mock.calls[0].arguments[0], /Git 更新待恢复/);
+          assert.doesNotMatch(warning.mock.calls[0].arguments[0], /reset --hard/);
+        } finally {
+          warning.mock.restore();
+        }
+        writeFileSync(join(pluginRoot, manifest), v1);
+        writeFileSync(join(pluginRoot, css), '/* user edit */');
+      }
+
+      const peer = `
+        import { recoverStagedGitFastForwardUpdate } from ${JSON.stringify(updaterUrl)};
+        console.log(await recoverStagedGitFastForwardUpdate({ pluginRoot: process.argv[1] }));
+      `;
+      const other = promisify(execFile)(process.execPath, ['--input-type=module', '-e', peer, pluginRoot], childOptions)
+        .then(({ stdout }) => stdout.trim() === 'true');
+      assert.deepEqual((await Promise.all([recover(), other])).sort(), [false, true]);
+      assert.equal(await recover(), false);
+      assert.equal(existsSync(path), false);
+      assert.equal(git(pluginRoot, 'rev-parse', 'HEAD'), targetSha);
+      assert.equal(git(pluginRoot, 'write-tree'), targetTree);
+      assert.equal(read(main), '// v2');
+      assert.equal(read(sidecar), v2);
+      assert.equal(read(manifest), v2);
+      assert.equal(read(css), partial ? '/* user edit */' : '/* v2 */');
+      assert.equal(git(pluginRoot, 'status', '--porcelain'), partial ? `M ${css}` : '');
+    });
+  }
+});
+
+test('bridge startup runs maintenance after Git recovery and reloads the active runtime on success', async () => {
+  const source = BACKEND_MODULE_FILES.map((rel) => readFileSync(new URL(rel, import.meta.url), 'utf8')).join('\n');
+  for (const succeeds of [true, false]) {
+    const h = backendHarness({
+      sourceText: source + `
+        lsRuntimeEndpoint.addr = 'startup.test';
+        ensureCliStatusLineConfigured = () => {};
+        ensureCliUsageHookConfigured = () => {};
+        startDefaultWindowBridge = () => null;
+        ensureLsEndpointDiscovered = async () => false;
+        syncFxRates = async () => {};
+        recoverStagedGitFastForwardUpdate = async () => {
+          console.error('recover');
+          if (!${succeeds}) throw new Error('recover conflict');
+          return true;
+        };
+        cleanupStaleUpdateStagingDirs = () => console.error('cleanup');
+        inspectPluginInstallHealth = () => console.error('health');
+        bootWindowBridgeRuntime({ onRestart: () => console.error('reload') });
+      `,
+      timerApi: {
+        setTimeout(callback, delay) {
+          if (delay === 1500) callback();
+          return { unref() {} };
+        },
+        clearTimeout() {},
+      },
+    });
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.deepEqual(h.state.errors, succeeds
+      ? ['recover', 'cleanup', 'health', 'reload']
+      : ['recover', '[usage-monitor] recover conflict', 'cleanup', 'health']);
+    assert.equal(h.getCloudStatus().lastUpdateError, succeeds ? null : 'recover conflict');
+  }
 });
 
 test('inspectPluginInstallHealth detects 0-byte core assets and stale .git/index.lock while ignoring fresh locks, and performPluginUpdate reports lock recovery hint', async (t) => {

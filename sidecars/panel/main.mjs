@@ -10,6 +10,8 @@
  */
 
 import { Worker } from 'node:worker_threads';
+import { rmSync } from 'node:fs';
+import { basename } from 'node:path';
 import { Response, SidecarApp } from 'sidecar_sdk';
 import { injectHostThemeFallbackIntoHtml } from './shared/host-theme.mjs';
 import { BRIDGE_API_ROUTE_DEFS } from './shared/window-bridge-protocol.mjs';
@@ -64,9 +66,21 @@ function createBackendWorkerInstance({ isInitialBoot = false } = {}) {
     ...(process.versions.electron ? { resourceLimits: { maxYoungGenerationSizeMb: 20 } } : {}),
   };
   const worker = createBackendWorker(workerUrl, workerOptions);
+  const gitUpdateClaims = new Set();
+  const gitUpdateClaimPrefix = `usage-monitor-update-claim-${process.pid}-${worker.threadId}-`;
 
   worker.on('message', (msg) => {
     if (!msg || typeof msg !== 'object') return;
+    if (msg.type === 'git_update_claim' || msg.type === 'git_update_claim_released') {
+      if (typeof msg.path === 'string') {
+        const name = basename(msg.path);
+        if (name.startsWith(gitUpdateClaimPrefix) && /^[a-f0-9-]{36}$/.test(name.slice(gitUpdateClaimPrefix.length))) {
+          if (msg.type === 'git_update_claim') gitUpdateClaims.add(msg.path);
+          else gitUpdateClaims.delete(msg.path);
+        }
+      }
+      return;
+    }
     if (msg.type === 'reload_request') {
       if (worker === activeWorker) {
         void reloadBackendWorker();
@@ -87,6 +101,13 @@ function createBackendWorkerInstance({ isInitialBoot = false } = {}) {
   });
 
   worker.on('exit', () => {
+    for (const path of gitUpdateClaims) {
+      try {
+        rmSync(path, { force: true });
+      } catch (err) {
+        console.error(`[usage-monitor] 无法清理已退出 Worker 的 Git 更新声明: ${err.message}`);
+      }
+    }
     for (const [id, entry] of pendingWorkerRpcs.entries()) {
       if (entry.worker === worker) {
         pendingWorkerRpcs.delete(id);
