@@ -2,10 +2,11 @@
  * @fileoverview 纯函数多源 CLI 历史会话与用量统计聚合引擎 (`usage-report.mjs`)。
  *
  * 复用 `backend/pricing/model-pricing.mjs`、`backend/metrics/measurement.mjs`、
- * `backend/usage/calculation.mjs` 与 `backend/usage/snapshots.mjs`，确保命令行、
+ * `backend/usage/calculation.mjs` 与 `shared/workspace-uri.mjs`，确保命令行、
  * Hook 与桌面面板在 Token、缓存、TPS、TTFT、分阶段定价与时间窗边界上保持 1:1 口径一致。
  */
 
+import { normalizeWorkspaceBucket } from '../../shared/workspace-uri.mjs';
 import {
   MEASUREMENT_VERSION,
   accumulateSpeed,
@@ -28,7 +29,6 @@ import {
   resolvePrimaryShortName,
   resolveTimeWindow,
 } from '../usage/calculation.mjs';
-import { normalizeWorkspaceBucket } from '../usage/snapshots.mjs';
 import { computeSessionContextMetrics } from './terminal.mjs';
 import {
   loadCliUsageDataset,
@@ -163,9 +163,12 @@ function cliUsageNormalizeQuotaPools(snapshot, nowMs) {
   const rawQuotas = snapshot?.quotas;
   if (!rawQuotas || typeof rawQuotas !== 'object') return null;
   const rawPools = Array.isArray(rawQuotas.pools) ? rawQuotas.pools : [];
-  const updatedAtMs = Number(snapshot?.updatedAtMs || rawQuotas?.meta?.fetchedAtMs || 0);
-  const ageMs = updatedAtMs > 0 ? Math.max(0, nowMs - updatedAtMs) : null;
-  const isStale = ageMs !== null && ageMs > CLI_USAGE_SNAPSHOT_QUOTA_TTL_MS;
+  const updatedAtMs = [rawQuotas.meta?.fetchedAtMs, snapshot.updatedAtMs]
+    .map(Number)
+    .find((ts) => Number.isFinite(ts) && ts > 0) ?? null;
+  const ageMs = updatedAtMs === null ? null : Math.max(0, nowMs - updatedAtMs);
+  const isStale = rawQuotas.meta?.isStale === true || rawQuotas.meta?.refreshFailed === true ||
+    (ageMs !== null && ageMs > CLI_USAGE_SNAPSHOT_QUOTA_TTL_MS);
 
   const pools = rawPools
     .filter((p) => p && typeof p === 'object')
@@ -194,7 +197,7 @@ function cliUsageNormalizeQuotaPools(snapshot, nowMs) {
 
   if (pools.length === 0) return null;
   return {
-    updatedAtMs: updatedAtMs > 0 ? updatedAtMs : null,
+    updatedAtMs,
     ageMs,
     isStale,
     pools,
@@ -861,7 +864,19 @@ export function buildCliUsageReport({
  * 一站式只读加载并聚合 CLI 历史与用量报表。
  */
 export function generateCliUsageReport(options = {}) {
-  const dataset = loadCliUsageDataset(options);
+  const snapshotOnly = options.view === 'quota' && options.snapshotOnly === true;
+  const dataset = loadCliUsageDataset({ ...options, snapshotOnly });
+  if (snapshotOnly) {
+    const { nowMs, settings, snapshot } = dataset;
+    return {
+      nowMs,
+      view: 'quota',
+      range: resolveCliTimeWindow(options.range, nowMs).key,
+      source: normalizeCliUsageSourceFilter(options.source),
+      settings,
+      quotas: cliUsageNormalizeQuotaPools(snapshot, nowMs),
+    };
+  }
   return buildCliUsageReport({
     ...dataset,
     view: options.view || 'overview',

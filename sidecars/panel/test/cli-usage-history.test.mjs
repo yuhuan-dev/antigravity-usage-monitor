@@ -12,7 +12,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
   isCliHookPayload,
   mayBeCliUsageTrigger,
@@ -279,6 +279,32 @@ test('cli-usage-hook-config: safe relative command, Windows quote-free fallback,
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+test('CLI quota freshness follows the quota fetch, including stale data in a new snapshot', () => {
+  const nowMs = Date.UTC(2026, 11, 7, 12);
+  const hourMs = 3_600_000;
+  const report = (meta, updatedAtMs = nowMs) => buildCliUsageReport({
+    nowMs,
+    view: 'quota',
+    snapshot: { updatedAtMs, quotas: { meta, pools: [{ poolKey: 'Gemini', remainingPct: 65 }] } },
+  });
+  const old = report({ fetchedAtMs: nowMs - 9 * hourMs });
+  assert.equal(old.quotas.updatedAtMs, nowMs - 9 * hourMs);
+  assert.equal(old.quotas.ageMs, 9 * hourMs);
+  assert.equal(old.quotas.isStale, true);
+
+  assert.equal(report({ fetchedAtMs: nowMs, isStale: true }).quotas.isStale, true);
+  assert.equal(report({ fetchedAtMs: nowMs, refreshFailed: true }).quotas.isStale, true);
+  assert.equal(report({ fetchedAtMs: nowMs }).quotas.isStale, false);
+  for (const meta of [undefined, { fetchedAtMs: 0 }, { fetchedAtMs: 'invalid' }]) {
+    const legacy = report(meta, nowMs - hourMs);
+    assert.equal(legacy.quotas.ageMs, hourMs);
+    assert.equal(legacy.quotas.isStale, false);
+  }
+  const undated = report({ isStale: true }, null);
+  assert.equal(undated.quotas.ageMs, null);
+  assert.match(renderCliUsageReport(undated, { language: 'en-US', color: false }), /Quota Pools · stale/);
 });
 
 test('cli-usage-report & render: true all-model shares, archived accounting vs hidden history, subagent grouping, failed-attempt filtering, multi-currency and 9 locales', () => {
@@ -633,6 +659,123 @@ test(
           'transcript.jsonl'
         ),
       };
+
+      // Trace history I/O from process startup, including built-in SQLite initialization.
+      const tracePath = join(root, 'trace-history.mjs');
+      writeFileSync(
+        tracePath,
+        String.raw`
+import fs from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
+
+const historyPath = /[\\/](?:conversations|annotations)(?:[\\/]|$)|\.(?:sqlite|db)(?:-(?:wal|shm|journal))?$|[\\/](?:trajectory_usage_cache|\.deep_stats_cache|transcript|fx_rates_cache)\.jsonl?$/;
+for (const name of ['existsSync', 'statSync', 'openSync', 'readFileSync', 'readdirSync']) {
+  const original = fs[name];
+  fs[name] = (path, ...args) => {
+    if (typeof path === 'string' && historyPath.test(path)) {
+      process.stderr.write(name + ' ' + path + '\n');
+    }
+    return original(path, ...args);
+  };
+}
+syncBuiltinESMExports();
+
+const getBuiltinModule = process.getBuiltinModule.bind(process);
+process.getBuiltinModule = (name) => {
+  if (name === 'node:sqlite' || name === 'sqlite') process.stderr.write('node:sqlite\n');
+  return getBuiltinModule(name);
+};
+`
+      );
+      writeFileSync(join(cliDir, 'brain', '.deep_stats_cache.json'), '{}');
+      const ideDataDir = join(
+        geminiBase,
+        'antigravity-ide',
+        'sidecar_data',
+        'usage-monitor',
+        'panel',
+        'data'
+      );
+      mkdirSync(ideDataDir, { recursive: true });
+      const snapshotPath = join(dataDir, 'cli-status-snapshot.json');
+      const fetchedAtMs = nowMs - 9 * 3_600_000;
+      writeFileSync(
+        snapshotPath,
+        JSON.stringify({
+          updatedAtMs: nowMs,
+          quotas: {
+            meta: { fetchedAtMs, refreshFailed: true },
+            pools: [{ poolKey: 'Gemini', remainingPct: 81.6, remainingWeeklyPct: 42 }],
+          },
+        })
+      );
+      utimesSync(snapshotPath, new Date(nowMs - 3600_000), new Date(nowMs - 3600_000));
+      writeFileSync(
+        join(ideDataDir, 'cli-status-snapshot.json'),
+        JSON.stringify({
+          updatedAtMs: nowMs - 60_000,
+          quotas: { pools: [{ poolKey: 'Older Snapshot', remainingPct: 5 }] },
+        })
+      );
+      const ideSettingsPath = join(ideDataDir, 'settings.json');
+      writeFileSync(
+        ideSettingsPath,
+        JSON.stringify({ language: 'en-US', quotaDisplayMode: 'remaining' })
+      );
+      utimesSync(ideSettingsPath, new Date(nowMs + 60_000), new Date(nowMs + 60_000));
+
+      const quotaEnv = {
+        ...env,
+        USAGE_MONITOR_DATA_DIR: '',
+        ANTIGRAVITY_EXECUTABLE_DATA_DIR: dataDir,
+      };
+      const runWithHistoryTrace = (script, args, input) => {
+        const res = spawnSync(
+          process.execPath,
+          ['--import', pathToFileURL(tracePath).href, script, ...args],
+          { input, encoding: 'utf8', env: quotaEnv, timeout: 10_000 }
+        );
+        assert.equal(res.status, 0, res.stderr || res.error?.message);
+        return res;
+      };
+
+      const quotaText = runWithHistoryTrace(
+        CLI_USAGE_SCRIPT,
+        ['quota', '--range', '30d', '--source', 'app', '--unicode', '--no-color']
+      );
+      assert.equal(quotaText.stderr, '');
+      assert.match(quotaText.stdout, /30d · App/);
+      assert.match(quotaText.stdout, /9h ago · stale/);
+      assert.match(quotaText.stdout, /Gemini +5h left 82%.*wk left 42%/);
+
+      const quotaHook = runWithHistoryTrace(
+        CLI_HOOK_SCRIPT,
+        [],
+        JSON.stringify({ ...cliBase, lastUserInput: '#quota zh' })
+      );
+      assert.equal(quotaHook.stderr, '');
+      const quotaResponse = JSON.parse(quotaHook.stdout);
+      assert.equal(quotaResponse.terminationBehavior, 'terminate');
+      const quotaMessage = quotaResponse.injectSteps[0].errorMessage.userMessage;
+      assert.ok(quotaMessage.split('\n').every((line) => line.startsWith('\x1b[0m')));
+      assert.match(quotaMessage, /实时配额池/);
+      assert.match(quotaMessage, /9小时前 · 缓存较旧/);
+      assert.match(quotaMessage, /余 82%/);
+
+      const quotaJsonResult = runWithHistoryTrace(CLI_USAGE_SCRIPT, ['quota', '--json']);
+      assert.match(quotaJsonResult.stderr, /^node:sqlite$/m);
+      assert.match(quotaJsonResult.stderr, /^openSync .*trajectory_store\.sqlite$/m);
+      assert.match(quotaJsonResult.stderr, /^readFileSync .*\.deep_stats_cache\.json$/m);
+      const quotaJson = JSON.parse(quotaJsonResult.stdout);
+      assert.deepEqual(Object.keys(quotaJson), Object.keys(jsonOut));
+      assert.equal(quotaJson.view, 'quota');
+      assert.deepEqual(quotaJson.windows.all, jsonOut.windows.all);
+      assert.deepEqual(quotaJson.history, jsonOut.history);
+      assert.equal(quotaJson.diagnostics.ledgerFilesRead, 1);
+      assert.equal(quotaJson.quotas.updatedAtMs, fetchedAtMs);
+      assert.equal(quotaJson.quotas.isStale, true);
+      assert.equal(quotaJson.quotas.pools[0].poolKey, 'Gemini');
+      assert.equal(quotaJson.quotas.pools[0].remaining5hPct, 82);
 
       const intercepted = runHook({ ...cliBase, lastUserInput: '＃用量' });
       assert.equal(intercepted.status, 0);
