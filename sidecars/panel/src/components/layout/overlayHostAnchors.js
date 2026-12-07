@@ -822,9 +822,33 @@ export function getLeftSidebarRightEdge(vw) {
   return 0;
 }
 
+const RIGHT_SIDEBAR_SASH_SELECTORS = [
+  '[data-testid="side-panel-sash"]',
+  '[data-testid="aux-pane-sash"]',
+];
+const RIGHT_SIDEBAR_PANE_SELECTORS = [
+  '[data-testid="builtin-browser-pane"]',
+  '[data-testid="wcv-browser-proxy"]',
+  '.monaco-workbench .part.auxiliarybar',
+  '.monaco-workbench .part.sidebar.right',
+  '[data-testid="aux-pane"]',
+  '[data-testid="aux-sidebar"]',
+  'aside[data-side="right"]',
+  'iframe[src*="usage-monitor"]',
+  'webview[src*="usage-monitor"]',
+];
+
+// Include hidden panes so their subsequent opening also triggers layout observation.
+export function getRightSidebarLayoutElements() {
+  return typeof document === 'undefined' ? [] : querySimpleSelectorList(document, [
+    ...RIGHT_SIDEBAR_SASH_SELECTORS,
+    ...RIGHT_SIDEBAR_PANE_SELECTORS,
+  ]);
+}
+
 /**
- * 检测主窗口右侧辅助栏（Antigravity 2.0 `aux-pane` / `用量监控` 侧栏或 IDE `.part.auxiliarybar`）的左边界 X 坐标，
- * 供顶栏浮动面板（如 `.wm-multi-panel`）做右边界避让，防止跨过分栏线遮挡右侧栏内容。
+ * 检测主窗口内置浏览器、右侧辅助栏或 IDE `.part.auxiliarybar` 的左边界 X 坐标，
+ * 供所有顶栏浮动面板做右边界避让，避免被原生浏览器视图覆盖。
  * 未展开右侧栏或边界不合理时返回 `0`。
  *
  * @param {number} vw
@@ -837,39 +861,25 @@ export function getRightSidebarLeftEdge(vw) {
   const safeVw = Number(vw || 0);
   if (!(safeVw > 320)) return 0;
 
-  const sashEl = document.querySelector('[data-testid="aux-pane-sash"]');
-  if (sashEl && !isNodeHiddenByStyle(sashEl) && sashEl.getBoundingClientRect) {
-    const sr = sashEl.getBoundingClientRect();
-    if (
-      (sr.width > 0 || sr.height > 0) &&
-      sr.left > 240 &&
-      sr.left < safeVw - 40
-    ) {
-      return Math.floor(sr.left);
-    }
-  }
-
-  const auxSelectors = [
-    '.monaco-workbench .part.auxiliarybar',
-    '.monaco-workbench .part.sidebar.right',
-    '[data-testid="aux-pane"]',
-    '[data-testid="aux-sidebar"]',
-    'aside[data-side="right"]',
-    'iframe[src*="usage-monitor"]',
-    'webview[src*="usage-monitor"]',
-  ];
   let minLeftEdge = 0;
-  for (const sel of auxSelectors) {
-    const el = document.querySelector(sel);
+  for (const el of getRightSidebarLayoutElements()) {
     if (!el || el.id === CAPSULE_HOST_ID || el.id === PORTAL_HOST_ID) continue;
-    if (isNodeHiddenByStyle(el) || !el.getBoundingClientRect) continue;
+    let hidden = false;
+    for (let node = el; node; node = node.parentElement) {
+      if (isNodeHiddenByStyle(node)) {
+        hidden = true;
+        break;
+      }
+    }
+    if (hidden || !el.getBoundingClientRect) continue;
     const r = el.getBoundingClientRect();
+    const isSash = /^(?:side-panel|aux-pane)-sash$/.test(el.getAttribute?.('data-testid') || '');
     if (
-      r.width >= 120 &&
+      r.width > 0 &&
       r.height > 0 &&
-      r.left > 240 &&
+      r.left > 24 &&
       r.left < safeVw - 40 &&
-      r.right >= safeVw - 24
+      (isSash || (r.width >= 120 && r.right >= safeVw - 24))
     ) {
       const edge = Math.floor(r.left);
       if (minLeftEdge === 0 || edge < minLeftEdge) {

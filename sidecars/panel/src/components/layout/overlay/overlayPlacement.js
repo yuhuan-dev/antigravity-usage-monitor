@@ -8,7 +8,7 @@ import { getElementContentWidth, getVisualTransformScale } from '../../../core/g
 import { patchAttr, patchClasses } from '../../../core/domPatch.js';
 import { normalizePopoverWidth as normalizeClientPopoverWidth, normalizePopoverWidthMode as normalizeClientPopoverWidthMode, normalizeTopbarCapsuleSlots as normalizeClientTopbarSlots, normalizePluginUpdateMode as normalizeClientUpdateMode } from '../../../../shared/settings-normalization.mjs';
 import { isMacHostPlatform } from '../../../core/hostRoute.js';
-import { computeCapsuleLayoutMode, findNativeTopRightAnchor, getLeftSidebarRightEdge, getRightSidebarLeftEdge, isIdeExtensionChatFrame, isImmediatelyBeforeNode, resolveActiveDockTarget } from '../overlayHostAnchors.js';
+import { computeCapsuleLayoutMode, findNativeTopRightAnchor, getLeftSidebarRightEdge, getRightSidebarLeftEdge, getRightSidebarLayoutElements, isIdeExtensionChatFrame, isImmediatelyBeforeNode, resolveActiveDockTarget } from '../overlayHostAnchors.js';
 
 const FLOATING_CARD_WIDTH = 522;
 const POPOVER_BASE_WIDTH = 540;
@@ -249,7 +249,12 @@ export function createOverlayPlacement({ capsuleHost, portalHost, capsuleBtn, mu
     const vw = Number(window.innerWidth || 1280);
     const vh = Number(window.innerHeight || 800);
     const navRight = getLeftSidebarRightEdge(vw);
-    const minLeft = navRight > 0 ? Math.max(12, navRight + 12) : 12;
+    const rightEdge = getRightSidebarLeftEdge(vw);
+    const maxRight = rightEdge > 0 ? Math.min(vw - 12, rightEdge - 10) : vw - 12;
+    // Preserve readable width by moving over the navigation when the central pane is narrow.
+    const preferredMinLeft = navRight > 0 ? Math.max(12, navRight + 12) : 12;
+    const minLeft = Math.min(preferredMinLeft, Math.max(12, maxRight - 280));
+    const availableWidth = Math.max(1, maxRight - minLeft);
     const curSettings = getTelemetry()?.settings;
     const panelScale =
       PANEL_SCALE_FACTORS[normalizeClientFontScale(curSettings?.fontScale)] ?? 1;
@@ -262,10 +267,7 @@ export function createOverlayPlacement({ capsuleHost, portalHost, capsuleBtn, mu
     if (panels.multiOpen) {
       const mRect = multiBtn.getBoundingClientRect?.() || bRect;
       const anchorRect = mRect.width > 0 || mRect.height > 0 ? mRect : bRect;
-      const rightEdge = getRightSidebarLeftEdge(vw);
-      const hasUsableRightBound = rightEdge > 0 && rightEdge - 10 - minLeft >= 240;
-      const maxRight = hasUsableRightBound ? Math.min(vw - 12, rightEdge - 10) : vw - 12;
-      const availMultiW = Math.max(240, maxRight - minLeft);
+      const availMultiW = availableWidth;
       const isEmptyMulti = Boolean(multiPanelEl.classList?.contains?.('is-empty'));
       const targetMultiW = Math.min(
         Math.round((isEmptyMulti ? MULTI_PANEL_EMPTY_WIDTH : MULTI_PANEL_WIDTH) * panelScale),
@@ -313,7 +315,7 @@ export function createOverlayPlacement({ capsuleHost, portalHost, capsuleBtn, mu
         : bRect.right;
 
     if (panels.popoverOpen) {
-      const maxPopCardW = Math.max(280, vw - minLeft - 12);
+      const maxPopCardW = availableWidth;
       const popWidthMode = normalizeClientPopoverWidthMode(curSettings?.popoverWidthMode);
       let desiredPopW = Math.min(Math.round(POPOVER_BASE_WIDTH * panelScale), maxPopCardW);
       if (popWidthMode === 'custom') {
@@ -426,7 +428,7 @@ export function createOverlayPlacement({ capsuleHost, portalHost, capsuleBtn, mu
       }
       patchClasses(popoverEl, { 'is-above': openPopAbove });
       let left = Math.round(rightAnchorEdge - panelW);
-      left = Math.min(left, vw - panelW - 12);
+      left = Math.min(left, maxRight - panelW);
       left = Math.max(minLeft, left);
       popoverEl.style.top = `${top}px`;
       popoverEl.style.left = `${left}px`;
@@ -436,11 +438,12 @@ export function createOverlayPlacement({ capsuleHost, portalHost, capsuleBtn, mu
     }
 
     if (panels.tooltipOpen && !panels.popoverOpen && !panels.multiOpen) {
+      hoverTipEl.style.maxWidth = `${availableWidth}px`;
       const rawW =
         Number(hoverTipEl.offsetWidth) ||
         Number(hoverTipEl.getBoundingClientRect?.().width) ||
         defaultCardW;
-      const tipW = Math.min(rawW, Math.max(280, vw - minLeft - 12));
+      const tipW = Math.min(rawW, availableWidth);
       const tipH =
         Number(hoverTipEl.offsetHeight) ||
         Number(hoverTipEl.getBoundingClientRect?.().height) ||
@@ -470,7 +473,7 @@ export function createOverlayPlacement({ capsuleHost, portalHost, capsuleBtn, mu
           left = Math.round(sRect.left + sRect.width / 2 - tipW / 2);
         }
       }
-      left = Math.min(left, vw - tipW - 12);
+      left = Math.min(left, maxRight - tipW);
       left = Math.max(minLeft, left);
       hoverTipEl.style.top = `${top}px`;
       hoverTipEl.style.left = `${left}px`;
@@ -479,6 +482,7 @@ export function createOverlayPlacement({ capsuleHost, portalHost, capsuleBtn, mu
 
   function updateResponsiveLayout(dockOverride = undefined) {
     if (isDisposed()) return;
+    syncHostLayoutObservers();
     const dockTarget = dockOverride === undefined ? resolveRuntimeDockTarget() : dockOverride;
     const avail = measureAvailableTitlebarWidth(dockTarget);
     const curTel = getTelemetry();
@@ -507,6 +511,42 @@ export function createOverlayPlacement({ capsuleHost, portalHost, capsuleBtn, mu
   }
 
   let resizeObserver = null;
+  let layoutAttributeObserver = null;
+  let observedLayoutElements = new Set();
+
+  function syncHostLayoutObservers() {
+    if (!resizeObserver && !layoutAttributeObserver) return;
+    const elements = new Set([
+      document.body,
+      observedTitlebar,
+      document.querySelector?.('div[role="navigation"]'),
+      ...getRightSidebarLayoutElements(),
+    ].filter(Boolean));
+    // A pane can also be opened/hidden or moved by changing a container's style.
+    for (const el of elements) {
+      if (el.parentElement) elements.add(el.parentElement);
+    }
+    if (elements.size === observedLayoutElements.size &&
+        [...elements].every(el => observedLayoutElements.has(el))) return;
+    resizeObserver?.disconnect();
+    layoutAttributeObserver?.disconnect();
+    observedLayoutElements = elements;
+    for (const el of elements) {
+      resizeObserver?.observe(el);
+      layoutAttributeObserver?.observe(el, {
+        attributes: true,
+        attributeFilter: ['style', 'class', 'hidden', 'aria-hidden'],
+      });
+    }
+  }
+
+  function syncHostLayout() {
+    if (isDisposed()) return;
+    syncHostLayoutObservers();
+    if (panels.popoverOpen || panels.tooltipOpen || panels.multiOpen) {
+      positionFloatingElements();
+    }
+  }
 
   function ensureCapsuleDocked() {
     if (isDisposed()) return false;
@@ -593,11 +633,6 @@ export function createOverlayPlacement({ capsuleHost, portalHost, capsuleBtn, mu
 
       if (observedTitlebar !== titlebar) {
         observedTitlebar = titlebar;
-        if (resizeObserver) {
-          resizeObserver.disconnect();
-          resizeObserver.observe(titlebar);
-          if (document.body) resizeObserver.observe(document.body);
-        }
       }
     } else if (isIdeExtensionChatFrame()) {
       restorePatchedActionToolbar();
@@ -643,9 +678,12 @@ export function createOverlayPlacement({ capsuleHost, portalHost, capsuleBtn, mu
 
   function start() {
     if (typeof ResizeObserver !== 'undefined') {
-      resizeObserver = new ResizeObserver(() => updateResponsiveLayout());
-      if (document.body) resizeObserver.observe(document.body);
+      resizeObserver = new ResizeObserver(() => scheduleDockSync());
     }
+    if (typeof MutationObserver !== 'undefined') {
+      layoutAttributeObserver = new MutationObserver(() => scheduleDockSync());
+    }
+    syncHostLayoutObservers();
   }
   function stopScheduling() {
     if (dockRafId && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(dockRafId);
@@ -654,6 +692,7 @@ export function createOverlayPlacement({ capsuleHost, portalHost, capsuleBtn, mu
   const scope = createDisposableScope('OverlayPlacement');
   scope.add(stopScheduling);
   scope.add(() => resizeObserver?.disconnect());
+  scope.add(() => { layoutAttributeObserver?.disconnect(); observedLayoutElements.clear(); });
   scope.add(restorePatchedActionToolbar);
-  return { positionFloatingElements, updateResponsiveLayout, ensureCapsuleDocked, scheduleDockSync, resolveRuntimeDockTarget, isDockPlacementSynced, syncCapsuleOsAttr, start, stopScheduling, dispose: scope.dispose, getLayoutMode: () => layoutMode };
+  return { positionFloatingElements, updateResponsiveLayout, syncHostLayout, ensureCapsuleDocked, scheduleDockSync, resolveRuntimeDockTarget, isDockPlacementSynced, syncCapsuleOsAttr, start, stopScheduling, dispose: scope.dispose, getLayoutMode: () => layoutMode };
 }
