@@ -8770,6 +8770,325 @@ html[data-standalone="true"] .app-shell {
   font-weight: 600;
 }
 
+.steps-view-pane > .step-inspector {
+  display: none;
+}
+
+.step-insp-scroll {
+  flex: 1;
+}
+
+.step-insp-content {
+  display: flex;
+  flex-direction: column;
+  padding-right: 12px;
+}
+
+.step-insp-body:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.step-insp-empty:not([hidden]) {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-muted);
+  font-size: var(--fs-base-sm);
+}
+
+.step-insp-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+}
+
+.step-insp-no {
+  font-size: var(--fs-hero);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--text-primary);
+}
+
+.step-insp-nav {
+  display: flex;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.step-insp-nav-btn {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  background: transparent;
+}
+
+.step-insp-nav-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+  background: transparent;
+}
+
+.step-insp-sub {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  margin-top: -8px;
+  font-size: var(--fs-base-sm);
+  color: var(--text-secondary);
+}
+
+.step-insp-sub-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.step-insp-help {
+  display: inline-flex;
+  flex: none;
+  color: var(--text-muted);
+  cursor: help;
+}
+
+.step-insp-help[hidden] {
+  display: none;
+}
+
+.step-insp-tags:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.step-insp-tag {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 6px;
+  background: var(--modern-surface-subtle);
+  color: var(--text-secondary);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.step-insp-tag.is-warn {
+  background: var(--metric-warn-soft);
+  color: var(--metric-warn);
+}
+
+.step-insp-tag.is-danger {
+  background: var(--metric-danger-soft);
+  color: var(--metric-danger);
+}
+
+.step-insp-tag.is-accent {
+  background: var(--accent-primary-soft);
+  color: var(--accent-primary);
+}
+
+.step-insp-sec:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-top: 16px;
+  box-shadow: 0 -1px 0 var(--surface-secondary-fill);
+}
+
+.step-insp-sh {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: var(--fs-base);
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.step-insp-sum {
+  font-size: var(--fs-base-sm);
+  color: var(--text-secondary);
+}
+
+.step-insp-bar {
+  display: flex;
+  gap: 2px;
+  height: 8px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--surface-secondary-fill);
+}
+
+.step-insp-seg {
+  display: block;
+  flex: 0 0 var(--seg-w, 0%);
+  height: 100%;
+  background: var(--seg-c, var(--text-muted));
+}
+
+.step-insp-legend {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  row-gap: 10px;
+  column-gap: 18px;
+}
+
+.step-insp-leg {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  font-size: var(--fs-base-sm);
+}
+
+.step-insp-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  background: var(--seg-c, var(--text-muted));
+}
+
+.step-insp-leg-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-secondary);
+}
+
+.step-insp-leg-val {
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.step-insp-kpis {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.step-insp-kpis > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.step-insp-kpis span {
+  font-size: var(--fs-md);
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.step-insp-kpis strong {
+  font-size: var(--fs-lg);
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.step-insp-events {
+  display: flex;
+  flex-direction: column;
+}
+
+.step-insp-event {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 30px;
+  font-size: var(--fs-base-sm);
+}
+
+.step-insp-event + .step-insp-event {
+  box-shadow: 0 -1px 0 var(--surface-secondary-fill);
+}
+
+.step-insp-event-at {
+  flex: none;
+  color: var(--text-muted);
+}
+
+.step-insp-event-msg {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-secondary);
+}
+
+.step-insp-turn {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  font-size: var(--fs-base-sm);
+  color: var(--text-secondary);
+}
+
+.step-insp-turn-agent {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.step-insp-turn-state {
+  margin-left: auto;
+}
+
+@media (min-width: 1200px) {
+  html[data-standalone="true"] .steps-view-pane.has-step-inspector {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 392px;
+    grid-template-rows: minmax(0, 1fr);
+    gap: var(--space-4);
+    overflow: hidden;
+  }
+
+  html[data-standalone="true"] .steps-view-pane.has-step-inspector > .steps-panel {
+    min-width: 0;
+  }
+
+  html[data-standalone="true"] .steps-view-pane.has-step-inspector > .step-inspector:not([hidden]) {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    min-height: 0;
+    padding: 16px 4px 16px 16px;
+    overflow: hidden;
+  }
+
+  html[data-standalone="true"] .steps-view-pane.has-step-inspector .steps-data-table tbody tr[data-row-key] {
+    cursor: pointer;
+  }
+
+  html[data-standalone="true"] .steps-view-pane.has-step-inspector .data-table tbody tr.is-selected,
+  html[data-standalone="true"] .steps-view-pane.has-step-inspector .data-table tbody tr.is-selected:hover {
+    background: var(--accent-primary-soft);
+  }
+
+  html[data-standalone="true"] .steps-view-pane.has-step-inspector .data-table tbody tr.is-selected td:first-child {
+    box-shadow: inset 3px 0 0 var(--accent-primary);
+  }
+
+  html[data-standalone="true"] .steps-view-pane.has-step-inspector .data-table tbody tr.is-selected td:first-child > span:not(.agent-badge):not(.turn-rail) {
+    color: var(--accent-primary);
+  }
+}
+
 /* --- src/styles/views-settings.css --- */
 .settings-view-root {
   flex: 1;

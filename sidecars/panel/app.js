@@ -3699,6 +3699,23 @@ const I18N_MESSAGES_ZH_CN = Object.freeze({
 'steps.timingToolBufferedHint': '含工具调用，缓冲返回时流式耗时较短',
 'steps.timingAnomalyHint': '含 {count} 次异常',
 'steps.timingAnomalyDelayHint': '含 {count} 次异常 · 退避 {sec}s',
+'steps.inspAria': '步骤检查器',
+'steps.inspPrev': '上一步',
+'steps.inspNext': '下一步',
+'steps.inspTurn': '第 {n} 轮',
+'steps.inspTiming': '耗时拆解',
+'steps.inspTtftWait': '首字等待',
+'steps.inspOtherTime': '工具及其他',
+'steps.inspThinkTime': '原生思考',
+'steps.inspTokens': 'Token',
+'steps.inspEvents': '诊断事件',
+'steps.inspTurnSum': '{steps} 步 · {cost}',
+'steps.inspTurnRunning': '进行中',
+'steps.inspEmpty': '点选一步查看详情',
+'steps.inspTagCompaction': '压缩',
+'steps.inspTagFailed': '失败',
+'steps.inspTagReverted': '已回退',
+'steps.inspTagSafety': '审查',
 'steps.anomalyTerminalTag': '中止',
 'steps.anomalyModelTitle': '{model} · 异常 {count} 次',
 'steps.anomalyModelSub': '涉及 {steps} 步',
@@ -5251,6 +5268,23 @@ const I18N_MESSAGES_ZH_TW = Object.freeze({
 "steps.timingToolBufferedHint": "含工具呼叫，緩衝回傳時串流耗時較短",
 "steps.timingAnomalyHint": "含 {count} 次異常",
 "steps.timingAnomalyDelayHint": "含 {count} 次異常 · 退避 {sec}s",
+"steps.inspAria": "步驟檢查器",
+"steps.inspPrev": "上一步",
+"steps.inspNext": "下一步",
+"steps.inspTurn": "第 {n} 輪",
+"steps.inspTiming": "耗時拆解",
+"steps.inspTtftWait": "首字等待",
+"steps.inspOtherTime": "工具及其他",
+"steps.inspThinkTime": "原生思考",
+"steps.inspTokens": "Token",
+"steps.inspEvents": "診斷事件",
+"steps.inspTurnSum": "{steps} 步 · {cost}",
+"steps.inspTurnRunning": "進行中",
+"steps.inspEmpty": "點選一步查看詳情",
+"steps.inspTagCompaction": "壓縮",
+"steps.inspTagFailed": "失敗",
+"steps.inspTagReverted": "已回退",
+"steps.inspTagSafety": "審查",
 "steps.anomalyTerminalTag": "中止",
 "steps.anomalyModelTitle": "{model} · 異常 {count} 次",
 "steps.anomalyModelSub": "涉及 {steps} 步",
@@ -6804,6 +6838,23 @@ const I18N_MESSAGES_EN_US = Object.freeze({
 'steps.timingToolBufferedHint': 'Tool call step (buffered return yields short stream)',
 'steps.timingAnomalyHint': '{count} retries/errors',
 'steps.timingAnomalyDelayHint': '{count} retries/errors · backoff {sec}s',
+'steps.inspAria': 'Step inspector',
+'steps.inspPrev': 'Previous step',
+'steps.inspNext': 'Next step',
+'steps.inspTurn': 'Turn {n}',
+'steps.inspTiming': 'Timing',
+'steps.inspTtftWait': 'Waiting for first token',
+'steps.inspOtherTime': 'Tools & other',
+'steps.inspThinkTime': 'Native thinking',
+'steps.inspTokens': 'Tokens',
+'steps.inspEvents': 'Diagnostic events',
+'steps.inspTurnSum': '{steps} steps · {cost}',
+'steps.inspTurnRunning': 'In progress',
+'steps.inspEmpty': 'Select a step to see details',
+'steps.inspTagCompaction': 'Compaction',
+'steps.inspTagFailed': 'Failed',
+'steps.inspTagReverted': 'Reverted',
+'steps.inspTagSafety': 'Review',
 'steps.anomalyTerminalTag': 'Stopped',
 'steps.anomalyModelTitle': '{model} · {count} Retries / Errors',
 'steps.anomalyModelSub': '{steps} steps affected',
@@ -8356,6 +8407,23 @@ const I18N_MESSAGES_JA_JP = Object.freeze({
 "steps.timingToolBufferedHint": "ツール呼び出しを含むためバッファ返却でストリーム時間が短くなります",
 "steps.timingAnomalyHint": "異常 {count} 回",
 "steps.timingAnomalyDelayHint": "異常 {count} 回 · バックオフ {sec}s",
+"steps.inspAria": "ステップ詳細",
+"steps.inspPrev": "前のステップ",
+"steps.inspNext": "次のステップ",
+"steps.inspTurn": "第 {n} ターン",
+"steps.inspTiming": "所要時間の内訳",
+"steps.inspTtftWait": "初回トークン待ち",
+"steps.inspOtherTime": "ツール・その他",
+"steps.inspThinkTime": "ネイティブ思考",
+"steps.inspTokens": "トークン",
+"steps.inspEvents": "診断イベント",
+"steps.inspTurnSum": "{steps} ステップ · {cost}",
+"steps.inspTurnRunning": "進行中",
+"steps.inspEmpty": "ステップを選ぶと詳細を表示します",
+"steps.inspTagCompaction": "圧縮",
+"steps.inspTagFailed": "失敗",
+"steps.inspTagReverted": "取り消し済み",
+"steps.inspTagSafety": "審査",
 "steps.anomalyTerminalTag": "中断",
 "steps.anomalyModelTitle": "{model} · リトライ/エラー {count} 回",
 "steps.anomalyModelSub": "{steps} ステップに影響",
@@ -9896,6 +9964,23 @@ const I18N_MESSAGES_KO_KR = Object.freeze({
 "steps.timingToolBufferedHint": "도구 호출 단계 (버퍼 반환으로 스트리밍 시간이 짧음)",
 "steps.timingAnomalyHint": "재시도/오류 {count}회",
 "steps.timingAnomalyDelayHint": "재시도/오류 {count}회 · 백오프 {sec}s",
+"steps.inspAria": "단계 상세",
+"steps.inspPrev": "이전 단계",
+"steps.inspNext": "다음 단계",
+"steps.inspTurn": "{n}번째 턴",
+"steps.inspTiming": "소요 시간 분석",
+"steps.inspTtftWait": "첫 토큰 대기",
+"steps.inspOtherTime": "도구 및 기타",
+"steps.inspThinkTime": "네이티브 사고",
+"steps.inspTokens": "토큰",
+"steps.inspEvents": "진단 이벤트",
+"steps.inspTurnSum": "{steps}단계 · {cost}",
+"steps.inspTurnRunning": "진행 중",
+"steps.inspEmpty": "단계를 선택하면 상세 정보가 표시됩니다",
+"steps.inspTagCompaction": "압축",
+"steps.inspTagFailed": "실패",
+"steps.inspTagReverted": "되돌림",
+"steps.inspTagSafety": "검토",
 "steps.anomalyTerminalTag": "중단",
 "steps.anomalyModelTitle": "{model} · 재시도/오류 {count}회",
 "steps.anomalyModelSub": "{steps}개 단계 영향",
@@ -11436,6 +11521,23 @@ const I18N_MESSAGES_DE_DE = Object.freeze({
 "steps.timingToolBufferedHint": "Tool-Aufruf-Schritt (gepufferte Rückgabe verkürzt Stream-Zeit)",
 "steps.timingAnomalyHint": "{count} Wiederholungen/Fehler",
 "steps.timingAnomalyDelayHint": "{count} Wiederholungen/Fehler · Backoff {sec}s",
+"steps.inspAria": "Schritt-Inspektor",
+"steps.inspPrev": "Vorheriger Schritt",
+"steps.inspNext": "Nächster Schritt",
+"steps.inspTurn": "Runde {n}",
+"steps.inspTiming": "Zeitaufteilung",
+"steps.inspTtftWait": "Warten auf erstes Token",
+"steps.inspOtherTime": "Tools & Sonstiges",
+"steps.inspThinkTime": "Natives Denken",
+"steps.inspTokens": "Tokens",
+"steps.inspEvents": "Diagnoseereignisse",
+"steps.inspTurnSum": "{steps} Schritte · {cost}",
+"steps.inspTurnRunning": "Läuft",
+"steps.inspEmpty": "Schritt auswählen, um Details zu sehen",
+"steps.inspTagCompaction": "Kompaktierung",
+"steps.inspTagFailed": "Fehlgeschlagen",
+"steps.inspTagReverted": "Zurückgesetzt",
+"steps.inspTagSafety": "Prüfung",
 "steps.anomalyTerminalTag": "Gestoppt",
 "steps.anomalyModelTitle": "{model} · {count} Wiederholungen / Fehler",
 "steps.anomalyModelSub": "{steps} Schritte betroffen",
@@ -12976,6 +13078,23 @@ const I18N_MESSAGES_FR_FR = Object.freeze({
 "steps.timingToolBufferedHint": "Étape d'appel d'outil (le retour tamponné raccourcit le flux)",
 "steps.timingAnomalyHint": "{count} tentatives/erreurs",
 "steps.timingAnomalyDelayHint": "{count} tentatives/erreurs · attente {sec}s",
+"steps.inspAria": "Inspecteur d’étape",
+"steps.inspPrev": "Étape précédente",
+"steps.inspNext": "Étape suivante",
+"steps.inspTurn": "Tour {n}",
+"steps.inspTiming": "Répartition du temps",
+"steps.inspTtftWait": "Attente du premier token",
+"steps.inspOtherTime": "Outils et autres",
+"steps.inspThinkTime": "Réflexion native",
+"steps.inspTokens": "Tokens",
+"steps.inspEvents": "Événements de diagnostic",
+"steps.inspTurnSum": "{steps} étapes · {cost}",
+"steps.inspTurnRunning": "En cours",
+"steps.inspEmpty": "Sélectionnez une étape pour voir le détail",
+"steps.inspTagCompaction": "Compaction",
+"steps.inspTagFailed": "Échec",
+"steps.inspTagReverted": "Annulée",
+"steps.inspTagSafety": "Contrôle",
 "steps.anomalyTerminalTag": "Arrêté",
 "steps.anomalyModelTitle": "{model} · {count} tentatives / erreurs",
 "steps.anomalyModelSub": "{steps} étapes affectées",
@@ -14529,6 +14648,23 @@ const I18N_MESSAGES_VI_VN = Object.freeze({
 'steps.timingToolBufferedHint': 'Bước gọi tool (trả về theo khối nên luồng ngắn)',
 'steps.timingAnomalyHint': '{count} lần thử lại/lỗi',
 'steps.timingAnomalyDelayHint': '{count} lần thử lại/lỗi · chờ {sec}s',
+'steps.inspAria': 'Trình kiểm tra bước',
+'steps.inspPrev': 'Bước trước',
+'steps.inspNext': 'Bước sau',
+'steps.inspTurn': 'Lượt {n}',
+'steps.inspTiming': 'Phân tách thời gian',
+'steps.inspTtftWait': 'Chờ token đầu',
+'steps.inspOtherTime': 'Công cụ và khác',
+'steps.inspThinkTime': 'Suy nghĩ gốc',
+'steps.inspTokens': 'Token',
+'steps.inspEvents': 'Sự kiện chẩn đoán',
+'steps.inspTurnSum': '{steps} bước · {cost}',
+'steps.inspTurnRunning': 'Đang chạy',
+'steps.inspEmpty': 'Chọn một bước để xem chi tiết',
+'steps.inspTagCompaction': 'Nén',
+'steps.inspTagFailed': 'Thất bại',
+'steps.inspTagReverted': 'Đã hoàn tác',
+'steps.inspTagSafety': 'Kiểm duyệt',
 'steps.anomalyTerminalTag': 'Đã dừng',
 'steps.anomalyModelTitle': '{model} · {count} Lần thử lại / Lỗi',
 'steps.anomalyModelSub': '{steps} bước bị ảnh hưởng',
@@ -16094,6 +16230,23 @@ const I18N_MESSAGES_RU_RU = Object.freeze({
 'steps.timingToolBufferedHint': 'Шаг вызова инструмента (буферизованный ответ даёт короткий поток)',
 'steps.timingAnomalyHint': 'повторов/ошибок: {count}',
 'steps.timingAnomalyDelayHint': 'повторов/ошибок: {count} · пауза {sec}с',
+'steps.inspAria': 'Инспектор шага',
+'steps.inspPrev': 'Предыдущий шаг',
+'steps.inspNext': 'Следующий шаг',
+'steps.inspTurn': 'Ход {n}',
+'steps.inspTiming': 'Разбивка времени',
+'steps.inspTtftWait': 'Ожидание первого токена',
+'steps.inspOtherTime': 'Инструменты и прочее',
+'steps.inspThinkTime': 'Нативное мышление',
+'steps.inspTokens': 'Токены',
+'steps.inspEvents': 'Диагностические события',
+'steps.inspTurnSum': '{steps} шагов · {cost}',
+'steps.inspTurnRunning': 'Выполняется',
+'steps.inspEmpty': 'Выберите шаг, чтобы увидеть детали',
+'steps.inspTagCompaction': 'Сжатие',
+'steps.inspTagFailed': 'Сбой',
+'steps.inspTagReverted': 'Отменён',
+'steps.inspTagSafety': 'Проверка',
 'steps.anomalyTerminalTag': 'Остановлен',
 'steps.anomalyModelTitle': '{model} · Повторы / ошибки: {count}',
 'steps.anomalyModelSub': 'Затронуто шагов: {steps}',
@@ -17659,6 +17812,23 @@ const I18N_MESSAGES_IT_IT = Object.freeze({
 'steps.timingToolBufferedHint': 'Passo chiamata strumento (ritorno bufferizzato con stream breve)',
 'steps.timingAnomalyHint': '{count} tentativi/errori',
 'steps.timingAnomalyDelayHint': '{count} tentativi/errori · attesa {sec}s',
+'steps.inspAria': 'Ispettore passo',
+'steps.inspPrev': 'Passo precedente',
+'steps.inspNext': 'Passo successivo',
+'steps.inspTurn': 'Turno {n}',
+'steps.inspTiming': 'Ripartizione tempi',
+'steps.inspTtftWait': 'Attesa primo token',
+'steps.inspOtherTime': 'Strumenti e altro',
+'steps.inspThinkTime': 'Ragionamento nativo',
+'steps.inspTokens': 'Token',
+'steps.inspEvents': 'Eventi diagnostici',
+'steps.inspTurnSum': '{steps} passi · {cost}',
+'steps.inspTurnRunning': 'In corso',
+'steps.inspEmpty': 'Seleziona un passo per vedere i dettagli',
+'steps.inspTagCompaction': 'Compattazione',
+'steps.inspTagFailed': 'Fallito',
+'steps.inspTagReverted': 'Annullato',
+'steps.inspTagSafety': 'Revisione',
 'steps.anomalyTerminalTag': 'Fermato',
 'steps.anomalyModelTitle': '{model} · {count} tentativi / errori',
 'steps.anomalyModelSub': '{steps} passi coinvolti',
@@ -50240,6 +50410,7 @@ return;
 }
 const{st,hasTurn,hasUp,hasDown,isStart,isLatest,prompt} = item;
 patchClasses(tr,{'is-stripe-even': Boolean(isVirtualized && item.isStripeEven)});
+patchAttr(tr,'data-row-key',item.rowKey);
 if(refs.colOrderSig !== colOrderSig){
 if(refs.hoverTd){
 clearCellHover(refs.hoverTd);
@@ -50470,7 +50641,9 @@ refs.hoverTd = null;
 clearRowTimingHovers(refs);
 clearRowEnterState(tr);
 if(!refs?.isSpacer && !refs?.isSizer && tr){
+patchAttr(tr,'data-row-key',null);
 patchClasses(tr,{
+'is-selected': false,
 'is-stripe-even': false,
 'is-step-entering': false,
 'is-reverted': false,
@@ -50532,6 +50705,7 @@ typeof props.onReorderColumns === 'function' ? props.onReorderColumns : null;
 const onClickColumn =
 typeof props.onClickColumn === 'function' && !onSortChange ? props.onClickColumn : null;
 const onDragStart = typeof props.onDragStart === 'function' ? props.onDragStart : null;
+const onSelectStep = typeof props.onSelectStep === 'function' ? props.onSelectStep : null;
 const hasColReorder = Boolean((onPreviewColumns || onReorderColumns)&& !onSortChange);
 const hasColClick = Boolean(onClickColumn);
 let currentHeaderColKeys =[...DEFAULT_STEP_COLUMN_KEYS];
@@ -51025,6 +51199,7 @@ colSpan: colKeys.length,
 });
 }
 rowRenderer.patchRows(stepsTbody,windowItems,{...ds,enteringRowKeys});
+applySelectedRowClass();
 renderedSliceStart = startIdx;
 renderedSliceEnd = endIdx;
 renderedTopSpacerH = topSpacerH;
@@ -51060,8 +51235,67 @@ function onTbodyLeave(){
 hideTurnTip();
 hideAnomalyTip();
 }
+
+let selectedRowKey = '';
+function applySelectedRowClass(){
+for(const tr of stepsTbody.children ||[]){
+const key = tr.getAttribute?.('data-row-key')|| '';
+patchClasses(tr,{'is-selected': Boolean(selectedRowKey && key === selectedRowKey)});
+}
+}
+function setSelectedRowKey(key){
+const next = String(key || '');
+if(next === selectedRowKey)return;
+selectedRowKey = next;
+applySelectedRowClass();
+}
+
+function revealRow(key){
+const ds = activeDataset;
+if(!ds || !key)return;
+const idx = ds.tableSteps.findIndex((st)=> getStepSelectionKey(st,ds.cascadeId)=== key);
+if(idx < 0)return;
+const theadH = Number(stepsThead.offsetHeight || 0);
+const viewH = Number(stepsTablePane.clientHeight || 0);
+if(!(viewH > 0))return;
+let top;
+let bottom;
+if(ds.isVirtualized && ds.rowTops){
+top = theadH + ds.rowTops[idx];
+bottom = theadH + ds.rowTops[idx + 1];
+} else{
+const tr =[...(stepsTbody.children ||[])].find(
+(row)=> row.getAttribute?.('data-row-key')=== key
+);
+if(!tr)return;
+top = Number(tr.offsetTop || 0);
+bottom = top + Number(tr.offsetHeight || 0);
+}
+const cur = Number(stepsTablePane.scrollTop || 0);
+if(top - theadH < cur){
+stepsTablePane.scrollTop = Math.max(0,top - theadH);
+} else if(bottom > cur + viewH){
+stepsTablePane.scrollTop = Math.max(0,bottom - viewH);
+}
+}
+function onTbodyClick(ev){
+if(!onSelectStep)return;
+let node = ev?.target || null;
+while(node && node !== stepsTbody){
+const cls = typeof node.className === 'string' ? node.className : '';
+
+if(interactiveBadges && /(?:^|\s)agent-badge(?:\s|$)/.test(cls))return;
+const key = node.getAttribute?.('data-row-key');
+if(key){
+onSelectStep(key);
+return;
+}
+node = node.parentNode;
+}
+}
 stepsTablePane.addEventListener('scroll',onPaneScroll,{passive: true});
 stepsTbody.addEventListener('mouseleave',onTbodyLeave);
+if(onSelectStep)stepsTbody.addEventListener('click',onTbodyClick);
 let paneResizeObs = null;
 if(typeof ResizeObserver === 'function'){
 paneResizeObs = new ResizeObserver(()=>{
@@ -51290,6 +51524,7 @@ colSettleAnimator.clear();
 clickSuppressor.clear();
 stepsTablePane.removeEventListener('scroll',onPaneScroll);
 stepsTbody.removeEventListener('mouseleave',onTbodyLeave);
+if(onSelectStep)stepsTbody.removeEventListener('click',onTbodyClick);
 if(scrollRafId && typeof cancelAnimationFrame === 'function'){
 cancelAnimationFrame(scrollRafId);
 scrollRafId = 0;
@@ -51315,6 +51550,8 @@ anomalyTipEl,
 syncTableHeaderColumns,
 renderStepTable,
 refreshViewport,
+setSelectedRowKey,
+revealRow,
 hideTurnTip,
 showAnomalyTip,
 hideAnomalyTip,
@@ -71535,6 +71772,405 @@ return{render,syncConversation,refreshLocale,releasePin,suspendAutomaticPin,dest
 return { createStepsSummaryPanel };
 })();
 
+// --- src/features/steps/StepInspector.js ---
+const { resolveStepAgentBadge, buildStepInspectorTags, summarizeStepTurn, createStepInspector } = (() => {
+function setChildren(el,nodes){
+while(el.firstChild)el.removeChild(el.firstChild);
+for(const node of nodes)el.appendChild(node);
+}
+function finiteNum(v){
+const n = Number(v);
+return v != null && Number.isFinite(n)? n : null;
+}
+function pad2(n){
+return String(n).padStart(2,'0');
+}
+function formatClock(ms){
+if(!(Number(ms)> 0))return '';
+const d = new Date(Number(ms));
+return `${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`;
+}
+
+function resolveStepAgentBadge(st){
+const isMain = !st?.isSubagent;
+return{
+text: formatAgentBadgeText({
+agentKind:
+st?.agentKind ||(isMain ? 'main' : st?.isSideQuestion ? 'side_question' : 'subagent'),
+agentOrdinal:
+st?.agentOrdinal ||(st?.isSideQuestion ? st?.sideIndex || 0 : st?.agentIndex || 0),
+isMain,
+isSideQuestion: Boolean(st?.isSideQuestion),
+sideIndex: st?.sideIndex || 0,
+index: st?.agentIndex || 0,
+badgeText: st?.agentBadge,
+}),
+className: `agent-badge ${getAgentBadgeClass(st?.agentIndex || 0,isMain)}`,
+};
+}
+
+function buildStepInspectorTags(st,{showSafetyReview = false} ={}){
+const tags =[];
+if(!st)return tags;
+const anomaly = st.anomaly;
+if(anomaly && Number(anomaly.count)> 0){
+const kinds = Object.entries(anomaly.kinds ||{}).filter(([,n])=> Number(n)> 0);
+const list = kinds.length > 0 ? kinds :[[anomaly.primaryKind || 'error',anomaly.count]];
+for(const[kind,n]of list){
+tags.push({
+text: formatAnomalyTagText(kind,n),
+tone: kind === 'rate_limit' || kind === 'auth_or_model' ? 'danger' : 'warn',
+title: formatAnomalyKindLabel(kind),
+});
+}
+const delaySec = Number(anomaly.totalDelaySec || 0);
+if(delaySec > 0){
+tags.push({text: t('steps.anomalyDelayPart',{sec: delaySec}),tone: ''});
+}
+}
+if(st.isCompactionStep)tags.push({text: t('steps.inspTagCompaction'),tone: 'accent'});
+if(st.isFailedAttemptStep)tags.push({text: t('steps.inspTagFailed'),tone: 'danger'});
+if(st.isReverted){
+tags.push({text: t('steps.inspTagReverted'),tone: '',title: t('steps.revertedDetailHint')});
+}
+if(hasStepSafetyReview(st,showSafetyReview)){
+tags.push({text: t('steps.inspTagSafety'),tone: '',title: t('steps.safetyInlineLabel')});
+}
+return tags;
+}
+
+function summarizeStepTurn(allSteps,st){
+const turn = finiteNum(st?.rootTurnIndex ?? st?.turnIndex);
+if(turn === null || !Array.isArray(allSteps))return null;
+let steps = 0;
+let costUsd = 0;
+const agents = new Map();
+for(const s of allSteps){
+if(!s)continue;
+if(finiteNum(s.rootTurnIndex ?? s.turnIndex)!== turn)continue;
+steps += 1;
+costUsd += Math.max(0,Number(s.costUsd || 0));
+const key = s.agentId || 'main';
+const prev = agents.get(key);
+if(prev)prev.count += 1;
+else agents.set(key,{step: s,count: 1});
+}
+if(steps === 0)return null;
+return{turn,steps,costUsd,agents:[...agents.values()]};
+}
+function createSegSection(titleText){
+const titleEl = h('span',{text: titleText});
+const sumEl = h('span',{className: 'step-insp-sum text-mono'});
+const barEl = h('div',{className: 'step-insp-bar',role: 'img'});
+const legendEl = h('div',{className: 'step-insp-legend'});
+const el = h('section',{className: 'step-insp-sec'},[
+h('div',{className: 'step-insp-sh'},[titleEl,sumEl]),
+barEl,
+legendEl,
+]);
+return{el,titleEl,sumEl,barEl,legendEl};
+}
+
+function patchSegSection(sec,items,sumText,ariaLabel){
+patchText(sec.sumEl,sumText);
+const total = items.reduce((acc,it)=> acc + Math.max(0,Number(it.value)|| 0),0);
+setChildren(
+sec.barEl,
+items
+.filter((it)=> Number(it.value)> 0 && total > 0)
+.map((it)=>{
+const seg = h('i',{className: 'step-insp-seg'});
+patchStyleVar(seg,'--seg-w',`${((Number(it.value)/ total)* 100).toFixed(2)}%`);
+patchStyleVar(seg,'--seg-c',it.color);
+return seg;
+})
+);
+patchAttr(sec.barEl,'aria-label',ariaLabel || null);
+setChildren(
+sec.legendEl,
+items.map((it)=>{
+const dot = h('span',{className: 'step-insp-dot'});
+patchStyleVar(dot,'--seg-c',it.color);
+return h('div',{className: 'step-insp-leg'},[
+dot,
+h('span',{className: 'step-insp-leg-label',text: it.label}),
+h('strong',{className: 'step-insp-leg-val text-mono',text: it.text}),
+]);
+})
+);
+}
+function createStepInspector({onNavigate} ={}){
+const noEl = h('strong',{className: 'step-insp-no text-mono'});
+const badgeEl = h('span',{className: 'agent-badge'});
+const prevBtn = h(
+'button',
+{
+type: 'button',
+className: 'icon-btn step-insp-nav-btn',
+onClick:()=> onNavigate?.(-1),
+},
+[createSvgIcon('chevron-left',{size: 15})]
+);
+const nextBtn = h(
+'button',
+{
+type: 'button',
+className: 'icon-btn step-insp-nav-btn',
+onClick:()=> onNavigate?.(1),
+},
+[createSvgIcon('chevron-right',{size: 15})]
+);
+const headEl = h('div',{className: 'step-insp-head'},[
+noEl,
+badgeEl,
+h('span',{className: 'step-insp-nav'},[prevBtn,nextBtn]),
+]);
+const subTextEl = h('span',{className: 'step-insp-sub-text'});
+const promptHelpEl = h('span',{className: 'step-insp-help'},[
+createSvgIcon('help-circle',{size: 13}),
+]);
+const subEl = h('div',{className: 'step-insp-sub'},[subTextEl,promptHelpEl]);
+const tagsEl = h('div',{className: 'step-insp-tags'});
+const timingSec = createSegSection(t('steps.inspTiming'));
+const kpiTtftVal = h('strong',{className: 'text-mono'});
+const kpiThinkVal = h('strong',{className: 'text-mono'});
+const kpiSpeedVal = h('strong',{className: 'text-mono'});
+const kpiTtftLabel = h('span',{text: t('steps.metricTtft')});
+const kpiThinkLabel = h('span',{text: t('steps.inspThinkTime')});
+const kpiSpeedLabel = h('span',{text: t('stepCol.tps.th')});
+const kpisEl = h('div',{className: 'step-insp-kpis'},[
+h('div',{},[kpiTtftLabel,kpiTtftVal]),
+h('div',{},[kpiThinkLabel,kpiThinkVal]),
+h('div',{},[kpiSpeedLabel,kpiSpeedVal]),
+]);
+timingSec.el.appendChild(kpisEl);
+const tokenSec = createSegSection(t('steps.inspTokens'));
+const costSec = createSegSection(t('steps.metricCost'));
+const eventsTitleEl = h('span',{text: t('steps.inspEvents')});
+const eventsCountEl = h('span',{className: 'step-insp-sum text-mono'});
+const eventsListEl = h('div',{className: 'step-insp-events'});
+const eventsSecEl = h('section',{className: 'step-insp-sec'},[
+h('div',{className: 'step-insp-sh'},[eventsTitleEl,eventsCountEl]),
+eventsListEl,
+]);
+const turnTitleEl = h('span');
+const turnSumEl = h('span',{className: 'step-insp-sum text-mono'});
+const turnAgentsEl = h('div',{className: 'step-insp-turn'});
+const turnSecEl = h('section',{className: 'step-insp-sec'},[
+h('div',{className: 'step-insp-sh'},[turnTitleEl,turnSumEl]),
+turnAgentsEl,
+]);
+const emptyEl = h('div',{className: 'step-insp-empty',text: t('steps.inspEmpty')});
+const bodyEl = h('div',{className: 'step-insp-body'},[
+headEl,
+subEl,
+tagsEl,
+timingSec.el,
+tokenSec.el,
+costSec.el,
+eventsSecEl,
+turnSecEl,
+]);
+const contentEl = h('div',{className: 'step-insp-content'},[bodyEl,emptyEl]);
+const scroll = CustomScrollbar({contentEl,className: 'step-insp-scroll'});
+const el = h('aside',{className: 'panel step-inspector','aria-label': t('steps.inspAria')},[
+scroll.el,
+]);
+function render(st,ctx ={}){
+renderStep(st,ctx);
+scroll.refresh();
+}
+function renderStep(st,ctx){
+const has = Boolean(st);
+patchAttr(bodyEl,'hidden',!has);
+patchAttr(emptyEl,'hidden',has);
+if(!has)return;
+const{
+prevStep = null,
+nextStep = null,
+allSteps =[],
+displaySettings ={},
+showSafetyReview = false,
+isRunning = false,
+} = ctx;
+patchText(noEl,`#${st.stepIndex ?? '—'}`);
+const badge = resolveStepAgentBadge(st);
+patchText(badgeEl,badge.text);
+patchAttr(badgeEl,'class',badge.className);
+const navTitle =(key,step)=>
+step ? `${t(key)} #${step.stepIndex ?? '—'}` : t(key);
+patchAttr(prevBtn,'disabled',!prevStep);
+patchAttr(nextBtn,'disabled',!nextStep);
+patchAttr(prevBtn,'aria-label',navTitle('steps.inspPrev',prevStep));
+patchAttr(prevBtn,'title',navTitle('steps.inspPrev',prevStep));
+patchAttr(nextBtn,'aria-label',navTitle('steps.inspNext',nextStep));
+patchAttr(nextBtn,'title',navTitle('steps.inspNext',nextStep));
+const model = resolveModelDisplayInfo(st,displaySettings,{fallback: ''});
+const turnNo = finiteNum(st.rootTurnIndex ?? st.turnIndex);
+const subParts =[
+model.text || '',
+formatClock(st.createdAtMs),
+turnNo !== null ? t('steps.inspTurn',{n: turnNo}): '',
+].filter(Boolean);
+patchText(subTextEl,subParts.join(' · '));
+patchAttr(subTextEl,'title',model.title && model.title !== model.text ? model.title : null);
+const prompt = String(st.turnPromptClean || st.turnPrompt || '').trim();
+patchAttr(promptHelpEl,'hidden',!prompt);
+patchAttr(promptHelpEl,'title',prompt || null);
+const tags = buildStepInspectorTags(st,{showSafetyReview});
+patchAttr(tagsEl,'hidden',tags.length === 0);
+setChildren(tagsEl,[
+...tags.map((tag)=>
+h('span',{
+className: `step-insp-tag${tag.tone ? ` is-${tag.tone}` : ''}`,
+text: tag.text,
+...(tag.title ?{title: tag.title} :{}),
+})
+),
+]);
+
+const wf = computeStepTimingWaterfall(st);
+patchAttr(timingSec.el,'hidden',!wf);
+if(wf){
+const items =[
+{label: t('steps.inspTtftWait'),value: wf.ttftSec,color: 'color-mix(in srgb, var(--accent-primary) 45%, transparent)',text: formatTimingDetailSec(wf.ttftSec)},
+{label: t('steps.timingStreamLabel'),value: wf.streamSec,color: 'var(--accent-primary)',text: formatTimingDetailSec(wf.streamSec)},
+{label: t('steps.inspOtherTime'),value: wf.otherSec,color: 'var(--text-muted)',text: formatTimingDetailSec(wf.otherSec)},
+];
+patchSegSection(timingSec,items,t('steps.timingTotalSub',{sec: formatTimingDetailSec(wf.totalSec)}),t('steps.inspTiming'));
+}
+const ttft = finiteNum(st.ttftSec ?? st.nativeTtftSec);
+const think = finiteNum(st.thinkingDurationSec);
+patchText(kpiTtftVal,ttft !== null ? formatTimingDetailSec(ttft): '—');
+patchText(kpiThinkVal,think !== null ? formatTimingDetailSec(think): '—');
+patchText(kpiSpeedVal,formatSpeedMetric(st.tokPerSec,' tok/s'));
+const speedStage = resolveMetricStageStyle('speed',st.tokPerSec,displaySettings);
+patchAttr(kpiSpeedVal,'class',`text-mono ${speedStage?.toneClass || ''}`.trim());
+applyStageColorVars(kpiSpeedVal,speedStage?.customHex);
+
+const input = Math.max(0,Number(st.inputTokens || 0));
+const cache = Math.max(0,Number(st.cacheReadTokens || 0));
+const output = Math.max(0,Number(st.outputTokens || 0));
+const thinking = Math.max(0,Number(st.thinkingTokens || 0));
+const reply = Math.max(0,Number(st.responseTokens || 0));
+const outItems =
+thinking + reply > 0
+?[
+{label: t('steps.tokSeg.think.th'),value: thinking,color: 'var(--ctx-thinking)',text: formatTokensPrecise(thinking)},
+{label: t('steps.tokSeg.reply.th'),value: reply,color: 'var(--ctx-output)',text: formatTokensPrecise(reply)},
+]
+:[{label: t('cons.legOutput'),value: output,color: 'var(--ctx-output)',text: formatTokensPrecise(output)}];
+const tokTotal = input + cache + output;
+patchAttr(tokenSec.el,'hidden',!(tokTotal > 0));
+if(tokTotal > 0){
+const cachePct = finiteNum(st.cacheHitPct);
+const tokSum =
+cachePct !== null
+? `${formatTokensPrecise(tokTotal)} · ${t('steps.metricCache')} ${cachePct}%`
+: formatTokensPrecise(tokTotal);
+patchSegSection(
+tokenSec,
+[
+{label: t('cons.newInput'),value: input,color: 'var(--ctx-input)',text: formatTokensPrecise(input)},
+{label: t('cons.legCache'),value: cache,color: 'var(--ctx-cached)',text: formatTokensPrecise(cache)},
+...outItems,
+],
+tokSum,
+t('steps.inspTokens')
+);
+}
+
+const cost = finiteNum(st.costUsd);
+patchAttr(costSec.el,'hidden',cost === null);
+if(cost !== null){
+const parts =[
+{label: t('cons.newInput'),value: st.inCostUsd,color: 'var(--ctx-input)'},
+{label: t('cons.cacheRead'),value: st.cacheCostUsd,color: 'var(--ctx-cached)'},
+{label: t('cons.legOutput'),value: st.outCostUsd,color: 'var(--ctx-output)'},
+].filter((p)=> finiteNum(p.value)!== null);
+patchSegSection(
+costSec,
+parts.map((p)=>({...p,text: formatUsd(Number(p.value),{precise: true})})),
+formatUsd(cost,{precise: true}),
+t('steps.metricCost')
+);
+}
+
+const events = Array.isArray(st.anomaly?.events)? st.anomaly.events :[];
+patchAttr(eventsSecEl,'hidden',events.length === 0);
+patchText(eventsCountEl,String(events.length));
+setChildren(eventsListEl,[
+...events.map((ev,idx)=>{
+const kindText = formatAnomalyTagText(ev.kind,1);
+const parts =[`#${ev.attempt || idx + 1}`];
+if(Number(ev.delaySec)> 0)parts.push(t('steps.anomalyDelayPart',{sec: ev.delaySec}));
+if(ev.terminal)parts.push(t('steps.anomalyTerminalTag'));
+const msg = String(ev.message || '').trim()|| formatAnomalyKindLabel(ev.kind);
+const danger = Boolean(ev.terminal || ev.kind === 'rate_limit' || ev.kind === 'auth_or_model');
+return h('div',{className: 'step-insp-event'},[
+h('span',{className: 'step-insp-event-at text-mono',text: parts.join(' · ')}),
+h('span',{className: `step-insp-tag ${danger ? 'is-danger' : 'is-warn'}`,text: kindText}),
+h('span',{className: 'step-insp-event-msg',text: msg,title: msg}),
+]);
+}),
+]);
+
+const turn = summarizeStepTurn(allSteps,st);
+patchAttr(turnSecEl,'hidden',!turn);
+if(turn){
+patchText(turnTitleEl,t('steps.inspTurn',{n: turn.turn}));
+patchText(
+turnSumEl,
+t('steps.inspTurnSum',{steps: turn.steps,cost: formatUsd(turn.costUsd)})
+);
+const isLive = Boolean(isRunning &&(st.isRootLatestTurn ?? st.isLatestTurn));
+setChildren(turnAgentsEl,[
+...turn.agents.flatMap(({step,count})=>{
+const b = resolveStepAgentBadge(step);
+return[
+h('span',{className: 'step-insp-turn-agent'},[
+h('span',{className: b.className,text: b.text}),
+h('span',{className: 'text-mono',text: String(count)}),
+]),
+];
+}),
+h('span',{
+className: `step-insp-tag step-insp-turn-state${isLive ? ' is-accent' : ''}`,
+text: isLive ? t('steps.inspTurnRunning'): t('live.done'),
+}),
+]);
+}
+}
+function refreshLocale(){
+patchAttr(el,'aria-label',t('steps.inspAria'));
+patchText(timingSec.titleEl,t('steps.inspTiming'));
+patchText(tokenSec.titleEl,t('steps.inspTokens'));
+patchText(costSec.titleEl,t('steps.metricCost'));
+patchText(eventsTitleEl,t('steps.inspEvents'));
+patchText(kpiTtftLabel,t('steps.metricTtft'));
+patchText(kpiThinkLabel,t('steps.inspThinkTime'));
+patchText(kpiSpeedLabel,t('stepCol.tps.th'));
+patchText(emptyEl,t('steps.inspEmpty'));
+}
+function setHidden(hidden){
+patchAttr(el,'hidden',Boolean(hidden));
+if(!hidden)scroll.refresh();
+}
+function destroy(){
+scroll.destroy();
+}
+return{
+el,
+render,
+refreshLocale,
+setHidden,
+destroy,
+refs:{prevBtn,nextBtn,noEl,tagsEl,bodyEl,emptyEl,contentEl},
+};
+}
+return { resolveStepAgentBadge, buildStepInspectorTags, summarizeStepTurn, createStepInspector };
+})();
+
 // --- src/views/StepsDetailView.js ---
 const { StepsDetailView } = (() => {
 const normalizeClientStepColumns = normalizeStepTableColumns;
@@ -71629,6 +72265,7 @@ uiStore.setState({stepsSubTab: nextTab});
 let stepsScroll = null;
 const stepTableWidget = StepTableWidget({
 onSelectAgentScopes: applyAgentScopesSelection,
+onSelectStep:(key)=> selectInspectorKey(key),
 onVirtualHeightChange:()=> stepsScroll?.refresh(),
 onSortChange:(nextKey,nextDir)=>{
 sortKey = nextKey || '';
@@ -71649,6 +72286,8 @@ hideAnomalyTip,
 syncTableHeaderColumns,
 renderStepTable,
 refreshViewport: refreshStepTableViewport,
+setSelectedRowKey,
+revealRow,
 } = stepTableWidget.refs;
 stepsScroll = CustomScrollbar({
 contentEl: stepsTablePane,
@@ -71829,11 +72468,90 @@ anomalyTipEl,
 ]
 );
 stepTableWidget.refs.setBoundsElGetter(()=> panelEl);
-const rootEl = h('div',{className: 'view-pane'},[panelEl]);
+
+let inspectorPinnedKey = '';
+let inspectorOrderSrc = null;
+let inspectorOrderCid = '';
+let inspectorOrder =[];
+let inspectorKeys =[];
+let inspectorIdx = -1;
+let inspectorCtx = null;
+const inspector = createStepInspector({
+onNavigate:(dir)=>{
+const target = inspectorIdx + dir;
+if(target < 0 || target >= inspectorKeys.length)return;
+selectInspectorKey(inspectorKeys[target],{reveal: true});
+},
+});
+function orderStepsByTime(list){
+return list
+.map((st,i)=>({st,i}))
+.sort(
+(a,b)=>
+Number(a.st?.createdAtMs || 0)- Number(b.st?.createdAtMs || 0)||
+Number(a.st?.stepIndex || 0)- Number(b.st?.stepIndex || 0)||
+a.i - b.i
+)
+.map((x)=> x.st);
+}
+function syncInspector(tableSteps,ctx){
+if(tableSteps !== inspectorOrderSrc || ctx.cascadeId !== inspectorOrderCid){
+inspectorOrderSrc = tableSteps;
+inspectorOrderCid = ctx.cascadeId;
+inspectorOrder = orderStepsByTime(tableSteps.filter(Boolean));
+inspectorKeys = inspectorOrder.map((st)=> getStepSelectionKey(st,ctx.cascadeId));
+}
+inspectorCtx = ctx;
+let idx = inspectorPinnedKey ? inspectorKeys.indexOf(inspectorPinnedKey): -1;
+if(idx < 0){
+inspectorPinnedKey = '';
+idx = inspectorOrder.length - 1;
+}
+inspectorIdx = idx;
+setSelectedRowKey(idx >= 0 ? inspectorKeys[idx]: '');
+inspector.render(idx >= 0 ? inspectorOrder[idx]: null,{
+...ctx,
+prevStep: inspectorOrder[idx - 1]|| null,
+nextStep: inspectorOrder[idx + 1]|| null,
+});
+}
+function selectInspectorKey(key,{reveal = false} ={}){
+if(!key || !inspectorCtx || !isInspectorLayout())return;
+const latestKey = inspectorKeys[inspectorKeys.length - 1]|| '';
+inspectorPinnedKey = key === latestKey ? '' : key;
+syncInspector(inspectorOrderSrc ||[],inspectorCtx);
+if(reveal)revealRow(key);
+}
+function setInspectorVisible(visible){
+inspector.setHidden(!visible);
+patchClasses(rootEl,{'has-step-inspector': visible});
+}
+
+const wideMql =
+typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+? window.matchMedia('(min-width: 1200px)')
+: null;
+function isInspectorLayout(){
+return(
+Boolean(wideMql?.matches)&&
+document.documentElement?.getAttribute?.('data-standalone')=== 'true'
+);
+}
+function onWideLayoutChange(){
+if(getVisibleMonitorView()=== 'steps' && latestSlice){
+renderStepsData(latestSlice);
+} else{
+isDirty = true;
+}
+}
+wideMql?.addEventListener?.('change',onWideLayoutChange);
+const rootEl = h('div',{className: 'view-pane steps-view-pane'},[panelEl,inspector.el]);
+setInspectorVisible(false);
 let latestSlice = null;
 let isDirty = false;
 function refreshStaticLocaleLabels(){
 summaryPanel.refreshLocale();
+inspector.refreshLocale();
 patchText(anomalyFilterClearBtn,t('steps.anomalyFilterAll'));
 patchAttr(stepSearchInput,'placeholder',t('steps.searchPlaceholder'));
 patchAttr(stepSearchInput,'aria-label',t('steps.searchPlaceholder'));
@@ -71872,6 +72590,7 @@ patchAttr(stepSearchClearBtn,'hidden',true);
 stepQuickChip = '';
 sortKey = '';
 sortDir = '';
+inspectorPinnedKey = '';
 }
 const baseScope = resolveScopedConversation(
 {activeConversation: slice.activeConversation},
@@ -72170,11 +72889,28 @@ fontScale: slice.fontScale,
 sortKey,
 sortDir,
 });
+const hasAnySteps = allConversationSteps.length > 0 || tableSteps.length > 0;
+const showInspector = hasAnySteps && isInspectorLayout();
+setInspectorVisible(showInspector);
+if(!showInspector){
+setSelectedRowKey('');
+} else{
+syncInspector(tableSteps,{
+cascadeId: slice.cascadeId,
+allSteps: allConversationSteps,
+displaySettings,
+showSafetyReview: slice.showStepSafetyReview === true,
+isRunning: Boolean(
+slice.activeConversation?.isRunning || slice.activeConversation?.aggregated?.isRunning
+),
+});
+}
 stepsScroll.refresh();
 summaryPanel.releasePin();
 onLayoutChange?.();
 return;
 }
+setInspectorVisible(false);
 summaryPanel.render({steps,isMergedMultiAgents,models,activeModelSource,availableModelKeys,hasMultipleModels,modelSelectOptions,modelColorByGroup,showAgentPrefix,displaySettings,locale});
 }
 const unsubUi = uiStore.subscribe(
@@ -72286,6 +73022,8 @@ isDirty = true;
 }
 );
 onCleanup(()=>{
+wideMql?.removeEventListener?.('change',onWideLayoutChange);
+inspector.destroy();
 stepsExportMenu.destroy();
 summaryPanel.destroy();
 unsubUi();
@@ -72324,6 +73062,7 @@ fitMetricSwitch,
 stepsScroll,
 modelsScroll,
 refreshStepTableViewport,
+inspector,
 },
 };
 },

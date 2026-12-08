@@ -8,8 +8,9 @@
 import { normalizeClientFontScale } from '../core/appearance.js';
 import { mergeSelectedAgentUnits, normalizeMultiModelSelection } from '../features/steps/stepsViewModel.js';
 import { createStepsSummaryPanel } from '../features/steps/StepsSummaryPanel.js';
+import { createStepInspector } from '../features/steps/StepInspector.js';
 import { defineComponent } from '../core/component.js';
-import { h, patchAttr, patchText } from '../core/domPatch.js';
+import { h, patchAttr, patchClasses, patchText } from '../core/domPatch.js';
 import { formatAnomalyKindLabel } from '../domain/stepDiagnostics.js';
 
 import { resolveModelDisplayInfo } from '../domain/modelPresentation.js';
@@ -21,6 +22,7 @@ import {
 import {
   computeStepQuickChipCounts,
   filterStepsBySearchAndChip,
+  getStepSelectionKey,
 } from '../core/stepInspector.js';
 import { buildStepsExportBaseName, buildStepsMarkdownReport, buildStepsXlsx } from '../reports/stepsReport.js';
 import { sanitizeExportFilename } from '../reports/exportCommon.js';
@@ -141,6 +143,7 @@ export const StepsDetailView = defineComponent({
     let stepsScroll = null;
     const stepTableWidget = StepTableWidget({
       onSelectAgentScopes: applyAgentScopesSelection,
+      onSelectStep: (key) => selectInspectorKey(key),
       onVirtualHeightChange: () => stepsScroll?.refresh(),
       onSortChange: (nextKey, nextDir) => {
         sortKey = nextKey || '';
@@ -161,6 +164,8 @@ export const StepsDetailView = defineComponent({
       syncTableHeaderColumns,
       renderStepTable,
       refreshViewport: refreshStepTableViewport,
+      setSelectedRowKey,
+      revealRow,
     } = stepTableWidget.refs;
     stepsScroll = CustomScrollbar({
       contentEl: stepsTablePane,
@@ -348,12 +353,98 @@ export const StepsDetailView = defineComponent({
     );
     stepTableWidget.refs.setBoundsElGetter(() => panelEl);
 
-    const rootEl = h('div', { className: 'view-pane' }, [panelEl]);
+    // --- 宽屏右侧单步检查器：默认跟随最新一步；点行或上一步/下一步后停在所选步，
+    // 选回最新一步时恢复跟随。只在独立窗口宽屏下由 CSS 显示。---
+    let inspectorPinnedKey = '';
+    let inspectorOrderSrc = null;
+    let inspectorOrderCid = '';
+    let inspectorOrder = [];
+    let inspectorKeys = [];
+    let inspectorIdx = -1;
+    let inspectorCtx = null;
+    const inspector = createStepInspector({
+      onNavigate: (dir) => {
+        const target = inspectorIdx + dir;
+        if (target < 0 || target >= inspectorKeys.length) return;
+        selectInspectorKey(inspectorKeys[target], { reveal: true });
+      },
+    });
+
+    function orderStepsByTime(list) {
+      return list
+        .map((st, i) => ({ st, i }))
+        .sort(
+          (a, b) =>
+            Number(a.st?.createdAtMs || 0) - Number(b.st?.createdAtMs || 0) ||
+            Number(a.st?.stepIndex || 0) - Number(b.st?.stepIndex || 0) ||
+            a.i - b.i
+        )
+        .map((x) => x.st);
+    }
+
+    function syncInspector(tableSteps, ctx) {
+      if (tableSteps !== inspectorOrderSrc || ctx.cascadeId !== inspectorOrderCid) {
+        inspectorOrderSrc = tableSteps;
+        inspectorOrderCid = ctx.cascadeId;
+        inspectorOrder = orderStepsByTime(tableSteps.filter(Boolean));
+        inspectorKeys = inspectorOrder.map((st) => getStepSelectionKey(st, ctx.cascadeId));
+      }
+      inspectorCtx = ctx;
+      let idx = inspectorPinnedKey ? inspectorKeys.indexOf(inspectorPinnedKey) : -1;
+      if (idx < 0) {
+        inspectorPinnedKey = '';
+        idx = inspectorOrder.length - 1;
+      }
+      inspectorIdx = idx;
+      setSelectedRowKey(idx >= 0 ? inspectorKeys[idx] : '');
+      inspector.render(idx >= 0 ? inspectorOrder[idx] : null, {
+        ...ctx,
+        prevStep: inspectorOrder[idx - 1] || null,
+        nextStep: inspectorOrder[idx + 1] || null,
+      });
+    }
+
+    function selectInspectorKey(key, { reveal = false } = {}) {
+      if (!key || !inspectorCtx || !isInspectorLayout()) return;
+      const latestKey = inspectorKeys[inspectorKeys.length - 1] || '';
+      inspectorPinnedKey = key === latestKey ? '' : key;
+      syncInspector(inspectorOrderSrc || [], inspectorCtx);
+      if (reveal) revealRow(key);
+    }
+
+    function setInspectorVisible(visible) {
+      inspector.setHidden(!visible);
+      patchClasses(rootEl, { 'has-step-inspector': visible });
+    }
+
+    // 检查器只在独立窗口宽屏（≥1200px）出现；VS Code 面板和窄窗口不渲染它，也不给行加选中态
+    const wideMql =
+      typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+        ? window.matchMedia('(min-width: 1200px)')
+        : null;
+    function isInspectorLayout() {
+      return (
+        Boolean(wideMql?.matches) &&
+        document.documentElement?.getAttribute?.('data-standalone') === 'true'
+      );
+    }
+    function onWideLayoutChange() {
+      if (getVisibleMonitorView() === 'steps' && latestSlice) {
+        renderStepsData(latestSlice);
+      } else {
+        isDirty = true;
+      }
+    }
+    wideMql?.addEventListener?.('change', onWideLayoutChange);
+
+    const rootEl = h('div', { className: 'view-pane steps-view-pane' }, [panelEl, inspector.el]);
+    setInspectorVisible(false);
 
     let latestSlice = null;
     let isDirty = false;
     function refreshStaticLocaleLabels() {
       summaryPanel.refreshLocale();
+      inspector.refreshLocale();
       patchText(anomalyFilterClearBtn, t('steps.anomalyFilterAll'));
       patchAttr(stepSearchInput, 'placeholder', t('steps.searchPlaceholder'));
       patchAttr(stepSearchInput, 'aria-label', t('steps.searchPlaceholder'));
@@ -394,6 +485,7 @@ export const StepsDetailView = defineComponent({
         stepQuickChip = '';
         sortKey = '';
         sortDir = '';
+        inspectorPinnedKey = '';
       }
 
       const baseScope = resolveScopedConversation(
@@ -711,12 +803,29 @@ export const StepsDetailView = defineComponent({
           sortKey,
           sortDir,
         });
+        const hasAnySteps = allConversationSteps.length > 0 || tableSteps.length > 0;
+        const showInspector = hasAnySteps && isInspectorLayout();
+        setInspectorVisible(showInspector);
+        if (!showInspector) {
+          setSelectedRowKey('');
+        } else {
+          syncInspector(tableSteps, {
+            cascadeId: slice.cascadeId,
+            allSteps: allConversationSteps,
+            displaySettings,
+            showSafetyReview: slice.showStepSafetyReview === true,
+            isRunning: Boolean(
+              slice.activeConversation?.isRunning || slice.activeConversation?.aggregated?.isRunning
+            ),
+          });
+        }
         stepsScroll.refresh();
         summaryPanel.releasePin();
         onLayoutChange?.();
         return;
       }
 
+      setInspectorVisible(false);
       summaryPanel.render({ steps, isMergedMultiAgents, models, activeModelSource, availableModelKeys, hasMultipleModels, modelSelectOptions, modelColorByGroup, showAgentPrefix, displaySettings, locale });
     }
 
@@ -834,6 +943,8 @@ export const StepsDetailView = defineComponent({
     );
 
     onCleanup(() => {
+      wideMql?.removeEventListener?.('change', onWideLayoutChange);
+      inspector.destroy();
       stepsExportMenu.destroy();
       summaryPanel.destroy();
       unsubUi();
@@ -873,6 +984,7 @@ export const StepsDetailView = defineComponent({
         stepsScroll,
         modelsScroll,
         refreshStepTableViewport,
+        inspector,
       },
     };
   },
