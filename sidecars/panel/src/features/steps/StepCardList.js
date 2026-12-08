@@ -18,7 +18,7 @@ import { resolveModelDisplayInfo } from '../../domain/modelPresentation.js';
 import { t } from '../../i18n/index.js';
 import { createSvgIcon } from '../../icons/SvgIcon.js';
 import { resolveStepTokenParts } from '../../registries/stepColumnRegistry.js';
-import { buildStepInspectorTags, resolveStepAgentBadge, summarizeStepTurn } from './StepInspector.js';
+import { buildStepInspectorTags, resolveStepAgentBadge } from './StepInspector.js';
 
 const SHOW_ALL_UP_TO = 4;
 const COLLAPSED_LIMIT = 3;
@@ -35,16 +35,21 @@ function byNewest(a, b) {
   );
 }
 
-/** 按轮分组：新的轮在前，轮内新的步骤在前；没有轮次的步骤各归一组（不显示轮标题） */
+/** 分组键：撤销回退掉的旧分支和同轮号的新分支分开（与表格轮次导轨的 rev: 前缀一致） */
+function turnGroupKey(st, turn = turnOf(st)) {
+  return `${st?.isReverted ? 'rev:' : ''}${turn === null ? 'turn:none' : `turn:${turn}`}`;
+}
+
+/** 按轮分组：新的轮在前，轮内新的步骤在前；没有轮次的步骤归进一个不显示轮标题的组 */
 export function groupStepsByTurn(steps) {
   const groups = new Map();
   for (const st of Array.isArray(steps) ? steps : []) {
     if (!st) continue;
     const turn = turnOf(st);
-    const key = turn === null ? 'turn:none' : `turn:${turn}`;
+    const key = turnGroupKey(st, turn);
     let g = groups.get(key);
     if (!g) {
-      g = { key, turn, steps: [] };
+      g = { key, turn, reverted: Boolean(st.isReverted), steps: [] };
       groups.set(key, g);
     }
     g.steps.push(st);
@@ -120,6 +125,8 @@ function cardSig(st, ctx) {
   const a = st.anomaly;
   return [
     ctx.locale,
+    ctx.cascadeId || '',
+    ctx.displaySig || '',
     ctx.showAgentBadge ? 1 : 0,
     st.stepIndex,
     st.agentId || '',
@@ -202,8 +209,30 @@ function updateCard(refs, st, ctx) {
   patchAttr(refs.el, 'data-row-key', refs.key);
 }
 
-export function createStepCardList({ onOpenStep } = {}) {
+export function createStepCardList({ onOpenStep, onLayoutChange } = {}) {
   const expandedTurns = new Set();
+  // 各轮步数和费用：每份步骤数组只遍历一次，组多也不重复扫全会话
+  let turnSumSrc = null;
+  let turnSums = new Map();
+  function getTurnSummaries(allSteps) {
+    if (allSteps === turnSumSrc) return turnSums;
+    turnSumSrc = allSteps;
+    turnSums = new Map();
+    for (const s of Array.isArray(allSteps) ? allSteps : []) {
+      if (!s) continue;
+      const turn = turnOf(s);
+      if (turn === null) continue;
+      const key = turnGroupKey(s, turn);
+      let agg = turnSums.get(key);
+      if (!agg) {
+        agg = { steps: 0, costUsd: 0 };
+        turnSums.set(key, agg);
+      }
+      agg.steps += 1;
+      agg.costUsd += Math.max(0, Number(s.costUsd || 0));
+    }
+    return turnSums;
+  }
   const listEl = h('div', { className: 'step-card-list' });
   const emptyEl = h('div', { className: 'smodel-empty text-muted', hidden: true });
   const el = h('div', { className: 'step-card-pane' }, [listEl, emptyEl]);
@@ -228,6 +257,7 @@ export function createStepCardList({ onOpenStep } = {}) {
           if (expandedTurns.has(groupRef.key)) expandedTurns.delete(groupRef.key);
           else expandedTurns.add(groupRef.key);
           if (lastArgs) render(...lastArgs);
+          onLayoutChange?.();
         },
       },
       [moreLabelEl, moreIconEl]
@@ -236,18 +266,27 @@ export function createStepCardList({ onOpenStep } = {}) {
     return { el, refs: { groupRef, headEl, titleEl, stateEl, helpEl, metaEl, itemsEl, moreBtn, moreLabelEl, moreIconEl } };
   }
 
-  function render(tableSteps, ctx = {}) {
-    lastArgs = [tableSteps, ctx];
+  function render(tableSteps, rawCtx = {}) {
+    lastArgs = [tableSteps, rawCtx];
+    // 显示设置变了（模型名显示方式、配色分档）也要重画卡片
+    const ctx = { ...rawCtx, displaySig: JSON.stringify(rawCtx.displaySettings || {}) };
     const groups = groupStepsByTurn(tableSteps);
     patchAttr(emptyEl, 'hidden', groups.length > 0);
     patchText(emptyEl, t('steps.modelsEmpty'));
-    const latestTurn = groups.find((g) => g.turn !== null)?.turn ?? null;
+    const sums = getTurnSummaries(ctx.allSteps || tableSteps);
     const items = groups.map((g) => {
       const expanded = expandedTurns.has(g.key);
       const pick = pickVisibleTurnSteps(g.steps, { expanded });
-      const summary = g.turn === null ? null : summarizeStepTurn(ctx.allSteps || tableSteps, g.steps[0]);
-      const isLive = Boolean(ctx.isRunning && g.turn !== null && g.turn === latestTurn);
-      const prompt = String(g.steps[0]?.turnPromptClean || g.steps[0]?.turnPrompt || '').trim();
+      const summary = g.turn === null ? null : sums.get(g.key) || null;
+      // 进行中看步骤自带的最新轮标记（和检查器一致），筛选掉当前轮也不会把旧轮标成进行中
+      const head = g.steps[0];
+      const isLive = Boolean(
+        ctx.isRunning && !g.reverted && g.turn !== null && (head?.isRootLatestTurn ?? head?.isLatestTurn)
+      );
+      // 按主会话轮次分组，提问也先取主会话的（与表格轮次导轨一致）
+      const prompt = String(
+        (head?.rootTurnPromptClean ?? head?.rootTurnPrompt ?? head?.turnPromptClean ?? head?.turnPrompt) || ''
+      ).trim();
       return { g, expanded, pick, summary, isLive, prompt };
     });
     patchKeyedList(listEl, items, {
@@ -255,6 +294,9 @@ export function createStepCardList({ onOpenStep } = {}) {
       sigFn: (it) =>
         [
           ctx.locale,
+          ctx.cascadeId || '',
+          ctx.displaySig,
+          it.g.reverted ? 1 : 0,
           it.expanded ? 1 : 0,
           it.isLive ? 1 : 0,
           it.prompt,
@@ -270,7 +312,14 @@ export function createStepCardList({ onOpenStep } = {}) {
         patchAttr(refs.headEl, 'hidden', !hasTurn);
         if (hasTurn) {
           patchText(refs.titleEl, t('steps.inspTurn', { n: it.g.turn }));
-          patchText(refs.stateEl, it.isLive ? t('steps.inspTurnRunning') : t('live.done'));
+          patchText(
+            refs.stateEl,
+            it.g.reverted
+              ? t('steps.inspTagReverted')
+              : it.isLive
+                ? t('steps.inspTurnRunning')
+                : t('live.done')
+          );
           patchAttr(refs.stateEl, 'class', `step-insp-tag${it.isLive ? ' is-accent' : ''}`);
           patchAttr(refs.helpEl, 'hidden', !it.prompt);
           patchAttr(refs.helpEl, 'title', it.prompt || null);
@@ -305,7 +354,20 @@ export function createStepCardList({ onOpenStep } = {}) {
   /** 换会话时清掉各轮的展开状态 */
   function reset() {
     expandedTurns.clear();
+    turnSumSrc = null;
+    turnSums = new Map();
   }
 
-  return { el, render, reset, refs: { listEl, emptyEl } };
+  /** 把焦点放回某一步的卡片（从单步详情返回时用）；卡片不在列表里返回 false */
+  function focusCard(key) {
+    if (!key) return false;
+    const card = Array.from(listEl.querySelectorAll('.step-card')).find(
+      (c) => c.getAttribute('data-row-key') === key
+    );
+    if (!card) return false;
+    card.focus?.();
+    return true;
+  }
+
+  return { el, render, reset, focusCard, refs: { listEl, emptyEl } };
 }

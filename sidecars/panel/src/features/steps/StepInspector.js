@@ -106,6 +106,8 @@ export function summarizeStepTurn(allSteps, st) {
   for (const s of allSteps) {
     if (!s) continue;
     if (finiteNum(s.rootTurnIndex ?? s.turnIndex) !== turn) continue;
+    // 撤销回退掉的旧分支和同轮号的新分支分开算
+    if (Boolean(s.isReverted) !== Boolean(st?.isReverted)) continue;
     steps += 1;
     costUsd += Math.max(0, Number(s.costUsd || 0));
     const key = s.agentId || 'main';

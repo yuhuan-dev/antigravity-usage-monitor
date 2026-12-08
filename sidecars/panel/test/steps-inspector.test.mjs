@@ -6,7 +6,12 @@ import {
   createStepInspector,
   summarizeStepTurn,
 } from '../src/features/steps/StepInspector.js';
-import { groupStepsByTurn, pickVisibleTurnSteps } from '../src/features/steps/StepCardList.js';
+import {
+  createStepCardList,
+  groupStepsByTurn,
+  pickVisibleTurnSteps,
+} from '../src/features/steps/StepCardList.js';
+import { resolveModelDisplayInfo } from '../src/domain/modelPresentation.js';
 import {
   combineModelSpeeds,
   createSessionAnomalyCard,
@@ -20,6 +25,9 @@ import { uiStore } from '../src/store/uiStore.js';
 import { StepsDetailView } from '../src/views/StepsDetailView.js';
 
 function installMockBrowser({ wide = true, phone = false } = {}) {
+  // 布局可在测试中途切换：setLayout 改状态并触发各媒体查询的 change 监听
+  const layout = { wide, phone };
+  const mqls = [];
   const prev = {
     document: globalThis.document,
     window: globalThis.window,
@@ -32,17 +40,30 @@ function installMockBrowser({ wide = true, phone = false } = {}) {
   // 独立窗口宽屏：检查器只在这种布局下渲染
   document.documentElement.setAttribute('data-standalone', 'true');
   globalThis.window = {
-    innerWidth: phone ? 375 : wide ? 1440 : 900,
+    innerWidth: layout.phone ? 375 : layout.wide ? 1440 : 900,
     innerHeight: 900,
     location: { pathname: '/' },
     getComputedStyle: () => ({ getPropertyValue: () => '' }),
-    matchMedia: (query) => ({
-      matches:
-        (!phone && wide && /min-width:\s*1200px/.test(query)) ||
-        (phone && /max-width:\s*640px/.test(query)),
-      addEventListener() {},
-      removeEventListener() {},
-    }),
+    matchMedia: (query) => {
+      const listeners = new Set();
+      const mql = {
+        get matches() {
+          return (
+            (!layout.phone && layout.wide && /min-width:\s*1200px/.test(query)) ||
+            (layout.phone && /max-width:\s*640px/.test(query))
+          );
+        },
+        addEventListener(type, fn) {
+          if (type === 'change') listeners.add(fn);
+        },
+        removeEventListener(type, fn) {
+          listeners.delete(fn);
+        },
+        listeners,
+      };
+      mqls.push(mql);
+      return mql;
+    },
     addEventListener() {},
     removeEventListener() {},
   };
@@ -56,13 +77,18 @@ function installMockBrowser({ wide = true, phone = false } = {}) {
     unobserve() {}
     disconnect() {}
   };
-  return () => {
+  const restore = () => {
     globalThis.document = prev.document;
     globalThis.window = prev.window;
     globalThis.requestAnimationFrame = prev.raf;
     globalThis.cancelAnimationFrame = prev.caf;
     globalThis.ResizeObserver = prev.ro;
   };
+  restore.setLayout = (next) => {
+    Object.assign(layout, next);
+    for (const mql of mqls) for (const fn of [...mql.listeners]) fn({ matches: mql.matches });
+  };
+  return restore;
 }
 
 function makeStep(stepIndex, extra = {}) {
@@ -433,13 +459,13 @@ test('StepsDetailView: phone layout swaps the table for turn cards, opens one st
   uiStore.setState({ activeView: 'steps', stepsSubTab: 'steps', selectedAgentScope: 'all' }, { sync: true });
   view = StepsDetailView();
 
-  const pushSteps = (steps) =>
+  const pushSteps = (steps, cascadeId = 'cid-phone') =>
     telemetryStore.setState(
       {
         telemetry: {
           settings: { modelDisplayMode: 'short', stepTableColumns: ['step', 'model', 'tps', 'cost'] },
           activeConversation: {
-            cascadeId: 'cid-phone',
+            cascadeId,
             stepCount: steps.length,
             isRunning: true,
             recentSteps: [...steps].reverse(),
@@ -450,11 +476,16 @@ test('StepsDetailView: phone layout swaps the table for turn cards, opens one st
       { sync: true }
     );
 
+  // 第 2 轮是当前轮（后端给当前轮的步骤打 isLatestTurn）
   const steps = [
     makeStep(1, { turnIndex: 1 }),
     makeStep(2, { turnIndex: 1 }),
     ...[3, 4, 5, 6, 7, 8, 9].map((n) =>
-      makeStep(n, { turnIndex: 2, ...(n === 5 ? { anomaly: { count: 1, kinds: ['timeout'] } } : {}) })
+      makeStep(n, {
+        turnIndex: 2,
+        isLatestTurn: true,
+        ...(n === 5 ? { anomaly: { count: 1, kinds: ['timeout'] } } : {}),
+      })
     ),
   ];
   pushSteps(steps);
@@ -488,41 +519,158 @@ test('StepsDetailView: phone layout swaps the table for turn cards, opens one st
   assert.equal(card9.querySelector('.step-card-no').textContent, '#9');
   assert.match(card9.querySelector('.step-card-tok').textContent, /\//);
 
-  // 展开整轮，再收起
+  // 展开整轮，再收起；每次都通知视图刷新滚动条
+  let scrollRefreshes = 0;
+  const origRefresh = view.refs.cardsScroll.refresh;
+  view.refs.cardsScroll.refresh = () => {
+    scrollRefreshes += 1;
+    origRefresh();
+  };
   more2.dispatchEvent({ type: 'click' });
   assert.equal(cardKeys(g2).length, 7);
   assert.equal(more2.textContent, '收起');
   more2.dispatchEvent({ type: 'click' });
   assert.equal(cardKeys(g2).length, 2);
+  assert.ok(scrollRefreshes >= 2, 'expand/collapse refreshes the card scrollbar');
 
-  // 点卡片进入单步详情：卡片列表收起，检查器整页显示，返回条标题跟着步号
-  cardFor(5).dispatchEvent({ type: 'click' });
+  // 点卡片进入单步详情：卡片列表收起，检查器整页显示，返回条标题跟着步号，焦点交给返回按钮
+  const focused = [];
+  const backBtn = phoneBackEl.querySelector('.steps-phone-back-btn');
+  backBtn.focus = () => focused.push('back');
+  const card5 = cardFor(5);
+  card5.focus = () => focused.push('card-5');
+  card5.dispatchEvent({ type: 'click' });
   assert.match(rootCls(), /is-phone-detail/);
   assert.doesNotMatch(rootCls(), /is-phone-cards/);
   assert.equal(hidden(inspector.el), false);
   assert.equal(hidden(phoneBackEl), false);
   assert.equal(inspector.refs.noEl.textContent, '#5');
   assert.equal(phoneBackEl.querySelector('.steps-phone-back-title').textContent, '步骤 #5');
+  assert.deepEqual(focused, ['back']);
 
   // 详情里的下一步按时间走，新步到来时停在当前这步
   inspector.refs.nextBtn.dispatchEvent({ type: 'click' });
   assert.equal(inspector.refs.noEl.textContent, '#6');
   assert.equal(phoneBackEl.querySelector('.steps-phone-back-title').textContent, '步骤 #6');
-  pushSteps([...steps, makeStep(10, { turnIndex: 2 })]);
+  const steps10 = [...steps, makeStep(10, { turnIndex: 2, isLatestTurn: true })];
+  pushSteps(steps10);
   await Promise.resolve();
   assert.equal(inspector.refs.noEl.textContent, '#6');
 
-  // 返回：回到卡片列表，新步也在里面
-  phoneBackEl.querySelector('.steps-phone-back-btn').dispatchEvent({ type: 'click' });
+  // 返回：回到卡片列表，新步也在里面；#6 被收起，焦点回到进入详情时点的 #5
+  backBtn.dispatchEvent({ type: 'click' });
   assert.match(rootCls(), /is-phone-cards/);
   assert.doesNotMatch(rootCls(), /is-phone-detail/);
   assert.equal(hidden(phoneBackEl), true);
   assert.equal(hidden(inspector.el), true);
   assert.equal(cardKeys(groupEls()[0])[0], 'cid-phone-10');
+  assert.deepEqual(focused, ['back', 'card-5']);
+
+  // 手机详情的选择不带到宽屏：拉宽后宽屏检查器照常跟随最新一步
+  cardFor(5).dispatchEvent({ type: 'click' });
+  assert.equal(inspector.refs.noEl.textContent, '#5');
+  restore.setLayout({ phone: false, wide: true });
+  assert.match(rootCls(), /has-step-inspector/);
+  assert.doesNotMatch(rootCls(), /is-phone-detail|is-phone-cards/);
+  assert.equal(inspector.refs.noEl.textContent, '#10');
+  restore.setLayout({ phone: true, wide: false });
+  assert.match(rootCls(), /is-phone-cards/);
+  assert.doesNotMatch(rootCls(), /is-phone-detail/);
+
+  // 换会话：卡片换成新会话的步骤键，点哪张开哪张
+  pushSteps(steps10, 'cid-phone-b');
+  await Promise.resolve();
+  const cardB5 = cardList.el
+    .querySelectorAll('.step-card')
+    .find((c) => c.getAttribute('data-row-key') === 'cid-phone-b-5');
+  assert.ok(cardB5, 'cards carry the new conversation keys');
+  cardB5.dispatchEvent({ type: 'click' });
+  assert.equal(inspector.refs.noEl.textContent, '#5');
+  backBtn.dispatchEvent({ type: 'click' });
 
   // 总汇总子页不显示卡片和返回条
   uiStore.setState({ stepsSubTab: 'models' }, { sync: true });
   await Promise.resolve();
   assert.doesNotMatch(rootCls(), /is-phone-cards|is-phone-detail/);
   assert.equal(hidden(phoneBackEl), true);
+});
+
+test('StepCardList: reverted branches, live state, root prompts and display settings drive the turn cards', () => {
+  const restore = installMockBrowser({ phone: true });
+  const prevLocale = i18nStore.getState().locale;
+  try {
+    setI18nLanguage('zh-CN');
+    // 撤销回退：旧分支和新分支同为第 2 轮，分开成两组，汇总和 summarizeStepTurn 也分开算
+    const revA = makeStep(3, { turnIndex: 2, isReverted: true, costUsd: 0.11, turnPrompt: 'old branch' });
+    const live = makeStep(4, { turnIndex: 2, costUsd: 0.27, isLatestTurn: true, turnPrompt: 'new branch' });
+    const done = makeStep(2, { turnIndex: 1, costUsd: 0.05 });
+    const all = [done, revA, live];
+    assert.deepEqual(
+      groupStepsByTurn(all).map((g) => g.key),
+      ['turn:2', 'rev:turn:2', 'turn:1']
+    );
+    assert.equal(summarizeStepTurn(all, live).costUsd, 0.27);
+    assert.equal(summarizeStepTurn(all, revA).steps, 1);
+
+    let layoutChanges = 0;
+    const list = createStepCardList({ onLayoutChange: () => (layoutChanges += 1) });
+    const ctx = {
+      cascadeId: 'cid-cards',
+      allSteps: all,
+      displaySettings: { modelDisplayMode: 'short' },
+      isRunning: true,
+      showAgentBadge: false,
+      locale: 'zh-CN',
+    };
+    list.render(all, ctx);
+    const [gLive, gRev, gDone] = list.refs.listEl.children;
+    assert.equal(gLive.querySelector('.step-insp-tag').textContent, '进行中');
+    assert.equal(gLive.querySelector('.step-card-gmeta').textContent, '1 步 · $0.27');
+    assert.equal(gRev.querySelector('.step-insp-tag').textContent, '已回退');
+    assert.equal(gRev.querySelector('.step-card-gmeta').textContent, '1 步 · $0.11');
+    assert.equal(gDone.querySelector('.step-insp-tag').textContent, '已完成');
+
+    // 筛选掉当前轮后，旧轮仍是「已完成」
+    list.render([done], ctx);
+    assert.equal(list.refs.listEl.children[0].querySelector('.step-insp-tag').textContent, '已完成');
+
+    // 按主会话轮次分组时，提问取主会话的
+    const sub = makeStep(7, {
+      turnIndex: 1,
+      rootTurnIndex: 5,
+      agentId: 'sub-1',
+      turnPrompt: 'subagent task',
+      rootTurnPromptClean: 'main question',
+    });
+    list.render([sub], { ...ctx, allSteps: [sub] });
+    assert.equal(list.refs.listEl.children[0].querySelector('.step-insp-help').getAttribute('title'), 'main question');
+
+    // 只改显示设置也会重画卡片
+    const upstreamStep = makeStep(8, {
+      turnIndex: 1,
+      modelShort: 'neon-4-xhigh',
+      upstreamModel: 'upstream-real-model',
+    });
+    const shortText = resolveModelDisplayInfo(upstreamStep, { modelDisplayMode: 'short' }, { fallback: '—' });
+    const upText = resolveModelDisplayInfo(upstreamStep, { modelDisplayMode: 'upstream' }, { fallback: '—' });
+    assert.notEqual(shortText.baseText, upText.baseText, 'fixture shows different names per mode');
+    list.render([upstreamStep], { ...ctx, allSteps: [upstreamStep] });
+    const modelEl = () => list.el.querySelector('.step-card-model');
+    assert.equal(modelEl().textContent, shortText.baseText);
+    list.render([upstreamStep], {
+      ...ctx,
+      allSteps: [upstreamStep],
+      displaySettings: { modelDisplayMode: 'upstream' },
+    });
+    assert.equal(modelEl().textContent, upText.baseText);
+
+    // 展开/收起通知外层刷新布局
+    const many = [1, 2, 3, 4, 5, 6].map((n) => makeStep(10 + n, { turnIndex: 3 }));
+    list.render(many, { ...ctx, allSteps: many });
+    list.el.querySelector('.step-card-more').dispatchEvent({ type: 'click' });
+    assert.equal(layoutChanges, 1);
+  } finally {
+    setI18nLanguage(prevLocale);
+    restore();
+  }
 });

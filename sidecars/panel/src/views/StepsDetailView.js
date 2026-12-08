@@ -175,7 +175,10 @@ export const StepsDetailView = defineComponent({
     });
 
     // 手机独立窗口（≤640px）用按轮分组的卡片代替表格，点卡片进入单步详情
-    const cardList = createStepCardList({ onOpenStep: (key) => openPhoneDetail(key) });
+    const cardList = createStepCardList({
+      onOpenStep: (key) => openPhoneDetail(key, { fromCard: true }),
+      onLayoutChange: () => cardsScroll.refresh(),
+    });
     const cardsScroll = CustomScrollbar({
       contentEl: cardList.el,
       className: 'table-scroll-host steps-card-scroll',
@@ -404,9 +407,11 @@ export const StepsDetailView = defineComponent({
         inspectorKeys = inspectorOrder.map((st) => getStepSelectionKey(st, ctx.cascadeId));
       }
       inspectorCtx = ctx;
-      let idx = inspectorPinnedKey ? inspectorKeys.indexOf(inspectorPinnedKey) : -1;
+      // 手机单步详情用自己的键，不改宽屏的固定选择
+      const pinnedKey = phoneDetailKey || inspectorPinnedKey;
+      let idx = pinnedKey ? inspectorKeys.indexOf(pinnedKey) : -1;
       if (idx < 0) {
-        inspectorPinnedKey = '';
+        if (!phoneDetailKey) inspectorPinnedKey = '';
         idx = inspectorOrder.length - 1;
       }
       inspectorIdx = idx;
@@ -460,17 +465,23 @@ export const StepsDetailView = defineComponent({
 
     // 手机单步详情：顶部返回条 + 整页检查器，上一步/下一步在检查器头部
     let phoneDetailKey = '';
-    function openPhoneDetail(key) {
+    let phoneOpenedFromKey = '';
+    function openPhoneDetail(key, { fromCard = false } = {}) {
       if (!key || !isPhoneLayout()) return;
       phoneDetailKey = key;
-      inspectorPinnedKey = key;
+      if (fromCard) phoneOpenedFromKey = key;
       if (latestSlice) renderStepsData(latestSlice);
       inspector.refs.contentEl.scrollTop = 0;
+      // 从卡片进入时把焦点交给返回按钮，原卡片已经藏起来了
+      if (fromCard) phoneBackBtn.focus?.();
     }
     function closePhoneDetail() {
+      const shownKey = phoneDetailKey;
       phoneDetailKey = '';
-      inspectorPinnedKey = '';
       if (latestSlice) renderStepsData(latestSlice);
+      // 焦点回到正在看的那一步的卡片；它被收起时回到进入详情时点的卡片
+      if (!cardList.focusCard(shownKey)) cardList.focusCard(phoneOpenedFromKey);
+      phoneOpenedFromKey = '';
     }
     const phoneBackTitleEl = h('strong', { className: 'steps-phone-back-title' });
     const phoneBackBtn = h(
@@ -545,6 +556,7 @@ export const StepsDetailView = defineComponent({
         sortDir = '';
         inspectorPinnedKey = '';
         phoneDetailKey = '';
+        phoneOpenedFromKey = '';
         cardList.reset();
       }
 
@@ -894,7 +906,6 @@ export const StepsDetailView = defineComponent({
         if (!showInspector) {
           setSelectedRowKey('');
         } else {
-          if (phoneDetail) inspectorPinnedKey = phoneDetailKey;
           syncInspector(tableSteps, {
             cascadeId: slice.cascadeId,
             allSteps: allConversationSteps,
@@ -905,7 +916,6 @@ export const StepsDetailView = defineComponent({
           if (phoneDetail) {
             // 所选步不在当前列表里时检查器退回最新一步，返回条标题跟着走
             phoneDetailKey = inspectorKeys[inspectorIdx] || phoneDetailKey;
-            inspectorPinnedKey = phoneDetailKey;
             const shown = inspectorOrder[inspectorIdx];
             patchText(
               phoneBackTitleEl,
@@ -1085,6 +1095,7 @@ export const StepsDetailView = defineComponent({
         refreshStepTableViewport,
         inspector,
         cardList,
+        cardsScroll,
         phoneBackEl,
       },
     };

@@ -72252,6 +72252,8 @@ const agents = new Map();
 for(const s of allSteps){
 if(!s)continue;
 if(finiteNum(s.rootTurnIndex ?? s.turnIndex)!== turn)continue;
+
+if(Boolean(s.isReverted)!== Boolean(st?.isReverted))continue;
 steps += 1;
 costUsd += Math.max(0,Number(s.costUsd || 0));
 const key = s.agentId || 'main';
@@ -72590,15 +72592,19 @@ Number(b?.stepIndex || 0)- Number(a?.stepIndex || 0)
 );
 }
 
+function turnGroupKey(st,turn = turnOf(st)){
+return `${st?.isReverted ? 'rev:' : ''}${turn === null ? 'turn:none' : `turn:${turn}`}`;
+}
+
 function groupStepsByTurn(steps){
 const groups = new Map();
 for(const st of Array.isArray(steps)? steps :[]){
 if(!st)continue;
 const turn = turnOf(st);
-const key = turn === null ? 'turn:none' : `turn:${turn}`;
+const key = turnGroupKey(st,turn);
 let g = groups.get(key);
 if(!g){
-g ={key,turn,steps:[]};
+g ={key,turn,reverted: Boolean(st.isReverted),steps:[]};
 groups.set(key,g);
 }
 g.steps.push(st);
@@ -72670,6 +72676,8 @@ function cardSig(st,ctx){
 const a = st.anomaly;
 return[
 ctx.locale,
+ctx.cascadeId || '',
+ctx.displaySig || '',
 ctx.showAgentBadge ? 1 : 0,
 st.stepIndex,
 st.agentId || '',
@@ -72744,8 +72752,30 @@ failed
 patchAttr(refs.el,'class',`step-card${failed || st.isReverted ? ' is-muted' : ''}`);
 patchAttr(refs.el,'data-row-key',refs.key);
 }
-function createStepCardList({onOpenStep} ={}){
+function createStepCardList({onOpenStep,onLayoutChange} ={}){
 const expandedTurns = new Set();
+
+let turnSumSrc = null;
+let turnSums = new Map();
+function getTurnSummaries(allSteps){
+if(allSteps === turnSumSrc)return turnSums;
+turnSumSrc = allSteps;
+turnSums = new Map();
+for(const s of Array.isArray(allSteps)? allSteps :[]){
+if(!s)continue;
+const turn = turnOf(s);
+if(turn === null)continue;
+const key = turnGroupKey(s,turn);
+let agg = turnSums.get(key);
+if(!agg){
+agg ={steps: 0,costUsd: 0};
+turnSums.set(key,agg);
+}
+agg.steps += 1;
+agg.costUsd += Math.max(0,Number(s.costUsd || 0));
+}
+return turnSums;
+}
 const listEl = h('div',{className: 'step-card-list'});
 const emptyEl = h('div',{className: 'smodel-empty text-muted',hidden: true});
 const el = h('div',{className: 'step-card-pane'},[listEl,emptyEl]);
@@ -72769,6 +72799,7 @@ onClick:()=>{
 if(expandedTurns.has(groupRef.key))expandedTurns.delete(groupRef.key);
 else expandedTurns.add(groupRef.key);
 if(lastArgs)render(...lastArgs);
+onLayoutChange?.();
 },
 },
 [moreLabelEl,moreIconEl]
@@ -72776,18 +72807,27 @@ if(lastArgs)render(...lastArgs);
 const el = h('section',{className: 'step-card-group'},[headEl,itemsEl,moreBtn]);
 return{el,refs:{groupRef,headEl,titleEl,stateEl,helpEl,metaEl,itemsEl,moreBtn,moreLabelEl,moreIconEl}};
 }
-function render(tableSteps,ctx ={}){
-lastArgs =[tableSteps,ctx];
+function render(tableSteps,rawCtx ={}){
+lastArgs =[tableSteps,rawCtx];
+
+const ctx ={...rawCtx,displaySig: JSON.stringify(rawCtx.displaySettings ||{})};
 const groups = groupStepsByTurn(tableSteps);
 patchAttr(emptyEl,'hidden',groups.length > 0);
 patchText(emptyEl,t('steps.modelsEmpty'));
-const latestTurn = groups.find((g)=> g.turn !== null)?.turn ?? null;
+const sums = getTurnSummaries(ctx.allSteps || tableSteps);
 const items = groups.map((g)=>{
 const expanded = expandedTurns.has(g.key);
 const pick = pickVisibleTurnSteps(g.steps,{expanded});
-const summary = g.turn === null ? null : summarizeStepTurn(ctx.allSteps || tableSteps,g.steps[0]);
-const isLive = Boolean(ctx.isRunning && g.turn !== null && g.turn === latestTurn);
-const prompt = String(g.steps[0]?.turnPromptClean || g.steps[0]?.turnPrompt || '').trim();
+const summary = g.turn === null ? null : sums.get(g.key)|| null;
+
+const head = g.steps[0];
+const isLive = Boolean(
+ctx.isRunning && !g.reverted && g.turn !== null &&(head?.isRootLatestTurn ?? head?.isLatestTurn)
+);
+
+const prompt = String(
+(head?.rootTurnPromptClean ?? head?.rootTurnPrompt ?? head?.turnPromptClean ?? head?.turnPrompt)|| ''
+).trim();
 return{g,expanded,pick,summary,isLive,prompt};
 });
 patchKeyedList(listEl,items,{
@@ -72795,6 +72835,9 @@ keyFn:(it)=> it.g.key,
 sigFn:(it)=>
 [
 ctx.locale,
+ctx.cascadeId || '',
+ctx.displaySig,
+it.g.reverted ? 1 : 0,
 it.expanded ? 1 : 0,
 it.isLive ? 1 : 0,
 it.prompt,
@@ -72810,7 +72853,14 @@ const hasTurn = it.g.turn !== null;
 patchAttr(refs.headEl,'hidden',!hasTurn);
 if(hasTurn){
 patchText(refs.titleEl,t('steps.inspTurn',{n: it.g.turn}));
-patchText(refs.stateEl,it.isLive ? t('steps.inspTurnRunning'): t('live.done'));
+patchText(
+refs.stateEl,
+it.g.reverted
+? t('steps.inspTagReverted')
+: it.isLive
+? t('steps.inspTurnRunning')
+: t('live.done')
+);
 patchAttr(refs.stateEl,'class',`step-insp-tag${it.isLive ? ' is-accent' : ''}`);
 patchAttr(refs.helpEl,'hidden',!it.prompt);
 patchAttr(refs.helpEl,'title',it.prompt || null);
@@ -72844,8 +72894,20 @@ patchAttr(refs.moreBtn,'aria-expanded',it.expanded ? 'true' : 'false');
 
 function reset(){
 expandedTurns.clear();
+turnSumSrc = null;
+turnSums = new Map();
 }
-return{el,render,reset,refs:{listEl,emptyEl}};
+
+function focusCard(key){
+if(!key)return false;
+const card = Array.from(listEl.querySelectorAll('.step-card')).find(
+(c)=> c.getAttribute('data-row-key')=== key
+);
+if(!card)return false;
+card.focus?.();
+return true;
+}
+return{el,render,reset,focusCard,refs:{listEl,emptyEl}};
 }
 return { groupStepsByTurn, pickVisibleTurnSteps, createStepCardList };
 })();
@@ -72973,7 +73035,10 @@ contentEl: stepsTablePane,
 className: 'table-scroll-host',
 });
 
-const cardList = createStepCardList({onOpenStep:(key)=> openPhoneDetail(key)});
+const cardList = createStepCardList({
+onOpenStep:(key)=> openPhoneDetail(key,{fromCard: true}),
+onLayoutChange:()=> cardsScroll.refresh(),
+});
 const cardsScroll = CustomScrollbar({
 contentEl: cardList.el,
 className: 'table-scroll-host steps-card-scroll',
@@ -73192,9 +73257,11 @@ inspectorOrder = orderStepsByTime(tableSteps.filter(Boolean));
 inspectorKeys = inspectorOrder.map((st)=> getStepSelectionKey(st,ctx.cascadeId));
 }
 inspectorCtx = ctx;
-let idx = inspectorPinnedKey ? inspectorKeys.indexOf(inspectorPinnedKey): -1;
+
+const pinnedKey = phoneDetailKey || inspectorPinnedKey;
+let idx = pinnedKey ? inspectorKeys.indexOf(pinnedKey): -1;
 if(idx < 0){
-inspectorPinnedKey = '';
+if(!phoneDetailKey)inspectorPinnedKey = '';
 idx = inspectorOrder.length - 1;
 }
 inspectorIdx = idx;
@@ -73243,17 +73310,23 @@ wideMql?.addEventListener?.('change',onWideLayoutChange);
 phoneMql?.addEventListener?.('change',onWideLayoutChange);
 
 let phoneDetailKey = '';
-function openPhoneDetail(key){
+let phoneOpenedFromKey = '';
+function openPhoneDetail(key,{fromCard = false} ={}){
 if(!key || !isPhoneLayout())return;
 phoneDetailKey = key;
-inspectorPinnedKey = key;
+if(fromCard)phoneOpenedFromKey = key;
 if(latestSlice)renderStepsData(latestSlice);
 inspector.refs.contentEl.scrollTop = 0;
+
+if(fromCard)phoneBackBtn.focus?.();
 }
 function closePhoneDetail(){
+const shownKey = phoneDetailKey;
 phoneDetailKey = '';
-inspectorPinnedKey = '';
 if(latestSlice)renderStepsData(latestSlice);
+
+if(!cardList.focusCard(shownKey))cardList.focusCard(phoneOpenedFromKey);
+phoneOpenedFromKey = '';
 }
 const phoneBackTitleEl = h('strong',{className: 'steps-phone-back-title'});
 const phoneBackBtn = h(
@@ -73324,6 +73397,7 @@ sortKey = '';
 sortDir = '';
 inspectorPinnedKey = '';
 phoneDetailKey = '';
+phoneOpenedFromKey = '';
 cardList.reset();
 }
 const baseScope = resolveScopedConversation(
@@ -73654,7 +73728,6 @@ setInspectorVisible(showInspector);
 if(!showInspector){
 setSelectedRowKey('');
 } else{
-if(phoneDetail)inspectorPinnedKey = phoneDetailKey;
 syncInspector(tableSteps,{
 cascadeId: slice.cascadeId,
 allSteps: allConversationSteps,
@@ -73665,7 +73738,6 @@ isRunning,
 if(phoneDetail){
 
 phoneDetailKey = inspectorKeys[inspectorIdx]|| phoneDetailKey;
-inspectorPinnedKey = phoneDetailKey;
 const shown = inspectorOrder[inspectorIdx];
 patchText(
 phoneBackTitleEl,
@@ -73837,6 +73909,7 @@ modelsScroll,
 refreshStepTableViewport,
 inspector,
 cardList,
+cardsScroll,
 phoneBackEl,
 },
 };
