@@ -148,6 +148,7 @@ export const I18N_MESSAGES_VI_VN = Object.freeze({
   'module.context': 'Cửa sổ Context',
   'module.quotas': 'Quota khả dụng',
   'module.live_tasks': 'Tác vụ đang chạy',
+  'module.usage_summary': 'Tóm tắt sử dụng',
 
   // Capsule Slot Metric Options
   'capMetric.context': 'Mức dùng Context (%)',

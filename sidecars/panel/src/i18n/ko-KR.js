@@ -137,6 +137,7 @@ export const I18N_MESSAGES_KO_KR = Object.freeze({
   "module.context": "컨텍스트 창",
   "module.quotas": "사용 가능한 할당량",
   "module.live_tasks": "실시간 실행 작업",
+  "module.usage_summary": "사용량 요약",
   "capMetric.context": "컨텍스트 사용률 (%)",
   "capMetric.tps": "출력 속도 (TPS)",
   "capMetric.stream_tps": "스트림 출력 속도 (Stream TPS)",

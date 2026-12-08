@@ -129,12 +129,14 @@ const OVERVIEW_MODULE_KEYS = Object.freeze([
 'context',
 'quotas',
 'live_tasks',
+'usage_summary',
 ]);
 const DEFAULT_OVERVIEW_MODULES = Object.freeze([
 'metrics',
 'context',
 'quotas',
 'live_tasks',
+'usage_summary',
 ]);
 const DEFAULT_HOVER_MODULES = Object.freeze(['metrics','context','quotas']);
 const METRIC_CARD_STYLES = Object.freeze(['medium','hybrid','large']);
@@ -3318,6 +3320,7 @@ const I18N_MESSAGES_ZH_CN = Object.freeze({
 'module.context': '上下文窗口',
 'module.quotas': '可用额度',
 'module.live_tasks': '实时运行任务',
+'module.usage_summary': '用量概览',
 
 'capMetric.context': '上下文占用 (%)',
 'capMetric.tps': '输出速度 (TPS)',
@@ -4876,6 +4879,7 @@ const I18N_MESSAGES_ZH_TW = Object.freeze({
 "module.context": "上下文視窗",
 "module.quotas": "可用額度",
 "module.live_tasks": "即時執行任務",
+"module.usage_summary": "用量概覽",
 "capMetric.context": "上下文佔用 (%)",
 "capMetric.tps": "輸出速度 (TPS)",
 "capMetric.stream_tps": "串流輸出速度 (Stream TPS)",
@@ -6421,6 +6425,7 @@ const I18N_MESSAGES_EN_US = Object.freeze({
 'module.context': 'Context Window',
 'module.quotas': 'Available Quotas',
 'module.live_tasks': 'Live Running Tasks',
+'module.usage_summary': 'Usage Summary',
 
 'capMetric.context': 'Context Usage (%)',
 'capMetric.tps': 'Output Speed (TPS)',
@@ -7979,6 +7984,7 @@ const I18N_MESSAGES_JA_JP = Object.freeze({
 "module.context": "コンテキストウィンドウ",
 "module.quotas": "利用可能クォータ",
 "module.live_tasks": "実行中タスク",
+"module.usage_summary": "使用量の概要",
 "capMetric.context": "コンテキスト使用率 (%)",
 "capMetric.tps": "出力速度 (TPS)",
 "capMetric.stream_tps": "ストリーム出力速度 (Stream TPS)",
@@ -9518,6 +9524,7 @@ const I18N_MESSAGES_KO_KR = Object.freeze({
 "module.context": "컨텍스트 창",
 "module.quotas": "사용 가능한 할당량",
 "module.live_tasks": "실시간 실행 작업",
+"module.usage_summary": "사용량 요약",
 "capMetric.context": "컨텍스트 사용률 (%)",
 "capMetric.tps": "출력 속도 (TPS)",
 "capMetric.stream_tps": "스트림 출력 속도 (Stream TPS)",
@@ -11057,6 +11064,7 @@ const I18N_MESSAGES_DE_DE = Object.freeze({
 "module.context": "Kontextfenster",
 "module.quotas": "Verfügbare Kontingente",
 "module.live_tasks": "Laufende Aufgaben",
+"module.usage_summary": "Nutzungsübersicht",
 "capMetric.context": "Kontextauslastung (%)",
 "capMetric.tps": "Ausgabetempo (TPS)",
 "capMetric.stream_tps": "Stream-Tempo (Stream TPS)",
@@ -12596,6 +12604,7 @@ const I18N_MESSAGES_FR_FR = Object.freeze({
 "module.context": "Fenêtre de contexte",
 "module.quotas": "Quotas disponibles",
 "module.live_tasks": "Tâches en cours",
+"module.usage_summary": "Résumé d’utilisation",
 "capMetric.context": "Usage du contexte (%)",
 "capMetric.tps": "Vitesse de sortie (TPS)",
 "capMetric.stream_tps": "Vitesse de flux (Stream TPS)",
@@ -14141,6 +14150,7 @@ const I18N_MESSAGES_VI_VN = Object.freeze({
 'module.context': 'Cửa sổ Context',
 'module.quotas': 'Quota khả dụng',
 'module.live_tasks': 'Tác vụ đang chạy',
+'module.usage_summary': 'Tóm tắt sử dụng',
 
 'capMetric.context': 'Mức dùng Context (%)',
 'capMetric.tps': 'Tốc độ sinh (TPS)',
@@ -15705,6 +15715,7 @@ const I18N_MESSAGES_RU_RU = Object.freeze({
 'module.context': 'Окно контекста',
 'module.quotas': 'Доступные квоты',
 'module.live_tasks': 'Активные задачи',
+'module.usage_summary': 'Сводка использования',
 
 'capMetric.context': 'Контекст (%)',
 'capMetric.tps': 'Скорость вывода (TPS)',
@@ -17269,6 +17280,7 @@ const I18N_MESSAGES_IT_IT = Object.freeze({
 'module.context': 'Finestra di contesto',
 'module.quotas': 'Quote disponibili',
 'module.live_tasks': 'Attività in corso',
+'module.usage_summary': 'Riepilogo utilizzo',
 
 'capMetric.context': 'Uso contesto (%)',
 'capMetric.tps': 'Velocità output (TPS)',
@@ -46922,6 +46934,213 @@ stopLiveTicker,
 return { buildFallbackRunningConversations, LiveActivityWidget };
 })();
 
+// --- src/components/widgets/UsageSummaryWidget.js ---
+const { UsageSummaryWidget } = (() => {
+const RANGE_LABEL_KEYS = Object.freeze({
+cycle: 'cons.rangeCycle',
+today: 'cons.rangeToday',
+'24h': 'cons.range24h',
+'7d': 'cons.range7d',
+'14d': 'cons.range14d',
+'30d': 'cons.range30d',
+all: 'cons.rangeAll',
+custom: 'cons.rangeCustom',
+});
+function resolveRangeLabel(selectedRange,weeklyLimitMode){
+const key = String(selectedRange?.key || 'today');
+if(key === 'cycle'){
+
+const isWeek =
+Boolean(selectedRange?.isFallbackWeek)||
+weeklyLimitMode === 'custom_tokens' ||
+weeklyLimitMode === 'custom_cost';
+const base = isWeek ? t('cons.cycleFallbackWeek'): t('cons.currentCycle');
+const pool = selectedRange?.pool;
+return pool && pool !== 'all'
+? `${base} · ${formatQuotaPoolLabel(selectedRange.poolLabel || pool)}`
+: base;
+}
+const labelKey = RANGE_LABEL_KEYS[key];
+return labelKey ? t(labelKey): String(selectedRange?.label || '');
+}
+const n =(v)=> Number(v || 0);
+
+function buildTrendSig(selectedRange,revision,locale,series){
+const rangeSig =[
+selectedRange?.key || '',
+selectedRange?.pool || '',
+n(selectedRange?.startMs),
+n(selectedRange?.endMs),
+].join(':');
+const slotsSig = series
+.map((s)=>
+[
+s?.label || '',
+n(s?.startMs),
+n(s?.endMs),
+n(s?.tokens),
+n(s?.inputTokens),
+n(s?.cacheReadTokens),
+n(s?.outputTokens),
+n(s?.responseTokens),
+n(s?.thinkingTokens),
+n(s?.costUsd),
+n(s?.calls),
+n(s?.unpricedCalls),
+Array.isArray(s?.models)? s.models.length : 0,
+].join(':')
+)
+.join(',');
+return `${rangeSig}|${revision}|${locale}|${series.length}|${slotsSig}`;
+}
+const UsageSummaryWidget = defineComponent({
+name: 'UsageSummaryWidget',
+setup({onCleanup}){
+const titleTextEl = h('span',{text: t('module.usage_summary')});
+const rangeBadgeEl = h('span',{className: 'cons-badge',text: t('cons.rangeToday')});
+const totalLabelEl = h('span',{className: 'usage-summary-label',text: t('cons.totalTokens')});
+const totalValueEl = h('strong',{className: 'usage-summary-value text-mono',text: '0'});
+const totalSubEl = h('span',{
+className: 'usage-summary-sub text-mono',
+text: t('cons.callsCount',{calls: 0}),
+});
+const costLabelEl = h('span',{className: 'usage-summary-label',text: t('cons.estCost')});
+const costValueEl = h('strong',{className: 'usage-summary-value is-cost text-mono',text: '$0.00'});
+const costSubEl = h('span',{className: 'usage-summary-sub text-mono',hidden: true});
+const cacheLabelEl = h('span',{className: 'usage-summary-label',text: t('cons.cacheHitRate')});
+const cacheValueEl = h('strong',{className: 'usage-summary-value is-cache text-mono',text: '0%'});
+const cacheSubEl = h('span',{
+className: 'usage-summary-sub text-mono',
+text: t('cons.cacheHitTokens',{tokens: 0}),
+});
+const statCol =(labelEl,valueEl,subEl)=>
+h('div',{className: 'usage-summary-stat'},[
+labelEl,
+h('div',{className: 'usage-summary-baseline'},[valueEl,subEl]),
+]);
+const segBar = createFourSegmentBar();
+const inputLabelEl = h('span',{text: t('cons.newInput')});
+const cacheReadLabelEl = h('span',{text: t('cons.cacheRead')});
+const outputLabelEl = h('span',{text: t('cons.outputUsage')});
+const inputPctEl = h('b',{className: 'text-mono',text: '0%'});
+const cachePctEl = h('b',{className: 'text-mono',text: '0%'});
+const outputPctEl = h('b',{className: 'text-mono',text: '0%'});
+const legendItem =(swatchClass,labelEl,pctEl)=>
+h('span',{className: 'usage-summary-legend-item'},[
+h('span',{className: `dot-swatch ${swatchClass}`,'aria-hidden': 'true'}),
+labelEl,
+pctEl,
+]);
+const trendChart = createTrendAreaChart();
+const el = h('section',{className: 'panel usage-summary-panel'},[
+h('div',{className: 'panel-header'},[
+h('span',{className: 'panel-title'},[
+createSvgIcon('chart-bar',{size: 13}),
+titleTextEl,
+rangeBadgeEl,
+]),
+]),
+h('div',{className: 'usage-summary-top'},[
+h('div',{className: 'usage-summary-stats'},[
+statCol(totalLabelEl,totalValueEl,totalSubEl),
+statCol(costLabelEl,costValueEl,costSubEl),
+statCol(cacheLabelEl,cacheValueEl,cacheSubEl),
+]),
+h('div',{className: 'usage-summary-mix'},[
+segBar.el,
+h('div',{className: 'usage-summary-legend'},[
+legendItem('seg-input',inputLabelEl,inputPctEl),
+legendItem('seg-cached',cacheReadLabelEl,cachePctEl),
+legendItem('seg-output',outputLabelEl,outputPctEl),
+]),
+]),
+]),
+trendChart.el,
+]);
+let lastTrendSig = '';
+function update({data} ={}){
+const cons = data?.consumption || null;
+const acct = cons?.account ||{};
+const locale = i18nStore.getState().locale;
+patchText(titleTextEl,t('module.usage_summary'));
+patchText(
+rangeBadgeEl,
+resolveRangeLabel(cons?.selectedRange,data?.settings?.weeklyLimitMode)
+);
+patchText(totalLabelEl,t('cons.totalTokens'));
+patchText(costLabelEl,t('cons.estCost'));
+patchText(cacheLabelEl,t('cons.cacheHitRate'));
+patchText(inputLabelEl,t('cons.newInput'));
+patchText(cacheReadLabelEl,t('cons.cacheRead'));
+patchText(outputLabelEl,t('cons.outputUsage'));
+const totalTokens = Number(acct.totalTokens || 0);
+const inputTokens = Number(acct.inputTokens || 0);
+const cacheTokens = Number(acct.cacheReadTokens || 0);
+
+const outputTokens =
+Number(acct.outputTokens || 0)||
+Number(acct.responseTokens || 0)+ Number(acct.thinkingTokens || 0);
+const costUsd = Number(acct.costUsd || 0);
+patchText(totalValueEl,formatTokensPrecise(totalTokens));
+patchText(totalSubEl,t('cons.callsCount',{calls: acct.calls || 0}));
+patchText(costValueEl,formatUsd(costUsd));
+const fxOpts ={
+displayCurrency: normalizeDisplayCurrency(data?.settings?.displayCurrency),
+locale,
+fxStatus: data?.fxStatus || null,
+};
+const secondaryCost = formatSecondaryCostApprox(costUsd,fxOpts);
+patchText(costSubEl,secondaryCost);
+patchAttr(costSubEl,'hidden',!secondaryCost);
+patchAttr(costSubEl,'title',secondaryCost ? formatFxRateCaption(fxOpts): null);
+patchText(cacheValueEl,formatPctNumber(acct.cacheHitPct ?? 0,{withSymbol: true}));
+patchText(cacheSubEl,t('cons.cacheHitTokens',{tokens: formatTokensPrecise(cacheTokens)}));
+let inPct = 0;
+let cachePct = 0;
+let outPct = 0;
+if(totalTokens > 0){
+const scaled = scaleBucketsExact(
+{in: inputTokens,cache: cacheTokens,out: outputTokens},
+['in','cache','out'],
+1000
+);
+inPct = +(scaled.in / 10).toFixed(1);
+cachePct = +(scaled.cache / 10).toFixed(1);
+outPct = +(scaled.out / 10).toFixed(1);
+}
+patchText(inputPctEl,`${inPct}%`);
+patchText(cachePctEl,`${cachePct}%`);
+patchText(outputPctEl,`${outPct}%`);
+segBar.update({
+inputTokens,
+cacheReadTokens: cacheTokens,
+responseTokens: outputTokens,
+thinkingTokens: 0,
+});
+const series = Array.isArray(cons?.trendSeries)? cons.trendSeries :[];
+const trendSig = buildTrendSig(
+cons?.selectedRange,
+Number(cons?.revision || 0),
+locale,
+series
+);
+if(trendSig !== lastTrendSig){
+lastTrendSig = trendSig;
+trendChart.update(series);
+}
+}
+onCleanup(()=>{
+trendChart.destroy();
+});
+return{
+el,
+refs:{update},
+};
+},
+});
+return { UsageSummaryWidget };
+})();
+
 // --- src/registries/widgetRegistry.js ---
 const { OVERVIEW_WIDGET_KEYS, OVERVIEW_WIDGET_REGISTRY, getOverviewModuleOptions, createDynamicWidgetHost } = (() => {
 function isSubEditableTarget(target,boundaryEl){
@@ -47075,6 +47294,11 @@ uiStore.setState({selectedAgentScope: 'all',ctxInspectorAgentId: 'auto'});
 void selectConversation(cascadeId);
 },
 }),
+},
+usage_summary:{
+key: 'usage_summary',
+labelKey: 'module.usage_summary',
+create:()=> UsageSummaryWidget(),
 },
 });
 function getOverviewModuleOptions(){
@@ -52428,6 +52652,60 @@ return { resolveSafetyMonitorAlert, SafetyMonitorCard };
 
 // --- src/components/settings/structurePreviewMock.js ---
 const { buildStructurePreviewTelemetry } = (() => {
+const PREVIEW_HOURLY_TOKENS_M =[
+0.2,0.1,0.1,0.1,0.1,0.2,0.6,2.4,9.8,18.1,16.4,12.2,
+9.6,11.8,14.9,13.7,10.4,8.1,9.6,12.8,7.4,3.9,1.6,0.6,
+];
+function buildPreviewConsumption(anchorMinMs){
+const now = new Date(anchorMinMs);
+const dayStart = new Date(now.getFullYear(),now.getMonth(),now.getDate()).getTime();
+const hoursSoFar = Math.max(1,now.getHours()+ 1);
+const pad2 =(n)=> String(n).padStart(2,'0');
+const trendSeries = PREVIEW_HOURLY_TOKENS_M.slice(0,hoursSoFar).map((m,hour)=>{
+const tokens = Math.round(m * 1_000_000);
+const inputTokens = Math.round(tokens * 0.057);
+const outputTokens = Math.round(tokens * 0.007);
+return{
+index: hour,
+startMs: dayStart + hour * 3_600_000,
+endMs: dayStart +(hour + 1)* 3_600_000,
+granularity: 'hour',
+label: `${pad2(hour)}:00`,
+fullLabel: `${pad2(hour)}:00 - ${pad2(hour + 1)}:00`,
+tokens,
+inputTokens,
+cacheReadTokens: tokens - inputTokens - outputTokens,
+outputTokens,
+thinkingTokens: Math.round(outputTokens * 0.4),
+responseTokens: outputTokens - Math.round(outputTokens * 0.4),
+costUsd: +(m * 0.318).toFixed(4),
+unpricedCalls: 0,
+calls: Math.round(m * 3.6),
+};
+});
+const sum =(key)=> trendSeries.reduce((acc,slot)=> acc + Number(slot[key]|| 0),0);
+const totalTokens = sum('tokens');
+const cacheReadTokens = sum('cacheReadTokens');
+return{
+revision: 1,
+selectedRange:{key: 'today',label: '',startMs: dayStart,endMs: anchorMinMs},
+account:{
+calls: sum('calls'),
+conversationsCount: 6,
+inputTokens: sum('inputTokens'),
+cacheReadTokens,
+outputTokens: sum('outputTokens'),
+thinkingTokens: sum('thinkingTokens'),
+responseTokens: sum('responseTokens'),
+totalTokens,
+costUsd: +sum('costUsd').toFixed(2),
+unpricedCalls: 0,
+savedCostUsd: 0,
+cacheHitPct: totalTokens > 0 ? +((cacheReadTokens / totalTokens)* 100).toFixed(1): 0,
+},
+trendSeries,
+};
+}
 function buildStructurePreviewTelemetry(
 baseSettings ={},
 draftOverrides ={},
@@ -53150,6 +53428,7 @@ aggregated,
 recentSteps: mockSteps,
 sparklineSteps: mockSparklineSteps,
 },
+consumption: buildPreviewConsumption(anchorMinMs),
 };
 }
 return { buildStructurePreviewTelemetry };

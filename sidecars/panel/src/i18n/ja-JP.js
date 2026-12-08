@@ -137,6 +137,7 @@ export const I18N_MESSAGES_JA_JP = Object.freeze({
   "module.context": "コンテキストウィンドウ",
   "module.quotas": "利用可能クォータ",
   "module.live_tasks": "実行中タスク",
+  "module.usage_summary": "使用量の概要",
   "capMetric.context": "コンテキスト使用率 (%)",
   "capMetric.tps": "出力速度 (TPS)",
   "capMetric.stream_tps": "ストリーム出力速度 (Stream TPS)",

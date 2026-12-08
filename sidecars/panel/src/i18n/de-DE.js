@@ -137,6 +137,7 @@ export const I18N_MESSAGES_DE_DE = Object.freeze({
   "module.context": "Kontextfenster",
   "module.quotas": "Verfügbare Kontingente",
   "module.live_tasks": "Laufende Aufgaben",
+  "module.usage_summary": "Nutzungsübersicht",
   "capMetric.context": "Kontextauslastung (%)",
   "capMetric.tps": "Ausgabetempo (TPS)",
   "capMetric.stream_tps": "Stream-Tempo (Stream TPS)",

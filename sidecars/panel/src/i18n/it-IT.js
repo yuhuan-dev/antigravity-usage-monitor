@@ -148,6 +148,7 @@ export const I18N_MESSAGES_IT_IT = Object.freeze({
   'module.context': 'Finestra di contesto',
   'module.quotas': 'Quote disponibili',
   'module.live_tasks': 'Attività in corso',
+  'module.usage_summary': 'Riepilogo utilizzo',
 
   // Capsule Slot Metric Options
   'capMetric.context': 'Uso contesto (%)',

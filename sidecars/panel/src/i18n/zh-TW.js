@@ -137,6 +137,7 @@ export const I18N_MESSAGES_ZH_TW = Object.freeze({
   "module.context": "上下文視窗",
   "module.quotas": "可用額度",
   "module.live_tasks": "即時執行任務",
+  "module.usage_summary": "用量概覽",
   "capMetric.context": "上下文佔用 (%)",
   "capMetric.tps": "輸出速度 (TPS)",
   "capMetric.stream_tps": "串流輸出速度 (Stream TPS)",

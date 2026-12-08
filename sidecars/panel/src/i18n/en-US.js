@@ -148,6 +148,7 @@ export const I18N_MESSAGES_EN_US = Object.freeze({
   'module.context': 'Context Window',
   'module.quotas': 'Available Quotas',
   'module.live_tasks': 'Live Running Tasks',
+  'module.usage_summary': 'Usage Summary',
 
   // Capsule Slot Metric Options
   'capMetric.context': 'Context Usage (%)',

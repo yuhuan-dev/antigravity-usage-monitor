@@ -148,6 +148,7 @@ export const I18N_MESSAGES_RU_RU = Object.freeze({
   'module.context': 'Окно контекста',
   'module.quotas': 'Доступные квоты',
   'module.live_tasks': 'Активные задачи',
+  'module.usage_summary': 'Сводка использования',
 
   // Capsule Slot Metric Options
   'capMetric.context': 'Контекст (%)',

@@ -136,6 +136,7 @@ export const OVERVIEW_MODULE_KEYS = Object.freeze([
   'context',
   'quotas',
   'live_tasks',
+  'usage_summary',
 ]);
 
 export const DEFAULT_OVERVIEW_MODULES = Object.freeze([
@@ -143,6 +144,7 @@ export const DEFAULT_OVERVIEW_MODULES = Object.freeze([
   'context',
   'quotas',
   'live_tasks',
+  'usage_summary',
 ]);
 
 export const DEFAULT_HOVER_MODULES = Object.freeze(['metrics', 'context', 'quotas']);

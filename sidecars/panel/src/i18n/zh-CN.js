@@ -148,6 +148,7 @@ export const I18N_MESSAGES_ZH_CN = Object.freeze({
   'module.context': '上下文窗口',
   'module.quotas': '可用额度',
   'module.live_tasks': '实时运行任务',
+  'module.usage_summary': '用量概览',
 
   // Capsule Slot Metric Options
   'capMetric.context': '上下文占用 (%)',
