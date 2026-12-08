@@ -938,6 +938,9 @@ test('applyStagedGitFastForwardUpdate writes styles.css and advances HEAD/index 
   git(originRepo, ['init', '-b', 'main']);
   git(originRepo, ['config', 'user.email', 'test@example.com']);
   git(originRepo, ['config', 'user.name', 'Test User']);
+  // Git for Windows ships core.autocrlf=true system-wide and checkout-index honours it, so pin LF
+  // in both throwaway repos to keep the byte-for-byte content assertions platform-independent.
+  git(originRepo, ['config', 'core.autocrlf', 'false']);
   mkdirSync(join(originRepo, 'sidecars', 'panel', 'backend'), { recursive: true });
   mkdirSync(join(originRepo, 'sidecars', 'panel', 'test'), { recursive: true });
   writeFileSync(join(originRepo, '.gitignore'), '.data/\n*.log\n', 'utf8');
@@ -953,7 +956,10 @@ test('applyStagedGitFastForwardUpdate writes styles.css and advances HEAD/index 
   git(originRepo, ['commit', '-m', 'release v1.5.9']);
 
   // Clone into pluginRoot at v1.5.9 and add gitignored user files
-  execFileSync('git', ['clone', originRepo, pluginRoot], { encoding: 'utf8', windowsHide: true });
+  execFileSync('git', ['clone', '-c', 'core.autocrlf=false', originRepo, pluginRoot], {
+    encoding: 'utf8',
+    windowsHide: true,
+  });
   const oldHeadSha = git(pluginRoot, ['rev-parse', '--verify', 'HEAD']);
   const gitDir = git(pluginRoot, ['rev-parse', '--absolute-git-dir']);
   mkdirSync(join(pluginRoot, 'sidecars', 'panel', '.data'), { recursive: true });

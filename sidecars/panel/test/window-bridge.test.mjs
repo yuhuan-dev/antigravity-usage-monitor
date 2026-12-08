@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 import { stripModuleSyntax } from '../scripts/build-bundle.mjs';
 import { MockMutationObserver, createMockDom } from './mock-dom.mjs';
@@ -4013,7 +4014,8 @@ test('Antigravity IDE iframe route association, LS process discovery, and 0-tool
 
   // 4. End-to-end child process stdio framing & clean shutdown on stdin EOF
   const mcpEntryPath = path.resolve(
-    path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')),
+    // fileURLToPath decodes percent-escapes, so checkouts under non-ASCII directories resolve too
+    path.dirname(fileURLToPath(import.meta.url)),
     '../mcp-entry.mjs'
   );
   const child = spawn(process.execPath, [mcpEntryPath], {
