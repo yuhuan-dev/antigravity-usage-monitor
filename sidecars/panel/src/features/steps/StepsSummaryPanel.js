@@ -15,6 +15,13 @@ import { CustomSelect } from '../../components/ui/CustomSelect.js';
 import { createFourSegmentBar } from '../../components/ui/FourSegmentBar.js';
 import { SegmentedControl } from '../../components/ui/SegmentedControl.js';
 import { resolveDefaultActiveModelKey, normalizeMultiModelSelection } from './stepsViewModel.js';
+import {
+  createSessionAnomalyCard,
+  combineModelSpeeds,
+  createSessionSumsCard,
+  findLatestStepByAnomalyKind,
+  summarizeSessionSteps,
+} from './StepsSessionCards.js';
 
 function getLineMetricSwitchOptions() {
   return [
@@ -165,10 +172,22 @@ export function createStepsSummaryPanel({ onChange, onFilterSteps, showAnomalyTi
     modelsListEl,
   ]);
 
+  // 宽屏右栏的会话汇总和异常卡（窄屏由 CSS 隐藏，两栏容器在窄屏是 display: contents，顺序不变）
+  const sessionSumsCard = createSessionSumsCard();
+  const sessionAnomalyCard = createSessionAnomalyCard({
+    onPickKind: (kind) => {
+      hideAnomalyTip();
+      onFilterSteps(['__all__'], kind);
+    },
+  });
+
   const modelsAnalyticsPane = h('div', { className: 'table-viewport models-analytics-pane' }, [
-    sessionLineCard,
-    modelFitCard,
-    modelsSummarySection,
+    h('div', { className: 'sstep-col is-main' }, [sessionLineCard, modelFitCard]),
+    h('div', { className: 'sstep-col is-side' }, [
+      sessionSumsCard.el,
+      modelsSummarySection,
+      sessionAnomalyCard.el,
+    ]),
   ]);
   const onModelsPaneScroll = () => hideAnomalyTip();
   modelsAnalyticsPane.addEventListener('scroll', onModelsPaneScroll, { passive: true });
@@ -381,11 +400,25 @@ export function createStepsSummaryPanel({ onChange, onFilterSteps, showAnomalyTi
       }
     }
 
+    const sortedKinds = Object.entries(sumAnomalyByKind)
+      .filter(([, v]) => v > 0)
+      .sort((a, b) => b[1] - a[1]);
+    const isAllUnpricedTotal = sumCalls > 0 && sumUnpriced >= sumCalls && !(sumCost > 0);
+    sessionSumsCard.render(summarizeSessionSteps(chronoSteps), {
+      totalTokens: sumTokens,
+      costUsd: isAllUnpricedTotal ? null : sumCost,
+      avgTokPerSec: combineModelSpeeds(displayModels),
+      displaySettings,
+    });
+    sessionAnomalyCard.render(sumAnomalyCount > 0 ? sortedKinds : [], {
+      count: sumAnomalyCount,
+      steps: sumAnomalySteps,
+      latestByKind: sumAnomalyCount > 0 ? findLatestStepByAnomalyKind(chronoSteps) : new Map(),
+      locale,
+    });
+
     if (sumAnomalyCount > 0) {
       patchAttr(modelsAnomalyStripEl, 'hidden', false);
-      const sortedKinds = Object.entries(sumAnomalyByKind)
-        .filter(([, v]) => v > 0)
-        .sort((a, b) => b[1] - a[1]);
       const hasDangerKind = sortedKinds.some(
         ([kind]) => kind === 'rate_limit' || kind === 'auth_or_model'
       );
@@ -751,6 +784,8 @@ export function createStepsSummaryPanel({ onChange, onFilterSteps, showAnomalyTi
     patchText(modelsSectionTitleEl, t('steps.modelsTitle'));
     patchText(modelsEmptyEl, t('steps.modelsEmpty'));
     lastAnomalyStripSig = '';
+    sessionSumsCard.refreshLocale();
+    sessionAnomalyCard.refreshLocale();
     lineMetricSwitch.setProps({
       modelValue: selectedLineMetric,
       options: getLineMetricSwitchOptions(),
@@ -773,5 +808,5 @@ export function createStepsSummaryPanel({ onChange, onFilterSteps, showAnomalyTi
     modelsScroll.destroy();
   }
 
-  return { render, syncConversation, refreshLocale, releasePin, suspendAutomaticPin, destroy, refs: { modelsScroll, modelsAnomalyStripEl, modelsListEl, lineModelSelect, lineMetricSwitch, fitModelSelect, fitMetricSwitch } };
+  return { render, syncConversation, refreshLocale, releasePin, suspendAutomaticPin, destroy, refs: { modelsScroll, modelsAnomalyStripEl, modelsListEl, sessionSumsCard, sessionAnomalyCard, lineModelSelect, lineMetricSwitch, fitModelSelect, fitMetricSwitch } };
 }

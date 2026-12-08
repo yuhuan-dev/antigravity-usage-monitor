@@ -165,6 +165,7 @@ export function createStepRowRenderer({ interactiveBadges, onSelectAgentScopes, 
         }
         const { st, hasTurn, hasUp, hasDown, isStart, isLatest, prompt } = item;
         patchClasses(tr, { 'is-stripe-even': Boolean(isVirtualized && item.isStripeEven) });
+        patchAttr(tr, 'data-row-key', item.rowKey);
         if (refs.colOrderSig !== colOrderSig) {
           if (refs.hoverTd) {
             clearCellHover(refs.hoverTd);
@@ -406,7 +407,9 @@ export function createStepRowRenderer({ interactiveBadges, onSelectAgentScopes, 
         clearRowTimingHovers(refs);
         clearRowEnterState(tr);
         if (!refs?.isSpacer && !refs?.isSizer && tr) {
+          patchAttr(tr, 'data-row-key', null);
           patchClasses(tr, {
+            'is-selected': false,
             'is-stripe-even': false,
             'is-step-entering': false,
             'is-reverted': false,

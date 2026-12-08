@@ -129,12 +129,15 @@ const OVERVIEW_MODULE_KEYS = Object.freeze([
 'context',
 'quotas',
 'live_tasks',
+'usage_summary',
 ]);
+
 const DEFAULT_OVERVIEW_MODULES = Object.freeze([
 'metrics',
+'live_tasks',
 'context',
 'quotas',
-'live_tasks',
+'usage_summary',
 ]);
 const DEFAULT_HOVER_MODULES = Object.freeze(['metrics','context','quotas']);
 const METRIC_CARD_STYLES = Object.freeze(['medium','hybrid','large']);
@@ -168,13 +171,15 @@ const OVERVIEW_METRIC_KEYS = Object.freeze([
 'context_usage',
 'quota_tightest',
 ]);
+
 const DEFAULT_OVERVIEW_METRICS = Object.freeze([
 'tps',
 'ttft',
-'avg_tps',
 'step_cost',
+'cache_hit',
 ]);
-const DEFAULT_HOVER_METRICS = DEFAULT_OVERVIEW_METRICS;
+
+const DEFAULT_HOVER_METRICS = Object.freeze(['tps','ttft','avg_tps','step_cost']);
 const STEP_TABLE_COLUMN_KEYS = Object.freeze([
 'step',
 'time',
@@ -862,6 +867,9 @@ return raw === true;
 }
 
 function normalizeHoverMetrics(raw){
+if(!Array.isArray(raw)){
+return[...DEFAULT_HOVER_METRICS];
+}
 return normalizeOverviewMetrics(raw);
 }
 
@@ -2853,10 +2861,26 @@ warning:[
 {tag: 'path',attrs:{d: 'M8 6.2v3.4'}},
 {tag: 'circle',attrs:{cx: '8',cy: '11.5',r: '0.6',fill: 'currentColor',stroke: 'none'}},
 ],
+'wifi-off':[
+{tag: 'path',attrs:{d: 'M2 2l12 12'}},
+{tag: 'path',attrs:{d: 'M5.7 11a3.3 3.3 0 0 1 4.6 0'}},
+{tag: 'path',attrs:{d: 'M3.3 8.3a6.7 6.7 0 0 1 2.8-1.5'}},
+{tag: 'path',attrs:{d: 'M9.9 6.8a6.7 6.7 0 0 1 2.8 1.5'}},
+{tag: 'circle',attrs:{cx: '8',cy: '13.3',r: '0.7',fill: 'currentColor',stroke: 'none'}},
+],
 'help-circle':[
 {tag: 'circle',attrs:{cx: '8',cy: '8',r: '6'}},
 {tag: 'path',attrs:{d: 'M6.2 6.3a1.9 1.9 0 0 1 3.6.7c0 1.15-1.8 1.35-1.8 2.5'}},
 {tag: 'circle',attrs:{cx: '8',cy: '11.8',r: '0.65',fill: 'currentColor',stroke: 'none'}},
+],
+'search-x':[
+{tag: 'circle',attrs:{cx: '7.2',cy: '7.2',r: '4.7'}},
+{tag: 'path',attrs:{d: 'M13.5 13.5l-2.9-2.9'}},
+{tag: 'path',attrs:{d: 'M5.6 5.6l3.2 3.2M8.8 5.6L5.6 8.8'}},
+],
+inbox:[
+{tag: 'path',attrs:{d: 'M14.5 8.3h-4l-1.3 2H6.8l-1.3-2h-4'}},
+{tag: 'path',attrs:{d: 'M3.8 3.4L1.5 8.3v3.9a1.3 1.3 0 0 0 1.3 1.3h10.4a1.3 1.3 0 0 0 1.3-1.3V8.3l-2.3-4.9a1.3 1.3 0 0 0-1.2-.8H5a1.3 1.3 0 0 0-1.2.8z'}},
 ],
 'chevron-down':[
 {tag: 'path',attrs:{d: 'M4 6.2l4 4 4-4'}},
@@ -3235,6 +3259,8 @@ const I18N_MESSAGES_ZH_CN = Object.freeze({
 'header.statusSyncing': '同步中',
 'header.statusSynced': '已刷新',
 'header.statusRetrying': '重试中',
+'header.statusOffline': '离线',
+'header.statusOfflineTitle': '与本机服务的连接已中断，显示的是最后一次读到的数据',
 'header.statusGenerating': '生成中{suffix}',
 'header.statusQuotaCached': '额度缓存',
 'header.statusQuotaOffline': '额度离线',
@@ -3296,6 +3322,12 @@ const I18N_MESSAGES_ZH_CN = Object.freeze({
 'fmt.ageMins': '{n}分钟前',
 'fmt.ageHours': '{n}小时前',
 'fmt.ageDays': '{n}天前',
+'offline.updatedAgo': '数据更新于{ago}',
+'offline.neverConnected': '无法连接本机服务',
+'offline.retryDetail': '连接中断，正在自动重试（第 {n} 次）。最后一次成功：{time}。',
+'offline.retryDetailNoSuccess': '连接中断，正在自动重试（第 {n} 次）。',
+'offline.retry': '重试',
+'offline.detailAria': '连接详情',
 'fmt.activePool': '当前池',
 'fmt.weekTag': '周',
 'fmt.weekCompact': '周',
@@ -3343,6 +3375,7 @@ const I18N_MESSAGES_ZH_CN = Object.freeze({
 'module.context': '上下文窗口',
 'module.quotas': '可用额度',
 'module.live_tasks': '实时运行任务',
+'module.usage_summary': '用量概览',
 
 'capMetric.context': '上下文占用 (%)',
 'capMetric.tps': '输出速度 (TPS)',
@@ -3611,6 +3644,15 @@ const I18N_MESSAGES_ZH_CN = Object.freeze({
 'steps.fitTitle': '趋势拟合',
 'steps.modelsTitle': '模型总览',
 'steps.modelsEmpty': '当前范围暂无模型调用记录',
+'steps.modelInferred': '推断',
+'steps.modelInferredTip': '压缩步骤缺少模型字段，按相邻步骤推断：先向前、再向后，优先同一提供方。',
+'steps.emptyNoSteps': '这个会话还没有步骤',
+'steps.emptyNoAgentSteps': '所选代理还没有步骤',
+'steps.emptyFiltered': '没有符合筛选的步骤',
+'steps.clearFilters': '清除筛选',
+'steps.emptyNoConversation': '还没有可查看的会话',
+'ctx.overAria': '上下文已用 {pct}，超出上限 {over}',
+'overview.loadingAria': '正在加载数据',
 'steps.metricTotalTokens': '总Token',
 'steps.metricContext': '上下文',
 'steps.metricTps': 'TPS',
@@ -3715,6 +3757,37 @@ const I18N_MESSAGES_ZH_CN = Object.freeze({
 'steps.timingToolBufferedHint': '含工具调用，缓冲返回时流式耗时较短',
 'steps.timingAnomalyHint': '含 {count} 次异常',
 'steps.timingAnomalyDelayHint': '含 {count} 次异常 · 退避 {sec}s',
+'steps.inspAria': '步骤检查器',
+'steps.inspPrev': '上一步',
+'steps.inspNext': '下一步',
+'steps.inspTurn': '第 {n} 轮',
+'steps.inspTiming': '耗时拆解',
+'steps.inspTtftWait': '首字等待',
+'steps.inspOtherTime': '工具及其他',
+'steps.inspThinkTime': '原生思考',
+'steps.inspTokens': 'Token',
+'steps.inspEvents': '诊断事件',
+'steps.inspTurnSum': '{steps} 步 · {cost}',
+'steps.inspTurnRunning': '进行中',
+'steps.inspEmpty': '点选一步查看详情',
+'steps.inspTagCompaction': '压缩',
+'steps.inspTagFailed': '失败',
+'steps.inspTagReverted': '已回退',
+'steps.inspTagSafety': '审查',
+'steps.sumAria': '会话汇总',
+'steps.sumSteps': '步数',
+'steps.sumValid': '有效 {n}',
+'steps.sumTokens': '总 Token',
+'steps.sumSpeed': '平均速度',
+'steps.sumTtft': '首字均值',
+'steps.sumCache': '缓存命中',
+'steps.anomTitle': '异常',
+'steps.anomMeta': '{count} 次 · {steps} 步',
+'steps.anomHelp': '点一类异常，回到「按步查看」只看这类步骤。用户取消不算异常。',
+'steps.anomLatest': '最近一次在 #{n}',
+'steps.cardMore': '其余 {n} 步',
+'steps.phoneDetailTitle': '步骤 #{n}',
+'steps.phoneBack': '返回',
 'steps.anomalyTerminalTag': '中止',
 'steps.anomalyModelTitle': '{model} · 异常 {count} 次',
 'steps.anomalyModelSub': '涉及 {steps} 步',
@@ -4803,6 +4876,8 @@ const I18N_MESSAGES_ZH_TW = Object.freeze({
 "header.statusSyncing": "同步中",
 "header.statusSynced": "已同步",
 "header.statusRetrying": "重試中",
+"header.statusOffline": "離線",
+"header.statusOfflineTitle": "與本機服務的連線已中斷，顯示的是最後一次讀到的資料",
 "header.statusGenerating": "生成中{suffix}",
 "header.statusQuotaCached": "額度快取",
 "header.statusQuotaOffline": "額度離線",
@@ -4863,6 +4938,12 @@ const I18N_MESSAGES_ZH_TW = Object.freeze({
 "fmt.ageMins": "{n}分鐘前",
 "fmt.ageHours": "{n}小時前",
 "fmt.ageDays": "{n}天前",
+"offline.updatedAgo": "資料更新於{ago}",
+"offline.neverConnected": "無法連線本機服務",
+"offline.retryDetail": "連線中斷，正在自動重試（第 {n} 次）。最後一次成功：{time}。",
+"offline.retryDetailNoSuccess": "連線中斷，正在自動重試（第 {n} 次）。",
+"offline.retry": "重試",
+"offline.detailAria": "連線詳情",
 "fmt.activePool": "目前資源池",
 "fmt.weekTag": "週",
 "fmt.weekCompact": "週",
@@ -4908,6 +4989,7 @@ const I18N_MESSAGES_ZH_TW = Object.freeze({
 "module.context": "上下文視窗",
 "module.quotas": "可用額度",
 "module.live_tasks": "即時執行任務",
+"module.usage_summary": "用量概覽",
 "capMetric.context": "上下文佔用 (%)",
 "capMetric.tps": "輸出速度 (TPS)",
 "capMetric.stream_tps": "串流輸出速度 (Stream TPS)",
@@ -5169,6 +5251,15 @@ const I18N_MESSAGES_ZH_TW = Object.freeze({
 "steps.fitTitle": "趨勢擬合",
 "steps.modelsTitle": "模型總覽",
 "steps.modelsEmpty": "目前範圍尚無模型呼叫紀錄",
+"steps.modelInferred": "推斷",
+"steps.modelInferredTip": "壓縮步驟缺少模型欄位，依相鄰步驟推斷：先向前、再向後，優先同一提供者。",
+"steps.emptyNoSteps": "這個工作階段還沒有步驟",
+"steps.emptyNoAgentSteps": "所選代理還沒有步驟",
+"steps.emptyFiltered": "沒有符合篩選的步驟",
+"steps.clearFilters": "清除篩選",
+"steps.emptyNoConversation": "還沒有可檢視的工作階段",
+"ctx.overAria": "上下文已用 {pct}，超出上限 {over}",
+"overview.loadingAria": "正在載入資料",
 "steps.metricTotalTokens": "總Token",
 "steps.metricContext": "上下文",
 "steps.metricTps": "TPS",
@@ -5273,6 +5364,37 @@ const I18N_MESSAGES_ZH_TW = Object.freeze({
 "steps.timingToolBufferedHint": "含工具呼叫，緩衝回傳時串流耗時較短",
 "steps.timingAnomalyHint": "含 {count} 次異常",
 "steps.timingAnomalyDelayHint": "含 {count} 次異常 · 退避 {sec}s",
+"steps.inspAria": "步驟檢查器",
+"steps.inspPrev": "上一步",
+"steps.inspNext": "下一步",
+"steps.inspTurn": "第 {n} 輪",
+"steps.inspTiming": "耗時拆解",
+"steps.inspTtftWait": "首字等待",
+"steps.inspOtherTime": "工具及其他",
+"steps.inspThinkTime": "原生思考",
+"steps.inspTokens": "Token",
+"steps.inspEvents": "診斷事件",
+"steps.inspTurnSum": "{steps} 步 · {cost}",
+"steps.inspTurnRunning": "進行中",
+"steps.inspEmpty": "點選一步查看詳情",
+"steps.inspTagCompaction": "壓縮",
+"steps.inspTagFailed": "失敗",
+"steps.inspTagReverted": "已回退",
+"steps.inspTagSafety": "審查",
+"steps.sumAria": "會話匯總",
+"steps.sumSteps": "步數",
+"steps.sumValid": "有效 {n}",
+"steps.sumTokens": "總 Token",
+"steps.sumSpeed": "平均速度",
+"steps.sumTtft": "首字均值",
+"steps.sumCache": "快取命中",
+"steps.anomTitle": "異常",
+"steps.anomMeta": "{count} 次 · {steps} 步",
+"steps.anomHelp": "點一類異常，回到「按步查看」只看這類步驟。使用者取消不算異常。",
+"steps.anomLatest": "最近一次在 #{n}",
+"steps.cardMore": "其餘 {n} 步",
+"steps.phoneDetailTitle": "步驟 #{n}",
+"steps.phoneBack": "返回",
 "steps.anomalyTerminalTag": "中止",
 "steps.anomalyModelTitle": "{model} · 異常 {count} 次",
 "steps.anomalyModelSub": "涉及 {steps} 步",
@@ -6352,6 +6474,8 @@ const I18N_MESSAGES_EN_US = Object.freeze({
 'header.statusSyncing': 'Syncing',
 'header.statusSynced': 'Synced',
 'header.statusRetrying': 'Retrying',
+'header.statusOffline': 'Offline',
+'header.statusOfflineTitle': 'Lost connection to the local service. Showing the last data received.',
 'header.statusGenerating': 'Running{suffix}',
 'header.statusQuotaCached': 'Quota Cached',
 'header.statusQuotaOffline': 'Quota Offline',
@@ -6413,6 +6537,12 @@ const I18N_MESSAGES_EN_US = Object.freeze({
 'fmt.ageMins': '{n}m ago',
 'fmt.ageHours': '{n}h ago',
 'fmt.ageDays': '{n}d ago',
+'offline.updatedAgo': 'Data updated {ago}',
+'offline.neverConnected': 'Cannot reach the local service',
+'offline.retryDetail': 'Connection lost. Retrying automatically (attempt {n}). Last success: {time}.',
+'offline.retryDetailNoSuccess': 'Connection lost. Retrying automatically (attempt {n}).',
+'offline.retry': 'Retry',
+'offline.detailAria': 'Connection details',
 'fmt.activePool': 'Active Pool',
 'fmt.weekTag': 'Wk',
 'fmt.weekCompact': 'w',
@@ -6460,6 +6590,7 @@ const I18N_MESSAGES_EN_US = Object.freeze({
 'module.context': 'Context Window',
 'module.quotas': 'Available Quotas',
 'module.live_tasks': 'Live Running Tasks',
+'module.usage_summary': 'Usage Summary',
 
 'capMetric.context': 'Context Usage (%)',
 'capMetric.tps': 'Output Speed (TPS)',
@@ -6728,6 +6859,15 @@ const I18N_MESSAGES_EN_US = Object.freeze({
 'steps.fitTitle': 'Trend Fit',
 'steps.modelsTitle': 'Model Summary',
 'steps.modelsEmpty': 'No model calls in current scope',
+'steps.modelInferred': 'Inferred',
+'steps.modelInferredTip': 'This compaction step has no model field, so the model is inferred from nearby steps: earlier ones first, then later ones, preferring the same provider.',
+'steps.emptyNoSteps': 'This session has no steps yet',
+'steps.emptyNoAgentSteps': 'The selected agents have no steps yet',
+'steps.emptyFiltered': 'No steps match the filters',
+'steps.clearFilters': 'Clear filters',
+'steps.emptyNoConversation': 'No session to show yet',
+'ctx.overAria': 'Context {pct} used, {over} over the limit',
+'overview.loadingAria': 'Loading data',
 'steps.metricTotalTokens': 'Tokens',
 'steps.metricContext': 'Context',
 'steps.metricTps': 'TPS',
@@ -6832,6 +6972,37 @@ const I18N_MESSAGES_EN_US = Object.freeze({
 'steps.timingToolBufferedHint': 'Tool call step (buffered return yields short stream)',
 'steps.timingAnomalyHint': '{count} retries/errors',
 'steps.timingAnomalyDelayHint': '{count} retries/errors · backoff {sec}s',
+'steps.inspAria': 'Step inspector',
+'steps.inspPrev': 'Previous step',
+'steps.inspNext': 'Next step',
+'steps.inspTurn': 'Turn {n}',
+'steps.inspTiming': 'Timing',
+'steps.inspTtftWait': 'Waiting for first token',
+'steps.inspOtherTime': 'Tools & other',
+'steps.inspThinkTime': 'Native thinking',
+'steps.inspTokens': 'Tokens',
+'steps.inspEvents': 'Diagnostic events',
+'steps.inspTurnSum': '{steps} steps · {cost}',
+'steps.inspTurnRunning': 'In progress',
+'steps.inspEmpty': 'Select a step to see details',
+'steps.inspTagCompaction': 'Compaction',
+'steps.inspTagFailed': 'Failed',
+'steps.inspTagReverted': 'Reverted',
+'steps.inspTagSafety': 'Review',
+'steps.sumAria': 'Session summary',
+'steps.sumSteps': 'Steps',
+'steps.sumValid': '{n} valid',
+'steps.sumTokens': 'Total tokens',
+'steps.sumSpeed': 'Avg speed',
+'steps.sumTtft': 'Avg TTFT',
+'steps.sumCache': 'Cache hit',
+'steps.anomTitle': 'Anomalies',
+'steps.anomMeta': '{count}× · {steps} steps',
+'steps.anomHelp': 'Click a type to jump back to By step, filtered to those steps. User cancellations are not counted.',
+'steps.anomLatest': 'Latest at #{n}',
+'steps.cardMore': '{n} more steps',
+'steps.phoneDetailTitle': 'Step #{n}',
+'steps.phoneBack': 'Back',
 'steps.anomalyTerminalTag': 'Stopped',
 'steps.anomalyModelTitle': '{model} · {count} Retries / Errors',
 'steps.anomalyModelSub': '{steps} steps affected',
@@ -7920,6 +8091,8 @@ const I18N_MESSAGES_JA_JP = Object.freeze({
 "header.statusSyncing": "同期中",
 "header.statusSynced": "同期済み",
 "header.statusRetrying": "再試行中",
+"header.statusOffline": "オフライン",
+"header.statusOfflineTitle": "ローカルサービスとの接続が切れました。最後に取得したデータを表示しています。",
 "header.statusGenerating": "生成中{suffix}",
 "header.statusQuotaCached": "クォータキャッシュ",
 "header.statusQuotaOffline": "クォータオフライン",
@@ -7980,6 +8153,12 @@ const I18N_MESSAGES_JA_JP = Object.freeze({
 "fmt.ageMins": "{n}分前",
 "fmt.ageHours": "{n}時間前",
 "fmt.ageDays": "{n}日前",
+"offline.updatedAgo": "データ更新: {ago}",
+"offline.neverConnected": "ローカルサービスに接続できません",
+"offline.retryDetail": "接続が切れました。自動で再試行しています（{n} 回目）。最終成功: {time}。",
+"offline.retryDetailNoSuccess": "接続が切れました。自動で再試行しています（{n} 回目）。",
+"offline.retry": "再試行",
+"offline.detailAria": "接続の詳細",
 "fmt.activePool": "現在のプール",
 "fmt.weekTag": "週",
 "fmt.weekCompact": "週",
@@ -8025,6 +8204,7 @@ const I18N_MESSAGES_JA_JP = Object.freeze({
 "module.context": "コンテキストウィンドウ",
 "module.quotas": "利用可能クォータ",
 "module.live_tasks": "実行中タスク",
+"module.usage_summary": "使用量の概要",
 "capMetric.context": "コンテキスト使用率 (%)",
 "capMetric.tps": "出力速度 (TPS)",
 "capMetric.stream_tps": "ストリーム出力速度 (Stream TPS)",
@@ -8286,6 +8466,15 @@ const I18N_MESSAGES_JA_JP = Object.freeze({
 "steps.fitTitle": "トレンド近似",
 "steps.modelsTitle": "モデル概要",
 "steps.modelsEmpty": "現在の範囲にモデル呼び出し記録はありません",
+"steps.modelInferred": "推定",
+"steps.modelInferredTip": "この圧縮ステップにはモデル情報がないため、前後のステップから推定しています。前のステップを先に、次に後のステップを見て、同じプロバイダーを優先します。",
+"steps.emptyNoSteps": "このセッションにはまだステップがありません",
+"steps.emptyNoAgentSteps": "選択したエージェントにはまだステップがありません",
+"steps.emptyFiltered": "フィルターに一致するステップはありません",
+"steps.clearFilters": "フィルターを解除",
+"steps.emptyNoConversation": "表示できるセッションはまだありません",
+"ctx.overAria": "コンテキスト使用率 {pct}、上限を {over} 超過",
+"overview.loadingAria": "データを読み込み中",
 "steps.metricTotalTokens": "総トークン",
 "steps.metricContext": "コンテキスト",
 "steps.metricTps": "TPS",
@@ -8390,6 +8579,37 @@ const I18N_MESSAGES_JA_JP = Object.freeze({
 "steps.timingToolBufferedHint": "ツール呼び出しを含むためバッファ返却でストリーム時間が短くなります",
 "steps.timingAnomalyHint": "異常 {count} 回",
 "steps.timingAnomalyDelayHint": "異常 {count} 回 · バックオフ {sec}s",
+"steps.inspAria": "ステップ詳細",
+"steps.inspPrev": "前のステップ",
+"steps.inspNext": "次のステップ",
+"steps.inspTurn": "第 {n} ターン",
+"steps.inspTiming": "所要時間の内訳",
+"steps.inspTtftWait": "初回トークン待ち",
+"steps.inspOtherTime": "ツール・その他",
+"steps.inspThinkTime": "ネイティブ思考",
+"steps.inspTokens": "トークン",
+"steps.inspEvents": "診断イベント",
+"steps.inspTurnSum": "{steps} ステップ · {cost}",
+"steps.inspTurnRunning": "進行中",
+"steps.inspEmpty": "ステップを選ぶと詳細を表示します",
+"steps.inspTagCompaction": "圧縮",
+"steps.inspTagFailed": "失敗",
+"steps.inspTagReverted": "取り消し済み",
+"steps.inspTagSafety": "審査",
+"steps.sumAria": "セッション概要",
+"steps.sumSteps": "ステップ数",
+"steps.sumValid": "有効 {n}",
+"steps.sumTokens": "総トークン",
+"steps.sumSpeed": "平均速度",
+"steps.sumTtft": "初回トークン平均",
+"steps.sumCache": "キャッシュヒット",
+"steps.anomTitle": "異常",
+"steps.anomMeta": "{count} 回 · {steps} ステップ",
+"steps.anomHelp": "種類をクリックすると「ステップ別」に戻り、その種類のステップだけを表示します。ユーザーによる取り消しは異常に含めません。",
+"steps.anomLatest": "直近は #{n}",
+"steps.cardMore": "残り {n} ステップ",
+"steps.phoneDetailTitle": "ステップ #{n}",
+"steps.phoneBack": "戻る",
 "steps.anomalyTerminalTag": "中断",
 "steps.anomalyModelTitle": "{model} · リトライ/エラー {count} 回",
 "steps.anomalyModelSub": "{steps} ステップに影響",
@@ -9466,6 +9686,8 @@ const I18N_MESSAGES_KO_KR = Object.freeze({
 "header.statusSyncing": "동기화 중",
 "header.statusSynced": "동기화됨",
 "header.statusRetrying": "재시도 중",
+"header.statusOffline": "오프라인",
+"header.statusOfflineTitle": "로컬 서비스와의 연결이 끊어졌습니다. 마지막으로 받은 데이터를 표시합니다.",
 "header.statusGenerating": "실행 중{suffix}",
 "header.statusQuotaCached": "할당량 캐시됨",
 "header.statusQuotaOffline": "할당량 오프라인",
@@ -9526,6 +9748,12 @@ const I18N_MESSAGES_KO_KR = Object.freeze({
 "fmt.ageMins": "{n}분 전",
 "fmt.ageHours": "{n}시간 전",
 "fmt.ageDays": "{n}일 전",
+"offline.updatedAgo": "데이터 업데이트: {ago}",
+"offline.neverConnected": "로컬 서비스에 연결할 수 없습니다",
+"offline.retryDetail": "연결이 끊어졌습니다. 자동으로 다시 시도하는 중입니다({n}번째). 마지막 성공: {time}.",
+"offline.retryDetailNoSuccess": "연결이 끊어졌습니다. 자동으로 다시 시도하는 중입니다({n}번째).",
+"offline.retry": "다시 시도",
+"offline.detailAria": "연결 세부 정보",
 "fmt.activePool": "활성 풀",
 "fmt.weekTag": "주",
 "fmt.weekCompact": "주",
@@ -9571,6 +9799,7 @@ const I18N_MESSAGES_KO_KR = Object.freeze({
 "module.context": "컨텍스트 창",
 "module.quotas": "사용 가능한 할당량",
 "module.live_tasks": "실시간 실행 작업",
+"module.usage_summary": "사용량 요약",
 "capMetric.context": "컨텍스트 사용률 (%)",
 "capMetric.tps": "출력 속도 (TPS)",
 "capMetric.stream_tps": "스트림 출력 속도 (Stream TPS)",
@@ -9832,6 +10061,15 @@ const I18N_MESSAGES_KO_KR = Object.freeze({
 "steps.fitTitle": "추세 적합",
 "steps.modelsTitle": "모델 요약",
 "steps.modelsEmpty": "현재 범위에 모델 호출 기록이 없습니다",
+"steps.modelInferred": "추정",
+"steps.modelInferredTip": "이 압축 단계에는 모델 정보가 없어 인접 단계에서 추정했습니다. 앞 단계를 먼저, 그다음 뒤 단계를 확인하며 같은 제공자를 우선합니다.",
+"steps.emptyNoSteps": "이 세션에는 아직 단계가 없습니다",
+"steps.emptyNoAgentSteps": "선택한 에이전트에는 아직 단계가 없습니다",
+"steps.emptyFiltered": "필터와 일치하는 단계가 없습니다",
+"steps.clearFilters": "필터 지우기",
+"steps.emptyNoConversation": "표시할 세션이 아직 없습니다",
+"ctx.overAria": "컨텍스트 {pct} 사용, 한도를 {over} 초과",
+"overview.loadingAria": "데이터 불러오는 중",
 "steps.metricTotalTokens": "총 토큰",
 "steps.metricContext": "컨텍스트",
 "steps.metricTps": "TPS",
@@ -9936,6 +10174,37 @@ const I18N_MESSAGES_KO_KR = Object.freeze({
 "steps.timingToolBufferedHint": "도구 호출 단계 (버퍼 반환으로 스트리밍 시간이 짧음)",
 "steps.timingAnomalyHint": "재시도/오류 {count}회",
 "steps.timingAnomalyDelayHint": "재시도/오류 {count}회 · 백오프 {sec}s",
+"steps.inspAria": "단계 상세",
+"steps.inspPrev": "이전 단계",
+"steps.inspNext": "다음 단계",
+"steps.inspTurn": "{n}번째 턴",
+"steps.inspTiming": "소요 시간 분석",
+"steps.inspTtftWait": "첫 토큰 대기",
+"steps.inspOtherTime": "도구 및 기타",
+"steps.inspThinkTime": "네이티브 사고",
+"steps.inspTokens": "토큰",
+"steps.inspEvents": "진단 이벤트",
+"steps.inspTurnSum": "{steps}단계 · {cost}",
+"steps.inspTurnRunning": "진행 중",
+"steps.inspEmpty": "단계를 선택하면 상세 정보가 표시됩니다",
+"steps.inspTagCompaction": "압축",
+"steps.inspTagFailed": "실패",
+"steps.inspTagReverted": "되돌림",
+"steps.inspTagSafety": "검토",
+"steps.sumAria": "세션 요약",
+"steps.sumSteps": "단계 수",
+"steps.sumValid": "유효 {n}",
+"steps.sumTokens": "총 토큰",
+"steps.sumSpeed": "평균 속도",
+"steps.sumTtft": "평균 첫 토큰",
+"steps.sumCache": "캐시 적중",
+"steps.anomTitle": "이상",
+"steps.anomMeta": "{count}회 · {steps}단계",
+"steps.anomHelp": "유형을 누르면 「단계별 보기」로 돌아가 해당 단계만 표시합니다. 사용자 취소는 이상으로 치지 않습니다.",
+"steps.anomLatest": "최근 #{n}",
+"steps.cardMore": "나머지 {n}단계",
+"steps.phoneDetailTitle": "단계 #{n}",
+"steps.phoneBack": "뒤로",
 "steps.anomalyTerminalTag": "중단",
 "steps.anomalyModelTitle": "{model} · 재시도/오류 {count}회",
 "steps.anomalyModelSub": "{steps}개 단계 영향",
@@ -11012,6 +11281,8 @@ const I18N_MESSAGES_DE_DE = Object.freeze({
 "header.statusSyncing": "Synchronisiere",
 "header.statusSynced": "Synchronisiert",
 "header.statusRetrying": "Neuer Versuch",
+"header.statusOffline": "Offline",
+"header.statusOfflineTitle": "Verbindung zum lokalen Dienst unterbrochen. Es werden die zuletzt empfangenen Daten angezeigt.",
 "header.statusGenerating": "Läuft{suffix}",
 "header.statusQuotaCached": "Kontingent (Cache)",
 "header.statusQuotaOffline": "Kontingent offline",
@@ -11072,6 +11343,12 @@ const I18N_MESSAGES_DE_DE = Object.freeze({
 "fmt.ageMins": "vor {n}m",
 "fmt.ageHours": "vor {n}h",
 "fmt.ageDays": "vor {n}d",
+"offline.updatedAgo": "Daten aktualisiert: {ago}",
+"offline.neverConnected": "Lokaler Dienst nicht erreichbar",
+"offline.retryDetail": "Verbindung unterbrochen. Automatischer Neuversuch (Versuch {n}). Letzter Erfolg: {time}.",
+"offline.retryDetailNoSuccess": "Verbindung unterbrochen. Automatischer Neuversuch (Versuch {n}).",
+"offline.retry": "Erneut versuchen",
+"offline.detailAria": "Verbindungsdetails",
 "fmt.activePool": "Aktiver Pool",
 "fmt.weekTag": "Wo.",
 "fmt.weekCompact": "W",
@@ -11117,6 +11394,7 @@ const I18N_MESSAGES_DE_DE = Object.freeze({
 "module.context": "Kontextfenster",
 "module.quotas": "Verfügbare Kontingente",
 "module.live_tasks": "Laufende Aufgaben",
+"module.usage_summary": "Nutzungsübersicht",
 "capMetric.context": "Kontextauslastung (%)",
 "capMetric.tps": "Ausgabetempo (TPS)",
 "capMetric.stream_tps": "Stream-Tempo (Stream TPS)",
@@ -11378,6 +11656,15 @@ const I18N_MESSAGES_DE_DE = Object.freeze({
 "steps.fitTitle": "Trendanpassung",
 "steps.modelsTitle": "Modellübersicht",
 "steps.modelsEmpty": "Keine Modellaufrufe im aktuellen Bereich",
+"steps.modelInferred": "Abgeleitet",
+"steps.modelInferredTip": "Diesem Komprimierungsschritt fehlt das Modellfeld. Das Modell wird aus benachbarten Schritten abgeleitet: zuerst frühere, dann spätere, bevorzugt vom selben Anbieter.",
+"steps.emptyNoSteps": "Diese Sitzung hat noch keine Schritte",
+"steps.emptyNoAgentSteps": "Die ausgewählten Agenten haben noch keine Schritte",
+"steps.emptyFiltered": "Keine Schritte entsprechen den Filtern",
+"steps.clearFilters": "Filter zurücksetzen",
+"steps.emptyNoConversation": "Noch keine Sitzung zum Anzeigen",
+"ctx.overAria": "Kontext zu {pct} belegt, {over} über dem Limit",
+"overview.loadingAria": "Daten werden geladen",
 "steps.metricTotalTokens": "Tokens",
 "steps.metricContext": "Kontext",
 "steps.metricTps": "TPS",
@@ -11482,6 +11769,37 @@ const I18N_MESSAGES_DE_DE = Object.freeze({
 "steps.timingToolBufferedHint": "Tool-Aufruf-Schritt (gepufferte Rückgabe verkürzt Stream-Zeit)",
 "steps.timingAnomalyHint": "{count} Wiederholungen/Fehler",
 "steps.timingAnomalyDelayHint": "{count} Wiederholungen/Fehler · Backoff {sec}s",
+"steps.inspAria": "Schritt-Inspektor",
+"steps.inspPrev": "Vorheriger Schritt",
+"steps.inspNext": "Nächster Schritt",
+"steps.inspTurn": "Runde {n}",
+"steps.inspTiming": "Zeitaufteilung",
+"steps.inspTtftWait": "Warten auf erstes Token",
+"steps.inspOtherTime": "Tools & Sonstiges",
+"steps.inspThinkTime": "Natives Denken",
+"steps.inspTokens": "Tokens",
+"steps.inspEvents": "Diagnoseereignisse",
+"steps.inspTurnSum": "{steps} Schritte · {cost}",
+"steps.inspTurnRunning": "Läuft",
+"steps.inspEmpty": "Schritt auswählen, um Details zu sehen",
+"steps.inspTagCompaction": "Kompaktierung",
+"steps.inspTagFailed": "Fehlgeschlagen",
+"steps.inspTagReverted": "Zurückgesetzt",
+"steps.inspTagSafety": "Prüfung",
+"steps.sumAria": "Sitzungsübersicht",
+"steps.sumSteps": "Schritte",
+"steps.sumValid": "{n} gültig",
+"steps.sumTokens": "Tokens gesamt",
+"steps.sumSpeed": "Ø Geschwindigkeit",
+"steps.sumTtft": "Ø TTFT",
+"steps.sumCache": "Cache-Treffer",
+"steps.anomTitle": "Anomalien",
+"steps.anomMeta": "{count}× · {steps} Schritte",
+"steps.anomHelp": "Typ anklicken, um zur Schrittansicht zu wechseln und nach diesen Schritten zu filtern. Abbrüche durch den Nutzer zählen nicht.",
+"steps.anomLatest": "Zuletzt bei #{n}",
+"steps.cardMore": "{n} weitere Schritte",
+"steps.phoneDetailTitle": "Schritt #{n}",
+"steps.phoneBack": "Zurück",
 "steps.anomalyTerminalTag": "Gestoppt",
 "steps.anomalyModelTitle": "{model} · {count} Wiederholungen / Fehler",
 "steps.anomalyModelSub": "{steps} Schritte betroffen",
@@ -12558,6 +12876,8 @@ const I18N_MESSAGES_FR_FR = Object.freeze({
 "header.statusSyncing": "Synchro",
 "header.statusSynced": "Synchronisé",
 "header.statusRetrying": "Nouvel essai",
+"header.statusOffline": "Hors ligne",
+"header.statusOfflineTitle": "Connexion au service local interrompue. Affichage des dernières données reçues.",
 "header.statusGenerating": "En cours{suffix}",
 "header.statusQuotaCached": "Quota en cache",
 "header.statusQuotaOffline": "Quota hors ligne",
@@ -12618,6 +12938,12 @@ const I18N_MESSAGES_FR_FR = Object.freeze({
 "fmt.ageMins": "il y a {n}m",
 "fmt.ageHours": "il y a {n}h",
 "fmt.ageDays": "il y a {n}j",
+"offline.updatedAgo": "Données mises à jour : {ago}",
+"offline.neverConnected": "Impossible de joindre le service local",
+"offline.retryDetail": "Connexion interrompue. Nouvelle tentative automatique (tentative {n}). Dernier succès : {time}.",
+"offline.retryDetailNoSuccess": "Connexion interrompue. Nouvelle tentative automatique (tentative {n}).",
+"offline.retry": "Réessayer",
+"offline.detailAria": "Détails de la connexion",
 "fmt.activePool": "Pool actif",
 "fmt.weekTag": "Sem.",
 "fmt.weekCompact": "S",
@@ -12663,6 +12989,7 @@ const I18N_MESSAGES_FR_FR = Object.freeze({
 "module.context": "Fenêtre de contexte",
 "module.quotas": "Quotas disponibles",
 "module.live_tasks": "Tâches en cours",
+"module.usage_summary": "Résumé d’utilisation",
 "capMetric.context": "Usage du contexte (%)",
 "capMetric.tps": "Vitesse de sortie (TPS)",
 "capMetric.stream_tps": "Vitesse de flux (Stream TPS)",
@@ -12924,6 +13251,15 @@ const I18N_MESSAGES_FR_FR = Object.freeze({
 "steps.fitTitle": "Courbe de tendance",
 "steps.modelsTitle": "Résumé des modèles",
 "steps.modelsEmpty": "Aucun appel de modèle dans le périmètre actuel",
+"steps.modelInferred": "Déduit",
+"steps.modelInferredTip": "Cette étape de compaction n’indique pas de modèle ; il est déduit des étapes voisines : d’abord les précédentes, puis les suivantes, en privilégiant le même fournisseur.",
+"steps.emptyNoSteps": "Cette session n’a pas encore d’étapes",
+"steps.emptyNoAgentSteps": "Les agents sélectionnés n’ont pas encore d’étapes",
+"steps.emptyFiltered": "Aucune étape ne correspond aux filtres",
+"steps.clearFilters": "Effacer les filtres",
+"steps.emptyNoConversation": "Aucune session à afficher pour l’instant",
+"ctx.overAria": "Contexte utilisé à {pct}, {over} au-delà de la limite",
+"overview.loadingAria": "Chargement des données",
 "steps.metricTotalTokens": "Tokens",
 "steps.metricContext": "Contexte",
 "steps.metricTps": "TPS",
@@ -13028,6 +13364,37 @@ const I18N_MESSAGES_FR_FR = Object.freeze({
 "steps.timingToolBufferedHint": "Étape d'appel d'outil (le retour tamponné raccourcit le flux)",
 "steps.timingAnomalyHint": "{count} tentatives/erreurs",
 "steps.timingAnomalyDelayHint": "{count} tentatives/erreurs · attente {sec}s",
+"steps.inspAria": "Inspecteur d’étape",
+"steps.inspPrev": "Étape précédente",
+"steps.inspNext": "Étape suivante",
+"steps.inspTurn": "Tour {n}",
+"steps.inspTiming": "Répartition du temps",
+"steps.inspTtftWait": "Attente du premier token",
+"steps.inspOtherTime": "Outils et autres",
+"steps.inspThinkTime": "Réflexion native",
+"steps.inspTokens": "Tokens",
+"steps.inspEvents": "Événements de diagnostic",
+"steps.inspTurnSum": "{steps} étapes · {cost}",
+"steps.inspTurnRunning": "En cours",
+"steps.inspEmpty": "Sélectionnez une étape pour voir le détail",
+"steps.inspTagCompaction": "Compaction",
+"steps.inspTagFailed": "Échec",
+"steps.inspTagReverted": "Annulée",
+"steps.inspTagSafety": "Contrôle",
+"steps.sumAria": "Résumé de session",
+"steps.sumSteps": "Étapes",
+"steps.sumValid": "{n} valides",
+"steps.sumTokens": "Tokens au total",
+"steps.sumSpeed": "Vitesse moy.",
+"steps.sumTtft": "TTFT moy.",
+"steps.sumCache": "Taux de cache",
+"steps.anomTitle": "Anomalies",
+"steps.anomMeta": "{count}× · {steps} étapes",
+"steps.anomHelp": "Cliquez sur un type pour revenir à la vue par étape, filtrée sur ces étapes. Les annulations par l’utilisateur ne comptent pas.",
+"steps.anomLatest": "Dernière à #{n}",
+"steps.cardMore": "{n} étapes de plus",
+"steps.phoneDetailTitle": "Étape #{n}",
+"steps.phoneBack": "Retour",
 "steps.anomalyTerminalTag": "Arrêté",
 "steps.anomalyModelTitle": "{model} · {count} tentatives / erreurs",
 "steps.anomalyModelSub": "{steps} étapes affectées",
@@ -14107,6 +14474,8 @@ const I18N_MESSAGES_VI_VN = Object.freeze({
 'header.statusSyncing': 'Đang đồng bộ',
 'header.statusSynced': 'Đã đồng bộ',
 'header.statusRetrying': 'Đang thử lại',
+'header.statusOffline': 'Ngoại tuyến',
+'header.statusOfflineTitle': 'Mất kết nối tới dịch vụ cục bộ. Đang hiển thị dữ liệu nhận được lần cuối.',
 'header.statusGenerating': 'Đang chạy{suffix}',
 'header.statusQuotaCached': 'Quota (Cache)',
 'header.statusQuotaOffline': 'Quota ngoại tuyến',
@@ -14168,6 +14537,12 @@ const I18N_MESSAGES_VI_VN = Object.freeze({
 'fmt.ageMins': '{n}p trước',
 'fmt.ageHours': '{n}g trước',
 'fmt.ageDays': '{n}n trước',
+'offline.updatedAgo': 'Dữ liệu cập nhật {ago}',
+'offline.neverConnected': 'Không kết nối được dịch vụ cục bộ',
+'offline.retryDetail': 'Mất kết nối. Đang tự động thử lại (lần {n}). Lần thành công cuối: {time}.',
+'offline.retryDetailNoSuccess': 'Mất kết nối. Đang tự động thử lại (lần {n}).',
+'offline.retry': 'Thử lại',
+'offline.detailAria': 'Chi tiết kết nối',
 'fmt.activePool': 'Pool đang dùng',
 'fmt.weekTag': 'Tuần',
 'fmt.weekCompact': 't',
@@ -14215,6 +14590,7 @@ const I18N_MESSAGES_VI_VN = Object.freeze({
 'module.context': 'Cửa sổ Context',
 'module.quotas': 'Quota khả dụng',
 'module.live_tasks': 'Tác vụ đang chạy',
+'module.usage_summary': 'Tóm tắt sử dụng',
 
 'capMetric.context': 'Mức dùng Context (%)',
 'capMetric.tps': 'Tốc độ sinh (TPS)',
@@ -14483,6 +14859,15 @@ const I18N_MESSAGES_VI_VN = Object.freeze({
 'steps.fitTitle': 'Đường xu hướng',
 'steps.modelsTitle': 'Tổng hợp Model',
 'steps.modelsEmpty': 'Không có lượt gọi model trong phạm vi hiện tại',
+'steps.modelInferred': 'Suy luận',
+'steps.modelInferredTip': 'Bước nén này không có trường model nên model được suy luận từ các bước lân cận: xét bước trước trước, rồi bước sau, ưu tiên cùng nhà cung cấp.',
+'steps.emptyNoSteps': 'Phiên này chưa có bước nào',
+'steps.emptyNoAgentSteps': 'Agent đã chọn chưa có bước nào',
+'steps.emptyFiltered': 'Không có bước nào khớp bộ lọc',
+'steps.clearFilters': 'Xóa bộ lọc',
+'steps.emptyNoConversation': 'Chưa có phiên nào để hiển thị',
+'ctx.overAria': 'Đã dùng {pct} ngữ cảnh, vượt giới hạn {over}',
+'overview.loadingAria': 'Đang tải dữ liệu',
 'steps.metricTotalTokens': 'Token',
 'steps.metricContext': 'Context',
 'steps.metricTps': 'TPS',
@@ -14587,6 +14972,37 @@ const I18N_MESSAGES_VI_VN = Object.freeze({
 'steps.timingToolBufferedHint': 'Bước gọi tool (trả về theo khối nên luồng ngắn)',
 'steps.timingAnomalyHint': '{count} lần thử lại/lỗi',
 'steps.timingAnomalyDelayHint': '{count} lần thử lại/lỗi · chờ {sec}s',
+'steps.inspAria': 'Trình kiểm tra bước',
+'steps.inspPrev': 'Bước trước',
+'steps.inspNext': 'Bước sau',
+'steps.inspTurn': 'Lượt {n}',
+'steps.inspTiming': 'Phân tách thời gian',
+'steps.inspTtftWait': 'Chờ token đầu',
+'steps.inspOtherTime': 'Công cụ và khác',
+'steps.inspThinkTime': 'Suy nghĩ gốc',
+'steps.inspTokens': 'Token',
+'steps.inspEvents': 'Sự kiện chẩn đoán',
+'steps.inspTurnSum': '{steps} bước · {cost}',
+'steps.inspTurnRunning': 'Đang chạy',
+'steps.inspEmpty': 'Chọn một bước để xem chi tiết',
+'steps.inspTagCompaction': 'Nén',
+'steps.inspTagFailed': 'Thất bại',
+'steps.inspTagReverted': 'Đã hoàn tác',
+'steps.inspTagSafety': 'Kiểm duyệt',
+'steps.sumAria': 'Tóm tắt phiên',
+'steps.sumSteps': 'Số bước',
+'steps.sumValid': '{n} hợp lệ',
+'steps.sumTokens': 'Tổng token',
+'steps.sumSpeed': 'Tốc độ TB',
+'steps.sumTtft': 'TTFT TB',
+'steps.sumCache': 'Tỉ lệ cache',
+'steps.anomTitle': 'Bất thường',
+'steps.anomMeta': '{count} lần · {steps} bước',
+'steps.anomHelp': 'Nhấn một loại để quay lại Theo bước và chỉ xem các bước đó. Người dùng tự hủy không tính là bất thường.',
+'steps.anomLatest': 'Gần nhất ở #{n}',
+'steps.cardMore': 'Thêm {n} bước',
+'steps.phoneDetailTitle': 'Bước #{n}',
+'steps.phoneBack': 'Quay lại',
 'steps.anomalyTerminalTag': 'Đã dừng',
 'steps.anomalyModelTitle': '{model} · {count} Lần thử lại / Lỗi',
 'steps.anomalyModelSub': '{steps} bước bị ảnh hưởng',
@@ -15678,6 +16094,8 @@ const I18N_MESSAGES_RU_RU = Object.freeze({
 'header.statusSyncing': 'Синхронизация',
 'header.statusSynced': 'Синхронизировано',
 'header.statusRetrying': 'Повтор',
+'header.statusOffline': 'Офлайн',
+'header.statusOfflineTitle': 'Соединение с локальной службой прервано. Показаны последние полученные данные.',
 'header.statusGenerating': 'В работе{suffix}',
 'header.statusQuotaCached': 'Квота (кэш)',
 'header.statusQuotaOffline': 'Квота офлайн',
@@ -15739,6 +16157,12 @@ const I18N_MESSAGES_RU_RU = Object.freeze({
 'fmt.ageMins': '{n}м назад',
 'fmt.ageHours': '{n}ч назад',
 'fmt.ageDays': '{n}д назад',
+'offline.updatedAgo': 'Данные обновлены: {ago}',
+'offline.neverConnected': 'Не удаётся подключиться к локальной службе',
+'offline.retryDetail': 'Соединение прервано. Автоматический повтор (попытка {n}). Последний успех: {time}.',
+'offline.retryDetailNoSuccess': 'Соединение прервано. Автоматический повтор (попытка {n}).',
+'offline.retry': 'Повторить',
+'offline.detailAria': 'Сведения о подключении',
 'fmt.activePool': 'Активный пул',
 'fmt.weekTag': 'Нед',
 'fmt.weekCompact': 'н',
@@ -15786,6 +16210,7 @@ const I18N_MESSAGES_RU_RU = Object.freeze({
 'module.context': 'Окно контекста',
 'module.quotas': 'Доступные квоты',
 'module.live_tasks': 'Активные задачи',
+'module.usage_summary': 'Сводка использования',
 
 'capMetric.context': 'Контекст (%)',
 'capMetric.tps': 'Скорость вывода (TPS)',
@@ -16054,6 +16479,15 @@ const I18N_MESSAGES_RU_RU = Object.freeze({
 'steps.fitTitle': 'Аппроксимация тренда',
 'steps.modelsTitle': 'Сводка по моделям',
 'steps.modelsEmpty': 'В текущем срезе нет вызовов моделей',
+'steps.modelInferred': 'Выведено',
+'steps.modelInferredTip': 'У этого шага сжатия нет поля модели, поэтому модель определена по соседним шагам: сначала по предыдущим, затем по следующим, с приоритетом того же провайдера.',
+'steps.emptyNoSteps': 'В этой сессии пока нет шагов',
+'steps.emptyNoAgentSteps': 'У выбранных агентов пока нет шагов',
+'steps.emptyFiltered': 'Нет шагов, подходящих под фильтры',
+'steps.clearFilters': 'Сбросить фильтры',
+'steps.emptyNoConversation': 'Пока нет сессий для показа',
+'ctx.overAria': 'Контекст заполнен на {pct}, превышение лимита на {over}',
+'overview.loadingAria': 'Загрузка данных',
 'steps.metricTotalTokens': 'Токены',
 'steps.metricContext': 'Контекст',
 'steps.metricTps': 'TPS',
@@ -16158,6 +16592,37 @@ const I18N_MESSAGES_RU_RU = Object.freeze({
 'steps.timingToolBufferedHint': 'Шаг вызова инструмента (буферизованный ответ даёт короткий поток)',
 'steps.timingAnomalyHint': 'повторов/ошибок: {count}',
 'steps.timingAnomalyDelayHint': 'повторов/ошибок: {count} · пауза {sec}с',
+'steps.inspAria': 'Инспектор шага',
+'steps.inspPrev': 'Предыдущий шаг',
+'steps.inspNext': 'Следующий шаг',
+'steps.inspTurn': 'Ход {n}',
+'steps.inspTiming': 'Разбивка времени',
+'steps.inspTtftWait': 'Ожидание первого токена',
+'steps.inspOtherTime': 'Инструменты и прочее',
+'steps.inspThinkTime': 'Нативное мышление',
+'steps.inspTokens': 'Токены',
+'steps.inspEvents': 'Диагностические события',
+'steps.inspTurnSum': '{steps} шагов · {cost}',
+'steps.inspTurnRunning': 'Выполняется',
+'steps.inspEmpty': 'Выберите шаг, чтобы увидеть детали',
+'steps.inspTagCompaction': 'Сжатие',
+'steps.inspTagFailed': 'Сбой',
+'steps.inspTagReverted': 'Отменён',
+'steps.inspTagSafety': 'Проверка',
+'steps.sumAria': 'Сводка сессии',
+'steps.sumSteps': 'Шаги',
+'steps.sumValid': 'валидных {n}',
+'steps.sumTokens': 'Всего токенов',
+'steps.sumSpeed': 'Средняя скорость',
+'steps.sumTtft': 'Средний TTFT',
+'steps.sumCache': 'Попадание в кэш',
+'steps.anomTitle': 'Аномалии',
+'steps.anomMeta': '{count}× · шагов: {steps}',
+'steps.anomHelp': 'Нажмите на тип, чтобы вернуться к списку шагов с фильтром по нему. Отмены пользователем не считаются.',
+'steps.anomLatest': 'Последняя на #{n}',
+'steps.cardMore': 'Ещё шагов: {n}',
+'steps.phoneDetailTitle': 'Шаг #{n}',
+'steps.phoneBack': 'Назад',
 'steps.anomalyTerminalTag': 'Остановлен',
 'steps.anomalyModelTitle': '{model} · Повторы / ошибки: {count}',
 'steps.anomalyModelSub': 'Затронуто шагов: {steps}',
@@ -17249,6 +17714,8 @@ const I18N_MESSAGES_IT_IT = Object.freeze({
 'header.statusSyncing': 'Sincronizzazione',
 'header.statusSynced': 'Sincronizzato',
 'header.statusRetrying': 'Nuovo tentativo',
+'header.statusOffline': 'Offline',
+'header.statusOfflineTitle': 'Connessione al servizio locale interrotta. Vengono mostrati gli ultimi dati ricevuti.',
 'header.statusGenerating': 'In corso{suffix}',
 'header.statusQuotaCached': 'Quota in cache',
 'header.statusQuotaOffline': 'Quota offline',
@@ -17310,6 +17777,12 @@ const I18N_MESSAGES_IT_IT = Object.freeze({
 'fmt.ageMins': '{n}m fa',
 'fmt.ageHours': '{n}h fa',
 'fmt.ageDays': '{n}g fa',
+'offline.updatedAgo': 'Dati aggiornati: {ago}',
+'offline.neverConnected': 'Impossibile raggiungere il servizio locale',
+'offline.retryDetail': 'Connessione interrotta. Nuovo tentativo automatico (tentativo {n}). Ultimo successo: {time}.',
+'offline.retryDetailNoSuccess': 'Connessione interrotta. Nuovo tentativo automatico (tentativo {n}).',
+'offline.retry': 'Riprova',
+'offline.detailAria': 'Dettagli connessione',
 'fmt.activePool': 'Pool attivo',
 'fmt.weekTag': 'Sett',
 'fmt.weekCompact': 's',
@@ -17357,6 +17830,7 @@ const I18N_MESSAGES_IT_IT = Object.freeze({
 'module.context': 'Finestra di contesto',
 'module.quotas': 'Quote disponibili',
 'module.live_tasks': 'Attività in corso',
+'module.usage_summary': 'Riepilogo utilizzo',
 
 'capMetric.context': 'Uso contesto (%)',
 'capMetric.tps': 'Velocità output (TPS)',
@@ -17625,6 +18099,15 @@ const I18N_MESSAGES_IT_IT = Object.freeze({
 'steps.fitTitle': 'Regressione trend',
 'steps.modelsTitle': 'Riepilogo modelli',
 'steps.modelsEmpty': 'Nessuna chiamata modello nell’ambito attuale',
+'steps.modelInferred': 'Dedotto',
+'steps.modelInferredTip': 'Questo passo di compattazione non indica il modello, quindi viene dedotto dai passi vicini: prima i precedenti, poi i successivi, preferendo lo stesso provider.',
+'steps.emptyNoSteps': 'Questa sessione non ha ancora passi',
+'steps.emptyNoAgentSteps': 'Gli agenti selezionati non hanno ancora passi',
+'steps.emptyFiltered': 'Nessun passo corrisponde ai filtri',
+'steps.clearFilters': 'Cancella filtri',
+'steps.emptyNoConversation': 'Ancora nessuna sessione da mostrare',
+'ctx.overAria': 'Contesto usato al {pct}, {over} oltre il limite',
+'overview.loadingAria': 'Caricamento dati',
 'steps.metricTotalTokens': 'Token',
 'steps.metricContext': 'Contesto',
 'steps.metricTps': 'TPS',
@@ -17729,6 +18212,37 @@ const I18N_MESSAGES_IT_IT = Object.freeze({
 'steps.timingToolBufferedHint': 'Passo chiamata strumento (ritorno bufferizzato con stream breve)',
 'steps.timingAnomalyHint': '{count} tentativi/errori',
 'steps.timingAnomalyDelayHint': '{count} tentativi/errori · attesa {sec}s',
+'steps.inspAria': 'Ispettore passo',
+'steps.inspPrev': 'Passo precedente',
+'steps.inspNext': 'Passo successivo',
+'steps.inspTurn': 'Turno {n}',
+'steps.inspTiming': 'Ripartizione tempi',
+'steps.inspTtftWait': 'Attesa primo token',
+'steps.inspOtherTime': 'Strumenti e altro',
+'steps.inspThinkTime': 'Ragionamento nativo',
+'steps.inspTokens': 'Token',
+'steps.inspEvents': 'Eventi diagnostici',
+'steps.inspTurnSum': '{steps} passi · {cost}',
+'steps.inspTurnRunning': 'In corso',
+'steps.inspEmpty': 'Seleziona un passo per vedere i dettagli',
+'steps.inspTagCompaction': 'Compattazione',
+'steps.inspTagFailed': 'Fallito',
+'steps.inspTagReverted': 'Annullato',
+'steps.inspTagSafety': 'Revisione',
+'steps.sumAria': 'Riepilogo sessione',
+'steps.sumSteps': 'Passi',
+'steps.sumValid': '{n} validi',
+'steps.sumTokens': 'Token totali',
+'steps.sumSpeed': 'Velocità media',
+'steps.sumTtft': 'TTFT medio',
+'steps.sumCache': 'Cache hit',
+'steps.anomTitle': 'Anomalie',
+'steps.anomMeta': '{count}× · {steps} passi',
+'steps.anomHelp': 'Fai clic su un tipo per tornare alla vista per passo filtrata su quei passi. Gli annullamenti dell’utente non contano.',
+'steps.anomLatest': 'Ultima al #{n}',
+'steps.cardMore': 'Altri {n} passi',
+'steps.phoneDetailTitle': 'Passo #{n}',
+'steps.phoneBack': 'Indietro',
 'steps.anomalyTerminalTag': 'Fermato',
 'steps.anomalyModelTitle': '{model} · {count} tentativi / errori',
 'steps.anomalyModelSub': '{steps} passi coinvolti',
@@ -26868,6 +27382,8 @@ selectedCyclePool: 'all',
 customStartMs: Date.now()- 24 * 3600 * 1000,
 customEndMs: Date.now(),
 syncState: 'idle',
+lastSyncOkAt: 0,
+syncFailures: 0,
 minuteTick: 0,
 telemetry: null,
 });
@@ -28661,6 +29177,8 @@ endpointEpoch: endpointSwitchEpoch,
 selectedConversationId: '',
 telemetry: null,
 syncState: 'idle',
+lastSyncOkAt: 0,
+syncFailures: 0,
 },{sync: true});
 }
 async function fetchTelemetry({force = false} ={}){
@@ -28729,6 +29247,15 @@ clearConsumptionRangeCache();
 clearConversationViewCache();
 }
 }
+
+function reachableSyncPatch(state){
+consecutivePollFailures = 0;
+return{
+lastSyncOkAt: Date.now(),
+syncFailures: 0,
+...(state.syncState === 'error' ?{syncState: 'idle'} :{}),
+};
+}
 async function requestTelemetry(params,force){
 const reqSeq = ++latestRequestSeq;
 const readEpoch = telemetryReadEpoch;
@@ -28742,6 +29269,10 @@ const startMs = Date.now();
 if(force){
 activeForceCount += 1;
 polling.pause();
+if(feedbackTimer){
+clearTimeout(feedbackTimer);
+feedbackTimer = null;
+}
 telemetryStore.setState({syncState: 'syncing'});
 }
 try{
@@ -28894,10 +29425,16 @@ telemetryStore.setState({
 telemetry: resolvedPayload,
 minuteTick: Math.floor(Date.now()/ 30000),
 syncState: 'synced',
+lastSyncOkAt: Date.now(),
+syncFailures: 0,
 });
 feedbackTimer = setTimeout(()=>{
 feedbackTimer = null;
-if(readEpoch === telemetryReadEpoch && context.epoch === endpointSwitchEpoch)telemetryStore.setState({syncState: 'idle'});
+if(
+readEpoch === telemetryReadEpoch &&
+context.epoch === endpointSwitchEpoch &&
+telemetryStore.getState().syncState === 'synced'
+)telemetryStore.setState({syncState: 'idle'});
 },1100);
 } else{
 const isSame = isEquivalentTelemetry(latestSt.telemetry,resolvedPayload);
@@ -28906,6 +29443,8 @@ telemetryStore.setState({
 telemetry: nextTelemetry,
 minuteTick: Math.floor(Date.now()/ 30000),
 syncState: latestSt.syncState === 'synced' ? 'synced' : 'idle',
+lastSyncOkAt: Date.now(),
+syncFailures: 0,
 });
 }
 if(needsSilentRangeRevalidate){
@@ -28922,9 +29461,11 @@ if(err?.name === 'AbortError')return null;
 if(reqSeq !== latestRequestSeq)return null;
 console.error('Telemetry request failed',err);
 consecutivePollFailures += 1;
+const syncPatch ={syncFailures: consecutivePollFailures};
 if(force || consecutivePollFailures >= 2 || !telemetryStore.getState().telemetry){
-telemetryStore.setState({syncState: 'error'});
+syncPatch.syncState = 'error';
 }
+telemetryStore.setState(syncPatch);
 return null;
 } finally{
 if(force && readEpoch === telemetryReadEpoch){
@@ -29133,12 +29674,10 @@ sessionPresets: payload.consumption?.sessionPresets || null,
 stepRevision: payload.stepRevision || '',
 stepsOmitted: Boolean(payload.stepsOmitted),
 });
-if(!isEquivalentTelemetry(baseTelemetry,mergedTelemetry)){
-telemetryStore.setState({
-telemetry: mergedTelemetry,
-minuteTick: Math.floor(Date.now()/ 30000),
-});
-}
+const syncPatch = reachableSyncPatch(latestSt);
+telemetryStore.setState(isEquivalentTelemetry(baseTelemetry,mergedTelemetry)
+? syncPatch
+:{telemetry: mergedTelemetry,minuteTick: Math.floor(Date.now()/ 30000),...syncPatch});
 } else{
 return fetchTelemetry({force: false});
 }
@@ -29167,13 +29706,15 @@ customEndMs: Number(current.customEndMs || 0),
 conversationId: resolvedPayload.activeConversation?.cascadeId || '',
 });
 }
-if(!isEquivalentTelemetry(latestSt.telemetry,resolvedPayload)){
-telemetryStore.setState({
+const syncPatch = reachableSyncPatch(latestSt);
+telemetryStore.setState(isEquivalentTelemetry(latestSt.telemetry,resolvedPayload)
+? syncPatch
+:{
 telemetry: resolvedPayload,
 minuteTick: Math.floor(Date.now()/ 30000),
+...syncPatch,
 syncState: latestSt.syncState === 'synced' ? 'synced' : 'idle',
 });
-}
 return resolvedPayload;
 } catch(err){
 if(err?.name === 'AbortError')return null;
@@ -30767,10 +31308,17 @@ return new Set(normalizeMultiSelection(modelValue,options,allValue));
 }
 function positionMenu(){
 if(!isOpen)return;
+
+const customMaxHeight = Number(getProps().menuMaxHeight)|| 0;
 positionAnchoredPopup(rootEl,triggerBtn,menuEl,{
 margin: 6,
 gap: 4,
-maxHeight: isSearchActiveForOptions(getProps().options ||[])? 268 : 220,
+maxHeight:
+customMaxHeight > 0
+? customMaxHeight
+: isSearchActiveForOptions(getProps().options ||[])
+? 268
+: 220,
 minFlipSpace: 140,
 });
 optionsScrollbar.refresh({sync: true});
@@ -33247,6 +33795,8 @@ cb(el);
 });
 return el;
 });
+const overEl = h('div',{className: 'ctx-meter-over',hidden: true,'aria-hidden': 'true'});
+const limitEl = h('div',{className: 'ctx-meter-limit',hidden: true,'aria-hidden': 'true'});
 const trackEl = h(
 'div',
 {
@@ -33255,7 +33805,7 @@ role: 'progressbar',
 'aria-valuemin': '0',
 'aria-valuemax': '100',
 },
-slotEls
+[...slotEls,overEl,limitEl]
 );
 let lastOrderSig = '';
 function syncMeter(){
@@ -33263,11 +33813,15 @@ const props = getProps();
 const ctx = props.context ||{};
 const channelColors = props.channelColors ||{};
 const limit = Math.max(1,Number(ctx.compactionLimitTokens || ctx.limitTokens || 256000));
+const totalTokens = Number(ctx.totalTokens || 0);
+const isOver = totalTokens > limit;
+const limitPos = isOver ?(limit / totalTokens)* 100 : 0;
 const scored = SEGMENT_DEFS.map((def,defaultOrder)=>{
 const val = def.getVal(ctx);
 const pct = Math.min(100,(val / limit)* 100);
 return{def,defaultOrder,val,pct};
 });
+const sumVals = isOver ? scored.reduce((sum,item)=> sum + item.val,0)|| 1 : 1;
 scored.sort((a,b)=> b.val - a.val || a.defaultOrder - b.defaultOrder);
 
 const activeOrderSig = scored
@@ -33278,7 +33832,10 @@ const orderChanged = Boolean(lastOrderSig && activeOrderSig && activeOrderSig !=
 if(activeOrderSig){
 lastOrderSig = activeOrderSig;
 }
-patchClasses(trackEl,{'is-reordering': orderChanged});
+patchClasses(trackEl,{'is-reordering': orderChanged,'is-over': isOver});
+patchStyleVar(trackEl,'--ctx-limit-pos',isOver ? `${limitPos.toFixed(2)}%` : '');
+patchAttr(overEl,'hidden',!isOver);
+patchAttr(limitEl,'hidden',!isOver);
 let seenActive = false;
 for(let i = 0;i < slotEls.length;i++){
 const slotEl = slotEls[i];
@@ -33290,7 +33847,9 @@ const cls = `progress-seg ${item.def.cls}${isActive ? ' is-active' : ''}${hasSep
 patchAttr(slotEl,'class',cls);
 patchAttr(slotEl,'data-seg-key',item.def.key);
 patchAttr(slotEl,'title',null);
-patchStyleVar(slotEl,'--seg-w',isActive ? `${item.pct.toFixed(2)}%` : '0%');
+
+const width =(isOver ?(item.val / sumVals)* 100 : item.pct).toFixed(2);
+patchStyleVar(slotEl,'--seg-w',isActive ? `${width}%` : '0%');
 applyContextChannelColorVar(slotEl,channelColors[item.def.key]|| '');
 slotMeta[i]={
 key: item.def.key,
@@ -33301,7 +33860,12 @@ pct: item.pct,
 isActive,
 };
 }
-patchAttr(trackEl,'aria-valuenow',Math.round(ctx.compactionUsedPct ?? ctx.usedPct ?? 0));
+patchAttr(trackEl,'aria-valuenow',isOver ? 100 : Math.round(ctx.compactionUsedPct ?? ctx.usedPct ?? 0));
+const rawPct = isOver ? +((totalTokens / limit)* 100).toFixed(1): 0;
+patchAttr(trackEl,'aria-valuetext',isOver ? t('ctx.overAria',{
+pct: `${rawPct}%`,
+over: `${(rawPct - 100).toFixed(1)}%`,
+}): null);
 }
 syncMeter();
 return{
@@ -34675,7 +35239,7 @@ return { createFloatingChartTooltipController };
 })();
 
 // --- src/components/charts/TrendAreaChart.js ---
-const { HEATMAP_DAYS_THRESHOLD, createTrendAreaChart } = (() => {
+const { HEATMAP_DAYS_THRESHOLD, computeTickIndices, createTrendAreaChart } = (() => {
 const HEATMAP_DAYS_THRESHOLD = 90;
 let chartUidCounter = 0;
 function safeSlotTokens(v){
@@ -34695,15 +35259,32 @@ d += ` C ${cpx1.toFixed(1)} ${p0.y.toFixed(1)}, ${cpx2.toFixed(1)} ${p1.y.toFixe
 return d;
 }
 
-function computeTickIndices(slots){
+function estimateTickLabelWidth(label){
+let w = 0;
+for(const ch of String(label || '')){
+w += ch.codePointAt(0)>= 0x2e80 ? 11 : 5.8;
+}
+return w;
+}
+
+function computeTickIndices(slots,viewWidth = 0){
 const n = slots.length;
 if(n <= 1)return[0];
 const sampleLabel = String(slots[Math.floor(n / 2)]?.label || slots[0]?.label || '');
-const maxDirectTicks = sampleLabel.length > 6 ? 5 : 8;
+const isLongLabel = sampleLabel.length > 6;
+let maxDirectTicks = isLongLabel ? 5 : 8;
+let maxTicks = isLongLabel ? 5 : 6;
+const width = Number(viewWidth)|| 0;
+if(isLongLabel && width > 0){
+
+const labelW = estimateTickLabelWidth(sampleLabel);
+const fit = Math.max(2,Math.floor(width /(labelW * 1.5 + 12))+ 1);
+maxDirectTicks = Math.min(maxDirectTicks,fit);
+maxTicks = Math.min(maxTicks,fit);
+}
 if(n <= maxDirectTicks){
 return Array.from({length: n},(_,i)=> i);
 }
-const maxTicks = sampleLabel.length > 6 ? 5 : 6;
 const set = new Set();
 for(let k = 0;k < maxTicks;k++){
 const idx = Math.round((k /(maxTicks - 1))*(n - 1));
@@ -36164,7 +36745,7 @@ finalAreaD: areaD,
 skipMorph: modeChanged,
 });
 
-const tickIndices = computeTickIndices(slots);
+const tickIndices = computeTickIndices(slots,viewW);
 tickElsByIdx = new Map();
 let vLineCount = 0;
 let tickCount = 0;
@@ -36267,7 +36848,7 @@ getHeatmapMode:()=> currentHmMode,
 destroy,
 };
 }
-return { HEATMAP_DAYS_THRESHOLD, createTrendAreaChart };
+return { HEATMAP_DAYS_THRESHOLD, computeTickIndices, createTrendAreaChart };
 })();
 
 // --- src/components/charts/stepChartMath.js ---
@@ -36931,18 +37512,22 @@ let sessionChartUid = 0;
 
 function createSessionLineChart(){
 const DEFAULT_VIEW_W = 460;
-const VIEW_H = 106;
+const DEFAULT_VIEW_H = 106;
 const TOP_Y = 18;
-const BOTTOM_Y = 94;
-const SPAN_Y = BOTTOM_Y - TOP_Y;
+const DEFAULT_BOTTOM_Y = 94;
+const BOTTOM_PAD = DEFAULT_VIEW_H - DEFAULT_BOTTOM_Y;
 let viewW = DEFAULT_VIEW_W;
+
+let viewH = DEFAULT_VIEW_H;
+let bottomY = DEFAULT_BOTTOM_Y;
+let spanY = bottomY - TOP_Y;
 function resolvePlotBounds(w){
 const leftX = 1;
 const rightX = Math.max(leftX + 20,w - 1);
 return{leftX,rightX,spanX: rightX - leftX};
 }
 const svg = document.createElementNS(SVG_NS,'svg');
-svg.setAttribute('viewBox',`0 0 ${viewW} ${VIEW_H}`);
+svg.setAttribute('viewBox',`0 0 ${viewW} ${viewH}`);
 svg.setAttribute('class','sstep-svg');
 svg.setAttribute('aria-hidden','true');
 const gradId = `sstep-line-grad-${++sessionChartUid}`;
@@ -36968,7 +37553,7 @@ svg.appendChild(defs);
 const gridGroup = document.createElementNS(SVG_NS,'g');
 gridGroup.setAttribute('class','trend-grid');
 const gridLines =[];
-for(const y of[TOP_Y,Math.round((TOP_Y + BOTTOM_Y)/ 2),BOTTOM_Y]){
+for(const y of[TOP_Y,Math.round((TOP_Y + bottomY)/ 2),bottomY]){
 const line = document.createElementNS(SVG_NS,'line');
 line.setAttribute('x1','0');
 line.setAttribute('y1',String(y));
@@ -36999,7 +37584,7 @@ svg.appendChild(anomalyDotsGroup);
 const hoverLine = document.createElementNS(SVG_NS,'line');
 hoverLine.setAttribute('class','trend-hover-line');
 hoverLine.setAttribute('y1','10');
-hoverLine.setAttribute('y2',String(BOTTOM_Y));
+hoverLine.setAttribute('y2',String(bottomY));
 hoverLine.setAttribute('hidden','true');
 svg.appendChild(hoverLine);
 const hoverDot = document.createElementNS(SVG_NS,'circle');
@@ -37074,29 +37659,36 @@ tooltipEl,
 defaultTipWidth: 212,
 defaultTipHeight: 86,
 defaultViewWidth: DEFAULT_VIEW_W,
-defaultViewHeight: VIEW_H,
+defaultViewHeight: DEFAULT_VIEW_H,
 });
 function invalidatePlotSvgRect(){
 cachedPlotSvgRect = null;
 lineTooltipCtrl.invalidateRects();
 }
-function syncViewWidth(){
-const measured = Math.round(
+function syncViewSize(){
+const measuredWidth = Math.round(
 plotStage.clientWidth ||
 svg.clientWidth ||
 plotStage.getBoundingClientRect?.()?.width ||
 0
 );
-if(measured >= 160 && measured !== viewW){
-viewW = measured;
-svg.setAttribute('viewBox',`0 0 ${viewW} ${VIEW_H}`);
-for(const line of gridLines){
-line.setAttribute('x1','0');
-line.setAttribute('x2',String(viewW));
-}
+const measuredHeight = Math.round(svg.clientHeight || svg.getBoundingClientRect?.()?.height || 0);
+const nextViewW = measuredWidth >= 160 ? measuredWidth : viewW;
+const nextViewH = measuredHeight >= DEFAULT_VIEW_H ? measuredHeight : DEFAULT_VIEW_H;
+if(nextViewW === viewW && nextViewH === viewH)return false;
+viewW = nextViewW;
+viewH = nextViewH;
+bottomY = viewH - BOTTOM_PAD;
+spanY = bottomY - TOP_Y;
+svg.setAttribute('viewBox',`0 0 ${viewW} ${viewH}`);
+const gridYs =[TOP_Y,Math.round((TOP_Y + bottomY)/ 2),bottomY];
+gridLines.forEach((line,index)=>{
+patchAttr(line,'x2',String(viewW));
+patchAttr(line,'y1',String(gridYs[index]));
+patchAttr(line,'y2',String(gridYs[index]));
+});
+patchAttr(hoverLine,'y2',String(bottomY));
 return true;
-}
-return false;
 }
 function showHoverAt(idx,pointer = null,{forceRefresh = false} ={}){
 if(idx < 0 || idx >= currentPoints.length){
@@ -37167,7 +37759,7 @@ fallbackY,
 pointer: pointer || lastPointer,
 trackedDots:[hoverDot],
 viewWidth: viewW,
-viewHeight: VIEW_H,
+viewHeight: viewH,
 sizeKey: `${hasIoParts ? 'io' : pt.subDetail ? 'sub' : 'min'}:${pt.anomalySummary ? 'a' : '0'}`,
 });
 }
@@ -37217,16 +37809,17 @@ let onWinResize = null;
 if(typeof ResizeObserver === 'function'){
 resizeObs = new ResizeObserver(()=>{
 invalidatePlotSvgRect();
-if(syncViewWidth()&& lastUpdateParams){
+if(syncViewSize()&& lastUpdateParams){
 lastSig = '';
 lastPreSig = '';
 update({...lastUpdateParams,_skipMorph: true});
 }
 });
 resizeObs.observe(plotStage);
+resizeObs.observe(svg);
 } else if(typeof window !== 'undefined' && typeof window.addEventListener === 'function'){
 onWinResize =()=>{
-if(syncViewWidth()&& lastUpdateParams){
+if(syncViewSize()&& lastUpdateParams){
 lastSig = '';
 update({...lastUpdateParams,_skipMorph: true});
 }
@@ -37266,7 +37859,7 @@ showAgentPrefix,
 displaySettings,
 };
 currentMetric = metric;
-syncViewWidth();
+syncViewSize();
 const accentColor = 'var(--ctx-cached)';
 patchAttr(stop1,'stop-color',accentColor);
 patchAttr(stop2,'stop-color',accentColor);
@@ -37324,7 +37917,7 @@ for(let i = 0;i < matchedSteps.length;i += 1){
 const s = matchedSteps[i];
 preStepParts += `${s.stepIndex ?? i},${s.agentIndex ?? 0},${s.modelKey || s.modelShort || ''},${s.inputTokens || 0},${s.cacheReadTokens || 0},${s.outputTokens || 0},${s.contextTokens || 0},${s.tokPerSec ?? ''},${s.ttftSec ?? ''},${s.costUsd ?? ''},${s.anomalySig || ''};`;
 }
-const preSig = `${locale}|${viewW}|${metric}|${showAgentPrefix}|${displaySettings?.modelDisplayMode || ''}|${Boolean(displaySettings?.showUpstreamModel)}|${targetKeys.join(',')}|${extColorSig}|${preStepParts}`;
+const preSig = `${locale}|${viewW}|${viewH}|${metric}|${showAgentPrefix}|${displaySettings?.modelDisplayMode || ''}|${Boolean(displaySettings?.showUpstreamModel)}|${targetKeys.join(',')}|${extColorSig}|${preStepParts}`;
 if(preSig === lastPreSig && lastSummaryBadge){
 return{summaryBadge: lastSummaryBadge};
 }
@@ -37515,7 +38108,7 @@ const x = isSingle
 ?(leftX + rightX)/ 2
 : leftX +(i / Math.max(1,rawItems.length - 1))* spanX;
 const ratio = item.valid && maxVal > 0 ? item.value / denom : 0;
-const y = item.valid ? BOTTOM_Y - ratio * SPAN_Y : BOTTOM_Y;
+const y = item.valid ? bottomY - ratio * spanY : bottomY;
 return{...item,x,y};
 });
 const validPoints = points.filter((p)=> p.valid);
@@ -37544,7 +38137,7 @@ const colorSig = Array.from(modelColorMap.entries())
 .map(([k,v])=> `${k}=${v}`)
 .join(',');
 const sig =
-`${locale}|${viewW}|${metric}|${showAgentPrefix}|${isMultiCompare ? 'multi' : 'single'}:${targetKeys.join(',')}|${colorSig}|` +
+`${locale}|${viewW}|${viewH}|${metric}|${showAgentPrefix}|${isMultiCompare ? 'multi' : 'single'}:${targetKeys.join(',')}|${colorSig}|` +
 points
 .map(
 (p)=>
@@ -37615,10 +38208,10 @@ multiLineGroup.appendChild(nodes.mLine);
 const seriesLineD = buildSplinePath(seriesPts);
 const firstX = seriesPts[0].x.toFixed(1);
 const lastX = seriesPts[seriesPts.length - 1].x.toFixed(1);
-const seriesAreaD = `${seriesLineD} L ${lastX} ${BOTTOM_Y} L ${firstX} ${BOTTOM_Y} Z`;
+const seriesAreaD = `${seriesLineD} L ${lastX} ${bottomY} L ${firstX} ${bottomY} Z`;
 morphItems.push({
 key: gk,
-nextSegs: pointsToNormalizedCubicSegs(seriesPts,BOTTOM_Y,{
+nextSegs: pointsToNormalizedCubicSegs(seriesPts,bottomY,{
 leftX,
 spanX,
 }),
@@ -37642,7 +38235,7 @@ multiCurveMorphCtrl.morphSeries({
 items: morphItems,
 leftX,
 spanX,
-bottomY: BOTTOM_Y,
+bottomY,
 skipMorph: _skipMorph,
 allowBaselineEntry: true,
 });
@@ -37673,16 +38266,16 @@ patchAttr(areaPath,'d','');
 const yVal = plotValidPoints[0].y;
 const yStr = yVal.toFixed(1);
 const lineD = `M ${leftX.toFixed(1)} ${yStr} L ${rightX.toFixed(1)} ${yStr}`;
-const areaD = `${lineD} L ${rightX.toFixed(1)} ${BOTTOM_Y} L ${leftX.toFixed(1)} ${BOTTOM_Y} Z`;
+const areaD = `${lineD} L ${rightX.toFixed(1)} ${bottomY} L ${leftX.toFixed(1)} ${bottomY} Z`;
 const flatPts =[
 {x: leftX,y: yVal},
 {x: rightX,y: yVal},
 ];
 singleCurveMorphCtrl.morphTo({
-nextSegs: pointsToNormalizedCubicSegs(flatPts,BOTTOM_Y,{leftX,spanX}),
+nextSegs: pointsToNormalizedCubicSegs(flatPts,bottomY,{leftX,spanX}),
 leftX,
 spanX,
-bottomY: BOTTOM_Y,
+bottomY,
 linePath,
 areaPath,
 finalLineD: lineD,
@@ -37693,12 +38286,12 @@ skipMorph: _skipMorph,
 const lineD = buildSplinePath(plotValidPoints);
 const firstX = plotValidPoints[0].x.toFixed(1);
 const lastX = plotValidPoints[plotValidPoints.length - 1].x.toFixed(1);
-const areaD = `${lineD} L ${lastX} ${BOTTOM_Y} L ${firstX} ${BOTTOM_Y} Z`;
+const areaD = `${lineD} L ${lastX} ${bottomY} L ${firstX} ${bottomY} Z`;
 singleCurveMorphCtrl.morphTo({
-nextSegs: pointsToNormalizedCubicSegs(plotValidPoints,BOTTOM_Y,{leftX,spanX}),
+nextSegs: pointsToNormalizedCubicSegs(plotValidPoints,bottomY,{leftX,spanX}),
 leftX,
 spanX,
-bottomY: BOTTOM_Y,
+bottomY,
 linePath,
 areaPath,
 finalLineD: lineD,
@@ -37907,18 +38500,22 @@ return { createSessionLineChart };
 const { createModelFitChart } = (() => {
 function createModelFitChart(){
 const DEFAULT_VIEW_W = 460;
-const VIEW_H = 136;
+const DEFAULT_VIEW_H = 136;
 const TOP_Y = 16;
-const BOTTOM_Y = 116;
-const SPAN_Y = BOTTOM_Y - TOP_Y;
+const DEFAULT_BOTTOM_Y = 116;
+const BOTTOM_PAD = DEFAULT_VIEW_H - DEFAULT_BOTTOM_Y;
 let viewW = DEFAULT_VIEW_W;
+
+let viewH = DEFAULT_VIEW_H;
+let bottomY = DEFAULT_BOTTOM_Y;
+let spanY = bottomY - TOP_Y;
 function resolveFitBounds(w){
 const plotLeft = 2;
 const plotRight = Math.max(plotLeft + 20,w - 2);
 return{plotLeft,plotRight,plotSpanX: plotRight - plotLeft};
 }
 const svg = document.createElementNS(SVG_NS,'svg');
-svg.setAttribute('viewBox',`0 0 ${viewW} ${VIEW_H}`);
+svg.setAttribute('viewBox',`0 0 ${viewW} ${viewH}`);
 svg.setAttribute('class','sstep-svg sstep-fit-svg');
 svg.setAttribute('aria-hidden','true');
 const gridGroup = document.createElementNS(SVG_NS,'g');
@@ -37950,7 +38547,7 @@ svg.appendChild(fitPath);
 const hoverLine = document.createElementNS(SVG_NS,'line');
 hoverLine.setAttribute('class','trend-hover-line');
 hoverLine.setAttribute('y1',String(TOP_Y));
-hoverLine.setAttribute('y2',String(BOTTOM_Y));
+hoverLine.setAttribute('y2',String(bottomY));
 hoverLine.setAttribute('hidden','true');
 svg.appendChild(hoverLine);
 const hoverRawDot = document.createElementNS(SVG_NS,'circle');
@@ -38023,7 +38620,7 @@ tooltipEl,
 defaultTipWidth: 216,
 defaultTipHeight: 82,
 defaultViewWidth: DEFAULT_VIEW_W,
-defaultViewHeight: VIEW_H,
+defaultViewHeight: DEFAULT_VIEW_H,
 });
 function reusePublicationFit(key,xs,ys,maxVal,isMultiCompare){
 const previous = fitCache.get(key);
@@ -38042,19 +38639,24 @@ span: 0.5,
 fitCache.set(key,{xs,ys,result});
 return result;
 }
-function syncViewWidth(){
-const measured = Math.round(
+function syncViewSize(){
+const measuredWidth = Math.round(
 plotStage.clientWidth ||
 svg.clientWidth ||
 plotStage.getBoundingClientRect?.()?.width ||
 0
 );
-if(measured >= 160 && measured !== viewW){
-viewW = measured;
-svg.setAttribute('viewBox',`0 0 ${viewW} ${VIEW_H}`);
+const measuredHeight = Math.round(svg.clientHeight || svg.getBoundingClientRect?.()?.height || 0);
+const nextViewW = measuredWidth >= 160 ? measuredWidth : viewW;
+const nextViewH = measuredHeight >= DEFAULT_VIEW_H ? measuredHeight : DEFAULT_VIEW_H;
+if(nextViewW === viewW && nextViewH === viewH)return false;
+viewW = nextViewW;
+viewH = nextViewH;
+bottomY = viewH - BOTTOM_PAD;
+spanY = bottomY - TOP_Y;
+svg.setAttribute('viewBox',`0 0 ${viewW} ${viewH}`);
+patchAttr(hoverLine,'y2',String(bottomY));
 return true;
-}
-return false;
 }
 function showHoverAt(idx,pointer = null,{forceRefresh = false} ={}){
 if(idx < 0 || idx >= currentSamples.length){
@@ -38130,7 +38732,7 @@ fallbackY,
 pointer: pointer || lastFitPointer,
 trackedDots:[hoverFitDot,hoverRawDot],
 viewWidth: viewW,
-viewHeight: VIEW_H,
+viewHeight: viewH,
 sizeKey: sp.anomalySummary ? 'fit:a' : 'fit:0',
 });
 }
@@ -38187,15 +38789,16 @@ if(typeof ResizeObserver === 'function'){
 resizeObs = new ResizeObserver(()=>{
 cachedFitSvgRect = null;
 fitTooltipCtrl.invalidateRects();
-if(syncViewWidth()&& lastUpdateParams){
+if(syncViewSize()&& lastUpdateParams){
 lastSig = '';
 update({...lastUpdateParams,_skipMorph: true});
 }
 });
 resizeObs.observe(plotStage);
+resizeObs.observe(svg);
 } else if(typeof window !== 'undefined' && typeof window.addEventListener === 'function'){
 onWinResize =()=>{
-if(syncViewWidth()&& lastUpdateParams){
+if(syncViewSize()&& lastUpdateParams){
 lastSig = '';
 update({...lastUpdateParams,_skipMorph: true});
 }
@@ -38242,14 +38845,14 @@ const xMin = xs[0];
 const xMax = xs[xs.length - 1];
 const xSpine = document.createElementNS(SVG_NS,'line');
 xSpine.setAttribute('x1','0');
-xSpine.setAttribute('y1',String(BOTTOM_Y));
+xSpine.setAttribute('y1',String(bottomY));
 xSpine.setAttribute('x2',String(viewW));
-xSpine.setAttribute('y2',String(BOTTOM_Y));
+xSpine.setAttribute('y2',String(bottomY));
 xSpine.setAttribute('class','sstep-axis-spine');
 axesGroup.appendChild(xSpine);
 for(const tv of yScale.ticks){
 const ty = mapY(tv);
-if(Math.abs(ty - BOTTOM_Y)> 1.5){
+if(Math.abs(ty - bottomY)> 1.5){
 const gLine = document.createElementNS(SVG_NS,'line');
 gLine.setAttribute('x1','0');
 gLine.setAttribute('y1',ty.toFixed(1));
@@ -38302,14 +38905,14 @@ anchor: 'end',
 for(const xt of xTickEntries){
 const tickMark = document.createElementNS(SVG_NS,'line');
 tickMark.setAttribute('x1',xt.tickX.toFixed(1));
-tickMark.setAttribute('y1',String(BOTTOM_Y));
+tickMark.setAttribute('y1',String(bottomY));
 tickMark.setAttribute('x2',xt.tickX.toFixed(1));
-tickMark.setAttribute('y2',(BOTTOM_Y + 3.2).toFixed(1));
+tickMark.setAttribute('y2',(bottomY + 3.2).toFixed(1));
 tickMark.setAttribute('class','sstep-axis-tick');
 axesGroup.appendChild(tickMark);
 const labelEl = document.createElementNS(SVG_NS,'text');
 labelEl.setAttribute('x',xt.labelX.toFixed(1));
-labelEl.setAttribute('y',(BOTTOM_Y + 13.5).toFixed(1));
+labelEl.setAttribute('y',(bottomY + 13.5).toFixed(1));
 labelEl.setAttribute('text-anchor',xt.anchor);
 labelEl.setAttribute('class','sstep-axis-label');
 labelEl.textContent = showAgentPrefix ? `${xt.xv}` : `#${xt.xv}`;
@@ -38337,7 +38940,7 @@ showAgentPrefix,
 displaySettings,
 };
 currentMetric = metric;
-syncViewWidth();
+syncViewSize();
 patchStyleVar(rootEl,'--sstep-fit-accent','var(--ctx-cached)');
 const rawKeys =
 Array.isArray(modelGroupKeys)&& modelGroupKeys.length > 0
@@ -38478,7 +39081,7 @@ tickCount: 4,
 });
 const yRange = Math.max(1e-9,yScale.max - yScale.min);
 const mapY =(v)=>
-BOTTOM_Y -((clampValue(v,yScale.min,yScale.max)- yScale.min)/ yRange)* SPAN_Y;
+bottomY -((clampValue(v,yScale.min,yScale.max)- yScale.min)/ yRange)* spanY;
 const{plotLeft,plotRight,plotSpanX} = resolveFitBounds(viewW);
 const xMin = allXs[0];
 const xMax = allXs[allXs.length - 1];
@@ -38531,7 +39134,7 @@ combinedSamples.push(...sSamples);
 combinedSamples.sort((a,b)=> a.x - b.x || a.xVal - b.xVal);
 currentSamples = combinedSamples;
 const sig =
-`multi|${locale}|${viewW}|${targetKeys.join(',')}|${metric}|${showAgentPrefix}|${yScale.min.toFixed(4)}|${yScale.max.toFixed(4)}|` +
+`multi|${locale}|${viewW}|${viewH}|${targetKeys.join(',')}|${metric}|${showAgentPrefix}|${yScale.min.toFixed(4)}|${yScale.max.toFixed(4)}|` +
 seriesList
 .map(
 (s)=>
@@ -38685,7 +39288,7 @@ fitMorphCtrl.morphFits({
 items: fitMorphItems,
 skipMorph: _skipMorph,
 allowBaselineEntry: true,
-bottomY: BOTTOM_Y,
+bottomY,
 });
 anomalyOverlayDots.sort((a,b)=>
 a.anomalySeverity === 'danger' ? 1 : b.anomalySeverity === 'danger' ? -1 : 0
@@ -38787,7 +39390,7 @@ tickCount: 4,
 });
 const yRange = Math.max(1e-9,yScale.max - yScale.min);
 const mapY =(v)=>
-BOTTOM_Y -((clampValue(v,yScale.min,yScale.max)- yScale.min)/ yRange)* SPAN_Y;
+bottomY -((clampValue(v,yScale.min,yScale.max)- yScale.min)/ yRange)* spanY;
 const{plotLeft,plotRight,plotSpanX} = resolveFitBounds(viewW);
 const xMin = xs[0];
 const xMax = xs[xs.length - 1];
@@ -38816,7 +39419,7 @@ compareHint: '',
 });
 currentSamples = samples;
 const sig =
-`single|${locale}|${viewW}|${targetKeys[0]}|${metric}|${showAgentPrefix}|${yScale.min.toFixed(4)}|${yScale.max.toFixed(4)}|` +
+`single|${locale}|${viewW}|${viewH}|${targetKeys[0]}|${metric}|${showAgentPrefix}|${yScale.min.toFixed(4)}|${yScale.max.toFixed(4)}|` +
 samples
 .map(
 (s)=> `${s.xVal}:${s.rawVal.toFixed(4)}:${s.fitVal.toFixed(4)}:${s.st?.anomalySig || ''}`
@@ -42103,6 +42706,8 @@ const previewEditable = Boolean(props.previewEditable);
 const hoverInteractive = Boolean(props.hoverInteractive);
 const interactiveInspector = props.interactiveInspector !== false;
 const enableRichHover = interactiveInspector || preview || hoverInteractive;
+const isVisibleFn =
+typeof props.isVisibleFn === 'function' ? props.isVisibleFn :()=> true;
 const onClickSubElement =
 typeof props.onClickSubElement === 'function' ? props.onClickSubElement : null;
 const onRestoreSubElement =
@@ -42737,22 +43342,23 @@ setCtxAgentId(item.key);
 }
 const limitTokens = Number(ctx.compactionLimitTokens || ctx.limitTokens || 256000);
 const totalTokens = Number(ctx.totalTokens || 0);
-const usedPct =
-limitTokens > 0 ? Math.min(100,+((totalTokens / limitTokens)* 100).toFixed(1)): 0;
+const rawPct = limitTokens > 0 ? +((totalTokens / limitTokens)* 100).toFixed(1): 0;
+const usedPct = Math.min(100,rawPct);
+const isOver = limitTokens > 0 && totalTokens > limitTokens;
 latestCtxSnapshot = ctx;
 latestLimitTokens = limitTokens;
 const ctxStage = resolveMetricStageStyle('context',usedPct,data.settings);
 const ctxToneCls = ctxStage.toneClass || '';
-patchAttr(ctxSummaryText,'class',ctxToneCls ? `text-mono ${ctxToneCls}` : 'text-mono');
+patchAttr(ctxSummaryText,'class',`text-mono${ctxToneCls ? ` ${ctxToneCls}` : ''}${isOver ? ' is-over' : ''}`);
 applyStageColorVars(ctxSummaryText,ctxStage.customHex);
 patchAttr(ctxCapSpan,'hidden',!showCapacity);
 patchAttr(ctxSummarySep,'hidden',!(showCapacity && showPct));
 patchAttr(ctxPctSpan,'hidden',!showPct);
 patchText(ctxCapSpan,`${formatTokens(totalTokens)} / ${formatTokens(limitTokens)}`);
-patchText(ctxPctSpan,showCapacity ? `(${usedPct}%)` : `${usedPct}%`);
+patchText(ctxPctSpan,showCapacity ? `(${rawPct}%)` : `${rawPct}%`);
 patchAttr(ctxSegmentBar.el,'hidden',!showBar);
 ctxSegmentBar.setProps({
-context:{...ctx,limitTokens,usedPct},
+context:{...ctx,limitTokens,totalTokens,usedPct},
 channelColors,
 });
 const hideLegend = legendMode === 'hidden';
@@ -47165,6 +47771,213 @@ stopLiveTicker,
 return { buildFallbackRunningConversations, LiveActivityWidget };
 })();
 
+// --- src/components/widgets/UsageSummaryWidget.js ---
+const { UsageSummaryWidget } = (() => {
+const RANGE_LABEL_KEYS = Object.freeze({
+cycle: 'cons.rangeCycle',
+today: 'cons.rangeToday',
+'24h': 'cons.range24h',
+'7d': 'cons.range7d',
+'14d': 'cons.range14d',
+'30d': 'cons.range30d',
+all: 'cons.rangeAll',
+custom: 'cons.rangeCustom',
+});
+function resolveRangeLabel(selectedRange,weeklyLimitMode){
+const key = String(selectedRange?.key || 'today');
+if(key === 'cycle'){
+
+const isWeek =
+Boolean(selectedRange?.isFallbackWeek)||
+weeklyLimitMode === 'custom_tokens' ||
+weeklyLimitMode === 'custom_cost';
+const base = isWeek ? t('cons.cycleFallbackWeek'): t('cons.currentCycle');
+const pool = selectedRange?.pool;
+return pool && pool !== 'all'
+? `${base} · ${formatQuotaPoolLabel(selectedRange.poolLabel || pool)}`
+: base;
+}
+const labelKey = RANGE_LABEL_KEYS[key];
+return labelKey ? t(labelKey): String(selectedRange?.label || '');
+}
+const n =(v)=> Number(v || 0);
+
+function buildTrendSig(selectedRange,revision,locale,series){
+const rangeSig =[
+selectedRange?.key || '',
+selectedRange?.pool || '',
+n(selectedRange?.startMs),
+n(selectedRange?.endMs),
+].join(':');
+const slotsSig = series
+.map((s)=>
+[
+s?.label || '',
+n(s?.startMs),
+n(s?.endMs),
+n(s?.tokens),
+n(s?.inputTokens),
+n(s?.cacheReadTokens),
+n(s?.outputTokens),
+n(s?.responseTokens),
+n(s?.thinkingTokens),
+n(s?.costUsd),
+n(s?.calls),
+n(s?.unpricedCalls),
+Array.isArray(s?.models)? s.models.length : 0,
+].join(':')
+)
+.join(',');
+return `${rangeSig}|${revision}|${locale}|${series.length}|${slotsSig}`;
+}
+const UsageSummaryWidget = defineComponent({
+name: 'UsageSummaryWidget',
+setup({onCleanup}){
+const titleTextEl = h('span',{text: t('module.usage_summary')});
+const rangeBadgeEl = h('span',{className: 'cons-badge',text: t('cons.rangeToday')});
+const totalLabelEl = h('span',{className: 'usage-summary-label',text: t('cons.totalTokens')});
+const totalValueEl = h('strong',{className: 'usage-summary-value text-mono',text: '0'});
+const totalSubEl = h('span',{
+className: 'usage-summary-sub text-mono',
+text: t('cons.callsCount',{calls: 0}),
+});
+const costLabelEl = h('span',{className: 'usage-summary-label',text: t('cons.estCost')});
+const costValueEl = h('strong',{className: 'usage-summary-value is-cost text-mono',text: '$0.00'});
+const costSubEl = h('span',{className: 'usage-summary-sub text-mono',hidden: true});
+const cacheLabelEl = h('span',{className: 'usage-summary-label',text: t('cons.cacheHitRate')});
+const cacheValueEl = h('strong',{className: 'usage-summary-value is-cache text-mono',text: '0%'});
+const cacheSubEl = h('span',{
+className: 'usage-summary-sub text-mono',
+text: t('cons.cacheHitTokens',{tokens: 0}),
+});
+const statCol =(labelEl,valueEl,subEl)=>
+h('div',{className: 'usage-summary-stat'},[
+labelEl,
+h('div',{className: 'usage-summary-baseline'},[valueEl,subEl]),
+]);
+const segBar = createFourSegmentBar();
+const inputLabelEl = h('span',{text: t('cons.newInput')});
+const cacheReadLabelEl = h('span',{text: t('cons.cacheRead')});
+const outputLabelEl = h('span',{text: t('cons.outputUsage')});
+const inputPctEl = h('b',{className: 'text-mono',text: '0%'});
+const cachePctEl = h('b',{className: 'text-mono',text: '0%'});
+const outputPctEl = h('b',{className: 'text-mono',text: '0%'});
+const legendItem =(swatchClass,labelEl,pctEl)=>
+h('span',{className: 'usage-summary-legend-item'},[
+h('span',{className: `dot-swatch ${swatchClass}`,'aria-hidden': 'true'}),
+labelEl,
+pctEl,
+]);
+const trendChart = createTrendAreaChart();
+const el = h('section',{className: 'panel usage-summary-panel'},[
+h('div',{className: 'panel-header'},[
+h('span',{className: 'panel-title'},[
+createSvgIcon('chart-bar',{size: 13}),
+titleTextEl,
+rangeBadgeEl,
+]),
+]),
+h('div',{className: 'usage-summary-top'},[
+h('div',{className: 'usage-summary-stats'},[
+statCol(totalLabelEl,totalValueEl,totalSubEl),
+statCol(costLabelEl,costValueEl,costSubEl),
+statCol(cacheLabelEl,cacheValueEl,cacheSubEl),
+]),
+h('div',{className: 'usage-summary-mix'},[
+segBar.el,
+h('div',{className: 'usage-summary-legend'},[
+legendItem('seg-input',inputLabelEl,inputPctEl),
+legendItem('seg-cached',cacheReadLabelEl,cachePctEl),
+legendItem('seg-output',outputLabelEl,outputPctEl),
+]),
+]),
+]),
+trendChart.el,
+]);
+let lastTrendSig = '';
+function update({data} ={}){
+const cons = data?.consumption || null;
+const acct = cons?.account ||{};
+const locale = i18nStore.getState().locale;
+patchText(titleTextEl,t('module.usage_summary'));
+patchText(
+rangeBadgeEl,
+resolveRangeLabel(cons?.selectedRange,data?.settings?.weeklyLimitMode)
+);
+patchText(totalLabelEl,t('cons.totalTokens'));
+patchText(costLabelEl,t('cons.estCost'));
+patchText(cacheLabelEl,t('cons.cacheHitRate'));
+patchText(inputLabelEl,t('cons.newInput'));
+patchText(cacheReadLabelEl,t('cons.cacheRead'));
+patchText(outputLabelEl,t('cons.outputUsage'));
+const totalTokens = Number(acct.totalTokens || 0);
+const inputTokens = Number(acct.inputTokens || 0);
+const cacheTokens = Number(acct.cacheReadTokens || 0);
+
+const outputTokens =
+Number(acct.outputTokens || 0)||
+Number(acct.responseTokens || 0)+ Number(acct.thinkingTokens || 0);
+const costUsd = Number(acct.costUsd || 0);
+patchText(totalValueEl,formatTokensPrecise(totalTokens));
+patchText(totalSubEl,t('cons.callsCount',{calls: acct.calls || 0}));
+patchText(costValueEl,formatUsd(costUsd));
+const fxOpts ={
+displayCurrency: normalizeDisplayCurrency(data?.settings?.displayCurrency),
+locale,
+fxStatus: data?.fxStatus || null,
+};
+const secondaryCost = formatSecondaryCostApprox(costUsd,fxOpts);
+patchText(costSubEl,secondaryCost);
+patchAttr(costSubEl,'hidden',!secondaryCost);
+patchAttr(costSubEl,'title',secondaryCost ? formatFxRateCaption(fxOpts): null);
+patchText(cacheValueEl,formatPctNumber(acct.cacheHitPct ?? 0,{withSymbol: true}));
+patchText(cacheSubEl,t('cons.cacheHitTokens',{tokens: formatTokensPrecise(cacheTokens)}));
+let inPct = 0;
+let cachePct = 0;
+let outPct = 0;
+if(totalTokens > 0){
+const scaled = scaleBucketsExact(
+{in: inputTokens,cache: cacheTokens,out: outputTokens},
+['in','cache','out'],
+1000
+);
+inPct = +(scaled.in / 10).toFixed(1);
+cachePct = +(scaled.cache / 10).toFixed(1);
+outPct = +(scaled.out / 10).toFixed(1);
+}
+patchText(inputPctEl,`${inPct}%`);
+patchText(cachePctEl,`${cachePct}%`);
+patchText(outputPctEl,`${outPct}%`);
+segBar.update({
+inputTokens,
+cacheReadTokens: cacheTokens,
+responseTokens: outputTokens,
+thinkingTokens: 0,
+});
+const series = Array.isArray(cons?.trendSeries)? cons.trendSeries :[];
+const trendSig = buildTrendSig(
+cons?.selectedRange,
+Number(cons?.revision || 0),
+locale,
+series
+);
+if(trendSig !== lastTrendSig){
+lastTrendSig = trendSig;
+trendChart.update(series);
+}
+}
+onCleanup(()=>{
+trendChart.destroy();
+});
+return{
+el,
+refs:{update},
+};
+},
+});
+return { UsageSummaryWidget };
+})();
+
 // --- src/registries/widgetRegistry.js ---
 const { OVERVIEW_WIDGET_KEYS, OVERVIEW_WIDGET_REGISTRY, getOverviewModuleOptions, createDynamicWidgetHost } = (() => {
 function isSubEditableTarget(target,boundaryEl){
@@ -47318,6 +48131,11 @@ uiStore.setState({selectedAgentScope: 'all',ctxInspectorAgentId: 'auto'});
 void selectConversation(cascadeId);
 },
 }),
+},
+usage_summary:{
+key: 'usage_summary',
+labelKey: 'module.usage_summary',
+create:()=> UsageSummaryWidget(),
 },
 });
 function getOverviewModuleOptions(){
@@ -47853,7 +48671,7 @@ optLabel:()=> t('stepCol.model.opt'),
 defaultSortDir: 'asc',
 sigPart:(st,ctx)=>{
 const disp = resolveModelDisplayInfo(st,ctx.displaySettings,{fallback: '—'});
-return `${disp.baseText}:${disp.title}`;
+return `${disp.baseText}:${disp.title}:${st?.modelSource === 'inferred_compaction'}`;
 },
 sortValue:(st,ctx)=>{
 const disp = resolveModelDisplayInfo(st,ctx?.displaySettings,{fallback: ''});
@@ -47861,14 +48679,21 @@ return String(disp.baseText || '').toLowerCase()|| null;
 },
 createCell:()=>{
 const nameEl = h('span',{className: 'step-model-name'});
-const wrapEl = h('span',{className: 'step-model-cell'},[nameEl]);
+const inferredEl = h('span',{className: 'step-model-inferred',hidden: true});
+const wrapEl = h('span',{className: 'step-model-cell'},[nameEl,inferredEl]);
 const td = h('td',{},[wrapEl]);
-return{td,refs:{td,wrapEl,nameEl}};
+return{td,refs:{td,wrapEl,nameEl,inferredEl}};
 },
 updateCell:(refs,st,ctx)=>{
 const modelDisplay = resolveModelDisplayInfo(st,ctx.displaySettings,{fallback: '—'});
 patchText(refs.nameEl,modelDisplay.baseText);
 patchAttr(refs.td,'title',modelDisplay.title);
+const inferred = st?.modelSource === 'inferred_compaction';
+patchAttr(refs.inferredEl,'hidden',!inferred);
+if(inferred){
+patchText(refs.inferredEl,t('steps.modelInferred'));
+patchAttr(refs.inferredEl,'title',t('steps.modelInferredTip'));
+}
 },
 },
 tps:{
@@ -49408,7 +50233,7 @@ if(needTime && !bestTimeObj && Number(st.createdAtMs || 0)> 0){
 bestTimeObj = st;
 }
 if(modelCandidates){
-const mKey = `${st.baseModelShort || st.modelShort || ''}|${st.baseModelLabel || st.modelLabel || ''}|${st.rawModel || ''}|${st.isCompactionStep ? 1 : 0}`;
+const mKey = `${st.baseModelShort || st.modelShort || ''}|${st.baseModelLabel || st.modelLabel || ''}|${st.rawModel || ''}|${st.isCompactionStep ? 1 : 0}|${st.modelSource === 'inferred_compaction' ? 1 : 0}`;
 if(!modelCandidates.has(mKey)){
 modelCandidates.set(mKey,st);
 }
@@ -49544,7 +50369,9 @@ if(needTime)colSteps.time = bestTimeObj || firstStep;
 if(needModel && modelCandidates){
 let bestModelWidth = -1;
 let bestModelObj = firstStep;
+let anyInferred = false;
 for(const cand of modelCandidates.values()){
+if(cand.modelSource === 'inferred_compaction')anyInferred = true;
 const disp = resolveModelDisplayInfo(cand,cellCtx?.displaySettings,{fallback: '—'});
 const w = estProportionalTextWidth(disp.baseText || '');
 if(w > bestModelWidth){
@@ -49552,7 +50379,10 @@ bestModelWidth = w;
 bestModelObj = cand;
 }
 }
-colSteps.model = bestModelObj;
+
+colSteps.model = anyInferred && bestModelObj.modelSource !== 'inferred_compaction'
+?{...bestModelObj,modelSource: 'inferred_compaction'}
+: bestModelObj;
 }
 if(needTps){
 colSteps.tps ={
@@ -50227,6 +51057,7 @@ return;
 }
 const{st,hasTurn,hasUp,hasDown,isStart,isLatest,prompt} = item;
 patchClasses(tr,{'is-stripe-even': Boolean(isVirtualized && item.isStripeEven)});
+patchAttr(tr,'data-row-key',item.rowKey);
 if(refs.colOrderSig !== colOrderSig){
 if(refs.hoverTd){
 clearCellHover(refs.hoverTd);
@@ -50457,7 +51288,9 @@ refs.hoverTd = null;
 clearRowTimingHovers(refs);
 clearRowEnterState(tr);
 if(!refs?.isSpacer && !refs?.isSizer && tr){
+patchAttr(tr,'data-row-key',null);
 patchClasses(tr,{
+'is-selected': false,
 'is-stripe-even': false,
 'is-step-entering': false,
 'is-reverted': false,
@@ -50519,6 +51352,7 @@ typeof props.onReorderColumns === 'function' ? props.onReorderColumns : null;
 const onClickColumn =
 typeof props.onClickColumn === 'function' && !onSortChange ? props.onClickColumn : null;
 const onDragStart = typeof props.onDragStart === 'function' ? props.onDragStart : null;
+const onSelectStep = typeof props.onSelectStep === 'function' ? props.onSelectStep : null;
 const hasColReorder = Boolean((onPreviewColumns || onReorderColumns)&& !onSortChange);
 const hasColClick = Boolean(onClickColumn);
 let currentHeaderColKeys =[...DEFAULT_STEP_COLUMN_KEYS];
@@ -51012,6 +51846,7 @@ colSpan: colKeys.length,
 });
 }
 rowRenderer.patchRows(stepsTbody,windowItems,{...ds,enteringRowKeys});
+applySelectedRowClass();
 renderedSliceStart = startIdx;
 renderedSliceEnd = endIdx;
 renderedTopSpacerH = topSpacerH;
@@ -51047,8 +51882,67 @@ function onTbodyLeave(){
 hideTurnTip();
 hideAnomalyTip();
 }
+
+let selectedRowKey = '';
+function applySelectedRowClass(){
+for(const tr of stepsTbody.children ||[]){
+const key = tr.getAttribute?.('data-row-key')|| '';
+patchClasses(tr,{'is-selected': Boolean(selectedRowKey && key === selectedRowKey)});
+}
+}
+function setSelectedRowKey(key){
+const next = String(key || '');
+if(next === selectedRowKey)return;
+selectedRowKey = next;
+applySelectedRowClass();
+}
+
+function revealRow(key){
+const ds = activeDataset;
+if(!ds || !key)return;
+const idx = ds.tableSteps.findIndex((st)=> getStepSelectionKey(st,ds.cascadeId)=== key);
+if(idx < 0)return;
+const theadH = Number(stepsThead.offsetHeight || 0);
+const viewH = Number(stepsTablePane.clientHeight || 0);
+if(!(viewH > 0))return;
+let top;
+let bottom;
+if(ds.isVirtualized && ds.rowTops){
+top = theadH + ds.rowTops[idx];
+bottom = theadH + ds.rowTops[idx + 1];
+} else{
+const tr =[...(stepsTbody.children ||[])].find(
+(row)=> row.getAttribute?.('data-row-key')=== key
+);
+if(!tr)return;
+top = Number(tr.offsetTop || 0);
+bottom = top + Number(tr.offsetHeight || 0);
+}
+const cur = Number(stepsTablePane.scrollTop || 0);
+if(top - theadH < cur){
+stepsTablePane.scrollTop = Math.max(0,top - theadH);
+} else if(bottom > cur + viewH){
+stepsTablePane.scrollTop = Math.max(0,bottom - viewH);
+}
+}
+function onTbodyClick(ev){
+if(!onSelectStep)return;
+let node = ev?.target || null;
+while(node && node !== stepsTbody){
+const cls = typeof node.className === 'string' ? node.className : '';
+
+if(interactiveBadges && /(?:^|\s)agent-badge(?:\s|$)/.test(cls))return;
+const key = node.getAttribute?.('data-row-key');
+if(key){
+onSelectStep(key);
+return;
+}
+node = node.parentNode;
+}
+}
 stepsTablePane.addEventListener('scroll',onPaneScroll,{passive: true});
 stepsTbody.addEventListener('mouseleave',onTbodyLeave);
+if(onSelectStep)stepsTbody.addEventListener('click',onTbodyClick);
 let paneResizeObs = null;
 if(typeof ResizeObserver === 'function'){
 paneResizeObs = new ResizeObserver(()=>{
@@ -51277,6 +52171,7 @@ colSettleAnimator.clear();
 clickSuppressor.clear();
 stepsTablePane.removeEventListener('scroll',onPaneScroll);
 stepsTbody.removeEventListener('mouseleave',onTbodyLeave);
+if(onSelectStep)stepsTbody.removeEventListener('click',onTbodyClick);
 if(scrollRafId && typeof cancelAnimationFrame === 'function'){
 cancelAnimationFrame(scrollRafId);
 scrollRafId = 0;
@@ -51302,6 +52197,8 @@ anomalyTipEl,
 syncTableHeaderColumns,
 renderStepTable,
 refreshViewport,
+setSelectedRowKey,
+revealRow,
 hideTurnTip,
 showAnomalyTip,
 hideAnomalyTip,
@@ -52671,6 +53568,60 @@ return { resolveSafetyMonitorAlert, SafetyMonitorCard };
 
 // --- src/components/settings/structurePreviewMock.js ---
 const { buildStructurePreviewTelemetry } = (() => {
+const PREVIEW_HOURLY_TOKENS_M =[
+0.2,0.1,0.1,0.1,0.1,0.2,0.6,2.4,9.8,18.1,16.4,12.2,
+9.6,11.8,14.9,13.7,10.4,8.1,9.6,12.8,7.4,3.9,1.6,0.6,
+];
+function buildPreviewConsumption(anchorMinMs){
+const now = new Date(anchorMinMs);
+const dayStart = new Date(now.getFullYear(),now.getMonth(),now.getDate()).getTime();
+const hoursSoFar = Math.max(1,now.getHours()+ 1);
+const pad2 =(n)=> String(n).padStart(2,'0');
+const trendSeries = PREVIEW_HOURLY_TOKENS_M.slice(0,hoursSoFar).map((m,hour)=>{
+const tokens = Math.round(m * 1_000_000);
+const inputTokens = Math.round(tokens * 0.057);
+const outputTokens = Math.round(tokens * 0.007);
+return{
+index: hour,
+startMs: dayStart + hour * 3_600_000,
+endMs: dayStart +(hour + 1)* 3_600_000,
+granularity: 'hour',
+label: `${pad2(hour)}:00`,
+fullLabel: `${pad2(hour)}:00 - ${pad2(hour + 1)}:00`,
+tokens,
+inputTokens,
+cacheReadTokens: tokens - inputTokens - outputTokens,
+outputTokens,
+thinkingTokens: Math.round(outputTokens * 0.4),
+responseTokens: outputTokens - Math.round(outputTokens * 0.4),
+costUsd: +(m * 0.318).toFixed(4),
+unpricedCalls: 0,
+calls: Math.round(m * 3.6),
+};
+});
+const sum =(key)=> trendSeries.reduce((acc,slot)=> acc + Number(slot[key]|| 0),0);
+const totalTokens = sum('tokens');
+const cacheReadTokens = sum('cacheReadTokens');
+return{
+revision: 1,
+selectedRange:{key: 'today',label: '',startMs: dayStart,endMs: anchorMinMs},
+account:{
+calls: sum('calls'),
+conversationsCount: 6,
+inputTokens: sum('inputTokens'),
+cacheReadTokens,
+outputTokens: sum('outputTokens'),
+thinkingTokens: sum('thinkingTokens'),
+responseTokens: sum('responseTokens'),
+totalTokens,
+costUsd: +sum('costUsd').toFixed(2),
+unpricedCalls: 0,
+savedCostUsd: 0,
+cacheHitPct: totalTokens > 0 ? +((cacheReadTokens / totalTokens)* 100).toFixed(1): 0,
+},
+trendSeries,
+};
+}
 function buildStructurePreviewTelemetry(
 baseSettings ={},
 draftOverrides ={},
@@ -53393,6 +54344,7 @@ aggregated,
 recentSteps: mockSteps,
 sparklineSteps: mockSparklineSteps,
 },
+consumption: buildPreviewConsumption(anchorMinMs),
 };
 }
 return { buildStructurePreviewTelemetry };
@@ -59240,6 +60192,59 @@ refreshLabels,
 return { HostI18nCard };
 })();
 
+// --- src/views/settings/settingsWideColumns.js ---
+const { createSettingsWideColumns } = (() => {
+function createSettingsWideColumns(
+stackEl,
+{main =[],side =[],layoutClass = '',onLayoutChange} ={}
+){
+const managedCards = new Set([...main,...side]);
+const originalPositions = Array.from(stackEl.children)
+.filter((card)=> managedCards.has(card))
+.map((card)=>({card,nextSibling: card.nextSibling}));
+const firstCard = originalPositions[0]?.card;
+const mainCol = h('div',{className: 'settings-col is-main'});
+const sideCol = h('div',{className: 'settings-col is-side'});
+const wideQuery = typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+? window.matchMedia('(min-width: 1200px)')
+: null;
+let isWide = false;
+function applyLayout(){
+const nextWide = Boolean(
+firstCard && wideQuery?.matches &&
+document.documentElement.getAttribute('data-standalone')=== 'true'
+);
+if(nextWide === isWide)return false;
+if(nextWide){
+stackEl.insertBefore(mainCol,firstCard);
+stackEl.insertBefore(sideCol,firstCard);
+for(const card of main)mainCol.appendChild(card);
+for(const card of side)sideCol.appendChild(card);
+} else{
+for(let index = originalPositions.length - 1;index >= 0;index -= 1){
+const{card,nextSibling} = originalPositions[index];
+stackEl.insertBefore(card,nextSibling);
+}
+stackEl.removeChild(mainCol);
+stackEl.removeChild(sideCol);
+}
+patchClasses(stackEl,{'has-wide-cols': nextWide,[layoutClass]: nextWide});
+isWide = nextWide;
+return true;
+}
+function refresh(){
+if(applyLayout())onLayoutChange?.();
+}
+function destroy(){
+wideQuery?.removeEventListener?.('change',refresh);
+}
+applyLayout();
+wideQuery?.addEventListener?.('change',refresh);
+return{mainCol,sideCol,refresh,destroy};
+}
+return { createSettingsWideColumns };
+})();
+
 // --- src/views/settings/SettingsGeneralTab.js ---
 const { SettingsGeneralTab } = (() => {
 const normalizeClientDisplayCurrency = normalizeDisplayCurrency;
@@ -59803,6 +60808,13 @@ appearancePanel,
 hostI18nCard.el,
 cloudPanel,
 ]);
+
+const wideColumns = createSettingsWideColumns(rootEl,{
+main:[appearancePanel,cloudPanel],
+side:[hostI18nCard.el],
+layoutClass: 'is-general-cols',
+onLayoutChange:()=> props.onLayoutChange?.(),
+});
 function renderSettings(settings,windowBridge = null,hostPlatform = 'win32'){
 if(windowBridge || hostPlatform){
 hostI18nCard.refs.renderBridgeStatus(windowBridge,hostPlatform);
@@ -59981,6 +60993,7 @@ const unsubPluginUpdateNotice = uiStore.subscribe(
 ()=> renderUpdateAlert()
 );
 onCleanup(()=>{
+wideColumns.destroy();
 disposed = true;
 appearanceSaveSeq += 1;
 unsubPluginUpdateNotice();
@@ -64608,6 +65621,9 @@ function isStructureVisible(){
 const st = uiStore.getState();
 return getVisibleMonitorView(st)=== 'settings' && st.settingsSubTab === 'structure';
 }
+function isThirdTabShown(key){
+return activeThirdTab === key || Boolean(rootEl?.classList.contains('is-structure-cols'));
+}
 function buildDraftTelemetry(){
 const mountDraft = mountSettings.getDraftSettings();
 const cliDraft = cliSettings.getDraftSettings();
@@ -64755,7 +65771,7 @@ const cliSettings = CliStatuslineSection({
 canvasMenu,closeCanvasMenu,buildDraftTelemetry,persistStructurePatch,
 onLayoutChange: props.onLayoutChange,
 getTopbarDraft:()=> mountSettings.getDraftSettings(),
-isMountSelected:()=> activeThirdTab === 'mount',
+isMountSelected:()=> isThirdTabShown('mount'),
 onStatusResult:(result)=>{
 if(result?.cliStatusLine)latestCliStatusLine = result.cliStatusLine;
 if(result?.settings)latestSettings ={...latestSettings,...result.settings};
@@ -64810,18 +65826,27 @@ const refreshStepsPreview = stepColumns.refreshPreview;
 const syncStepsSectionMeta = stepColumns.sync;
 function syncPreviewTickers(){
 const visible = isStructureVisible();
-hoverSettings.syncTickers(visible && activeThirdTab === 'hover');
-overviewSettings.syncTickers(visible && activeThirdTab === 'overview');
-if(!visible || activeThirdTab !== 'steps'){
+hoverSettings.syncTickers(visible && isThirdTabShown('hover'));
+overviewSettings.syncTickers(visible && isThirdTabShown('overview'));
+if(!visible || !isThirdTabShown('steps')){
 stepColumns.pause();
 }
 }
 function refreshActivePreview(){
 if(!isStructureVisible())return;
-if(activeThirdTab === 'mount')refreshMountPreview();
-else if(activeThirdTab === 'hover')refreshHoverPreview();
-else if(activeThirdTab === 'overview')refreshOverviewPreview();
-else if(activeThirdTab === 'steps')refreshStepsPreview();
+if(isThirdTabShown('mount'))refreshMountPreview();
+if(isThirdTabShown('hover'))refreshHoverPreview();
+if(isThirdTabShown('overview'))refreshOverviewPreview();
+if(isThirdTabShown('steps'))refreshStepsPreview();
+}
+function syncThirdTabVisibility(){
+mountSettings.setVisible(isThirdTabShown('mount'));
+syncCliSectionVisibility();
+hoverSettings.setVisible(isThirdTabShown('hover'));
+overviewSettings.setVisible(isThirdTabShown('overview'));
+stepColumns.setVisible(isThirdTabShown('steps'));
+refreshActivePreview();
+syncPreviewTickers();
 }
 function applyActiveThirdTab(nextRawTab){
 closeCanvasMenu();
@@ -64837,13 +65862,7 @@ const isActive = key === nextTab;
 patchClasses(entry.btn,{'is-active': isActive});
 patchAttr(entry.btn,'aria-selected',isActive ? 'true' : 'false');
 }
-mountSettings.setVisible(nextTab === 'mount');
-syncCliSectionVisibility();
-hoverSettings.setVisible(nextTab === 'hover');
-overviewSettings.setVisible(nextTab === 'overview');
-stepColumns.setVisible(nextTab === 'steps');
-refreshActivePreview();
-syncPreviewTickers();
+syncThirdTabVisibility();
 props.onLayoutChange?.();
 }
 rootEl = h('div',{className: 'settings-tab-stack settings-structure-stack'},[
@@ -64854,6 +65873,17 @@ overviewSection.el,
 stepsSection.el,
 canvasMenu.el,
 ]);
+
+const wideColumns = createSettingsWideColumns(rootEl,{
+main:[overviewSection.el,stepsSection.el],
+side:[mountSection.el,cliSection.el,hoverSection.el],
+layoutClass: 'is-structure-cols',
+onLayoutChange:()=>{
+closeCanvasMenu();
+syncThirdTabVisibility();
+props.onLayoutChange?.();
+},
+});
 function renderSettings(
 settings,
 windowBridge = latestWindowBridge,
@@ -64927,6 +65957,7 @@ syncStepsSectionMeta();
 applyActiveThirdTab(activeThirdTab);
 onCleanup(()=>{
 disposed = true;
+wideColumns.destroy();
 unsubUi();
 canvasMenu.destroy();
 stepColumns.destroy();
@@ -68232,6 +69263,13 @@ experimentalPanel,
 baselinePanel,
 maintPanel,
 ]);
+
+const wideColumns = createSettingsWideColumns(rootEl,{
+main:[modelPanel,hostIntegrationPanel,maintPanel],
+side:[networkProxyCard.el,experimentalPanel,baselinePanel],
+layoutClass: 'is-other-cols',
+onLayoutChange:()=> getProps().onLayoutChange?.(),
+});
 function renderSettings(
 settings,
 models = contextWindowModels,
@@ -68381,6 +69419,7 @@ options: getStepModelDisplayOptions(),
 });
 }
 onCleanup(()=>{
+wideColumns.destroy();
 disposed = true;
 if(resetConfirmTimer)clearTimeout(resetConfirmTimer);
 stepModelSelect.destroy();
@@ -68435,6 +69474,146 @@ refreshLabels,
 },
 });
 return { SettingsOtherTab };
+})();
+
+// --- src/components/layout/OfflineBanner.js ---
+const { isStandaloneOffline, OfflineBanner } = (() => {
+function isStandaloneOffline(telemetryState,{
+standalone = globalThis.document?.documentElement?.getAttribute?.('data-standalone')=== 'true',
+} ={}){
+const{syncFailures,syncState} = telemetryState;
+return standalone && syncFailures > 0 &&(syncState === 'error' || syncState === 'syncing');
+}
+function OfflineBanner({onRetry}){
+const textEl = h('span',{className: 'app-offline-banner-text'});
+const detailEl = h('p',{className: 'app-offline-banner-detail',id: 'app-offline-banner-detail',hidden: true});
+const helpEl = h('button',{
+className: 'app-offline-banner-help',
+type: 'button',
+'aria-expanded': 'false',
+'aria-controls': 'app-offline-banner-detail',
+},[createSvgIcon('help-circle',{size: 14})]);
+const retryTextEl = h('span');
+const retryEl = h('button',{className: 'app-offline-banner-retry',type: 'button'},[
+createSvgIcon('refresh',{size: 13}),
+retryTextEl,
+]);
+const rowEl = h('div',{className: 'app-offline-banner-row'},[
+createSvgIcon('warning',{size: 14}),
+textEl,
+helpEl,
+retryEl,
+]);
+const el = h('div',{
+className: 'app-offline-banner',
+role: 'status',
+'aria-live': 'polite',
+hidden: true,
+},[rowEl,detailEl]);
+let expanded = false;
+function setExpanded(next){
+expanded = next;
+patchAttr(helpEl,'aria-expanded',String(next));
+patchAttr(detailEl,'hidden',!next);
+}
+const handleHelp =()=> setExpanded(!expanded);
+const handleRetry =()=> onRetry();
+helpEl.addEventListener('click',handleHelp);
+retryEl.addEventListener('click',handleRetry);
+let state;
+let timer = null;
+function refreshMessage(){
+const{lastSyncOkAt} = state;
+if(lastSyncOkAt <= 0){
+patchText(textEl,t('offline.neverConnected'));
+return;
+}
+const minutes = Math.floor((Date.now()- lastSyncOkAt)/ 60000);
+const ago = minutes < 1 ? t('fmt.ageJustNow')
+: minutes < 60 ? t('fmt.ageMins',{n: minutes})
+: t('fmt.ageHours',{n: Math.floor(minutes / 60)});
+patchText(textEl,t('offline.updatedAgo',{ago}));
+}
+function refreshLabels(){
+patchAttr(helpEl,'aria-label',t('offline.detailAria'));
+patchText(retryTextEl,t('offline.retry'));
+if(el.hasAttribute('hidden'))return;
+refreshMessage();
+const{lastSyncOkAt,syncFailures: n} = state;
+const detail = lastSyncOkAt > 0
+? t('offline.retryDetail',{
+n,
+time: new Date(lastSyncOkAt).toLocaleTimeString(i18nStore.getState().locale,{
+hour: '2-digit',minute: '2-digit',hourCycle: 'h23',
+}),
+})
+: t('offline.retryDetailNoSuccess',{n});
+patchAttr(helpEl,'title',detail);
+patchText(detailEl,detail);
+}
+function stopTimer(){
+if(timer === null)return;
+clearInterval(timer);
+timer = null;
+}
+function update(telemetryState){
+state = telemetryState;
+const offline = isStandaloneOffline(state);
+const syncing = state.syncState === 'syncing';
+patchAttr(el,'hidden',!offline);
+patchAttr(retryEl,'disabled',syncing);
+patchClasses(retryEl,{'is-spinning': syncing});
+if(!offline){
+stopTimer();
+if(expanded)setExpanded(false);
+return;
+}
+refreshLabels();
+if(timer === null)timer = setInterval(refreshMessage,30000);
+}
+const unsubLocale = i18nStore.subscribe((st)=> st.locale,refreshLabels);
+function destroy(){
+unsubLocale();
+stopTimer();
+helpEl.removeEventListener('click',handleHelp);
+retryEl.removeEventListener('click',handleRetry);
+}
+return{el,update,destroy};
+}
+return { isStandaloneOffline, OfflineBanner };
+})();
+
+// --- src/components/layout/OverviewSkeleton.js ---
+const { OverviewSkeleton } = (() => {
+function OverviewSkeleton(){
+const placeholder =(kind)=> h('i',{className: `skel skel-${kind}`});
+const metricCards = Array.from({length: 4},()=>
+h('div',{className: 'overview-skeleton-card'},[
+placeholder('label'),placeholder('value'),placeholder('sub'),
+])
+);
+const legendLines = Array.from({length: 6},()=> placeholder('line'));
+const rows = Array.from({length: 4},()=>
+h('div',{className: 'overview-skeleton-row'},[
+placeholder('chip'),placeholder('line'),placeholder('end'),
+])
+);
+const el = h('div',{className: 'overview-skeleton',role: 'status','aria-busy': 'true'},[
+h('div',{className: 'overview-skeleton-metrics','aria-hidden': 'true'},metricCards),
+h('div',{className: 'overview-skeleton-card is-ctx','aria-hidden': 'true'},[
+placeholder('title'),placeholder('bar'),
+h('div',{className: 'overview-skeleton-legend'},legendLines),
+]),
+h('div',{className: 'overview-skeleton-card is-rows','aria-hidden': 'true'},[
+placeholder('title'),...rows,
+]),
+]);
+const destroy = i18nStore.subscribe((st)=> st.locale,()=>{
+patchAttr(el,'aria-label',t('overview.loadingAria'));
+});
+return{el,destroy};
+}
+return { OverviewSkeleton };
 })();
 
 // --- src/components/layout/TopSessionHeader.js ---
@@ -68743,12 +69922,15 @@ cloudStatus?.latestPluginVersion
 }
 const isSyncing = telSt.syncState === 'syncing';
 const isSynced = telSt.syncState === 'synced';
+const showOffline = !isSyncing && isStandaloneOffline(telSt);
 const isError = telSt.syncState === 'error';
 const isRunning = Boolean(aggregated?.isRunning || telemetry?.activeConversation?.isRunning);
 const quotaMeta = telemetry?.quotas?.meta;
 const quotaStale = Boolean(quotaMeta?.refreshFailed || quotaMeta?.isStale);
 patchClasses(refreshBtn,{'is-spinning': isSyncing});
 patchAttr(refreshBtn,'disabled',isSyncing);
+patchClasses(statusTag,{'state-offline': showOffline});
+patchAttr(statusTag,'title',showOffline ? t('header.statusOfflineTitle'): null);
 if(isSyncing){
 patchSvgIcon(statusIcon,'refresh');
 patchText(statusText,t('header.statusSyncing'));
@@ -68763,6 +69945,14 @@ patchText(statusText,t('header.statusSynced'));
 patchClasses(statusTag,{
 'state-running': false,
 'state-synced': true,
+'state-warn': false,
+});
+} else if(showOffline){
+patchSvgIcon(statusIcon,'wifi-off');
+patchText(statusText,t('header.statusOffline'));
+patchClasses(statusTag,{
+'state-running': false,
+'state-synced': false,
 'state-warn': false,
 });
 } else if(isError){
@@ -68810,6 +70000,7 @@ const unsubTelemetry = telemetryStore.subscribe(
 selectedConversationId: st.selectedConversationId,
 hostRouteConversationId: st.hostRouteConversationId,
 syncState: st.syncState,
+offline: isStandaloneOffline(st),
 telemetry: st.telemetry,
 }),
 (slice)=>{
@@ -68860,8 +70051,9 @@ mode: 'overview',
 isVisibleFn:()=> getVisibleMonitorView()=== 'overview',
 initialModuleKeys: DEFAULT_CLIENT_OVERVIEW_MODULES,
 });
+const skeleton = OverviewSkeleton();
 const viewScrollbar = CustomScrollbar({
-contentEl: overviewInner,
+contentEl: h('div',{},[skeleton.el,overviewInner]),
 className: 'view-pane',
 });
 let latestData = null;
@@ -68902,6 +70094,10 @@ const unsubTelemetry = telemetryStore.subscribe(
 (st)=>({telemetry: st.telemetry,minuteTick: st.minuteTick}),
 ({telemetry: data})=>{
 latestData = data;
+const loading = data === null;
+patchAttr(skeleton.el,'hidden',!loading);
+patchAttr(overviewInner,'hidden',loading);
+if(loading)viewScrollbar.refresh();
 if(getVisibleMonitorView()!== 'overview'){
 const stillRunning =
 (Array.isArray(data?.runningConversations)&& data.runningConversations.length > 0)||
@@ -68948,23 +70144,9 @@ const unsubI18n = i18nStore.subscribe(
 ()=>{
 if(getVisibleMonitorView()!== 'overview'){
 isDirty = true;
-
-if(!latestData){
-widgetHost.update({
-moduleKeys: DEFAULT_CLIENT_OVERVIEW_MODULES,
-data: null,
-});
-}
 return;
 }
-if(latestData){
 renderData(latestData);
-} else{
-widgetHost.update({
-moduleKeys: DEFAULT_CLIENT_OVERVIEW_MODULES,
-data: null,
-});
-}
 }
 );
 onCleanup(()=>{
@@ -68972,6 +70154,7 @@ stopCountdownTicker();
 unsubTelemetry();
 unsubView();
 unsubI18n();
+skeleton.destroy();
 widgetHost.destroy();
 viewScrollbar.destroy();
 });
@@ -69538,7 +70721,7 @@ className: 'text-muted text-mono cons-hover-hint',
 text: t('cons.hoverModelsHint'),
 });
 const sourcesListEl = h('div',{className: 'cons-item-list'});
-const sourcesPanel = h('section',{className: 'panel'},[
+const sourcesPanel = h('section',{className: 'panel cons-sources-panel'},[
 h('div',{className: 'panel-header'},[
 sourcesTitleSpan,
 sourcesHoverHint,
@@ -69782,7 +70965,7 @@ hideBreakdownPopover();
 },
 monthlyCols.map((c)=> c.el)
 );
-const monthlyPanel = h('section',{className: 'panel'},[
+const monthlyPanel = h('section',{className: 'panel cons-monthly-panel'},[
 h('div',{className: 'panel-header'},[
 h('span',{className: 'panel-title'},[
 monthlyTitleSpan,
@@ -69947,11 +71130,7 @@ let draftStartMs = telemetryStore.getState().customStartMs;
 let draftEndMs = telemetryStore.getState().customEndMs;
 let hasUncommittedCustomDraft = false;
 let hasCommittedCustomRange = false;
-const timeFilterSwitch = SegmentedControl({
-ariaLabel: t('cons.rangeAria'),
-modelValue: telemetryStore.getState().selectedTimeRange,
-options: getConsumptionTimeRangeOptions(),
-onUpdateModelValue:(nextRange)=>{
+function handleTimeRangeChange(nextRange){
 if(nextRange === 'custom'){
 const st = telemetryStore.getState();
 if(!hasCommittedCustomRange && st.selectedTimeRange !== 'custom'){
@@ -69974,7 +71153,21 @@ syncRangePickers();
 hasUncommittedCustomDraft = false;
 }
 selectConsumptionTimeRange(nextRange);
-},
+}
+const timeFilterSwitch = SegmentedControl({
+ariaLabel: t('cons.rangeAria'),
+modelValue: telemetryStore.getState().selectedTimeRange,
+options: getConsumptionTimeRangeOptions(),
+onUpdateModelValue: handleTimeRangeChange,
+});
+
+const timeRangeSelect = CustomSelect({
+className: 'cons-range-select',
+menuMaxHeight: 300,
+ariaLabel: t('cons.rangeAria'),
+modelValue: telemetryStore.getState().selectedTimeRange,
+options: getConsumptionTimeRangeOptions(),
+onUpdateModelValue: handleTimeRangeChange,
 });
 const startPicker = CustomDateTimePicker({
 modelValue: draftStartMs,
@@ -70178,9 +71371,10 @@ h('div',{className: 'cons-baseline'},[outputMainTokens,outputSharePct]),
 ]),
 ]),
 ]);
-const overviewPanel = h('section',{className: 'panel'},[
+const overviewPanel = h('section',{className: 'panel cons-summary-panel'},[
 h('div',{className: 'panel-header cons-overview-head'},[
 h('span',{className: 'panel-title cons-overview-title'},[
+timeRangeSelect.el,
 dateSpanBadge,
 cyclePoolSelect.el,
 ]),
@@ -70236,7 +71430,7 @@ drillDownToTimeRange(slot.startMs,slot.endMs);
 }
 },
 });
-const trendPanel = h('section',{className: 'panel'},[
+const trendPanel = h('section',{className: 'panel cons-trend-panel'},[
 h('div',{className: 'panel-header cons-trend-head'},[
 h('span',{className: 'panel-title'},[
 trendTitleSpan,
@@ -70275,18 +71469,19 @@ conversationRows: breakdown.conversationRows,
 const rankingPanel = ranking.el;
 const consumptionViewModel = createConsumptionViewModel();
 const safetyMonitorCard = SafetyMonitorCard();
+
 const scrollInner = h(
 'div',
 {
 className: 'cons-content-stack',
 },
 [
-overviewPanel,
-trendPanel,
+h('div',{className: 'cons-stack-col is-main'},[overviewPanel,trendPanel,sourcesPanel]),
+h('div',{className: 'cons-stack-col is-side'},[
 rankingPanel,
-sourcesPanel,
 monthlyPanel,
 safetyMonitorCard.el,
+]),
 ]
 );
 const viewScrollbar = CustomScrollbar({
@@ -70323,6 +71518,7 @@ safetyRange: null,
 }
 
 timeFilterSwitch.setValue(slice.range);
+timeRangeSelect.setProps({modelValue: slice.range});
 patchAttr(customRangeBar,'hidden',slice.range !== 'custom');
 if(!hasUncommittedCustomDraft){
 draftStartMs = slice.customStartMs;
@@ -70621,6 +71817,10 @@ timeFilterSwitch.setProps({
 ariaLabel: t('cons.rangeAria'),
 options: getConsumptionTimeRangeOptions(),
 });
+timeRangeSelect.setProps({
+ariaLabel: t('cons.rangeAria'),
+options: getConsumptionTimeRangeOptions(),
+});
 cyclePoolSelect.setProps({ariaLabel: t('cons.cyclePoolAria')});
 patchText(applyCustomBtnLabel,t('cons.applyFilter'));
 patchText(rangeToSpan,t('cons.rangeTo'));
@@ -70674,6 +71874,7 @@ cyclePoolSelect.destroy();
 heatmapModeSwitch.destroy();
 trendChart.destroy?.();
 timeFilterSwitch.destroy();
+timeRangeSelect.destroy();
 startPicker.destroy();
 endPicker.destroy();
 safetyMonitorCard.destroy();
@@ -70683,6 +71884,7 @@ return{
 el: rootEl,
 refs:{
 timeFilterSwitch,
+timeRangeSelect,
 cyclePoolSelect,
 heatmapModeSwitch,
 trendChart,
@@ -70949,6 +72151,222 @@ return valid;
 return { mergeSelectedAgentUnits, resolveDefaultActiveModelKey, normalizeMultiModelSelection };
 })();
 
+// --- src/features/steps/StepsSessionCards.js ---
+const { summarizeSessionSteps, combineModelSpeeds, findLatestStepByAnomalyKind, createSessionSumsCard, createSessionAnomalyCard } = (() => {
+function nonNeg(v){
+const n = Number(v);
+return Number.isFinite(n)&& n > 0 ? n : 0;
+}
+function isDangerKind(kind){
+return kind === 'rate_limit' || kind === 'auth_or_model';
+}
+
+function summarizeSessionSteps(steps){
+let total = 0;
+let valid = 0;
+let outTokens = 0;
+let outSeconds = 0;
+let ttftSum = 0;
+let ttftCount = 0;
+let inputTokens = 0;
+let cacheTokens = 0;
+for(const st of Array.isArray(steps)? steps :[]){
+if(!st)continue;
+total += 1;
+inputTokens += nonNeg(st.inputTokens);
+cacheTokens += nonNeg(st.cacheReadTokens);
+if(st.isCompactionStep || st.isFailedAttemptStep)continue;
+valid += 1;
+const tps = Number(st.tokPerSec);
+const weight = nonNeg(st.outputTokens);
+if(tps > 0 && weight > 0){
+outTokens += weight;
+outSeconds += weight / tps;
+}
+const ttft = Number(st.ttftSec);
+if(st.ttftSec != null && Number.isFinite(ttft)&& ttft >= 0){
+ttftSum += ttft;
+ttftCount += 1;
+}
+}
+const promptTokens = inputTokens + cacheTokens;
+return{
+steps: total,
+validSteps: valid,
+avgTokPerSec: outSeconds > 0 ? outTokens / outSeconds : null,
+avgTtftSec: ttftCount > 0 ? ttftSum / ttftCount : null,
+cacheHitPct: promptTokens > 0 ?(cacheTokens / promptTokens)* 100 : null,
+promptTokens,
+};
+}
+
+function combineModelSpeeds(models){
+const rated =(Array.isArray(models)? models :[]).filter((m)=> Number(m?.avgTokPerSec)> 0);
+if(rated.length === 0)return null;
+if(rated.length === 1)return Number(rated[0].avgTokPerSec);
+let tokens = 0;
+let seconds = 0;
+for(const m of rated){
+const w = nonNeg(m.thinkingTokens)+ nonNeg(m.responseTokens)|| nonNeg(m.calls);
+if(!(w > 0))continue;
+tokens += w;
+seconds += w / Number(m.avgTokPerSec);
+}
+return seconds > 0 ? tokens / seconds : null;
+}
+
+function findLatestStepByAnomalyKind(steps){
+const latest = new Map();
+for(const st of Array.isArray(steps)? steps :[]){
+const a = st?.anomaly;
+if(!a || !(Number(a.count)> 0))continue;
+const kinds = Object.entries(a.kinds ||{})
+.filter(([,n])=> Number(n)> 0)
+.map(([k])=> k);
+for(const kind of kinds.length > 0 ? kinds :[a.primaryKind || 'error']){
+latest.set(kind,st);
+}
+}
+return latest;
+}
+const SUM_STATS =[
+{key: 'steps',label: 'steps.sumSteps'},
+{key: 'tokens',label: 'steps.sumTokens'},
+{key: 'cost',label: 'steps.metricCost'},
+{key: 'speed',label: 'steps.sumSpeed'},
+{key: 'ttft',label: 'steps.sumTtft'},
+{key: 'cache',label: 'steps.sumCache'},
+];
+function createSessionSumsCard(){
+const stats = new Map();
+const cells = SUM_STATS.map(({key,label})=>{
+const labelEl = h('div',{className: 'sstep-sum-label',text: t(label)});
+const valueEl = h('strong',{className: 'sstep-sum-value text-mono'});
+const unitEl = h('small',{className: 'sstep-sum-unit'});
+stats.set(key,{label,labelEl,valueEl,unitEl});
+return h('div',{className: 'sstep-sum'},[
+labelEl,
+h('div',{className: 'sstep-sum-line'},[valueEl,unitEl]),
+]);
+});
+const el = h('section',{className: 'sstep-sums-card','aria-label': t('steps.sumAria')},cells);
+function setStat(key,value,unit = '',stage = null){
+const s = stats.get(key);
+patchText(s.valueEl,value);
+patchText(s.unitEl,unit);
+patchAttr(s.unitEl,'hidden',!unit);
+patchAttr(s.valueEl,'class',`sstep-sum-value text-mono ${stage?.toneClass || ''}`.trim());
+applyStageColorVars(s.valueEl,stage?.customHex);
+}
+
+function render(
+summary,
+{totalTokens = 0,costUsd = null,avgTokPerSec = null,displaySettings ={}} ={}
+){
+setStat(
+'steps',
+String(summary.steps),
+summary.validSteps !== summary.steps ? t('steps.sumValid',{n: summary.validSteps}): ''
+);
+setStat('tokens',formatTokens(totalTokens));
+setStat(
+'cost',
+formatUsd(costUsd,{precise: Number(costUsd)> 0 && Number(costUsd)< 0.1})
+);
+const speed = avgTokPerSec ?? summary.avgTokPerSec;
+setStat(
+'speed',
+formatSpeedMetric(speed,''),
+speed != null ? 'tok/s' : '',
+speed != null ? resolveMetricStageStyle('speed',speed,displaySettings): null
+);
+const ttft = summary.avgTtftSec;
+setStat('ttft',formatMetric(ttft ?? NaN),ttft != null ? 's' : '');
+const cache = summary.cacheHitPct;
+setStat(
+'cache',
+formatCachePct(cache),
+'',
+cache != null
+? resolveMetricStageStyle('cache',cache,displaySettings,{promptTokens: summary.promptTokens})
+: null
+);
+}
+function refreshLocale(){
+for(const s of stats.values())patchText(s.labelEl,t(s.label));
+patchAttr(el,'aria-label',t('steps.sumAria'));
+}
+return{el,render,refreshLocale};
+}
+function createSessionAnomalyCard({onPickKind} ={}){
+const titleEl = h('span',{className: 'sstep-card-title',text: t('steps.anomTitle')});
+const helpEl = h('span',{className: 'sstep-help',title: t('steps.anomHelp')},[
+createSvgIcon('help-circle',{size: 13}),
+]);
+const metaEl = h('span',{className: 'cons-badge text-mono'});
+const listEl = h('div',{className: 'sstep-anom-list'});
+const el = h('section',{className: 'sstep-card sstep-anom-card',hidden: true},[
+h('div',{className: 'sstep-card-head'},[
+h('div',{className: 'sstep-card-title-group'},[titleEl,helpEl]),
+metaEl,
+]),
+listEl,
+]);
+let lastSig = '';
+
+function render(kinds,{count = 0,steps = 0,latestByKind = new Map(),locale = ''} ={}){
+const has = kinds.length > 0;
+patchAttr(el,'hidden',!has);
+if(!has){
+lastSig = '';
+return;
+}
+const sig = `${locale}:${count}:${steps}:${kinds
+.map(([k,n])=> `${k}=${n}@${latestByKind.get(k)?.stepIndex ?? ''}`)
+.join(',')}`;
+if(sig === lastSig)return;
+lastSig = sig;
+patchText(metaEl,t('steps.anomMeta',{count,steps}));
+while(listEl.firstChild)listEl.removeChild(listEl.firstChild);
+for(const[kind,n]of kinds){
+const latest = latestByKind.get(kind);
+const refText = latest?.stepIndex != null ? `#${latest.stepIndex}` : '';
+listEl.appendChild(
+h(
+'button',
+{
+type: 'button',
+className: 'sstep-anom-row',
+title: t('steps.anomalyModelClickHint'),
+onClick:()=> onPickKind?.(kind),
+},
+[
+h('span',{
+className: `step-anomaly-tag smodel-anomaly-tag text-mono${isDangerKind(kind)? ' is-danger' : ''}`,
+text: formatAnomalyTagText(kind,n),
+}),
+h('span',{className: 'sstep-anom-kind',text: formatAnomalyKindLabel(kind)}),
+h('span',{
+className: 'sstep-anom-ref text-mono',
+text: refText,
+...(refText ?{title: t('steps.anomLatest',{n: latest.stepIndex})} :{}),
+}),
+createSvgIcon('chevron-right',{size: 14}),
+]
+)
+);
+}
+}
+function refreshLocale(){
+patchText(titleEl,t('steps.anomTitle'));
+patchAttr(helpEl,'title',t('steps.anomHelp'));
+lastSig = '';
+}
+return{el,render,refreshLocale,refs:{listEl,metaEl}};
+}
+return { summarizeSessionSteps, combineModelSpeeds, findLatestStepByAnomalyKind, createSessionSumsCard, createSessionAnomalyCard };
+})();
+
 // --- src/features/steps/StepsSummaryPanel.js ---
 const { createStepsSummaryPanel } = (() => {
 function getLineMetricSwitchOptions(){
@@ -71091,10 +72509,21 @@ modelsAnomalyStripEl,
 modelsEmptyEl,
 modelsListEl,
 ]);
+
+const sessionSumsCard = createSessionSumsCard();
+const sessionAnomalyCard = createSessionAnomalyCard({
+onPickKind:(kind)=>{
+hideAnomalyTip();
+onFilterSteps(['__all__'],kind);
+},
+});
 const modelsAnalyticsPane = h('div',{className: 'table-viewport models-analytics-pane'},[
-sessionLineCard,
-modelFitCard,
+h('div',{className: 'sstep-col is-main'},[sessionLineCard,modelFitCard]),
+h('div',{className: 'sstep-col is-side'},[
+sessionSumsCard.el,
 modelsSummarySection,
+sessionAnomalyCard.el,
+]),
 ]);
 const onModelsPaneScroll =()=> hideAnomalyTip();
 modelsAnalyticsPane.addEventListener('scroll',onModelsPaneScroll,{passive: true});
@@ -71293,11 +72722,24 @@ sumAnomalyByKind[k]=(sumAnomalyByKind[k]|| 0)+ v;
 }
 }
 }
-if(sumAnomalyCount > 0){
-patchAttr(modelsAnomalyStripEl,'hidden',false);
 const sortedKinds = Object.entries(sumAnomalyByKind)
 .filter(([,v])=> v > 0)
 .sort((a,b)=> b[1]- a[1]);
+const isAllUnpricedTotal = sumCalls > 0 && sumUnpriced >= sumCalls && !(sumCost > 0);
+sessionSumsCard.render(summarizeSessionSteps(chronoSteps),{
+totalTokens: sumTokens,
+costUsd: isAllUnpricedTotal ? null : sumCost,
+avgTokPerSec: combineModelSpeeds(displayModels),
+displaySettings,
+});
+sessionAnomalyCard.render(sumAnomalyCount > 0 ? sortedKinds :[],{
+count: sumAnomalyCount,
+steps: sumAnomalySteps,
+latestByKind: sumAnomalyCount > 0 ? findLatestStepByAnomalyKind(chronoSteps): new Map(),
+locale,
+});
+if(sumAnomalyCount > 0){
+patchAttr(modelsAnomalyStripEl,'hidden',false);
 const hasDangerKind = sortedKinds.some(
 ([kind])=> kind === 'rate_limit' || kind === 'auth_or_model'
 );
@@ -71647,6 +73089,8 @@ patchText(fitTitleEl,t('steps.fitTitle'));
 patchText(modelsSectionTitleEl,t('steps.modelsTitle'));
 patchText(modelsEmptyEl,t('steps.modelsEmpty'));
 lastAnomalyStripSig = '';
+sessionSumsCard.refreshLocale();
+sessionAnomalyCard.refreshLocale();
 lineMetricSwitch.setProps({
 modelValue: selectedLineMetric,
 options: getLineMetricSwitchOptions(),
@@ -71668,9 +73112,753 @@ fitModelSelect.destroy();
 fitMetricSwitch.destroy();
 modelsScroll.destroy();
 }
-return{render,syncConversation,refreshLocale,releasePin,suspendAutomaticPin,destroy,refs:{modelsScroll,modelsAnomalyStripEl,modelsListEl,lineModelSelect,lineMetricSwitch,fitModelSelect,fitMetricSwitch}};
+return{render,syncConversation,refreshLocale,releasePin,suspendAutomaticPin,destroy,refs:{modelsScroll,modelsAnomalyStripEl,modelsListEl,sessionSumsCard,sessionAnomalyCard,lineModelSelect,lineMetricSwitch,fitModelSelect,fitMetricSwitch}};
 }
 return { createStepsSummaryPanel };
+})();
+
+// --- src/features/steps/StepInspector.js ---
+const { resolveStepAgentBadge, buildStepInspectorTags, summarizeStepTurn, createStepInspector } = (() => {
+function setChildren(el,nodes){
+while(el.firstChild)el.removeChild(el.firstChild);
+for(const node of nodes)el.appendChild(node);
+}
+function finiteNum(v){
+const n = Number(v);
+return v != null && Number.isFinite(n)? n : null;
+}
+function pad2(n){
+return String(n).padStart(2,'0');
+}
+function formatClock(ms){
+if(!(Number(ms)> 0))return '';
+const d = new Date(Number(ms));
+return `${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`;
+}
+
+function resolveStepAgentBadge(st){
+const isMain = !st?.isSubagent;
+return{
+text: formatAgentBadgeText({
+agentKind:
+st?.agentKind ||(isMain ? 'main' : st?.isSideQuestion ? 'side_question' : 'subagent'),
+agentOrdinal:
+st?.agentOrdinal ||(st?.isSideQuestion ? st?.sideIndex || 0 : st?.agentIndex || 0),
+isMain,
+isSideQuestion: Boolean(st?.isSideQuestion),
+sideIndex: st?.sideIndex || 0,
+index: st?.agentIndex || 0,
+badgeText: st?.agentBadge,
+}),
+className: `agent-badge ${getAgentBadgeClass(st?.agentIndex || 0,isMain)}`,
+};
+}
+
+function buildStepInspectorTags(st,{showSafetyReview = false} ={}){
+const tags =[];
+if(!st)return tags;
+const anomaly = st.anomaly;
+if(anomaly && Number(anomaly.count)> 0){
+const kinds = Object.entries(anomaly.kinds ||{}).filter(([,n])=> Number(n)> 0);
+const list = kinds.length > 0 ? kinds :[[anomaly.primaryKind || 'error',anomaly.count]];
+for(const[kind,n]of list){
+tags.push({
+text: formatAnomalyTagText(kind,n),
+tone: kind === 'rate_limit' || kind === 'auth_or_model' ? 'danger' : 'warn',
+title: formatAnomalyKindLabel(kind),
+});
+}
+const delaySec = Number(anomaly.totalDelaySec || 0);
+if(delaySec > 0){
+tags.push({text: t('steps.anomalyDelayPart',{sec: delaySec}),tone: ''});
+}
+}
+if(st.isCompactionStep)tags.push({text: t('steps.inspTagCompaction'),tone: 'accent'});
+if(st.isFailedAttemptStep)tags.push({text: t('steps.inspTagFailed'),tone: 'danger'});
+if(st.isReverted){
+tags.push({text: t('steps.inspTagReverted'),tone: '',title: t('steps.revertedDetailHint')});
+}
+if(hasStepSafetyReview(st,showSafetyReview)){
+tags.push({text: t('steps.inspTagSafety'),tone: '',title: t('steps.safetyInlineLabel')});
+}
+return tags;
+}
+
+function summarizeStepTurn(allSteps,st){
+const turn = finiteNum(st?.rootTurnIndex ?? st?.turnIndex);
+if(turn === null || !Array.isArray(allSteps))return null;
+let steps = 0;
+let costUsd = 0;
+const agents = new Map();
+for(const s of allSteps){
+if(!s)continue;
+if(finiteNum(s.rootTurnIndex ?? s.turnIndex)!== turn)continue;
+
+if(Boolean(s.isReverted)!== Boolean(st?.isReverted))continue;
+steps += 1;
+costUsd += Math.max(0,Number(s.costUsd || 0));
+const key = s.agentId || 'main';
+const prev = agents.get(key);
+if(prev)prev.count += 1;
+else agents.set(key,{step: s,count: 1});
+}
+if(steps === 0)return null;
+return{turn,steps,costUsd,agents:[...agents.values()]};
+}
+function createSegSection(titleText){
+const titleEl = h('span',{text: titleText});
+const sumEl = h('span',{className: 'step-insp-sum text-mono'});
+const barEl = h('div',{className: 'step-insp-bar',role: 'img'});
+const legendEl = h('div',{className: 'step-insp-legend'});
+const el = h('section',{className: 'step-insp-sec'},[
+h('div',{className: 'step-insp-sh'},[titleEl,sumEl]),
+barEl,
+legendEl,
+]);
+return{el,titleEl,sumEl,barEl,legendEl};
+}
+
+function patchSegSection(sec,items,sumText,ariaLabel){
+patchText(sec.sumEl,sumText);
+const total = items.reduce((acc,it)=> acc + Math.max(0,Number(it.value)|| 0),0);
+setChildren(
+sec.barEl,
+items
+.filter((it)=> Number(it.value)> 0 && total > 0)
+.map((it)=>{
+const seg = h('i',{className: 'step-insp-seg'});
+patchStyleVar(seg,'--seg-w',`${((Number(it.value)/ total)* 100).toFixed(2)}%`);
+patchStyleVar(seg,'--seg-c',it.color);
+return seg;
+})
+);
+patchAttr(sec.barEl,'aria-label',ariaLabel || null);
+setChildren(
+sec.legendEl,
+items.map((it)=>{
+const dot = h('span',{className: 'step-insp-dot'});
+patchStyleVar(dot,'--seg-c',it.color);
+return h('div',{className: 'step-insp-leg'},[
+dot,
+h('span',{className: 'step-insp-leg-label',text: it.label}),
+h('strong',{className: 'step-insp-leg-val text-mono',text: it.text}),
+]);
+})
+);
+}
+function createStepInspector({onNavigate} ={}){
+const noEl = h('strong',{className: 'step-insp-no text-mono'});
+const badgeEl = h('span',{className: 'agent-badge'});
+const prevBtn = h(
+'button',
+{
+type: 'button',
+className: 'icon-btn step-insp-nav-btn',
+onClick:()=> onNavigate?.(-1),
+},
+[createSvgIcon('chevron-left',{size: 15})]
+);
+const nextBtn = h(
+'button',
+{
+type: 'button',
+className: 'icon-btn step-insp-nav-btn',
+onClick:()=> onNavigate?.(1),
+},
+[createSvgIcon('chevron-right',{size: 15})]
+);
+const headEl = h('div',{className: 'step-insp-head'},[
+noEl,
+badgeEl,
+h('span',{className: 'step-insp-nav'},[prevBtn,nextBtn]),
+]);
+const subTextEl = h('span',{className: 'step-insp-sub-text'});
+const promptHelpEl = h('span',{className: 'step-insp-help'},[
+createSvgIcon('help-circle',{size: 13}),
+]);
+const subEl = h('div',{className: 'step-insp-sub'},[subTextEl,promptHelpEl]);
+const tagsEl = h('div',{className: 'step-insp-tags'});
+const timingSec = createSegSection(t('steps.inspTiming'));
+const kpiTtftVal = h('strong',{className: 'text-mono'});
+const kpiThinkVal = h('strong',{className: 'text-mono'});
+const kpiSpeedVal = h('strong',{className: 'text-mono'});
+const kpiTtftLabel = h('span',{text: t('steps.metricTtft')});
+const kpiThinkLabel = h('span',{text: t('steps.inspThinkTime')});
+const kpiSpeedLabel = h('span',{text: t('stepCol.tps.th')});
+const kpisEl = h('div',{className: 'step-insp-kpis'},[
+h('div',{},[kpiTtftLabel,kpiTtftVal]),
+h('div',{},[kpiThinkLabel,kpiThinkVal]),
+h('div',{},[kpiSpeedLabel,kpiSpeedVal]),
+]);
+timingSec.el.appendChild(kpisEl);
+const tokenSec = createSegSection(t('steps.inspTokens'));
+const costSec = createSegSection(t('steps.metricCost'));
+const eventsTitleEl = h('span',{text: t('steps.inspEvents')});
+const eventsCountEl = h('span',{className: 'step-insp-sum text-mono'});
+const eventsListEl = h('div',{className: 'step-insp-events'});
+const eventsSecEl = h('section',{className: 'step-insp-sec'},[
+h('div',{className: 'step-insp-sh'},[eventsTitleEl,eventsCountEl]),
+eventsListEl,
+]);
+const turnTitleEl = h('span');
+const turnSumEl = h('span',{className: 'step-insp-sum text-mono'});
+const turnAgentsEl = h('div',{className: 'step-insp-turn'});
+const turnSecEl = h('section',{className: 'step-insp-sec'},[
+h('div',{className: 'step-insp-sh'},[turnTitleEl,turnSumEl]),
+turnAgentsEl,
+]);
+const emptyEl = h('div',{className: 'step-insp-empty',text: t('steps.inspEmpty')});
+const bodyEl = h('div',{className: 'step-insp-body'},[
+headEl,
+subEl,
+tagsEl,
+timingSec.el,
+tokenSec.el,
+costSec.el,
+eventsSecEl,
+turnSecEl,
+]);
+const contentEl = h('div',{className: 'step-insp-content'},[bodyEl,emptyEl]);
+const scroll = CustomScrollbar({contentEl,className: 'step-insp-scroll'});
+const el = h('aside',{className: 'panel step-inspector','aria-label': t('steps.inspAria')},[
+scroll.el,
+]);
+function render(st,ctx ={}){
+renderStep(st,ctx);
+scroll.refresh();
+}
+function renderStep(st,ctx){
+const has = Boolean(st);
+patchAttr(bodyEl,'hidden',!has);
+patchAttr(emptyEl,'hidden',has);
+if(!has)return;
+const{
+prevStep = null,
+nextStep = null,
+allSteps =[],
+displaySettings ={},
+showSafetyReview = false,
+isRunning = false,
+} = ctx;
+patchText(noEl,`#${st.stepIndex ?? '—'}`);
+const badge = resolveStepAgentBadge(st);
+patchText(badgeEl,badge.text);
+patchAttr(badgeEl,'class',badge.className);
+const navTitle =(key,step)=>
+step ? `${t(key)} #${step.stepIndex ?? '—'}` : t(key);
+patchAttr(prevBtn,'disabled',!prevStep);
+patchAttr(nextBtn,'disabled',!nextStep);
+patchAttr(prevBtn,'aria-label',navTitle('steps.inspPrev',prevStep));
+patchAttr(prevBtn,'title',navTitle('steps.inspPrev',prevStep));
+patchAttr(nextBtn,'aria-label',navTitle('steps.inspNext',nextStep));
+patchAttr(nextBtn,'title',navTitle('steps.inspNext',nextStep));
+const model = resolveModelDisplayInfo(st,displaySettings,{fallback: ''});
+const turnNo = finiteNum(st.rootTurnIndex ?? st.turnIndex);
+const subParts =[
+model.text || '',
+formatClock(st.createdAtMs),
+turnNo !== null ? t('steps.inspTurn',{n: turnNo}): '',
+].filter(Boolean);
+patchText(subTextEl,subParts.join(' · '));
+patchAttr(subTextEl,'title',model.title && model.title !== model.text ? model.title : null);
+const prompt = String(st.turnPromptClean || st.turnPrompt || '').trim();
+patchAttr(promptHelpEl,'hidden',!prompt);
+patchAttr(promptHelpEl,'title',prompt || null);
+const tags = buildStepInspectorTags(st,{showSafetyReview});
+patchAttr(tagsEl,'hidden',tags.length === 0);
+setChildren(tagsEl,[
+...tags.map((tag)=>
+h('span',{
+className: `step-insp-tag${tag.tone ? ` is-${tag.tone}` : ''}`,
+text: tag.text,
+...(tag.title ?{title: tag.title} :{}),
+})
+),
+]);
+
+const wf = computeStepTimingWaterfall(st);
+patchAttr(timingSec.el,'hidden',!wf);
+if(wf){
+const items =[
+{label: t('steps.inspTtftWait'),value: wf.ttftSec,color: 'color-mix(in srgb, var(--accent-primary) 45%, transparent)',text: formatTimingDetailSec(wf.ttftSec)},
+{label: t('steps.timingStreamLabel'),value: wf.streamSec,color: 'var(--accent-primary)',text: formatTimingDetailSec(wf.streamSec)},
+{label: t('steps.inspOtherTime'),value: wf.otherSec,color: 'var(--text-muted)',text: formatTimingDetailSec(wf.otherSec)},
+];
+patchSegSection(timingSec,items,t('steps.timingTotalSub',{sec: formatTimingDetailSec(wf.totalSec)}),t('steps.inspTiming'));
+}
+const ttft = finiteNum(st.ttftSec ?? st.nativeTtftSec);
+const think = finiteNum(st.thinkingDurationSec);
+patchText(kpiTtftVal,ttft !== null ? formatTimingDetailSec(ttft): '—');
+patchText(kpiThinkVal,think !== null ? formatTimingDetailSec(think): '—');
+patchText(kpiSpeedVal,formatSpeedMetric(st.tokPerSec,' tok/s'));
+const speedStage = resolveMetricStageStyle('speed',st.tokPerSec,displaySettings);
+patchAttr(kpiSpeedVal,'class',`text-mono ${speedStage?.toneClass || ''}`.trim());
+applyStageColorVars(kpiSpeedVal,speedStage?.customHex);
+
+const input = Math.max(0,Number(st.inputTokens || 0));
+const cache = Math.max(0,Number(st.cacheReadTokens || 0));
+const output = Math.max(0,Number(st.outputTokens || 0));
+const thinking = Math.max(0,Number(st.thinkingTokens || 0));
+const reply = Math.max(0,Number(st.responseTokens || 0));
+const outItems =
+thinking + reply > 0
+?[
+{label: t('steps.tokSeg.think.th'),value: thinking,color: 'var(--ctx-thinking)',text: formatTokensPrecise(thinking)},
+{label: t('steps.tokSeg.reply.th'),value: reply,color: 'var(--ctx-output)',text: formatTokensPrecise(reply)},
+]
+:[{label: t('cons.legOutput'),value: output,color: 'var(--ctx-output)',text: formatTokensPrecise(output)}];
+const tokTotal = input + cache + output;
+patchAttr(tokenSec.el,'hidden',!(tokTotal > 0));
+if(tokTotal > 0){
+const cachePct = finiteNum(st.cacheHitPct);
+const tokSum =
+cachePct !== null
+? `${formatTokensPrecise(tokTotal)} · ${t('steps.metricCache')} ${cachePct}%`
+: formatTokensPrecise(tokTotal);
+patchSegSection(
+tokenSec,
+[
+{label: t('cons.newInput'),value: input,color: 'var(--ctx-input)',text: formatTokensPrecise(input)},
+{label: t('cons.legCache'),value: cache,color: 'var(--ctx-cached)',text: formatTokensPrecise(cache)},
+...outItems,
+],
+tokSum,
+t('steps.inspTokens')
+);
+}
+
+const cost = finiteNum(st.costUsd);
+patchAttr(costSec.el,'hidden',cost === null);
+if(cost !== null){
+const parts =[
+{label: t('cons.newInput'),value: st.inCostUsd,color: 'var(--ctx-input)'},
+{label: t('cons.cacheRead'),value: st.cacheCostUsd,color: 'var(--ctx-cached)'},
+{label: t('cons.legOutput'),value: st.outCostUsd,color: 'var(--ctx-output)'},
+].filter((p)=> finiteNum(p.value)!== null);
+patchSegSection(
+costSec,
+parts.map((p)=>({...p,text: formatUsd(Number(p.value),{precise: true})})),
+formatUsd(cost,{precise: true}),
+t('steps.metricCost')
+);
+}
+
+const events = Array.isArray(st.anomaly?.events)? st.anomaly.events :[];
+patchAttr(eventsSecEl,'hidden',events.length === 0);
+patchText(eventsCountEl,String(events.length));
+setChildren(eventsListEl,[
+...events.map((ev,idx)=>{
+const kindText = formatAnomalyTagText(ev.kind,1);
+const parts =[`#${ev.attempt || idx + 1}`];
+if(Number(ev.delaySec)> 0)parts.push(t('steps.anomalyDelayPart',{sec: ev.delaySec}));
+if(ev.terminal)parts.push(t('steps.anomalyTerminalTag'));
+const msg = String(ev.message || '').trim()|| formatAnomalyKindLabel(ev.kind);
+const danger = Boolean(ev.terminal || ev.kind === 'rate_limit' || ev.kind === 'auth_or_model');
+return h('div',{className: 'step-insp-event'},[
+h('span',{className: 'step-insp-event-at text-mono',text: parts.join(' · ')}),
+h('span',{className: `step-insp-tag ${danger ? 'is-danger' : 'is-warn'}`,text: kindText}),
+h('span',{className: 'step-insp-event-msg',text: msg,title: msg}),
+]);
+}),
+]);
+
+const turn = summarizeStepTurn(allSteps,st);
+patchAttr(turnSecEl,'hidden',!turn);
+if(turn){
+patchText(turnTitleEl,t('steps.inspTurn',{n: turn.turn}));
+patchText(
+turnSumEl,
+t('steps.inspTurnSum',{steps: turn.steps,cost: formatUsd(turn.costUsd)})
+);
+const isLive = Boolean(isRunning &&(st.isRootLatestTurn ?? st.isLatestTurn));
+setChildren(turnAgentsEl,[
+...turn.agents.flatMap(({step,count})=>{
+const b = resolveStepAgentBadge(step);
+return[
+h('span',{className: 'step-insp-turn-agent'},[
+h('span',{className: b.className,text: b.text}),
+h('span',{className: 'text-mono',text: String(count)}),
+]),
+];
+}),
+h('span',{
+className: `step-insp-tag step-insp-turn-state${isLive ? ' is-accent' : ''}`,
+text: isLive ? t('steps.inspTurnRunning'): t('live.done'),
+}),
+]);
+}
+}
+function refreshLocale(){
+patchAttr(el,'aria-label',t('steps.inspAria'));
+patchText(timingSec.titleEl,t('steps.inspTiming'));
+patchText(tokenSec.titleEl,t('steps.inspTokens'));
+patchText(costSec.titleEl,t('steps.metricCost'));
+patchText(eventsTitleEl,t('steps.inspEvents'));
+patchText(kpiTtftLabel,t('steps.metricTtft'));
+patchText(kpiThinkLabel,t('steps.inspThinkTime'));
+patchText(kpiSpeedLabel,t('stepCol.tps.th'));
+patchText(emptyEl,t('steps.inspEmpty'));
+}
+function setHidden(hidden){
+patchAttr(el,'hidden',Boolean(hidden));
+if(!hidden)scroll.refresh();
+}
+function destroy(){
+scroll.destroy();
+}
+return{
+el,
+render,
+refreshLocale,
+setHidden,
+destroy,
+refs:{prevBtn,nextBtn,noEl,tagsEl,bodyEl,emptyEl,contentEl},
+};
+}
+return { resolveStepAgentBadge, buildStepInspectorTags, summarizeStepTurn, createStepInspector };
+})();
+
+// --- src/features/steps/StepCardList.js ---
+const { groupStepsByTurn, pickVisibleTurnSteps, createStepCardList } = (() => {
+const SHOW_ALL_UP_TO = 4;
+const COLLAPSED_LIMIT = 3;
+function turnOf(st){
+const n = Number(st?.rootTurnIndex ?? st?.turnIndex);
+return st &&(st.rootTurnIndex ?? st.turnIndex)!= null && Number.isFinite(n)? n : null;
+}
+function byNewest(a,b){
+return(
+Number(b?.createdAtMs || 0)- Number(a?.createdAtMs || 0)||
+Number(b?.stepIndex || 0)- Number(a?.stepIndex || 0)
+);
+}
+
+function turnGroupKey(st,turn = turnOf(st)){
+return `${st?.isReverted ? 'rev:' : ''}${turn === null ? 'turn:none' : `turn:${turn}`}`;
+}
+
+function groupStepsByTurn(steps){
+const groups = new Map();
+for(const st of Array.isArray(steps)? steps :[]){
+if(!st)continue;
+const turn = turnOf(st);
+const key = turnGroupKey(st,turn);
+let g = groups.get(key);
+if(!g){
+g ={key,turn,reverted: Boolean(st.isReverted),steps:[]};
+groups.set(key,g);
+}
+g.steps.push(st);
+}
+const list =[...groups.values()];
+for(const g of list)g.steps.sort(byNewest);
+list.sort((a,b)=> byNewest(a.steps[0],b.steps[0]));
+return list;
+}
+function isNotableStep(st){
+return Boolean(
+(st?.anomaly && Number(st.anomaly.count)> 0)|| st?.isCompactionStep || st?.isFailedAttemptStep
+);
+}
+
+function pickVisibleTurnSteps(groupSteps,{expanded = false} ={}){
+if(expanded || groupSteps.length <= SHOW_ALL_UP_TO){
+return{visible: groupSteps,hiddenCount: 0};
+}
+const keep = new Set([groupSteps[0]]);
+for(const st of groupSteps){
+if(keep.size >= COLLAPSED_LIMIT)break;
+if(isNotableStep(st))keep.add(st);
+}
+const visible = groupSteps.filter((st)=> keep.has(st));
+return{visible,hiddenCount: groupSteps.length - visible.length};
+}
+function createCard(onOpen){
+const badgeEl = h('span',{className: 'agent-badge'});
+const noEl = h('strong',{className: 'step-card-no text-mono'});
+const modelEl = h('span',{className: 'step-card-model'});
+const inferredEl = h('span',{className: 'step-model-inferred',hidden: true});
+const tagsEl = h('span',{className: 'step-card-tags'});
+const costEl = h('strong',{className: 'step-card-cost text-mono'});
+const speedEl = h('span',{className: 'step-card-speed text-mono'});
+const ttftEl = h('span',{className: 'text-mono'});
+const cacheLabelEl = h('span');
+const cacheValEl = h('span',{className: 'text-mono'});
+const tokEl = h('span',{className: 'step-card-tok text-mono'});
+const el = h(
+'div',
+{
+className: 'step-card',
+role: 'button',
+tabindex: '0',
+},
+[
+h('div',{className: 'step-card-l1'},[badgeEl,noEl,modelEl,inferredEl,tagsEl,costEl]),
+h('div',{className: 'step-card-l2'},[
+speedEl,
+h('span',{className: 'step-card-sep',text: '·'}),
+ttftEl,
+h('span',{className: 'step-card-sep step-card-cache-sep',text: '·'}),
+h('span',{className: 'step-card-cache'},[cacheLabelEl,cacheValEl]),
+tokEl,
+]),
+]
+);
+const refs ={el,badgeEl,noEl,modelEl,inferredEl,tagsEl,costEl,speedEl,ttftEl,cacheLabelEl,cacheValEl,tokEl,key: ''};
+el.addEventListener('click',()=> onOpen?.(refs.key));
+el.addEventListener('keydown',(ev)=>{
+if(ev?.key === 'Enter' || ev?.key === ' '){
+ev.preventDefault?.();
+onOpen?.(refs.key);
+}
+});
+return refs;
+}
+function cardSig(st,ctx){
+const a = st.anomaly;
+return[
+ctx.locale,
+ctx.cascadeId || '',
+ctx.displaySig || '',
+ctx.showAgentBadge ? 1 : 0,
+st.stepIndex,
+st.agentId || '',
+st.agentBadge || '',
+st.modelShort || st.modelLabel || '',
+st.modelSource || '',
+st.tokPerSec ?? '',
+st.ttftSec ?? '',
+st.cacheHitPct ?? '',
+st.costUsd ?? '',
+st.contextTokens ?? '',
+st.outputTokens ?? '',
+st.thinkingTokens ?? '',
+st.responseTokens ?? '',
+st.isFailedAttemptStep ? 'F' : '',
+st.isCompactionStep ? 'C' : '',
+st.isReverted ? 'R' : '',
+a ? `${a.count}:${Object.entries(a.kinds ||{}).join(';')}:${a.totalDelaySec || 0}` : '',
+].join('|');
+}
+function updateCard(refs,st,ctx){
+refs.key = getStepSelectionKey(st,ctx.cascadeId);
+const failed = Boolean(st.isFailedAttemptStep);
+const badge = resolveStepAgentBadge(st);
+patchAttr(refs.badgeEl,'hidden',!ctx.showAgentBadge);
+patchText(refs.badgeEl,badge.text);
+patchAttr(refs.badgeEl,'class',badge.className);
+patchText(refs.noEl,`#${st.stepIndex ?? '—'}`);
+const model = resolveModelDisplayInfo(st,ctx.displaySettings,{fallback: '—'});
+
+patchText(refs.modelEl,model.baseText || model.text);
+patchAttr(refs.modelEl,'title',model.title && model.title !== model.text ? model.title : null);
+const inferred = st?.modelSource === 'inferred_compaction';
+patchAttr(refs.inferredEl,'hidden',!inferred);
+if(inferred){
+patchText(refs.inferredEl,t('steps.modelInferred'));
+patchAttr(refs.inferredEl,'title',t('steps.modelInferredTip'));
+}
+const tags = buildStepInspectorTags(st).filter((tag)=> tag.tone);
+while(refs.tagsEl.firstChild)refs.tagsEl.removeChild(refs.tagsEl.firstChild);
+for(const tag of tags.slice(0,2)){
+refs.tagsEl.appendChild(
+h('span',{className: `step-insp-tag is-${tag.tone}`,text: tag.text,...(tag.title ?{title: tag.title} :{})})
+);
+}
+patchAttr(refs.tagsEl,'hidden',tags.length === 0);
+const cost = Number(st.costUsd);
+patchText(refs.costEl,st.costUsd != null && Number.isFinite(cost)? formatUsd(cost,{precise: true}): '—');
+const speedStage = failed ? null : resolveMetricStageStyle('speed',st.tokPerSec,ctx.displaySettings);
+patchText(
+refs.speedEl,
+failed || !(Number(st.tokPerSec)> 0)
+? `${t('stepCol.tps.th')} —`
+: formatSpeedMetric(Number(st.tokPerSec))
+);
+patchAttr(refs.speedEl,'class',`step-card-speed text-mono ${speedStage?.toneClass || ''}`.trim());
+applyStageColorVars(refs.speedEl,speedStage?.customHex);
+const ttft = Number(st.ttftSec);
+patchText(
+refs.ttftEl,
+`${t('steps.metricTtft')} ${!failed && st.ttftSec != null && Number.isFinite(ttft)? formatMetric(ttft,'s'): '—'}`
+);
+const parts = resolveStepTokenParts(st);
+const cachePct = Number(st.cacheHitPct);
+const hasCache = !failed && st.cacheHitPct != null && Number.isFinite(cachePct);
+const cacheStage = hasCache
+? resolveMetricStageStyle('cache',cachePct,ctx.displaySettings,{promptTokens: parts.inTok + parts.cacheTok})
+: null;
+patchText(refs.cacheLabelEl,`${t('steps.metricCache')} `);
+patchText(refs.cacheValEl,hasCache ? formatCachePct(cachePct): '—');
+patchAttr(refs.cacheValEl,'class',`text-mono ${cacheStage?.toneClass || ''}`.trim());
+applyStageColorVars(refs.cacheValEl,cacheStage?.customHex);
+patchText(
+refs.tokEl,
+failed
+? 'Token —'
+: `${formatTokens(parts.ctxTok)} / ${formatTokens(parts.thinkTok)} / ${formatTokens(parts.respTok)}`
+);
+patchAttr(refs.el,'class',`step-card${failed || st.isReverted ? ' is-muted' : ''}`);
+patchAttr(refs.el,'data-row-key',refs.key);
+}
+function createStepCardList({onOpenStep,onLayoutChange} ={}){
+const expandedTurns = new Set();
+
+let turnSumSrc = null;
+let turnSums = new Map();
+function getTurnSummaries(allSteps){
+if(allSteps === turnSumSrc)return turnSums;
+turnSumSrc = allSteps;
+turnSums = new Map();
+for(const s of Array.isArray(allSteps)? allSteps :[]){
+if(!s)continue;
+const turn = turnOf(s);
+if(turn === null)continue;
+const key = turnGroupKey(s,turn);
+let agg = turnSums.get(key);
+if(!agg){
+agg ={steps: 0,costUsd: 0};
+turnSums.set(key,agg);
+}
+agg.steps += 1;
+agg.costUsd += Math.max(0,Number(s.costUsd || 0));
+}
+return turnSums;
+}
+const listEl = h('div',{className: 'step-card-list'});
+const emptyEl = h('div',{className: 'smodel-empty text-muted',hidden: true});
+const el = h('div',{className: 'step-card-pane'},[listEl,emptyEl]);
+let lastArgs = null;
+function createGroup(){
+const titleEl = h('strong',{className: 'step-card-gtitle'});
+const stateEl = h('span',{className: 'step-insp-tag'});
+const helpEl = h('span',{className: 'step-insp-help'},[createSvgIcon('help-circle',{size: 13})]);
+const metaEl = h('span',{className: 'step-card-gmeta text-mono'});
+const headEl = h('div',{className: 'step-card-ghead'},[titleEl,stateEl,helpEl,metaEl]);
+const itemsEl = h('div',{className: 'step-card-items'});
+const moreLabelEl = h('span');
+const moreIconEl = h('span',{className: 'step-card-more-icon'},[createSvgIcon('chevron-down',{size: 13})]);
+const groupRef ={key: ''};
+const moreBtn = h(
+'button',
+{
+type: 'button',
+className: 'btn-ghost-sm step-card-more',
+onClick:()=>{
+if(expandedTurns.has(groupRef.key))expandedTurns.delete(groupRef.key);
+else expandedTurns.add(groupRef.key);
+if(lastArgs)render(...lastArgs);
+onLayoutChange?.();
+},
+},
+[moreLabelEl,moreIconEl]
+);
+const el = h('section',{className: 'step-card-group'},[headEl,itemsEl,moreBtn]);
+return{el,refs:{groupRef,headEl,titleEl,stateEl,helpEl,metaEl,itemsEl,moreBtn,moreLabelEl,moreIconEl}};
+}
+function render(tableSteps,rawCtx ={}){
+lastArgs =[tableSteps,rawCtx];
+
+const ctx ={...rawCtx,displaySig: JSON.stringify(rawCtx.displaySettings ||{})};
+const groups = groupStepsByTurn(tableSteps);
+patchAttr(emptyEl,'hidden',groups.length > 0);
+patchText(emptyEl,t('steps.modelsEmpty'));
+const sums = getTurnSummaries(ctx.allSteps || tableSteps);
+const items = groups.map((g)=>{
+const expanded = expandedTurns.has(g.key);
+const pick = pickVisibleTurnSteps(g.steps,{expanded});
+const summary = g.turn === null ? null : sums.get(g.key)|| null;
+
+const head = g.steps[0];
+const isLive = Boolean(
+ctx.isRunning && !g.reverted && g.turn !== null &&(head?.isRootLatestTurn ?? head?.isLatestTurn)
+);
+
+const prompt = String(
+(head?.rootTurnPromptClean ?? head?.rootTurnPrompt ?? head?.turnPromptClean ?? head?.turnPrompt)|| ''
+).trim();
+return{g,expanded,pick,summary,isLive,prompt};
+});
+patchKeyedList(listEl,items,{
+keyFn:(it)=> it.g.key,
+sigFn:(it)=>
+[
+ctx.locale,
+ctx.cascadeId || '',
+ctx.displaySig,
+it.g.reverted ? 1 : 0,
+it.expanded ? 1 : 0,
+it.isLive ? 1 : 0,
+it.prompt,
+it.summary ? `${it.summary.steps}:${it.summary.costUsd.toFixed(6)}` : '',
+it.pick.hiddenCount,
+it.g.steps.length,
+it.pick.visible.map((st)=> cardSig(st,ctx)).join('~'),
+].join('#'),
+createRow: createGroup,
+updateRow:(refs,it)=>{
+refs.groupRef.key = it.g.key;
+const hasTurn = it.g.turn !== null;
+patchAttr(refs.headEl,'hidden',!hasTurn);
+if(hasTurn){
+patchText(refs.titleEl,t('steps.inspTurn',{n: it.g.turn}));
+patchText(
+refs.stateEl,
+it.g.reverted
+? t('steps.inspTagReverted')
+: it.isLive
+? t('steps.inspTurnRunning')
+: t('live.done')
+);
+patchAttr(refs.stateEl,'class',`step-insp-tag${it.isLive ? ' is-accent' : ''}`);
+patchAttr(refs.helpEl,'hidden',!it.prompt);
+patchAttr(refs.helpEl,'title',it.prompt || null);
+patchText(
+refs.metaEl,
+it.summary
+? t('steps.inspTurnSum',{steps: it.summary.steps,cost: formatUsd(it.summary.costUsd)})
+: ''
+);
+}
+patchKeyedList(refs.itemsEl,it.pick.visible,{
+keyFn:(st)=> getStepSelectionKey(st,ctx.cascadeId),
+sigFn:(st)=> cardSig(st,ctx),
+createRow:()=>{
+const card = createCard(onOpenStep);
+return{el: card.el,refs: card};
+},
+updateRow:(cardRefs,st)=> updateCard(cardRefs,st,ctx),
+});
+const canToggle = it.expanded || it.pick.hiddenCount > 0;
+patchAttr(refs.moreBtn,'hidden',!canToggle);
+patchText(
+refs.moreLabelEl,
+it.expanded ? t('ctx.collapse'): t('steps.cardMore',{n: it.pick.hiddenCount})
+);
+patchAttr(refs.moreIconEl,'class',`step-card-more-icon${it.expanded ? ' is-open' : ''}`);
+patchAttr(refs.moreBtn,'aria-expanded',it.expanded ? 'true' : 'false');
+},
+});
+}
+
+function reset(){
+expandedTurns.clear();
+turnSumSrc = null;
+turnSums = new Map();
+}
+
+function focusCard(key){
+if(!key)return false;
+const card = Array.from(listEl.querySelectorAll('.step-card')).find(
+(c)=> c.getAttribute('data-row-key')=== key
+);
+if(!card)return false;
+card.focus?.();
+return true;
+}
+return{el,render,reset,focusCard,refs:{listEl,emptyEl}};
+}
+return { groupStepsByTurn, pickVisibleTurnSteps, createStepCardList };
 })();
 
 // --- src/views/StepsDetailView.js ---
@@ -71767,6 +73955,7 @@ uiStore.setState({stepsSubTab: nextTab});
 let stepsScroll = null;
 const stepTableWidget = StepTableWidget({
 onSelectAgentScopes: applyAgentScopesSelection,
+onSelectStep:(key)=> selectInspectorKey(key),
 onVirtualHeightChange:()=> stepsScroll?.refresh(),
 onSortChange:(nextKey,nextDir)=>{
 sortKey = nextKey || '';
@@ -71787,10 +73976,21 @@ hideAnomalyTip,
 syncTableHeaderColumns,
 renderStepTable,
 refreshViewport: refreshStepTableViewport,
+setSelectedRowKey,
+revealRow,
 } = stepTableWidget.refs;
 stepsScroll = CustomScrollbar({
 contentEl: stepsTablePane,
 className: 'table-scroll-host',
+});
+
+const cardList = createStepCardList({
+onOpenStep:(key)=> openPhoneDetail(key,{fromCard: true}),
+onLayoutChange:()=> cardsScroll.refresh(),
+});
+const cardsScroll = CustomScrollbar({
+contentEl: cardList.el,
+className: 'table-scroll-host steps-card-scroll',
 });
 const anomalyFilterLabelEl = h('span',{className: 'steps-anomaly-filter-label text-mono'});
 const anomalyFilterClearBtn = h('button',{
@@ -71921,6 +74121,29 @@ const stepsFilterToolbarEl = h(
 {className: 'steps-filter-toolbar',hidden: true},
 [stepSearchWrapEl,stepQuickChipsEl]
 );
+const emptyIconEl = h('span',{className: 'steps-empty-icon','aria-hidden': 'true'});
+const emptyTitleEl = h('b',{className: 'steps-empty-title'});
+const emptyClearBtn = h('button',{
+type: 'button',
+className: 'btn-ghost-sm steps-empty-clear',
+hidden: true,
+text: t('steps.clearFilters'),
+onclick:()=>{
+stepSearchQuery = '';
+stepSearchBox.setValue('');
+stepQuickChip = '';
+onlyAnomalies = false;
+anomalyKindFilter = '';
+selectedTableModels =['__all__'];
+stepsModelSelect.setProps({modelValue: selectedTableModels});
+renderStepsData(latestSlice);
+if(!stepsFilterToolbarEl.hasAttribute('hidden'))stepSearchBox.focus();
+},
+});
+const emptyEl = h('div',{className: 'steps-empty',hidden: true},[
+emptyIconEl,emptyTitleEl,emptyClearBtn,
+]);
+let emptyIconName = '';
 
 const summaryPanel = createStepsSummaryPanel({
 onChange:()=>{if(latestSlice)renderStepsData(latestSlice);},
@@ -71960,18 +74183,153 @@ headerRightEl,
 ]),
 stepsFilterToolbarEl,
 anomalyFilterBarEl,
+emptyEl,
 stepsScroll.el,
+cardsScroll.el,
 modelsScroll.el,
 turnTipEl,
 anomalyTipEl,
 ]
 );
 stepTableWidget.refs.setBoundsElGetter(()=> panelEl);
-const rootEl = h('div',{className: 'view-pane'},[panelEl]);
+
+let inspectorPinnedKey = '';
+let inspectorOrderSrc = null;
+let inspectorOrderCid = '';
+let inspectorOrder =[];
+let inspectorKeys =[];
+let inspectorIdx = -1;
+let inspectorCtx = null;
+const inspector = createStepInspector({
+onNavigate:(dir)=>{
+const target = inspectorIdx + dir;
+if(target < 0 || target >= inspectorKeys.length)return;
+if(phoneDetailKey){
+openPhoneDetail(inspectorKeys[target]);
+return;
+}
+selectInspectorKey(inspectorKeys[target],{reveal: true});
+},
+});
+function orderStepsByTime(list){
+return list
+.map((st,i)=>({st,i}))
+.sort(
+(a,b)=>
+Number(a.st?.createdAtMs || 0)- Number(b.st?.createdAtMs || 0)||
+Number(a.st?.stepIndex || 0)- Number(b.st?.stepIndex || 0)||
+a.i - b.i
+)
+.map((x)=> x.st);
+}
+function syncInspector(tableSteps,ctx){
+if(tableSteps !== inspectorOrderSrc || ctx.cascadeId !== inspectorOrderCid){
+inspectorOrderSrc = tableSteps;
+inspectorOrderCid = ctx.cascadeId;
+inspectorOrder = orderStepsByTime(tableSteps.filter(Boolean));
+inspectorKeys = inspectorOrder.map((st)=> getStepSelectionKey(st,ctx.cascadeId));
+}
+inspectorCtx = ctx;
+
+const pinnedKey = phoneDetailKey || inspectorPinnedKey;
+let idx = pinnedKey ? inspectorKeys.indexOf(pinnedKey): -1;
+if(idx < 0){
+if(!phoneDetailKey)inspectorPinnedKey = '';
+idx = inspectorOrder.length - 1;
+}
+inspectorIdx = idx;
+setSelectedRowKey(idx >= 0 ? inspectorKeys[idx]: '');
+inspector.render(idx >= 0 ? inspectorOrder[idx]: null,{
+...ctx,
+prevStep: inspectorOrder[idx - 1]|| null,
+nextStep: inspectorOrder[idx + 1]|| null,
+});
+}
+function selectInspectorKey(key,{reveal = false} ={}){
+if(!key || !inspectorCtx || !isInspectorLayout())return;
+const latestKey = inspectorKeys[inspectorKeys.length - 1]|| '';
+inspectorPinnedKey = key === latestKey ? '' : key;
+syncInspector(inspectorOrderSrc ||[],inspectorCtx);
+if(reveal)revealRow(key);
+}
+function setInspectorVisible(visible){
+inspector.setHidden(!visible);
+patchClasses(rootEl,{'has-step-inspector': visible});
+}
+
+const matchMediaQuery =(query)=>
+typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+? window.matchMedia(query)
+: null;
+const wideMql = matchMediaQuery('(min-width: 1200px)');
+const phoneMql = matchMediaQuery('(max-width: 640px)');
+function isStandaloneWindow(){
+return document.documentElement?.getAttribute?.('data-standalone')=== 'true';
+}
+function isInspectorLayout(){
+return Boolean(wideMql?.matches)&& isStandaloneWindow();
+}
+function isPhoneLayout(){
+return Boolean(phoneMql?.matches)&& isStandaloneWindow();
+}
+function onWideLayoutChange(){
+if(getVisibleMonitorView()=== 'steps' && latestSlice){
+renderStepsData(latestSlice);
+} else{
+isDirty = true;
+}
+}
+wideMql?.addEventListener?.('change',onWideLayoutChange);
+phoneMql?.addEventListener?.('change',onWideLayoutChange);
+
+let phoneDetailKey = '';
+let phoneOpenedFromKey = '';
+function openPhoneDetail(key,{fromCard = false} ={}){
+if(!key || !isPhoneLayout())return;
+phoneDetailKey = key;
+if(fromCard)phoneOpenedFromKey = key;
+if(latestSlice)renderStepsData(latestSlice);
+inspector.refs.contentEl.scrollTop = 0;
+
+if(fromCard)phoneBackBtn.focus?.();
+}
+function closePhoneDetail(){
+const shownKey = phoneDetailKey;
+phoneDetailKey = '';
+if(latestSlice)renderStepsData(latestSlice);
+
+if(!cardList.focusCard(shownKey))cardList.focusCard(phoneOpenedFromKey);
+phoneOpenedFromKey = '';
+}
+const phoneBackTitleEl = h('strong',{className: 'steps-phone-back-title'});
+const phoneBackBtn = h(
+'button',
+{
+type: 'button',
+className: 'icon-btn steps-phone-back-btn',
+'aria-label': t('steps.phoneBack'),
+title: t('steps.phoneBack'),
+onClick:()=> closePhoneDetail(),
+},
+[createSvgIcon('chevron-left',{size: 18})]
+);
+const phoneBackEl = h('div',{className: 'steps-phone-back',hidden: true},[
+phoneBackBtn,
+phoneBackTitleEl,
+]);
+const rootEl = h('div',{className: 'view-pane steps-view-pane'},[
+phoneBackEl,
+panelEl,
+inspector.el,
+]);
+setInspectorVisible(false);
 let latestSlice = null;
 let isDirty = false;
 function refreshStaticLocaleLabels(){
 summaryPanel.refreshLocale();
+inspector.refreshLocale();
+patchAttr(phoneBackBtn,'aria-label',t('steps.phoneBack'));
+patchAttr(phoneBackBtn,'title',t('steps.phoneBack'));
 patchText(anomalyFilterClearBtn,t('steps.anomalyFilterAll'));
 patchAttr(stepSearchInput,'placeholder',t('steps.searchPlaceholder'));
 patchAttr(stepSearchInput,'aria-label',t('steps.searchPlaceholder'));
@@ -71993,6 +74351,22 @@ options:[
 });
 }
 }
+function renderStepsEmpty(titleKey){
+const isEmpty = Boolean(titleKey);
+patchAttr(emptyEl,'hidden',!isEmpty);
+patchClasses(panelEl,{'is-steps-empty': isEmpty});
+if(!isEmpty)return;
+const isFiltered = titleKey === 'steps.emptyFiltered';
+const iconName = isFiltered ? 'search-x' : 'inbox';
+if(emptyIconName !== iconName){
+if(emptyIconEl.firstChild)emptyIconEl.removeChild(emptyIconEl.firstChild);
+emptyIconEl.appendChild(createSvgIcon(iconName,{size: 20}));
+emptyIconName = iconName;
+}
+patchText(emptyTitleEl,t(titleKey));
+patchText(emptyClearBtn,t('steps.clearFilters'));
+patchAttr(emptyClearBtn,'hidden',!isFiltered);
+}
 function renderStepsData(slice,{allowNewRowFade = false} ={}){
 if(!slice)return;
 const uiSt = uiStore.getState();
@@ -72010,6 +74384,10 @@ patchAttr(stepSearchClearBtn,'hidden',true);
 stepQuickChip = '';
 sortKey = '';
 sortDir = '';
+inspectorPinnedKey = '';
+phoneDetailKey = '';
+phoneOpenedFromKey = '';
+cardList.reset();
 }
 const baseScope = resolveScopedConversation(
 {activeConversation: slice.activeConversation},
@@ -72270,6 +74648,15 @@ const kindSuffix = anomalyKindFilter
 : '';
 patchText(anomalyFilterLabelEl,`${baseLabel}${kindSuffix}`);
 }
+let emptyTitleKey;
+
+if(!showModels && slice.hasTelemetry && !(slice.stepsOmitted && slice.activeConversation && steps.length === 0)&& tableSteps.length === 0){
+if(!slice.activeConversation)emptyTitleKey = 'steps.emptyNoConversation';
+else if(steps.length > 0)emptyTitleKey = 'steps.emptyFiltered';
+else if(hasSubagents && effectiveScopes[0]!== 'all')emptyTitleKey = 'steps.emptyNoAgentSteps';
+else emptyTitleKey = 'steps.emptyNoSteps';
+}
+renderStepsEmpty(emptyTitleKey);
 const stepsTabLabel =
 tableSteps.length !== steps.length
 ? t('steps.tabStepsFiltered',{
@@ -72291,6 +74678,30 @@ currentAllConvSteps = allConversationSteps;
 currentDisplaySettings = displaySettings;
 const shouldAnimateNewRows = Boolean(allowNewRowFade && !showModels);
 if(!showModels){
+const isRunning = Boolean(
+slice.activeConversation?.isRunning || slice.activeConversation?.aggregated?.isRunning
+);
+const phone = isPhoneLayout();
+if(!phone)phoneDetailKey = '';
+const phoneDetail = phone && Boolean(phoneDetailKey);
+patchClasses(rootEl,{
+'is-phone-cards': phone && !phoneDetail,
+'is-phone-detail': phoneDetail,
+});
+patchAttr(phoneBackEl,'hidden',!phoneDetail);
+if(phone){
+if(!phoneDetail){
+cardList.render(tableSteps,{
+cascadeId: slice.cascadeId,
+allSteps: allConversationSteps,
+displaySettings,
+isRunning,
+showAgentBadge: hasSubagents && slice.showStepAgentBadge !== false,
+locale,
+});
+cardsScroll.refresh();
+}
+} else{
 const colKeys = normalizeClientStepColumns(slice.stepTableColumns);
 renderStepTable(tableSteps,slice.cascadeId,colKeys,locale,{
 effectiveScopes,
@@ -72308,11 +74719,38 @@ fontScale: slice.fontScale,
 sortKey,
 sortDir,
 });
+}
+const hasAnySteps = allConversationSteps.length > 0 || tableSteps.length > 0;
+const showInspector = hasAnySteps &&(isInspectorLayout()|| phoneDetail);
+setInspectorVisible(showInspector);
+if(!showInspector){
+setSelectedRowKey('');
+} else{
+syncInspector(tableSteps,{
+cascadeId: slice.cascadeId,
+allSteps: allConversationSteps,
+displaySettings,
+showSafetyReview: slice.showStepSafetyReview === true,
+isRunning,
+});
+if(phoneDetail){
+
+phoneDetailKey = inspectorKeys[inspectorIdx]|| phoneDetailKey;
+const shown = inspectorOrder[inspectorIdx];
+patchText(
+phoneBackTitleEl,
+t('steps.phoneDetailTitle',{n: shown?.stepIndex ?? '—'})
+);
+}
+}
 stepsScroll.refresh();
 summaryPanel.releasePin();
 onLayoutChange?.();
 return;
 }
+setInspectorVisible(false);
+patchClasses(rootEl,{'is-phone-cards': false,'is-phone-detail': false});
+patchAttr(phoneBackEl,'hidden',true);
 summaryPanel.render({steps,isMergedMultiAgents,models,activeModelSource,availableModelKeys,hasMultipleModels,modelSelectOptions,modelColorByGroup,showAgentPrefix,displaySettings,locale});
 }
 const unsubUi = uiStore.subscribe(
@@ -72329,12 +74767,14 @@ stepsFilterToolbarEl,
 tab !== 'steps' || !toolbarAllowed ||(currentTableSteps.length === 0 && !stepSearchQuery && !stepQuickChip)
 );
 if(tab !== 'steps'){
+renderStepsEmpty();
 patchAttr(stepsModelSelect.el,'hidden',true);
 patchAttr(headerFiltersEl,'hidden',inlineScopeSelect.el.hasAttribute('hidden'));
 }
 stepsExportMenu.refs.setHidden(tab !== 'steps' || currentAllConvSteps.length === 0);
 syncHeaderRightVisibility();
 patchAttr(stepsScroll.el,'hidden',tab !== 'steps');
+patchAttr(cardsScroll.el,'hidden',tab !== 'steps');
 patchAttr(modelsScroll.el,'hidden',tab !== 'models');
 if(getVisibleMonitorView()=== 'steps' && latestSlice){
 renderStepsData(latestSlice);
@@ -72348,6 +74788,8 @@ modelsScroll.refresh();
 );
 const unsubTelemetry = telemetryStore.subscribe(
 (st)=>({
+hasTelemetry: st.telemetry !== null,
+stepsOmitted: st.telemetry?.stepsOmitted === true,
 activeConversation: st.telemetry?.activeConversation,
 cascadeId: st.telemetry?.activeConversation?.cascadeId,
 recentSteps: st.telemetry?.activeConversation?.recentSteps,
@@ -72424,6 +74866,10 @@ isDirty = true;
 }
 );
 onCleanup(()=>{
+wideMql?.removeEventListener?.('change',onWideLayoutChange);
+phoneMql?.removeEventListener?.('change',onWideLayoutChange);
+cardsScroll.destroy();
+inspector.destroy();
 stepsExportMenu.destroy();
 summaryPanel.destroy();
 unsubUi();
@@ -72462,6 +74908,10 @@ fitMetricSwitch,
 stepsScroll,
 modelsScroll,
 refreshStepTableViewport,
+inspector,
+cardList,
+cardsScroll,
+phoneBackEl,
 },
 };
 },
@@ -72872,6 +75322,7 @@ dismissible: true,
 const bannerSlotEl = h('div',{className: 'app-bridge-banner-slot',hidden: true},[
 globalBridgeNotice.el,
 ]);
+const offlineBanner = OfflineBanner({onRetry:()=> fetchTelemetry({force: true})});
 function syncGlobalBridgeBanner(){
 const activeView = uiStore.getState().activeView;
 const telemetry = telemetryStore.getState().telemetry;
@@ -72944,9 +75395,17 @@ sessionHeader.refs?.convSelect?.openAndFocusSearch?.();
 [
 h('div',{className: 'top-deck'},[sessionHeader.el,topPillNav.el]),
 bannerSlotEl,
+offlineBanner.el,
 stageEl,
 toastEl,
 ]
+);
+const unsubOffline = telemetryStore.subscribe(
+({syncState,syncFailures,lastSyncOkAt})=>({syncState,syncFailures,lastSyncOkAt}),
+(state)=>{
+offlineBanner.update(state);
+shellEl.classList.toggle('is-offline',isStandaloneOffline(state));
+}
 );
 function syncStepsBadge(){
 const uiSt = uiStore.getState();
@@ -73043,6 +75502,8 @@ patchAttr(bannerSlotEl,'hidden',globalBridgeNotice.el.hasAttribute('hidden'));
 );
 onCleanup(()=>{
 toastComponent.destroy();
+unsubOffline();
+offlineBanner.destroy();
 unsubUi();
 unsubStepCount();
 unsubScopeBadge();

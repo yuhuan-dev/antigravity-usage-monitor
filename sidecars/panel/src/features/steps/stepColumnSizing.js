@@ -193,7 +193,7 @@ export function buildColumnSizerSpec(tableSteps, colKeys, wantedSet, cellCtx) {
     }
 
     if (modelCandidates) {
-      const mKey = `${st.baseModelShort || st.modelShort || ''}|${st.baseModelLabel || st.modelLabel || ''}|${st.rawModel || ''}|${st.isCompactionStep ? 1 : 0}`;
+      const mKey = `${st.baseModelShort || st.modelShort || ''}|${st.baseModelLabel || st.modelLabel || ''}|${st.rawModel || ''}|${st.isCompactionStep ? 1 : 0}|${st.modelSource === 'inferred_compaction' ? 1 : 0}`;
       if (!modelCandidates.has(mKey)) {
         modelCandidates.set(mKey, st);
       }
@@ -342,7 +342,9 @@ export function buildColumnSizerSpec(tableSteps, colKeys, wantedSet, cellCtx) {
   if (needModel && modelCandidates) {
     let bestModelWidth = -1;
     let bestModelObj = firstStep;
+    let anyInferred = false;
     for (const cand of modelCandidates.values()) {
+      if (cand.modelSource === 'inferred_compaction') anyInferred = true;
       const disp = resolveModelDisplayInfo(cand, cellCtx?.displaySettings, { fallback: '—' });
       const w = estProportionalTextWidth(disp.baseText || '');
       if (w > bestModelWidth) {
@@ -350,7 +352,10 @@ export function buildColumnSizerSpec(tableSteps, colKeys, wantedSet, cellCtx) {
         bestModelObj = cand;
       }
     }
-    colSteps.model = bestModelObj;
+    // 只要有推断步骤，就用最长的模型名加「推断」标签按最坏情况测量，标签宽度由测量行实际渲染得出
+    colSteps.model = anyInferred && bestModelObj.modelSource !== 'inferred_compaction'
+      ? { ...bestModelObj, modelSource: 'inferred_compaction' }
+      : bestModelObj;
   }
   if (needTps) {
     colSteps.tps = {

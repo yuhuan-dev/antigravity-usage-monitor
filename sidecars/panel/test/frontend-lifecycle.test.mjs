@@ -524,6 +524,21 @@ function deferred() {
   return { promise, resolve, reject };
 }
 
+test('frontend:F04: context window resize observer consults isVisibleFn instead of throwing', async (t) => {
+  const { restore } = installDom(t);
+  const oldObserver = globalThis.ResizeObserver;
+  const callbacks = [];
+  globalThis.ResizeObserver = class { constructor(callback) { callbacks.push(callback); } observe() {} unobserve() {} disconnect() {} };
+  const { ContextWindowWidget } = await import('../src/components/widgets/ContextWindowWidget.js');
+  let visibilityChecks = 0;
+  const hidden = ContextWindowWidget({ isVisibleFn: () => { visibilityChecks++; return false; } });
+  const fallback = ContextWindowWidget({});
+  t.after(() => { hidden.destroy(); fallback.destroy(); globalThis.ResizeObserver = oldObserver; restore(); });
+  assert.ok(callbacks.length >= 2);
+  for (const callback of callbacks) assert.doesNotThrow(() => callback([]));
+  assert.equal(visibilityChecks, 1);
+});
+
 function installDom(t) {
   const before = { document: globalThis.document, window: globalThis.window };
   const { document } = createMockDom();

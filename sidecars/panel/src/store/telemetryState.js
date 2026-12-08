@@ -16,6 +16,8 @@ export const telemetryStore = createReactiveStore({
   customStartMs: Date.now() - 24 * 3600 * 1000,
   customEndMs: Date.now(),
   syncState: 'idle', // 'idle' | 'syncing' | 'synced' | 'error'
+  lastSyncOkAt: 0,
+  syncFailures: 0,
   minuteTick: 0,
   telemetry: null,
 });

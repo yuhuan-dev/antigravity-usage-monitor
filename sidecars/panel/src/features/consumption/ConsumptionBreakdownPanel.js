@@ -17,7 +17,7 @@ export function createConsumptionBreakdownPanel({ getRootEl, onDrillDown, onSele
     text: t('cons.hoverModelsHint'),
   });
   const sourcesListEl = h('div', { className: 'cons-item-list' });
-  const sourcesPanel = h('section', { className: 'panel' }, [
+  const sourcesPanel = h('section', { className: 'panel cons-sources-panel' }, [
     h('div', { className: 'panel-header' }, [
       sourcesTitleSpan,
       sourcesHoverHint,
@@ -281,7 +281,7 @@ export function createConsumptionBreakdownPanel({ getRootEl, onDrillDown, onSele
     monthlyCols.map((c) => c.el)
   );
 
-  const monthlyPanel = h('section', { className: 'panel' }, [
+  const monthlyPanel = h('section', { className: 'panel cons-monthly-panel' }, [
     h('div', { className: 'panel-header' }, [
       h('span', { className: 'panel-title' }, [
         monthlyTitleSpan,

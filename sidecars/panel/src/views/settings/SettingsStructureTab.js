@@ -1,6 +1,6 @@
 /**
  * @fileoverview Preferences Tab 2: `SettingsStructureTab.js` ("结构").
- * Organizes the 4 structure settings panes under a dedicated 3rd-level menu bar,
+ * Organizes structure settings in wide columns or under a dedicated 3rd-level menu bar,
  * renders live 1:1 previews powered by the decoupled real UI components
  * (`CapsuleBarWidget`, `createDynamicWidgetHost` in `hover` / `overview` modes,
  * `StepTableWidget`, and CLI statusline preview) with pure-canvas direct editing:
@@ -29,6 +29,7 @@ import { saveSettingsPatch } from '../../store/settingsActions.js';
 import { getVisibleMonitorView, uiStore } from '../../store/uiStore.js';
 import { CanvasSlotMenu } from '../../components/settings/CanvasSlotMenu.js';
 import { buildStructurePreviewTelemetry } from '../../components/settings/structurePreviewMock.js';
+import { createSettingsWideColumns } from './settingsWideColumns.js';
 import {
   normalizeContextChannelColors,
   normalizeMetricStageRules,
@@ -68,6 +69,10 @@ export const SettingsStructureTab = defineComponent({
     function isStructureVisible() {
       const st = uiStore.getState();
       return getVisibleMonitorView(st) === 'settings' && st.settingsSubTab === 'structure';
+    }
+
+    function isThirdTabShown(key) {
+      return activeThirdTab === key || Boolean(rootEl?.classList.contains('is-structure-cols'));
     }
 
     function buildDraftTelemetry() {
@@ -224,7 +229,7 @@ export const SettingsStructureTab = defineComponent({
       canvasMenu, closeCanvasMenu, buildDraftTelemetry, persistStructurePatch,
       onLayoutChange: props.onLayoutChange,
       getTopbarDraft: () => mountSettings.getDraftSettings(),
-      isMountSelected: () => activeThirdTab === 'mount',
+      isMountSelected: () => isThirdTabShown('mount'),
       onStatusResult: (result) => {
         if (result?.cliStatusLine) latestCliStatusLine = result.cliStatusLine;
         if (result?.settings) latestSettings = { ...latestSettings, ...result.settings };
@@ -283,19 +288,29 @@ export const SettingsStructureTab = defineComponent({
 
     function syncPreviewTickers() {
       const visible = isStructureVisible();
-      hoverSettings.syncTickers(visible && activeThirdTab === 'hover');
-      overviewSettings.syncTickers(visible && activeThirdTab === 'overview');
-      if (!visible || activeThirdTab !== 'steps') {
+      hoverSettings.syncTickers(visible && isThirdTabShown('hover'));
+      overviewSettings.syncTickers(visible && isThirdTabShown('overview'));
+      if (!visible || !isThirdTabShown('steps')) {
         stepColumns.pause();
       }
     }
 
     function refreshActivePreview() {
       if (!isStructureVisible()) return;
-      if (activeThirdTab === 'mount') refreshMountPreview();
-      else if (activeThirdTab === 'hover') refreshHoverPreview();
-      else if (activeThirdTab === 'overview') refreshOverviewPreview();
-      else if (activeThirdTab === 'steps') refreshStepsPreview();
+      if (isThirdTabShown('mount')) refreshMountPreview();
+      if (isThirdTabShown('hover')) refreshHoverPreview();
+      if (isThirdTabShown('overview')) refreshOverviewPreview();
+      if (isThirdTabShown('steps')) refreshStepsPreview();
+    }
+
+    function syncThirdTabVisibility() {
+      mountSettings.setVisible(isThirdTabShown('mount'));
+      syncCliSectionVisibility();
+      hoverSettings.setVisible(isThirdTabShown('hover'));
+      overviewSettings.setVisible(isThirdTabShown('overview'));
+      stepColumns.setVisible(isThirdTabShown('steps'));
+      refreshActivePreview();
+      syncPreviewTickers();
     }
 
     function applyActiveThirdTab(nextRawTab) {
@@ -312,13 +327,7 @@ export const SettingsStructureTab = defineComponent({
         patchClasses(entry.btn, { 'is-active': isActive });
         patchAttr(entry.btn, 'aria-selected', isActive ? 'true' : 'false');
       }
-      mountSettings.setVisible(nextTab === 'mount');
-      syncCliSectionVisibility();
-      hoverSettings.setVisible(nextTab === 'hover');
-      overviewSettings.setVisible(nextTab === 'overview');
-      stepColumns.setVisible(nextTab === 'steps');
-      refreshActivePreview();
-      syncPreviewTickers();
+      syncThirdTabVisibility();
       props.onLayoutChange?.();
     }
 
@@ -330,6 +339,17 @@ export const SettingsStructureTab = defineComponent({
       stepsSection.el,
       canvasMenu.el,
     ]);
+    // 宽屏两栏（V4）：左栏实时监控布局、调用明细字段，右栏挂载胶囊、CLI 状态胶囊、鼠标悬浮窗；宽屏时五个分区同时显示
+    const wideColumns = createSettingsWideColumns(rootEl, {
+      main: [overviewSection.el, stepsSection.el],
+      side: [mountSection.el, cliSection.el, hoverSection.el],
+      layoutClass: 'is-structure-cols',
+      onLayoutChange: () => {
+        closeCanvasMenu();
+        syncThirdTabVisibility();
+        props.onLayoutChange?.();
+      },
+    });
 
     function renderSettings(
       settings,
@@ -412,6 +432,7 @@ export const SettingsStructureTab = defineComponent({
 
     onCleanup(() => {
       disposed = true;
+      wideColumns.destroy();
       unsubUi();
       canvasMenu.destroy();
       stepColumns.destroy();

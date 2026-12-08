@@ -8,8 +8,11 @@
 import { normalizeClientFontScale } from '../core/appearance.js';
 import { mergeSelectedAgentUnits, normalizeMultiModelSelection } from '../features/steps/stepsViewModel.js';
 import { createStepsSummaryPanel } from '../features/steps/StepsSummaryPanel.js';
+import { createStepInspector } from '../features/steps/StepInspector.js';
+import { createStepCardList } from '../features/steps/StepCardList.js';
+import { createSvgIcon } from '../icons/SvgIcon.js';
 import { defineComponent } from '../core/component.js';
-import { h, patchAttr, patchText } from '../core/domPatch.js';
+import { h, patchAttr, patchClasses, patchText } from '../core/domPatch.js';
 import { formatAnomalyKindLabel } from '../domain/stepDiagnostics.js';
 
 import { resolveModelDisplayInfo } from '../domain/modelPresentation.js';
@@ -21,6 +24,7 @@ import {
 import {
   computeStepQuickChipCounts,
   filterStepsBySearchAndChip,
+  getStepSelectionKey,
 } from '../core/stepInspector.js';
 import { buildStepsExportBaseName, buildStepsMarkdownReport, buildStepsXlsx } from '../reports/stepsReport.js';
 import { sanitizeExportFilename } from '../reports/exportCommon.js';
@@ -141,6 +145,7 @@ export const StepsDetailView = defineComponent({
     let stepsScroll = null;
     const stepTableWidget = StepTableWidget({
       onSelectAgentScopes: applyAgentScopesSelection,
+      onSelectStep: (key) => selectInspectorKey(key),
       onVirtualHeightChange: () => stepsScroll?.refresh(),
       onSortChange: (nextKey, nextDir) => {
         sortKey = nextKey || '';
@@ -161,10 +166,22 @@ export const StepsDetailView = defineComponent({
       syncTableHeaderColumns,
       renderStepTable,
       refreshViewport: refreshStepTableViewport,
+      setSelectedRowKey,
+      revealRow,
     } = stepTableWidget.refs;
     stepsScroll = CustomScrollbar({
       contentEl: stepsTablePane,
       className: 'table-scroll-host',
+    });
+
+    // 手机独立窗口（≤640px）用按轮分组的卡片代替表格，点卡片进入单步详情
+    const cardList = createStepCardList({
+      onOpenStep: (key) => openPhoneDetail(key, { fromCard: true }),
+      onLayoutChange: () => cardsScroll.refresh(),
+    });
+    const cardsScroll = CustomScrollbar({
+      contentEl: cardList.el,
+      className: 'table-scroll-host steps-card-scroll',
     });
 
     const anomalyFilterLabelEl = h('span', { className: 'steps-anomaly-filter-label text-mono' });
@@ -299,6 +316,30 @@ export const StepsDetailView = defineComponent({
       [stepSearchWrapEl, stepQuickChipsEl]
     );
 
+    const emptyIconEl = h('span', { className: 'steps-empty-icon', 'aria-hidden': 'true' });
+    const emptyTitleEl = h('b', { className: 'steps-empty-title' });
+    const emptyClearBtn = h('button', {
+      type: 'button',
+      className: 'btn-ghost-sm steps-empty-clear',
+      hidden: true,
+      text: t('steps.clearFilters'),
+      onclick: () => {
+        stepSearchQuery = '';
+        stepSearchBox.setValue('');
+        stepQuickChip = '';
+        onlyAnomalies = false;
+        anomalyKindFilter = '';
+        selectedTableModels = ['__all__'];
+        stepsModelSelect.setProps({ modelValue: selectedTableModels });
+        renderStepsData(latestSlice);
+        if (!stepsFilterToolbarEl.hasAttribute('hidden')) stepSearchBox.focus();
+      },
+    });
+    const emptyEl = h('div', { className: 'steps-empty', hidden: true }, [
+      emptyIconEl, emptyTitleEl, emptyClearBtn,
+    ]);
+    let emptyIconName = '';
+
     // --- 子视图 2：总汇总分析面板 ---
     const summaryPanel = createStepsSummaryPanel({
       onChange: () => { if (latestSlice) renderStepsData(latestSlice); },
@@ -340,7 +381,9 @@ export const StepsDetailView = defineComponent({
         ]),
         stepsFilterToolbarEl,
         anomalyFilterBarEl,
+        emptyEl,
         stepsScroll.el,
+        cardsScroll.el,
         modelsScroll.el,
         turnTipEl,
         anomalyTipEl,
@@ -348,12 +391,154 @@ export const StepsDetailView = defineComponent({
     );
     stepTableWidget.refs.setBoundsElGetter(() => panelEl);
 
-    const rootEl = h('div', { className: 'view-pane' }, [panelEl]);
+    // --- 宽屏右侧单步检查器：默认跟随最新一步；点行或上一步/下一步后停在所选步，
+    // 选回最新一步时恢复跟随。只在独立窗口宽屏下由 CSS 显示。---
+    let inspectorPinnedKey = '';
+    let inspectorOrderSrc = null;
+    let inspectorOrderCid = '';
+    let inspectorOrder = [];
+    let inspectorKeys = [];
+    let inspectorIdx = -1;
+    let inspectorCtx = null;
+    const inspector = createStepInspector({
+      onNavigate: (dir) => {
+        const target = inspectorIdx + dir;
+        if (target < 0 || target >= inspectorKeys.length) return;
+        if (phoneDetailKey) {
+          openPhoneDetail(inspectorKeys[target]);
+          return;
+        }
+        selectInspectorKey(inspectorKeys[target], { reveal: true });
+      },
+    });
+
+    function orderStepsByTime(list) {
+      return list
+        .map((st, i) => ({ st, i }))
+        .sort(
+          (a, b) =>
+            Number(a.st?.createdAtMs || 0) - Number(b.st?.createdAtMs || 0) ||
+            Number(a.st?.stepIndex || 0) - Number(b.st?.stepIndex || 0) ||
+            a.i - b.i
+        )
+        .map((x) => x.st);
+    }
+
+    function syncInspector(tableSteps, ctx) {
+      if (tableSteps !== inspectorOrderSrc || ctx.cascadeId !== inspectorOrderCid) {
+        inspectorOrderSrc = tableSteps;
+        inspectorOrderCid = ctx.cascadeId;
+        inspectorOrder = orderStepsByTime(tableSteps.filter(Boolean));
+        inspectorKeys = inspectorOrder.map((st) => getStepSelectionKey(st, ctx.cascadeId));
+      }
+      inspectorCtx = ctx;
+      // 手机单步详情用自己的键，不改宽屏的固定选择
+      const pinnedKey = phoneDetailKey || inspectorPinnedKey;
+      let idx = pinnedKey ? inspectorKeys.indexOf(pinnedKey) : -1;
+      if (idx < 0) {
+        if (!phoneDetailKey) inspectorPinnedKey = '';
+        idx = inspectorOrder.length - 1;
+      }
+      inspectorIdx = idx;
+      setSelectedRowKey(idx >= 0 ? inspectorKeys[idx] : '');
+      inspector.render(idx >= 0 ? inspectorOrder[idx] : null, {
+        ...ctx,
+        prevStep: inspectorOrder[idx - 1] || null,
+        nextStep: inspectorOrder[idx + 1] || null,
+      });
+    }
+
+    function selectInspectorKey(key, { reveal = false } = {}) {
+      if (!key || !inspectorCtx || !isInspectorLayout()) return;
+      const latestKey = inspectorKeys[inspectorKeys.length - 1] || '';
+      inspectorPinnedKey = key === latestKey ? '' : key;
+      syncInspector(inspectorOrderSrc || [], inspectorCtx);
+      if (reveal) revealRow(key);
+    }
+
+    function setInspectorVisible(visible) {
+      inspector.setHidden(!visible);
+      patchClasses(rootEl, { 'has-step-inspector': visible });
+    }
+
+    // 检查器只在独立窗口宽屏（≥1200px）常驻；手机独立窗口（≤640px）点卡片后整页显示；
+    // VS Code 面板和其余宽度不渲染它，也不给行加选中态
+    const matchMediaQuery = (query) =>
+      typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+        ? window.matchMedia(query)
+        : null;
+    const wideMql = matchMediaQuery('(min-width: 1200px)');
+    const phoneMql = matchMediaQuery('(max-width: 640px)');
+    function isStandaloneWindow() {
+      return document.documentElement?.getAttribute?.('data-standalone') === 'true';
+    }
+    function isInspectorLayout() {
+      return Boolean(wideMql?.matches) && isStandaloneWindow();
+    }
+    function isPhoneLayout() {
+      return Boolean(phoneMql?.matches) && isStandaloneWindow();
+    }
+    function onWideLayoutChange() {
+      if (getVisibleMonitorView() === 'steps' && latestSlice) {
+        renderStepsData(latestSlice);
+      } else {
+        isDirty = true;
+      }
+    }
+    wideMql?.addEventListener?.('change', onWideLayoutChange);
+    phoneMql?.addEventListener?.('change', onWideLayoutChange);
+
+    // 手机单步详情：顶部返回条 + 整页检查器，上一步/下一步在检查器头部
+    let phoneDetailKey = '';
+    let phoneOpenedFromKey = '';
+    function openPhoneDetail(key, { fromCard = false } = {}) {
+      if (!key || !isPhoneLayout()) return;
+      phoneDetailKey = key;
+      if (fromCard) phoneOpenedFromKey = key;
+      if (latestSlice) renderStepsData(latestSlice);
+      inspector.refs.contentEl.scrollTop = 0;
+      // 从卡片进入时把焦点交给返回按钮，原卡片已经藏起来了
+      if (fromCard) phoneBackBtn.focus?.();
+    }
+    function closePhoneDetail() {
+      const shownKey = phoneDetailKey;
+      phoneDetailKey = '';
+      if (latestSlice) renderStepsData(latestSlice);
+      // 焦点回到正在看的那一步的卡片；它被收起时回到进入详情时点的卡片
+      if (!cardList.focusCard(shownKey)) cardList.focusCard(phoneOpenedFromKey);
+      phoneOpenedFromKey = '';
+    }
+    const phoneBackTitleEl = h('strong', { className: 'steps-phone-back-title' });
+    const phoneBackBtn = h(
+      'button',
+      {
+        type: 'button',
+        className: 'icon-btn steps-phone-back-btn',
+        'aria-label': t('steps.phoneBack'),
+        title: t('steps.phoneBack'),
+        onClick: () => closePhoneDetail(),
+      },
+      [createSvgIcon('chevron-left', { size: 18 })]
+    );
+    const phoneBackEl = h('div', { className: 'steps-phone-back', hidden: true }, [
+      phoneBackBtn,
+      phoneBackTitleEl,
+    ]);
+
+    const rootEl = h('div', { className: 'view-pane steps-view-pane' }, [
+      phoneBackEl,
+      panelEl,
+      inspector.el,
+    ]);
+    setInspectorVisible(false);
 
     let latestSlice = null;
     let isDirty = false;
     function refreshStaticLocaleLabels() {
       summaryPanel.refreshLocale();
+      inspector.refreshLocale();
+      patchAttr(phoneBackBtn, 'aria-label', t('steps.phoneBack'));
+      patchAttr(phoneBackBtn, 'title', t('steps.phoneBack'));
       patchText(anomalyFilterClearBtn, t('steps.anomalyFilterAll'));
       patchAttr(stepSearchInput, 'placeholder', t('steps.searchPlaceholder'));
       patchAttr(stepSearchInput, 'aria-label', t('steps.searchPlaceholder'));
@@ -376,6 +561,24 @@ export const StepsDetailView = defineComponent({
       }
     }
 
+    function renderStepsEmpty(titleKey) {
+      const isEmpty = Boolean(titleKey);
+      patchAttr(emptyEl, 'hidden', !isEmpty);
+      patchClasses(panelEl, { 'is-steps-empty': isEmpty });
+      if (!isEmpty) return;
+
+      const isFiltered = titleKey === 'steps.emptyFiltered';
+      const iconName = isFiltered ? 'search-x' : 'inbox';
+      if (emptyIconName !== iconName) {
+        if (emptyIconEl.firstChild) emptyIconEl.removeChild(emptyIconEl.firstChild);
+        emptyIconEl.appendChild(createSvgIcon(iconName, { size: 20 }));
+        emptyIconName = iconName;
+      }
+      patchText(emptyTitleEl, t(titleKey));
+      patchText(emptyClearBtn, t('steps.clearFilters'));
+      patchAttr(emptyClearBtn, 'hidden', !isFiltered);
+    }
+
     function renderStepsData(slice, { allowNewRowFade = false } = {}) {
       if (!slice) return;
       const uiSt = uiStore.getState();
@@ -394,6 +597,10 @@ export const StepsDetailView = defineComponent({
         stepQuickChip = '';
         sortKey = '';
         sortDir = '';
+        inspectorPinnedKey = '';
+        phoneDetailKey = '';
+        phoneOpenedFromKey = '';
+        cardList.reset();
       }
 
       const baseScope = resolveScopedConversation(
@@ -671,6 +878,16 @@ export const StepsDetailView = defineComponent({
         patchText(anomalyFilterLabelEl, `${baseLabel}${kindSuffix}`);
       }
 
+      let emptyTitleKey;
+      // 胶囊收起时下发的遥测不带步骤列表（stepsOmitted），完整步骤到达前按加载中处理，不显示空态
+      if (!showModels && slice.hasTelemetry && !(slice.stepsOmitted && slice.activeConversation && steps.length === 0) && tableSteps.length === 0) {
+        if (!slice.activeConversation) emptyTitleKey = 'steps.emptyNoConversation';
+        else if (steps.length > 0) emptyTitleKey = 'steps.emptyFiltered';
+        else if (hasSubagents && effectiveScopes[0] !== 'all') emptyTitleKey = 'steps.emptyNoAgentSteps';
+        else emptyTitleKey = 'steps.emptyNoSteps';
+      }
+      renderStepsEmpty(emptyTitleKey);
+
       const stepsTabLabel =
         tableSteps.length !== steps.length
           ? t('steps.tabStepsFiltered', {
@@ -694,29 +911,80 @@ export const StepsDetailView = defineComponent({
       currentDisplaySettings = displaySettings;
       const shouldAnimateNewRows = Boolean(allowNewRowFade && !showModels);
       if (!showModels) {
-        const colKeys = normalizeClientStepColumns(slice.stepTableColumns);
-        renderStepTable(tableSteps, slice.cascadeId, colKeys, locale, {
-          effectiveScopes,
-          hasSubagents,
-          isMergedMultiAgents,
-          showStepTurnRail: slice.showStepTurnRail === true,
-          showStepAgentBadge: slice.showStepAgentBadge !== false,
-          showStepSpeedColor: slice.showStepSpeedColor === true,
-          showStepSafetyReview: slice.showStepSafetyReview === true,
-          stepTokenComboFormat: slice.stepTokenComboFormat,
-          displaySettings,
-          allConversationSteps,
-          allowNewRowFade: shouldAnimateNewRows,
-          fontScale: slice.fontScale,
-          sortKey,
-          sortDir,
+        const isRunning = Boolean(
+          slice.activeConversation?.isRunning || slice.activeConversation?.aggregated?.isRunning
+        );
+        const phone = isPhoneLayout();
+        if (!phone) phoneDetailKey = '';
+        const phoneDetail = phone && Boolean(phoneDetailKey);
+        patchClasses(rootEl, {
+          'is-phone-cards': phone && !phoneDetail,
+          'is-phone-detail': phoneDetail,
         });
+        patchAttr(phoneBackEl, 'hidden', !phoneDetail);
+        if (phone) {
+          if (!phoneDetail) {
+            cardList.render(tableSteps, {
+              cascadeId: slice.cascadeId,
+              allSteps: allConversationSteps,
+              displaySettings,
+              isRunning,
+              showAgentBadge: hasSubagents && slice.showStepAgentBadge !== false,
+              locale,
+            });
+            cardsScroll.refresh();
+          }
+        } else {
+          const colKeys = normalizeClientStepColumns(slice.stepTableColumns);
+          renderStepTable(tableSteps, slice.cascadeId, colKeys, locale, {
+            effectiveScopes,
+            hasSubagents,
+            isMergedMultiAgents,
+            showStepTurnRail: slice.showStepTurnRail === true,
+            showStepAgentBadge: slice.showStepAgentBadge !== false,
+            showStepSpeedColor: slice.showStepSpeedColor === true,
+            showStepSafetyReview: slice.showStepSafetyReview === true,
+            stepTokenComboFormat: slice.stepTokenComboFormat,
+            displaySettings,
+            allConversationSteps,
+            allowNewRowFade: shouldAnimateNewRows,
+            fontScale: slice.fontScale,
+            sortKey,
+            sortDir,
+          });
+        }
+        const hasAnySteps = allConversationSteps.length > 0 || tableSteps.length > 0;
+        const showInspector = hasAnySteps && (isInspectorLayout() || phoneDetail);
+        setInspectorVisible(showInspector);
+        if (!showInspector) {
+          setSelectedRowKey('');
+        } else {
+          syncInspector(tableSteps, {
+            cascadeId: slice.cascadeId,
+            allSteps: allConversationSteps,
+            displaySettings,
+            showSafetyReview: slice.showStepSafetyReview === true,
+            isRunning,
+          });
+          if (phoneDetail) {
+            // 所选步不在当前列表里时检查器退回最新一步，返回条标题跟着走
+            phoneDetailKey = inspectorKeys[inspectorIdx] || phoneDetailKey;
+            const shown = inspectorOrder[inspectorIdx];
+            patchText(
+              phoneBackTitleEl,
+              t('steps.phoneDetailTitle', { n: shown?.stepIndex ?? '—' })
+            );
+          }
+        }
         stepsScroll.refresh();
         summaryPanel.releasePin();
         onLayoutChange?.();
         return;
       }
 
+      setInspectorVisible(false);
+      patchClasses(rootEl, { 'is-phone-cards': false, 'is-phone-detail': false });
+      patchAttr(phoneBackEl, 'hidden', true);
       summaryPanel.render({ steps, isMergedMultiAgents, models, activeModelSource, availableModelKeys, hasMultipleModels, modelSelectOptions, modelColorByGroup, showAgentPrefix, displaySettings, locale });
     }
 
@@ -734,12 +1002,14 @@ export const StepsDetailView = defineComponent({
           tab !== 'steps' || !toolbarAllowed || (currentTableSteps.length === 0 && !stepSearchQuery && !stepQuickChip)
         );
         if (tab !== 'steps') {
+          renderStepsEmpty();
           patchAttr(stepsModelSelect.el, 'hidden', true);
           patchAttr(headerFiltersEl, 'hidden', inlineScopeSelect.el.hasAttribute('hidden'));
         }
         stepsExportMenu.refs.setHidden(tab !== 'steps' || currentAllConvSteps.length === 0);
         syncHeaderRightVisibility();
         patchAttr(stepsScroll.el, 'hidden', tab !== 'steps');
+        patchAttr(cardsScroll.el, 'hidden', tab !== 'steps');
         patchAttr(modelsScroll.el, 'hidden', tab !== 'models');
         if (getVisibleMonitorView() === 'steps' && latestSlice) {
           renderStepsData(latestSlice);
@@ -754,6 +1024,8 @@ export const StepsDetailView = defineComponent({
 
     const unsubTelemetry = telemetryStore.subscribe(
       (st) => ({
+        hasTelemetry: st.telemetry !== null,
+        stepsOmitted: st.telemetry?.stepsOmitted === true,
         activeConversation: st.telemetry?.activeConversation,
         cascadeId: st.telemetry?.activeConversation?.cascadeId,
         recentSteps: st.telemetry?.activeConversation?.recentSteps,
@@ -834,6 +1106,10 @@ export const StepsDetailView = defineComponent({
     );
 
     onCleanup(() => {
+      wideMql?.removeEventListener?.('change', onWideLayoutChange);
+      phoneMql?.removeEventListener?.('change', onWideLayoutChange);
+      cardsScroll.destroy();
+      inspector.destroy();
       stepsExportMenu.destroy();
       summaryPanel.destroy();
       unsubUi();
@@ -873,6 +1149,10 @@ export const StepsDetailView = defineComponent({
         stepsScroll,
         modelsScroll,
         refreshStepTableViewport,
+        inspector,
+        cardList,
+        cardsScroll,
+        phoneBackEl,
       },
     };
   },

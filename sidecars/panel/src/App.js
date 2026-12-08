@@ -19,6 +19,7 @@ import { telemetryStore } from './store/telemetryState.js';
 import { dismissUiToast, getViewTabs, uiStore } from './store/uiStore.js';
 import { BridgeStatusNotice } from './components/settings/BridgeStatusNotice.js';
 import { TopSessionHeader } from './components/layout/TopSessionHeader.js';
+import { OfflineBanner, isStandaloneOffline } from './components/layout/OfflineBanner.js';
 import { TopLongPillNav } from './components/ui/TopLongPillNav.js';
 import { LiveOverviewView } from './views/LiveOverviewView.js';
 import { ConsumptionView } from './views/ConsumptionView.js';
@@ -71,6 +72,7 @@ export const App = defineComponent({
     const bannerSlotEl = h('div', { className: 'app-bridge-banner-slot', hidden: true }, [
       globalBridgeNotice.el,
     ]);
+    const offlineBanner = OfflineBanner({ onRetry: () => fetchTelemetry({ force: true }) });
 
     function syncGlobalBridgeBanner() {
       const activeView = uiStore.getState().activeView;
@@ -148,9 +150,18 @@ export const App = defineComponent({
       [
         h('div', { className: 'top-deck' }, [sessionHeader.el, topPillNav.el]),
         bannerSlotEl,
+        offlineBanner.el,
         stageEl,
         toastEl,
       ]
+    );
+
+    const unsubOffline = telemetryStore.subscribe(
+      ({ syncState, syncFailures, lastSyncOkAt }) => ({ syncState, syncFailures, lastSyncOkAt }),
+      (state) => {
+        offlineBanner.update(state);
+        shellEl.classList.toggle('is-offline', isStandaloneOffline(state));
+      }
     );
 
     function syncStepsBadge() {
@@ -257,6 +268,8 @@ export const App = defineComponent({
 
     onCleanup(() => {
       toastComponent.destroy();
+      unsubOffline();
+      offlineBanner.destroy();
       unsubUi();
       unsubStepCount();
       unsubScopeBadge();

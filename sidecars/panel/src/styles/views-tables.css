@@ -216,6 +216,34 @@
   flex: 0 1 auto;
 }
 
+/* V4：压缩步骤缺模型字段、按相邻步骤推断时，模型名后的「推断」小标签（表格与手机卡片共用） */
+.step-model-inferred {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  align-self: center;
+  height: 16px;
+  margin-left: 5px;
+  padding: 0 5px;
+  border-radius: 5px;
+  background: var(--surface-secondary-fill);
+  color: var(--text-secondary);
+  font-family: var(--font-sans, inherit);
+  font-size: var(--fs-2xs);
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: help;
+}
+
+.step-model-inferred[hidden] {
+  display: none;
+}
+
+.step-card-l1 > .step-model-inferred {
+  margin-left: -3px;
+}
+
 .steps-panel-header {
   flex-shrink: 0;
   flex-wrap: wrap;
@@ -706,6 +734,53 @@
 
 .steps-anomaly-filterbar[hidden] {
   display: none !important;
+}
+
+/* V4 调用明细空态：没有会话 / 没有步骤 / 筛选后为空；显示时由 .is-steps-empty 收起表格与卡片滚动区 */
+.steps-empty {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 168px;
+  padding: var(--space-5) var(--space-4);
+  text-align: center;
+}
+
+.steps-empty[hidden] {
+  display: none;
+}
+
+.steps-empty-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  margin-bottom: 4px;
+  border-radius: 10px;
+  background: var(--modern-surface-subtle);
+  color: var(--text-muted);
+}
+
+.steps-empty-title {
+  font-size: var(--fs-md);
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.steps-empty-clear {
+  margin-top: 6px;
+}
+
+.steps-empty-clear[hidden] {
+  display: none;
+}
+
+.steps-panel.is-steps-empty > .table-scroll-host {
+  display: none;
 }
 
 .steps-anomaly-filter-label {
@@ -1477,4 +1552,704 @@
 
 .step-cost-value {
   font-weight: 600;
+}
+
+/* --- 7. 宽屏「按步查看」：表格 + 右侧单步检查器（只在独立窗口 ≥1200px 显示） --- */
+.steps-view-pane > .step-inspector {
+  display: none;
+}
+
+.step-insp-scroll {
+  flex: 1;
+}
+
+.step-insp-content {
+  display: flex;
+  flex-direction: column;
+  padding-right: 12px;
+}
+
+.step-insp-body:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.step-insp-empty:not([hidden]) {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-muted);
+  font-size: var(--fs-base-sm);
+}
+
+.step-insp-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+}
+
+.step-insp-no {
+  font-size: var(--fs-hero);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--text-primary);
+}
+
+.step-insp-nav {
+  display: flex;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.step-insp-nav-btn {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  background: transparent;
+}
+
+.step-insp-nav-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+  background: transparent;
+}
+
+.step-insp-sub {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  margin-top: -8px;
+  font-size: var(--fs-base-sm);
+  color: var(--text-secondary);
+}
+
+.step-insp-sub-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.step-insp-help {
+  display: inline-flex;
+  flex: none;
+  color: var(--text-muted);
+  cursor: help;
+}
+
+.step-insp-help[hidden] {
+  display: none;
+}
+
+.step-insp-tags:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.step-insp-tag {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 6px;
+  background: var(--modern-surface-subtle);
+  color: var(--text-secondary);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.step-insp-tag.is-warn {
+  background: var(--metric-warn-soft);
+  color: var(--metric-warn);
+}
+
+.step-insp-tag.is-danger {
+  background: var(--metric-danger-soft);
+  color: var(--metric-danger);
+}
+
+.step-insp-tag.is-accent {
+  background: var(--accent-primary-soft);
+  color: var(--accent-primary);
+}
+
+.step-insp-sec:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-top: 16px;
+  box-shadow: 0 -1px 0 var(--surface-secondary-fill);
+}
+
+.step-insp-sh {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: var(--fs-base);
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.step-insp-sum {
+  font-size: var(--fs-base-sm);
+  color: var(--text-secondary);
+}
+
+.step-insp-bar {
+  display: flex;
+  gap: 2px;
+  height: 8px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--surface-secondary-fill);
+}
+
+.step-insp-seg {
+  display: block;
+  flex: 0 0 var(--seg-w, 0%);
+  height: 100%;
+  background: var(--seg-c, var(--text-muted));
+}
+
+.step-insp-legend {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  row-gap: 10px;
+  column-gap: 18px;
+}
+
+.step-insp-leg {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  font-size: var(--fs-base-sm);
+}
+
+.step-insp-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  background: var(--seg-c, var(--text-muted));
+}
+
+.step-insp-leg-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-secondary);
+}
+
+.step-insp-leg-val {
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.step-insp-kpis {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.step-insp-kpis > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.step-insp-kpis span {
+  font-size: var(--fs-md);
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.step-insp-kpis strong {
+  font-size: var(--fs-lg);
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.step-insp-events {
+  display: flex;
+  flex-direction: column;
+}
+
+.step-insp-event {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 30px;
+  font-size: var(--fs-base-sm);
+}
+
+.step-insp-event + .step-insp-event {
+  box-shadow: 0 -1px 0 var(--surface-secondary-fill);
+}
+
+.step-insp-event-at {
+  flex: none;
+  color: var(--text-muted);
+}
+
+.step-insp-event-msg {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-secondary);
+}
+
+.step-insp-turn {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  font-size: var(--fs-base-sm);
+  color: var(--text-secondary);
+}
+
+.step-insp-turn-agent {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.step-insp-turn-state {
+  margin-left: auto;
+}
+
+@media (min-width: 1200px) {
+  html[data-standalone="true"] .steps-view-pane.has-step-inspector {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 392px;
+    grid-template-rows: minmax(0, 1fr);
+    gap: var(--space-4);
+    overflow: hidden;
+  }
+
+  html[data-standalone="true"] .steps-view-pane.has-step-inspector > .steps-panel {
+    min-width: 0;
+  }
+
+  html[data-standalone="true"] .steps-view-pane.has-step-inspector > .step-inspector:not([hidden]) {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    min-height: 0;
+    padding: 16px 4px 16px 16px;
+    overflow: hidden;
+  }
+
+  html[data-standalone="true"] .steps-view-pane.has-step-inspector .steps-data-table tbody tr[data-row-key] {
+    cursor: pointer;
+  }
+
+  html[data-standalone="true"] .steps-view-pane.has-step-inspector .data-table tbody tr.is-selected,
+  html[data-standalone="true"] .steps-view-pane.has-step-inspector .data-table tbody tr.is-selected:hover {
+    background: var(--accent-primary-soft);
+  }
+
+  html[data-standalone="true"] .steps-view-pane.has-step-inspector .data-table tbody tr.is-selected td:first-child {
+    box-shadow: inset 3px 0 0 var(--accent-primary);
+  }
+
+  html[data-standalone="true"] .steps-view-pane.has-step-inspector .data-table tbody tr.is-selected td:first-child > span:not(.agent-badge):not(.turn-rail) {
+    color: var(--accent-primary);
+  }
+}
+
+/* --- 8. 宽屏「总汇总」：左栏两张图（走势图固定加高，拟合图吃掉剩余高度），
+ *        右栏会话汇总 / 模型总览 / 异常（只在独立窗口 ≥1200px） --- */
+.sstep-col {
+  display: contents;
+}
+
+.models-analytics-pane .sstep-sums-card,
+.models-analytics-pane .sstep-anom-card {
+  display: none;
+}
+
+.sstep-help {
+  display: inline-flex;
+  align-self: center;
+  color: var(--text-muted);
+  cursor: help;
+}
+
+.sstep-sum {
+  min-width: 0;
+  color: var(--text-primary);
+}
+
+.sstep-sum-label {
+  font-size: var(--fs-md);
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.sstep-sum-line {
+  display: flex;
+  align-items: baseline;
+  gap: 3px;
+  min-width: 0;
+  margin-top: 4px;
+  white-space: nowrap;
+}
+
+.sstep-sum-value {
+  font-size: var(--fs-2xl);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.sstep-sum-unit {
+  font-size: var(--fs-md);
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+.sstep-anom-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.sstep-anom-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+  height: 40px;
+  padding: 0 2px;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: var(--fs-base);
+  text-align: left;
+  cursor: pointer;
+}
+
+.sstep-anom-row + .sstep-anom-row {
+  box-shadow: 0 -1px 0 var(--surface-secondary-fill);
+}
+
+.sstep-anom-row:hover,
+.sstep-anom-row:focus-visible {
+  color: var(--text-primary);
+}
+
+.sstep-anom-row:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+.sstep-anom-kind {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sstep-anom-ref {
+  flex: none;
+  margin-left: auto;
+  font-size: var(--fs-md);
+  color: var(--text-muted);
+}
+
+.sstep-anom-row > .svg-icon {
+  color: var(--text-muted);
+}
+
+@media (min-width: 1200px) {
+  html[data-standalone="true"] .models-analytics-pane {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 452px;
+    align-items: stretch;
+    gap: 0;
+  }
+
+  html[data-standalone="true"] .models-analytics-pane > .sstep-col {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    min-width: 0;
+    min-height: 0;
+  }
+
+  html[data-standalone="true"] .models-analytics-pane > .sstep-col.is-main {
+    padding-right: 18px;
+  }
+
+  html[data-standalone="true"] .models-analytics-pane > .sstep-col.is-side {
+    padding-left: 18px;
+    box-shadow: inset 1px 0 0 var(--surface-secondary-fill);
+  }
+
+  html[data-standalone="true"] .models-analytics-pane .sstep-line-card .sstep-svg {
+    height: 240px;
+  }
+
+  html[data-standalone="true"] .models-analytics-pane .sstep-col.is-main > .sstep-fit-card {
+    flex: 1;
+    min-height: 0;
+  }
+
+  html[data-standalone="true"] .models-analytics-pane .sstep-fit-card .sstep-chart-wrap {
+    flex: 1;
+    min-height: 0;
+  }
+
+  html[data-standalone="true"] .models-analytics-pane .sstep-fit-card .sstep-plot-stage {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  html[data-standalone="true"] .models-analytics-pane .sstep-fit-card .sstep-fit-svg {
+    flex: 1;
+    height: auto;
+    min-height: 136px;
+  }
+
+  html[data-standalone="true"] .models-analytics-pane .sstep-sums-card {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px 10px;
+    padding: 2px 2px 16px;
+    box-shadow: 0 1px 0 var(--surface-secondary-fill);
+  }
+
+  html[data-standalone="true"] .models-analytics-pane .smodel-section > .steps-anomaly-strip {
+    display: none;
+  }
+
+  html[data-standalone="true"] .models-analytics-pane .sstep-anom-card:not([hidden]) {
+    display: flex;
+    padding-top: 16px;
+    box-shadow: 0 -1px 0 var(--surface-secondary-fill);
+  }
+}
+
+/* --- 9. 手机「按步查看」：按轮分组的步骤卡片 + 点卡片进入的整页单步详情（只在独立窗口 ≤640px）。
+ *        VS Code 侧栏同样窄，但保留表格，所以规则都挂在 html[data-standalone="true"] 下 --- */
+.steps-card-scroll,
+.steps-phone-back {
+  display: none;
+}
+
+.step-card-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-bottom: 4px;
+}
+
+.step-card-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.step-card-ghead {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  padding: 4px 2px 0;
+  font-size: var(--fs-md);
+  color: var(--text-muted);
+}
+
+.step-card-gtitle {
+  font-size: var(--fs-base);
+  font-weight: 600;
+  color: var(--text-primary);
+  white-space: nowrap;
+}
+
+.step-card-gmeta {
+  margin-left: auto;
+  white-space: nowrap;
+}
+
+.step-card-items {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.step-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--modern-surface-subtle);
+  cursor: pointer;
+  transition: background-color 160ms var(--ease-modern);
+}
+
+.step-card:active {
+  background: var(--accent-primary-soft);
+}
+
+.step-card:focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 1px;
+}
+
+.step-card-l1 {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  font-size: var(--fs-base);
+}
+
+.step-card-no {
+  flex: none;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.step-card-model {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.step-card-tags {
+  display: flex;
+  flex: none;
+  gap: 4px;
+}
+
+.step-card-tags:empty {
+  display: none;
+}
+
+.step-card-cost {
+  flex: none;
+  margin-left: auto;
+  padding-left: 6px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.step-card-l2 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: var(--fs-md);
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.step-card-sep {
+  color: var(--text-muted);
+}
+
+.step-card-tok {
+  min-width: 0;
+  margin-left: auto;
+  overflow: hidden;
+  color: var(--text-muted);
+  text-overflow: ellipsis;
+}
+
+.step-card.is-muted .step-card-model,
+.step-card.is-muted .step-card-l2 {
+  color: var(--text-muted);
+}
+
+.step-card-more {
+  justify-content: center;
+  gap: 4px;
+  width: 100%;
+  height: 30px;
+  color: var(--text-secondary);
+}
+
+.step-card-more-icon {
+  display: inline-flex;
+}
+
+.step-card-more-icon .svg-icon {
+  transition: transform 160ms var(--ease-modern);
+}
+
+.step-card-more-icon.is-open .svg-icon {
+  transform: rotate(180deg);
+}
+
+.steps-phone-back-btn {
+  background: transparent;
+  box-shadow: none;
+}
+
+.steps-phone-back-title {
+  font-size: var(--fs-lg);
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+@media (max-width: 640px) {
+  html[data-standalone="true"] .steps-view-pane.is-phone-cards .steps-panel > .table-scroll-host:not(.steps-card-scroll) {
+    display: none;
+  }
+
+  html[data-standalone="true"] .steps-view-pane.is-phone-cards .steps-card-scroll:not([hidden]) {
+    display: flex;
+  }
+
+  html[data-standalone="true"] .steps-view-pane.is-phone-cards .steps-panel.is-steps-empty > .steps-card-scroll {
+    display: none;
+  }
+
+  html[data-standalone="true"] .steps-view-pane.is-phone-detail > .steps-panel {
+    display: none;
+  }
+
+  html[data-standalone="true"] .steps-view-pane.is-phone-detail > .steps-phone-back:not([hidden]) {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 4px;
+    margin-left: -6px;
+  }
+
+  html[data-standalone="true"] .steps-view-pane.is-phone-detail > .step-inspector:not([hidden]) {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+    padding: 14px 4px 14px 14px;
+    overflow: hidden;
+  }
+
+  html[data-standalone="true"] .steps-view-pane.is-phone-detail .step-insp-no {
+    display: none;
+  }
 }

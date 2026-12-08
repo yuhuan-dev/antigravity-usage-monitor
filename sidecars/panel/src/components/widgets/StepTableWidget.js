@@ -64,6 +64,7 @@ export const StepTableWidget = defineComponent({
     const onClickColumn =
       typeof props.onClickColumn === 'function' && !onSortChange ? props.onClickColumn : null;
     const onDragStart = typeof props.onDragStart === 'function' ? props.onDragStart : null;
+    const onSelectStep = typeof props.onSelectStep === 'function' ? props.onSelectStep : null;
     const hasColReorder = Boolean((onPreviewColumns || onReorderColumns) && !onSortChange);
     const hasColClick = Boolean(onClickColumn);
 
@@ -593,6 +594,7 @@ export const StepTableWidget = defineComponent({
       }
 
       rowRenderer.patchRows(stepsTbody, windowItems, { ...ds, enteringRowKeys });
+      applySelectedRowClass();
 
       renderedSliceStart = startIdx;
       renderedSliceEnd = endIdx;
@@ -634,8 +636,72 @@ export const StepTableWidget = defineComponent({
       hideAnomalyTip();
     }
 
+    // 行选中：由外部（检查器）决定选哪一步，这里只负责高亮和把点击回报出去
+    let selectedRowKey = '';
+
+    function applySelectedRowClass() {
+      for (const tr of stepsTbody.children || []) {
+        const key = tr.getAttribute?.('data-row-key') || '';
+        patchClasses(tr, { 'is-selected': Boolean(selectedRowKey && key === selectedRowKey) });
+      }
+    }
+
+    function setSelectedRowKey(key) {
+      const next = String(key || '');
+      if (next === selectedRowKey) return;
+      selectedRowKey = next;
+      applySelectedRowClass();
+    }
+
+    /** 让某一行露出在可视区内（键盘或上一步/下一步切换时用） */
+    function revealRow(key) {
+      const ds = activeDataset;
+      if (!ds || !key) return;
+      const idx = ds.tableSteps.findIndex((st) => getStepSelectionKey(st, ds.cascadeId) === key);
+      if (idx < 0) return;
+      const theadH = Number(stepsThead.offsetHeight || 0);
+      const viewH = Number(stepsTablePane.clientHeight || 0);
+      if (!(viewH > 0)) return;
+      let top;
+      let bottom;
+      if (ds.isVirtualized && ds.rowTops) {
+        top = theadH + ds.rowTops[idx];
+        bottom = theadH + ds.rowTops[idx + 1];
+      } else {
+        const tr = [...(stepsTbody.children || [])].find(
+          (row) => row.getAttribute?.('data-row-key') === key
+        );
+        if (!tr) return;
+        top = Number(tr.offsetTop || 0);
+        bottom = top + Number(tr.offsetHeight || 0);
+      }
+      const cur = Number(stepsTablePane.scrollTop || 0);
+      if (top - theadH < cur) {
+        stepsTablePane.scrollTop = Math.max(0, top - theadH);
+      } else if (bottom > cur + viewH) {
+        stepsTablePane.scrollTop = Math.max(0, bottom - viewH);
+      }
+    }
+
+    function onTbodyClick(ev) {
+      if (!onSelectStep) return;
+      let node = ev?.target || null;
+      while (node && node !== stepsTbody) {
+        const cls = typeof node.className === 'string' ? node.className : '';
+        // 代理徽标自己有点击行为（切换代理范围），不当作选行
+        if (interactiveBadges && /(?:^|\s)agent-badge(?:\s|$)/.test(cls)) return;
+        const key = node.getAttribute?.('data-row-key');
+        if (key) {
+          onSelectStep(key);
+          return;
+        }
+        node = node.parentNode;
+      }
+    }
+
     stepsTablePane.addEventListener('scroll', onPaneScroll, { passive: true });
     stepsTbody.addEventListener('mouseleave', onTbodyLeave);
+    if (onSelectStep) stepsTbody.addEventListener('click', onTbodyClick);
 
     let paneResizeObs = null;
     if (typeof ResizeObserver === 'function') {
@@ -875,6 +941,7 @@ export const StepTableWidget = defineComponent({
       clickSuppressor.clear();
       stepsTablePane.removeEventListener('scroll', onPaneScroll);
       stepsTbody.removeEventListener('mouseleave', onTbodyLeave);
+      if (onSelectStep) stepsTbody.removeEventListener('click', onTbodyClick);
       if (scrollRafId && typeof cancelAnimationFrame === 'function') {
         cancelAnimationFrame(scrollRafId);
         scrollRafId = 0;
@@ -901,6 +968,8 @@ export const StepTableWidget = defineComponent({
         syncTableHeaderColumns,
         renderStepTable,
         refreshViewport,
+        setSelectedRowKey,
+        revealRow,
         hideTurnTip,
         showAnomalyTip,
         hideAnomalyTip,

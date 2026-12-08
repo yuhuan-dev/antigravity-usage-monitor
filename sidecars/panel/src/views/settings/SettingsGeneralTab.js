@@ -48,6 +48,7 @@ import {
 import { HostI18nCard } from '../../components/settings/HostI18nCard.js';
 import { CustomSelect } from '../../components/ui/CustomSelect.js';
 import { SegmentedControl } from '../../components/ui/SegmentedControl.js';
+import { createSettingsWideColumns } from './settingsWideColumns.js';
 
 const FX_AUTO_REFRESH_TTL_MS = 24 * 60 * 60 * 1000;
 
@@ -639,6 +640,13 @@ export const SettingsGeneralTab = defineComponent({
       hostI18nCard.el,
       cloudPanel,
     ]);
+    // 宽屏两栏（V4）：左栏界面与外观、版本更新，右栏 Antigravity 界面语言
+    const wideColumns = createSettingsWideColumns(rootEl, {
+      main: [appearancePanel, cloudPanel],
+      side: [hostI18nCard.el],
+      layoutClass: 'is-general-cols',
+      onLayoutChange: () => props.onLayoutChange?.(),
+    });
 
     function renderSettings(settings, windowBridge = null, hostPlatform = 'win32') {
       if (windowBridge || hostPlatform) {
@@ -828,6 +836,7 @@ export const SettingsGeneralTab = defineComponent({
     );
 
     onCleanup(() => {
+      wideColumns.destroy();
       disposed = true;
       appearanceSaveSeq += 1;
       unsubPluginUpdateNotice();

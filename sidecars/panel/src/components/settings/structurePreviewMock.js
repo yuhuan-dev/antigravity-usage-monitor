@@ -2,10 +2,67 @@
  * @fileoverview Realistic Simulated Telemetry Builder (`structurePreviewMock.js`)
  * for `SettingsStructureTab` real-UI live previews.
  * Exercises all 13 capsule metrics, 8 overview metrics, 10 context channels + subagents,
- * multi-pool quotas, live running task + subagent, and 12 step table columns.
+ * multi-pool quotas, live running task + subagent, today's usage summary, and 12 step table columns.
  */
 
 import { t } from '../../i18n/index.js';
+
+/** 「用量概览」预览：今天 00:00 到当前小时的逐小时 Token 曲线和对应汇总（固定形状，按当前时刻截断）。 */
+const PREVIEW_HOURLY_TOKENS_M = [
+  0.2, 0.1, 0.1, 0.1, 0.1, 0.2, 0.6, 2.4, 9.8, 18.1, 16.4, 12.2,
+  9.6, 11.8, 14.9, 13.7, 10.4, 8.1, 9.6, 12.8, 7.4, 3.9, 1.6, 0.6,
+];
+
+function buildPreviewConsumption(anchorMinMs) {
+  const now = new Date(anchorMinMs);
+  const dayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const hoursSoFar = Math.max(1, now.getHours() + 1);
+  const pad2 = (n) => String(n).padStart(2, '0');
+  const trendSeries = PREVIEW_HOURLY_TOKENS_M.slice(0, hoursSoFar).map((m, hour) => {
+    const tokens = Math.round(m * 1_000_000);
+    const inputTokens = Math.round(tokens * 0.057);
+    const outputTokens = Math.round(tokens * 0.007);
+    return {
+      index: hour,
+      startMs: dayStart + hour * 3_600_000,
+      endMs: dayStart + (hour + 1) * 3_600_000,
+      granularity: 'hour',
+      label: `${pad2(hour)}:00`,
+      fullLabel: `${pad2(hour)}:00 - ${pad2(hour + 1)}:00`,
+      tokens,
+      inputTokens,
+      cacheReadTokens: tokens - inputTokens - outputTokens,
+      outputTokens,
+      thinkingTokens: Math.round(outputTokens * 0.4),
+      responseTokens: outputTokens - Math.round(outputTokens * 0.4),
+      costUsd: +(m * 0.318).toFixed(4),
+      unpricedCalls: 0,
+      calls: Math.round(m * 3.6),
+    };
+  });
+  const sum = (key) => trendSeries.reduce((acc, slot) => acc + Number(slot[key] || 0), 0);
+  const totalTokens = sum('tokens');
+  const cacheReadTokens = sum('cacheReadTokens');
+  return {
+    revision: 1,
+    selectedRange: { key: 'today', label: '', startMs: dayStart, endMs: anchorMinMs },
+    account: {
+      calls: sum('calls'),
+      conversationsCount: 6,
+      inputTokens: sum('inputTokens'),
+      cacheReadTokens,
+      outputTokens: sum('outputTokens'),
+      thinkingTokens: sum('thinkingTokens'),
+      responseTokens: sum('responseTokens'),
+      totalTokens,
+      costUsd: +sum('costUsd').toFixed(2),
+      unpricedCalls: 0,
+      savedCostUsd: 0,
+      cacheHitPct: totalTokens > 0 ? +((cacheReadTokens / totalTokens) * 100).toFixed(1) : 0,
+    },
+    trendSeries,
+  };
+}
 
 export function buildStructurePreviewTelemetry(
   baseSettings = {},
@@ -741,5 +798,6 @@ export function buildStructurePreviewTelemetry(
       recentSteps: mockSteps,
       sparklineSteps: mockSparklineSteps,
     },
+    consumption: buildPreviewConsumption(anchorMinMs),
   };
 }

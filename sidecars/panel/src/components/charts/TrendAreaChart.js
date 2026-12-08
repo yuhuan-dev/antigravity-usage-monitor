@@ -56,15 +56,38 @@ function buildSmoothSplinePath(points) {
  * @param {Array<{ label?: string }>} slots
  * @returns {number[]}
  */
-function computeTickIndices(slots) {
+/** 按 11px 等宽字估算刻度标签宽度（略放宽）：中日韩字符按全角算 */
+function estimateTickLabelWidth(label) {
+  let w = 0;
+  for (const ch of String(label || '')) {
+    w += ch.codePointAt(0) >= 0x2e80 ? 11 : 5.8;
+  }
+  return w;
+}
+
+/**
+ * @param {Array<{label?: string}>} slots
+ * @param {number} [viewWidth] 图表实际像素宽度；给出时，长标签（如按小时的 "12/07 19:00"）
+ *   按宽度减少刻度数，手机上不再互相叠在一起。短日期标签在手机宽度下本来就放得下，不受影响。
+ */
+export function computeTickIndices(slots, viewWidth = 0) {
   const n = slots.length;
   if (n <= 1) return [0];
   const sampleLabel = String(slots[Math.floor(n / 2)]?.label || slots[0]?.label || '');
-  const maxDirectTicks = sampleLabel.length > 6 ? 5 : 8;
+  const isLongLabel = sampleLabel.length > 6;
+  let maxDirectTicks = isLongLabel ? 5 : 8;
+  let maxTicks = isLongLabel ? 5 : 6;
+  const width = Number(viewWidth) || 0;
+  if (isLongLabel && width > 0) {
+    // 首个标签左对齐、其余居中：相邻两个刻度至少隔 1.5 个标签宽再留 12px 空隙
+    const labelW = estimateTickLabelWidth(sampleLabel);
+    const fit = Math.max(2, Math.floor(width / (labelW * 1.5 + 12)) + 1);
+    maxDirectTicks = Math.min(maxDirectTicks, fit);
+    maxTicks = Math.min(maxTicks, fit);
+  }
   if (n <= maxDirectTicks) {
     return Array.from({ length: n }, (_, i) => i);
   }
-  const maxTicks = sampleLabel.length > 6 ? 5 : 6;
   const set = new Set();
   for (let k = 0; k < maxTicks; k++) {
     const idx = Math.round((k / (maxTicks - 1)) * (n - 1));
@@ -1670,7 +1693,7 @@ export function createTrendAreaChart({ onSelectSlot = null } = {}) {
       });
 
       // 就地增量补丁垂直参考网格线及底部 X 轴标签，保持文字常驻不重排不闪烁
-      const tickIndices = computeTickIndices(slots);
+      const tickIndices = computeTickIndices(slots, viewW);
       tickElsByIdx = new Map();
       let vLineCount = 0;
       let tickCount = 0;

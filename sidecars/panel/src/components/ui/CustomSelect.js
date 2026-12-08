@@ -193,10 +193,17 @@ export const CustomSelect = defineComponent({
 
     function positionMenu() {
       if (!isOpen) return;
+      // menuMaxHeight：选项固定且不多的下拉框可以放高一些，免得最后一项被裁掉一半
+      const customMaxHeight = Number(getProps().menuMaxHeight) || 0;
       positionAnchoredPopup(rootEl, triggerBtn, menuEl, {
         margin: 6,
         gap: 4,
-        maxHeight: isSearchActiveForOptions(getProps().options || []) ? 268 : 220,
+        maxHeight:
+          customMaxHeight > 0
+            ? customMaxHeight
+            : isSearchActiveForOptions(getProps().options || [])
+              ? 268
+              : 220,
         minFlipSpace: 140,
       });
       optionsScrollbar.refresh({ sync: true });
