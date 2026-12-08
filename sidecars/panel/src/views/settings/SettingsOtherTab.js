@@ -34,6 +34,7 @@ import { CustomSelect } from '../../components/ui/CustomSelect.js';
 import { ToggleSwitch } from '../../components/ui/ToggleSwitch.js';
 import { BridgeStatusNotice } from '../../components/settings/BridgeStatusNotice.js';
 import { NetworkProxyCard } from '../../components/settings/NetworkProxyCard.js';
+import { createSettingsWideColumns } from './settingsWideColumns.js';
 
 function formatQuotaReservationLogForClipboard(snapshot) {
   const safe = snapshot && typeof snapshot === 'object' ? snapshot : {};
@@ -1282,6 +1283,13 @@ export const SettingsOtherTab = defineComponent({
       baselinePanel,
       maintPanel,
     ]);
+    // 宽屏两栏（V4）：左栏模型标识显示、运行设置、缓存与重置（含开发者选项），右栏应用代理、试验性功能、模型上下文设置
+    const wideColumns = createSettingsWideColumns(rootEl, {
+      main: [modelPanel, hostIntegrationPanel, maintPanel],
+      side: [networkProxyCard.el, experimentalPanel, baselinePanel],
+      layoutClass: 'is-other-cols',
+      onLayoutChange: () => getProps().onLayoutChange?.(),
+    });
 
     function renderSettings(
       settings,
@@ -1436,6 +1444,7 @@ export const SettingsOtherTab = defineComponent({
     }
 
     onCleanup(() => {
+      wideColumns.destroy();
       disposed = true;
       if (resetConfirmTimer) clearTimeout(resetConfirmTimer);
       stepModelSelect.destroy();

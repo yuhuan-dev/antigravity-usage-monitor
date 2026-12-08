@@ -59642,6 +59642,59 @@ refreshLabels,
 return { HostI18nCard };
 })();
 
+// --- src/views/settings/settingsWideColumns.js ---
+const { createSettingsWideColumns } = (() => {
+function createSettingsWideColumns(
+stackEl,
+{main =[],side =[],layoutClass = '',onLayoutChange} ={}
+){
+const managedCards = new Set([...main,...side]);
+const originalPositions = Array.from(stackEl.children)
+.filter((card)=> managedCards.has(card))
+.map((card)=>({card,nextSibling: card.nextSibling}));
+const firstCard = originalPositions[0]?.card;
+const mainCol = h('div',{className: 'settings-col is-main'});
+const sideCol = h('div',{className: 'settings-col is-side'});
+const wideQuery = typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+? window.matchMedia('(min-width: 1200px)')
+: null;
+let isWide = false;
+function applyLayout(){
+const nextWide = Boolean(
+firstCard && wideQuery?.matches &&
+document.documentElement.getAttribute('data-standalone')=== 'true'
+);
+if(nextWide === isWide)return false;
+if(nextWide){
+stackEl.insertBefore(mainCol,firstCard);
+stackEl.insertBefore(sideCol,firstCard);
+for(const card of main)mainCol.appendChild(card);
+for(const card of side)sideCol.appendChild(card);
+} else{
+for(let index = originalPositions.length - 1;index >= 0;index -= 1){
+const{card,nextSibling} = originalPositions[index];
+stackEl.insertBefore(card,nextSibling);
+}
+stackEl.removeChild(mainCol);
+stackEl.removeChild(sideCol);
+}
+patchClasses(stackEl,{'has-wide-cols': nextWide,[layoutClass]: nextWide});
+isWide = nextWide;
+return true;
+}
+function refresh(){
+if(applyLayout())onLayoutChange?.();
+}
+function destroy(){
+wideQuery?.removeEventListener?.('change',refresh);
+}
+applyLayout();
+wideQuery?.addEventListener?.('change',refresh);
+return{mainCol,sideCol,refresh,destroy};
+}
+return { createSettingsWideColumns };
+})();
+
 // --- src/views/settings/SettingsGeneralTab.js ---
 const { SettingsGeneralTab } = (() => {
 const normalizeClientDisplayCurrency = normalizeDisplayCurrency;
@@ -60169,6 +60222,13 @@ appearancePanel,
 hostI18nCard.el,
 cloudPanel,
 ]);
+
+const wideColumns = createSettingsWideColumns(rootEl,{
+main:[appearancePanel,cloudPanel],
+side:[hostI18nCard.el],
+layoutClass: 'is-general-cols',
+onLayoutChange:()=> props.onLayoutChange?.(),
+});
 function renderSettings(settings,windowBridge = null,hostPlatform = 'win32'){
 if(windowBridge || hostPlatform){
 hostI18nCard.refs.renderBridgeStatus(windowBridge,hostPlatform);
@@ -60308,6 +60368,7 @@ patchText(pricingSyncSub,t('quota.loading'));
 hostI18nCard.refs.refreshLabels();
 }
 onCleanup(()=>{
+wideColumns.destroy();
 disposed = true;
 appearanceSaveSeq += 1;
 languageSwitch.destroy();
@@ -64856,6 +64917,9 @@ function isStructureVisible(){
 const st = uiStore.getState();
 return getVisibleMonitorView(st)=== 'settings' && st.settingsSubTab === 'structure';
 }
+function isThirdTabShown(key){
+return activeThirdTab === key || Boolean(rootEl?.classList.contains('is-structure-cols'));
+}
 function buildDraftTelemetry(){
 const mountDraft = mountSettings.getDraftSettings();
 const cliDraft = cliSettings.getDraftSettings();
@@ -65003,7 +65067,7 @@ const cliSettings = CliStatuslineSection({
 canvasMenu,closeCanvasMenu,buildDraftTelemetry,persistStructurePatch,
 onLayoutChange: props.onLayoutChange,
 getTopbarDraft:()=> mountSettings.getDraftSettings(),
-isMountSelected:()=> activeThirdTab === 'mount',
+isMountSelected:()=> isThirdTabShown('mount'),
 onStatusResult:(result)=>{
 if(result?.cliStatusLine)latestCliStatusLine = result.cliStatusLine;
 if(result?.settings)latestSettings ={...latestSettings,...result.settings};
@@ -65058,18 +65122,27 @@ const refreshStepsPreview = stepColumns.refreshPreview;
 const syncStepsSectionMeta = stepColumns.sync;
 function syncPreviewTickers(){
 const visible = isStructureVisible();
-hoverSettings.syncTickers(visible && activeThirdTab === 'hover');
-overviewSettings.syncTickers(visible && activeThirdTab === 'overview');
-if(!visible || activeThirdTab !== 'steps'){
+hoverSettings.syncTickers(visible && isThirdTabShown('hover'));
+overviewSettings.syncTickers(visible && isThirdTabShown('overview'));
+if(!visible || !isThirdTabShown('steps')){
 stepColumns.pause();
 }
 }
 function refreshActivePreview(){
 if(!isStructureVisible())return;
-if(activeThirdTab === 'mount')refreshMountPreview();
-else if(activeThirdTab === 'hover')refreshHoverPreview();
-else if(activeThirdTab === 'overview')refreshOverviewPreview();
-else if(activeThirdTab === 'steps')refreshStepsPreview();
+if(isThirdTabShown('mount'))refreshMountPreview();
+if(isThirdTabShown('hover'))refreshHoverPreview();
+if(isThirdTabShown('overview'))refreshOverviewPreview();
+if(isThirdTabShown('steps'))refreshStepsPreview();
+}
+function syncThirdTabVisibility(){
+mountSettings.setVisible(isThirdTabShown('mount'));
+syncCliSectionVisibility();
+hoverSettings.setVisible(isThirdTabShown('hover'));
+overviewSettings.setVisible(isThirdTabShown('overview'));
+stepColumns.setVisible(isThirdTabShown('steps'));
+refreshActivePreview();
+syncPreviewTickers();
 }
 function applyActiveThirdTab(nextRawTab){
 closeCanvasMenu();
@@ -65085,13 +65158,7 @@ const isActive = key === nextTab;
 patchClasses(entry.btn,{'is-active': isActive});
 patchAttr(entry.btn,'aria-selected',isActive ? 'true' : 'false');
 }
-mountSettings.setVisible(nextTab === 'mount');
-syncCliSectionVisibility();
-hoverSettings.setVisible(nextTab === 'hover');
-overviewSettings.setVisible(nextTab === 'overview');
-stepColumns.setVisible(nextTab === 'steps');
-refreshActivePreview();
-syncPreviewTickers();
+syncThirdTabVisibility();
 props.onLayoutChange?.();
 }
 rootEl = h('div',{className: 'settings-tab-stack settings-structure-stack'},[
@@ -65102,6 +65169,17 @@ overviewSection.el,
 stepsSection.el,
 canvasMenu.el,
 ]);
+
+const wideColumns = createSettingsWideColumns(rootEl,{
+main:[overviewSection.el,stepsSection.el],
+side:[mountSection.el,cliSection.el,hoverSection.el],
+layoutClass: 'is-structure-cols',
+onLayoutChange:()=>{
+closeCanvasMenu();
+syncThirdTabVisibility();
+props.onLayoutChange?.();
+},
+});
 function renderSettings(
 settings,
 windowBridge = latestWindowBridge,
@@ -65175,6 +65253,7 @@ syncStepsSectionMeta();
 applyActiveThirdTab(activeThirdTab);
 onCleanup(()=>{
 disposed = true;
+wideColumns.destroy();
 unsubUi();
 canvasMenu.destroy();
 stepColumns.destroy();
@@ -68480,6 +68559,13 @@ experimentalPanel,
 baselinePanel,
 maintPanel,
 ]);
+
+const wideColumns = createSettingsWideColumns(rootEl,{
+main:[modelPanel,hostIntegrationPanel,maintPanel],
+side:[networkProxyCard.el,experimentalPanel,baselinePanel],
+layoutClass: 'is-other-cols',
+onLayoutChange:()=> getProps().onLayoutChange?.(),
+});
 function renderSettings(
 settings,
 models = contextWindowModels,
@@ -68629,6 +68715,7 @@ options: getStepModelDisplayOptions(),
 });
 }
 onCleanup(()=>{
+wideColumns.destroy();
 disposed = true;
 if(resetConfirmTimer)clearTimeout(resetConfirmTimer);
 stepModelSelect.destroy();

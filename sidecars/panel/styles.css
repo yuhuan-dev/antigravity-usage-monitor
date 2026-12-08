@@ -13293,6 +13293,101 @@ html[data-standalone="true"] .app-shell {
   word-break: break-word;
 }
 
+.settings-col {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+@media (min-width: 1200px) {
+  html[data-standalone="true"] .settings-subnav-bar .segmented {
+    width: auto;
+    grid-auto-columns: auto;
+  }
+
+  html[data-standalone="true"] .settings-subnav-bar .seg-btn {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+
+  html[data-standalone="true"] .settings-thirdnav-bar {
+    align-self: flex-start;
+    width: calc(var(--thirdnav-count, 4) * 112px + 6px);
+  }
+
+  html[data-standalone="true"] .settings-tab-stack.has-wide-cols {
+    display: grid;
+    align-items: start;
+    gap: var(--space-3);
+  }
+
+  html[data-standalone="true"] .settings-tab-stack.is-general-cols {
+    grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr);
+  }
+
+  html[data-standalone="true"] .settings-tab-stack.is-other-cols {
+    grid-template-columns: 430px minmax(0, 1fr);
+  }
+
+  html[data-standalone="true"] .settings-tab-stack.is-structure-cols {
+    grid-template-columns: minmax(0, 1fr) 440px;
+  }
+
+  html[data-standalone="true"] .settings-thirdnav-bar:not(.sessions-thirdnav-bar) {
+    display: none;
+  }
+}
+
+@media (min-width: 1200px) {
+  html[data-standalone="true"] .smgr-panel:has(> .smgr-confirm-box:not([hidden])),
+  html[data-standalone="true"] .sessions-migrate-wrap:has(> .smig-panel > .smig-result:not([hidden])) {
+    position: relative;
+  }
+
+  html[data-standalone="true"] .smgr-panel:has(> .smgr-confirm-box:not([hidden])),
+  html[data-standalone="true"] .smig-panel:has(> .smig-result:not([hidden])) {
+    padding-right: calc(384px + var(--space-5) * 2);
+  }
+
+  html[data-standalone="true"] .smgr-panel > .smgr-confirm-box:not([hidden]),
+  html[data-standalone="true"] .smig-panel > .smig-result:not([hidden]) {
+    position: absolute;
+    top: var(--space-4);
+    right: var(--space-5);
+    bottom: var(--space-4);
+    width: 384px;
+    max-height: none;
+    overflow-y: auto;
+  }
+}
+
+@media (min-width: 1200px) {
+  html[data-standalone="true"] .settings-account-root {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 512px;
+    grid-template-rows: auto minmax(0, 1fr);
+    align-items: start;
+    gap: var(--space-3);
+  }
+
+  html[data-standalone="true"] .settings-account-root > .account-cards-stack,
+  html[data-standalone="true"] .settings-account-root > .account-empty-panel {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  html[data-standalone="true"] .settings-account-root > .account-quota-trend-panel {
+    grid-column: 1;
+    grid-row: 2;
+  }
+
+  html[data-standalone="true"] .settings-account-root > .ctx-risk-stage {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+  }
+}
+
 /* --- src/styles/overlay.css --- */
 :host(.wm-capsule-host) {
   --ui-font-scale: 1 !important;

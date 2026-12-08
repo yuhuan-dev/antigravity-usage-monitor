@@ -3857,3 +3857,106 @@
   flex: 1 1 150px;
   word-break: break-word;
 }
+
+/* --- 宽屏控制中心（只在独立窗口 ≥1200px，V4）：子页切换条收成左对齐的紧凑分段；
+ *     常规 / 其他 / 结构两栏（栏容器由 settingsWideColumns.js 在宽屏时挂上），
+ *     结构页宽屏时五个分区同时显示，不用三级导航 --- */
+.settings-col {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+@media (min-width: 1200px) {
+  html[data-standalone="true"] .settings-subnav-bar .segmented {
+    width: auto;
+    grid-auto-columns: auto;
+  }
+
+  html[data-standalone="true"] .settings-subnav-bar .seg-btn {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+
+  html[data-standalone="true"] .settings-thirdnav-bar {
+    align-self: flex-start;
+    width: calc(var(--thirdnav-count, 4) * 112px + 6px);
+  }
+
+  html[data-standalone="true"] .settings-tab-stack.has-wide-cols {
+    display: grid;
+    align-items: start;
+    gap: var(--space-3);
+  }
+
+  html[data-standalone="true"] .settings-tab-stack.is-general-cols {
+    grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr);
+  }
+
+  html[data-standalone="true"] .settings-tab-stack.is-other-cols {
+    grid-template-columns: 430px minmax(0, 1fr);
+  }
+
+  html[data-standalone="true"] .settings-tab-stack.is-structure-cols {
+    grid-template-columns: minmax(0, 1fr) 440px;
+  }
+
+  html[data-standalone="true"] .settings-thirdnav-bar:not(.sessions-thirdnav-bar) {
+    display: none;
+  }
+}
+
+/* --- 宽屏会话页（只在独立窗口 ≥1200px，V4）：删除确认、迁移结果出现时挪到面板右侧 384px 一栏，
+ *     列表和表单留在左侧；收起后恢复全宽。迁移面板自身会纵向滚动，结果栏以不滚动的外层为定位基准，
+ *     面板滚动时结果栏不跟着移出可视区 --- */
+@media (min-width: 1200px) {
+  html[data-standalone="true"] .smgr-panel:has(> .smgr-confirm-box:not([hidden])),
+  html[data-standalone="true"] .sessions-migrate-wrap:has(> .smig-panel > .smig-result:not([hidden])) {
+    position: relative;
+  }
+
+  html[data-standalone="true"] .smgr-panel:has(> .smgr-confirm-box:not([hidden])),
+  html[data-standalone="true"] .smig-panel:has(> .smig-result:not([hidden])) {
+    padding-right: calc(384px + var(--space-5) * 2);
+  }
+
+  html[data-standalone="true"] .smgr-panel > .smgr-confirm-box:not([hidden]),
+  html[data-standalone="true"] .smig-panel > .smig-result:not([hidden]) {
+    position: absolute;
+    top: var(--space-4);
+    right: var(--space-5);
+    bottom: var(--space-4);
+    width: 384px;
+    max-height: none;
+    overflow-y: auto;
+  }
+}
+
+/* --- 宽屏账号页（只在独立窗口 ≥1200px，V4）：左栏当前账号 + 额度变化，右栏工具条 + 备份账号；
+ *     第二行用 1fr 吸收右栏多出的高度，左栏两张卡之间不留空 --- */
+@media (min-width: 1200px) {
+  html[data-standalone="true"] .settings-account-root {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 512px;
+    grid-template-rows: auto minmax(0, 1fr);
+    align-items: start;
+    gap: var(--space-3);
+  }
+
+  html[data-standalone="true"] .settings-account-root > .account-cards-stack,
+  html[data-standalone="true"] .settings-account-root > .account-empty-panel {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  html[data-standalone="true"] .settings-account-root > .account-quota-trend-panel {
+    grid-column: 1;
+    grid-row: 2;
+  }
+
+  html[data-standalone="true"] .settings-account-root > .ctx-risk-stage {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+  }
+}

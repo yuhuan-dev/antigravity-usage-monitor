@@ -744,6 +744,7 @@ export const jsOrder = [
   'src/components/settings/SessionManagerCard.js',
   'src/components/settings/SessionMigrationCard.js',
   'src/components/settings/HostI18nCard.js',
+  'src/views/settings/settingsWideColumns.js',
   'src/views/settings/SettingsGeneralTab.js',
   'src/features/settings/structurePreviewControls.js',
   'src/features/settings/moduleSubEditor.js',
