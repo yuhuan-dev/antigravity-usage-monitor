@@ -1798,3 +1798,178 @@
     color: var(--accent-primary);
   }
 }
+
+/* --- 8. 宽屏「总汇总」：左栏两张图（走势图固定加高，拟合图吃掉剩余高度），
+ *        右栏会话汇总 / 模型总览 / 异常（只在独立窗口 ≥1200px） --- */
+.sstep-col {
+  display: contents;
+}
+
+.models-analytics-pane .sstep-sums-card,
+.models-analytics-pane .sstep-anom-card {
+  display: none;
+}
+
+.sstep-help {
+  display: inline-flex;
+  align-self: center;
+  color: var(--text-muted);
+  cursor: help;
+}
+
+.sstep-sum {
+  min-width: 0;
+  color: var(--text-primary);
+}
+
+.sstep-sum-label {
+  font-size: var(--fs-md);
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.sstep-sum-line {
+  display: flex;
+  align-items: baseline;
+  gap: 3px;
+  min-width: 0;
+  margin-top: 4px;
+  white-space: nowrap;
+}
+
+.sstep-sum-value {
+  font-size: var(--fs-2xl);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.sstep-sum-unit {
+  font-size: var(--fs-md);
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+.sstep-anom-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.sstep-anom-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+  height: 40px;
+  padding: 0 2px;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: var(--fs-base);
+  text-align: left;
+  cursor: pointer;
+}
+
+.sstep-anom-row + .sstep-anom-row {
+  box-shadow: 0 -1px 0 var(--surface-secondary-fill);
+}
+
+.sstep-anom-row:hover,
+.sstep-anom-row:focus-visible {
+  color: var(--text-primary);
+}
+
+.sstep-anom-row:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+.sstep-anom-kind {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sstep-anom-ref {
+  flex: none;
+  margin-left: auto;
+  font-size: var(--fs-md);
+  color: var(--text-muted);
+}
+
+.sstep-anom-row > .svg-icon {
+  color: var(--text-muted);
+}
+
+@media (min-width: 1200px) {
+  html[data-standalone="true"] .models-analytics-pane {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 452px;
+    align-items: stretch;
+    gap: 0;
+  }
+
+  html[data-standalone="true"] .models-analytics-pane > .sstep-col {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    min-width: 0;
+    min-height: 0;
+  }
+
+  html[data-standalone="true"] .models-analytics-pane > .sstep-col.is-main {
+    padding-right: 18px;
+  }
+
+  html[data-standalone="true"] .models-analytics-pane > .sstep-col.is-side {
+    padding-left: 18px;
+    box-shadow: inset 1px 0 0 var(--surface-secondary-fill);
+  }
+
+  html[data-standalone="true"] .models-analytics-pane .sstep-line-card .sstep-svg {
+    height: 240px;
+  }
+
+  html[data-standalone="true"] .models-analytics-pane .sstep-col.is-main > .sstep-fit-card {
+    flex: 1;
+    min-height: 0;
+  }
+
+  html[data-standalone="true"] .models-analytics-pane .sstep-fit-card .sstep-chart-wrap {
+    flex: 1;
+    min-height: 0;
+  }
+
+  html[data-standalone="true"] .models-analytics-pane .sstep-fit-card .sstep-plot-stage {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  html[data-standalone="true"] .models-analytics-pane .sstep-fit-card .sstep-fit-svg {
+    flex: 1;
+    height: auto;
+    min-height: 136px;
+  }
+
+  html[data-standalone="true"] .models-analytics-pane .sstep-sums-card {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px 10px;
+    padding: 2px 2px 16px;
+    box-shadow: 0 1px 0 var(--surface-secondary-fill);
+  }
+
+  html[data-standalone="true"] .models-analytics-pane .smodel-section > .steps-anomaly-strip {
+    display: none;
+  }
+
+  html[data-standalone="true"] .models-analytics-pane .sstep-anom-card:not([hidden]) {
+    display: flex;
+    padding-top: 16px;
+    box-shadow: 0 -1px 0 var(--surface-secondary-fill);
+  }
+}

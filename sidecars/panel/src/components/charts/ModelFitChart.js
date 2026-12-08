@@ -21,12 +21,16 @@ import { createFloatingChartTooltipController } from './chartTooltip.js';
  */
 export function createModelFitChart() {
   const DEFAULT_VIEW_W = 460;
-  const VIEW_H = 136;
+  const DEFAULT_VIEW_H = 136;
   const TOP_Y = 16;
-  const BOTTOM_Y = 116;
-  const SPAN_Y = BOTTOM_Y - TOP_Y;
+  const DEFAULT_BOTTOM_Y = 116;
+  const BOTTOM_PAD = DEFAULT_VIEW_H - DEFAULT_BOTTOM_Y;
 
   let viewW = DEFAULT_VIEW_W;
+  // 纵向尺寸跟随 SVG 实际高度，底部留白固定。
+  let viewH = DEFAULT_VIEW_H;
+  let bottomY = DEFAULT_BOTTOM_Y;
+  let spanY = bottomY - TOP_Y;
 
   function resolveFitBounds(w) {
     const plotLeft = 2;
@@ -35,7 +39,7 @@ export function createModelFitChart() {
   }
 
   const svg = document.createElementNS(SVG_NS, 'svg');
-  svg.setAttribute('viewBox', `0 0 ${viewW} ${VIEW_H}`);
+  svg.setAttribute('viewBox', `0 0 ${viewW} ${viewH}`);
   svg.setAttribute('class', 'sstep-svg sstep-fit-svg');
   svg.setAttribute('aria-hidden', 'true');
 
@@ -76,7 +80,7 @@ export function createModelFitChart() {
   const hoverLine = document.createElementNS(SVG_NS, 'line');
   hoverLine.setAttribute('class', 'trend-hover-line');
   hoverLine.setAttribute('y1', String(TOP_Y));
-  hoverLine.setAttribute('y2', String(BOTTOM_Y));
+  hoverLine.setAttribute('y2', String(bottomY));
   hoverLine.setAttribute('hidden', 'true');
   svg.appendChild(hoverLine);
 
@@ -158,7 +162,7 @@ export function createModelFitChart() {
     defaultTipWidth: 216,
     defaultTipHeight: 82,
     defaultViewWidth: DEFAULT_VIEW_W,
-    defaultViewHeight: VIEW_H,
+    defaultViewHeight: DEFAULT_VIEW_H,
   });
 
   function reusePublicationFit(key, xs, ys, maxVal, isMultiCompare) {
@@ -179,19 +183,25 @@ export function createModelFitChart() {
     return result;
   }
 
-  function syncViewWidth() {
-    const measured = Math.round(
+  function syncViewSize() {
+    const measuredWidth = Math.round(
       plotStage.clientWidth ||
         svg.clientWidth ||
         plotStage.getBoundingClientRect?.()?.width ||
         0
     );
-    if (measured >= 160 && measured !== viewW) {
-      viewW = measured;
-      svg.setAttribute('viewBox', `0 0 ${viewW} ${VIEW_H}`);
-      return true;
-    }
-    return false;
+    const measuredHeight = Math.round(svg.clientHeight || svg.getBoundingClientRect?.()?.height || 0);
+    const nextViewW = measuredWidth >= 160 ? measuredWidth : viewW;
+    const nextViewH = measuredHeight >= DEFAULT_VIEW_H ? measuredHeight : DEFAULT_VIEW_H;
+    if (nextViewW === viewW && nextViewH === viewH) return false;
+
+    viewW = nextViewW;
+    viewH = nextViewH;
+    bottomY = viewH - BOTTOM_PAD;
+    spanY = bottomY - TOP_Y;
+    svg.setAttribute('viewBox', `0 0 ${viewW} ${viewH}`);
+    patchAttr(hoverLine, 'y2', String(bottomY));
+    return true;
   }
 
   function showHoverAt(idx, pointer = null, { forceRefresh = false } = {}) {
@@ -274,7 +284,7 @@ export function createModelFitChart() {
       pointer: pointer || lastFitPointer,
       trackedDots: [hoverFitDot, hoverRawDot],
       viewWidth: viewW,
-      viewHeight: VIEW_H,
+      viewHeight: viewH,
       sizeKey: sp.anomalySummary ? 'fit:a' : 'fit:0',
     });
   }
@@ -334,15 +344,16 @@ export function createModelFitChart() {
     resizeObs = new ResizeObserver(() => {
       cachedFitSvgRect = null;
       fitTooltipCtrl.invalidateRects();
-      if (syncViewWidth() && lastUpdateParams) {
+      if (syncViewSize() && lastUpdateParams) {
         lastSig = '';
         update({ ...lastUpdateParams, _skipMorph: true });
       }
     });
     resizeObs.observe(plotStage);
+    resizeObs.observe(svg);
   } else if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
     onWinResize = () => {
-      if (syncViewWidth() && lastUpdateParams) {
+      if (syncViewSize() && lastUpdateParams) {
         lastSig = '';
         update({ ...lastUpdateParams, _skipMorph: true });
       }
@@ -398,15 +409,15 @@ export function createModelFitChart() {
 
     const xSpine = document.createElementNS(SVG_NS, 'line');
     xSpine.setAttribute('x1', '0');
-    xSpine.setAttribute('y1', String(BOTTOM_Y));
+    xSpine.setAttribute('y1', String(bottomY));
     xSpine.setAttribute('x2', String(viewW));
-    xSpine.setAttribute('y2', String(BOTTOM_Y));
+    xSpine.setAttribute('y2', String(bottomY));
     xSpine.setAttribute('class', 'sstep-axis-spine');
     axesGroup.appendChild(xSpine);
 
     for (const tv of yScale.ticks) {
       const ty = mapY(tv);
-      if (Math.abs(ty - BOTTOM_Y) > 1.5) {
+      if (Math.abs(ty - bottomY) > 1.5) {
         const gLine = document.createElementNS(SVG_NS, 'line');
         gLine.setAttribute('x1', '0');
         gLine.setAttribute('y1', ty.toFixed(1));
@@ -462,15 +473,15 @@ export function createModelFitChart() {
     for (const xt of xTickEntries) {
       const tickMark = document.createElementNS(SVG_NS, 'line');
       tickMark.setAttribute('x1', xt.tickX.toFixed(1));
-      tickMark.setAttribute('y1', String(BOTTOM_Y));
+      tickMark.setAttribute('y1', String(bottomY));
       tickMark.setAttribute('x2', xt.tickX.toFixed(1));
-      tickMark.setAttribute('y2', (BOTTOM_Y + 3.2).toFixed(1));
+      tickMark.setAttribute('y2', (bottomY + 3.2).toFixed(1));
       tickMark.setAttribute('class', 'sstep-axis-tick');
       axesGroup.appendChild(tickMark);
 
       const labelEl = document.createElementNS(SVG_NS, 'text');
       labelEl.setAttribute('x', xt.labelX.toFixed(1));
-      labelEl.setAttribute('y', (BOTTOM_Y + 13.5).toFixed(1));
+      labelEl.setAttribute('y', (bottomY + 13.5).toFixed(1));
       labelEl.setAttribute('text-anchor', xt.anchor);
       labelEl.setAttribute('class', 'sstep-axis-label');
       labelEl.textContent = showAgentPrefix ? `${xt.xv}` : `#${xt.xv}`;
@@ -510,7 +521,7 @@ export function createModelFitChart() {
       displaySettings,
     };
     currentMetric = metric;
-    syncViewWidth();
+    syncViewSize();
 
     patchStyleVar(rootEl, '--sstep-fit-accent', 'var(--ctx-cached)');
 
@@ -663,7 +674,7 @@ export function createModelFitChart() {
       });
       const yRange = Math.max(1e-9, yScale.max - yScale.min);
       const mapY = (v) =>
-        BOTTOM_Y - ((clampValue(v, yScale.min, yScale.max) - yScale.min) / yRange) * SPAN_Y;
+        bottomY - ((clampValue(v, yScale.min, yScale.max) - yScale.min) / yRange) * spanY;
 
       const { plotLeft, plotRight, plotSpanX } = resolveFitBounds(viewW);
       const xMin = allXs[0];
@@ -719,7 +730,7 @@ export function createModelFitChart() {
       currentSamples = combinedSamples;
 
       const sig =
-        `multi|${locale}|${viewW}|${targetKeys.join(',')}|${metric}|${showAgentPrefix}|${yScale.min.toFixed(4)}|${yScale.max.toFixed(4)}|` +
+        `multi|${locale}|${viewW}|${viewH}|${targetKeys.join(',')}|${metric}|${showAgentPrefix}|${yScale.min.toFixed(4)}|${yScale.max.toFixed(4)}|` +
         seriesList
           .map(
             (s) =>
@@ -882,7 +893,7 @@ export function createModelFitChart() {
           items: fitMorphItems,
           skipMorph: _skipMorph,
           allowBaselineEntry: true,
-          bottomY: BOTTOM_Y,
+          bottomY,
         });
         anomalyOverlayDots.sort((a, b) =>
           a.anomalySeverity === 'danger' ? 1 : b.anomalySeverity === 'danger' ? -1 : 0
@@ -993,7 +1004,7 @@ export function createModelFitChart() {
     });
     const yRange = Math.max(1e-9, yScale.max - yScale.min);
     const mapY = (v) =>
-      BOTTOM_Y - ((clampValue(v, yScale.min, yScale.max) - yScale.min) / yRange) * SPAN_Y;
+      bottomY - ((clampValue(v, yScale.min, yScale.max) - yScale.min) / yRange) * spanY;
 
     const { plotLeft, plotRight, plotSpanX } = resolveFitBounds(viewW);
     const xMin = xs[0];
@@ -1025,7 +1036,7 @@ export function createModelFitChart() {
     currentSamples = samples;
 
     const sig =
-      `single|${locale}|${viewW}|${targetKeys[0]}|${metric}|${showAgentPrefix}|${yScale.min.toFixed(4)}|${yScale.max.toFixed(4)}|` +
+      `single|${locale}|${viewW}|${viewH}|${targetKeys[0]}|${metric}|${showAgentPrefix}|${yScale.min.toFixed(4)}|${yScale.max.toFixed(4)}|` +
       samples
         .map(
           (s) => `${s.xVal}:${s.rawVal.toFixed(4)}:${s.fitVal.toFixed(4)}:${s.st?.anomalySig || ''}`

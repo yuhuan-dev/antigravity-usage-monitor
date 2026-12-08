@@ -6,6 +6,13 @@ import {
   createStepInspector,
   summarizeStepTurn,
 } from '../src/features/steps/StepInspector.js';
+import {
+  combineModelSpeeds,
+  createSessionAnomalyCard,
+  createSessionSumsCard,
+  findLatestStepByAnomalyKind,
+  summarizeSessionSteps,
+} from '../src/features/steps/StepsSessionCards.js';
 import { i18nStore, setI18nLanguage } from '../src/i18n/index.js';
 import { telemetryStore } from '../src/store/telemetryState.js';
 import { uiStore } from '../src/store/uiStore.js';
@@ -289,4 +296,75 @@ test('StepsDetailView: narrow or VS Code layouts keep the inspector hidden and n
   const rows = view.refs.stepsTbody.children;
   view.refs.stepsTbody.dispatchEvent({ type: 'click', target: rows[1] });
   assert.equal(rows.filter((tr) => tr.classList.contains('is-selected')).length, 0);
+});
+
+test('StepsSessionCards: session totals skip compaction and failed steps, speed matches the model summary, anomaly rows point at the latest step', () => {
+  const restore = installMockBrowser();
+  const prevLocale = i18nStore.getState().locale;
+  try {
+    setI18nLanguage('zh-CN');
+    const steps = [
+      makeStep(1, { tokPerSec: 50, outputTokens: 100, ttftSec: 2, inputTokens: 100, cacheReadTokens: 300 }),
+      makeStep(2, { tokPerSec: 100, outputTokens: 100, ttftSec: 4, inputTokens: 100, cacheReadTokens: 500 }),
+      makeStep(3, { isCompactionStep: true, tokPerSec: 999, outputTokens: 100, ttftSec: 99, inputTokens: 0, cacheReadTokens: 0 }),
+      makeStep(4, {
+        isFailedAttemptStep: true,
+        tokPerSec: null,
+        ttftSec: null,
+        inputTokens: 0,
+        cacheReadTokens: 0,
+        anomaly: { count: 1, kinds: { rate_limit: 1 }, primaryKind: 'rate_limit' },
+      }),
+    ];
+    const sum = summarizeSessionSteps(steps);
+    assert.equal(sum.steps, 4);
+    assert.equal(sum.validSteps, 2);
+    // 200 个输出 Token 用了 2s + 1s
+    assert.ok(Math.abs(sum.avgTokPerSec - 200 / 3) < 1e-9);
+    assert.equal(sum.avgTtftSec, 3);
+    assert.equal(sum.cacheHitPct, 80);
+
+    assert.equal(combineModelSpeeds([{ avgTokPerSec: 86.5, calls: 3 }]), 86.5);
+    assert.equal(combineModelSpeeds([{ avgTokPerSec: null }]), null);
+    const mixed = combineModelSpeeds([
+      { avgTokPerSec: 50, thinkingTokens: 0, responseTokens: 100 },
+      { avgTokPerSec: 100, thinkingTokens: 50, responseTokens: 50 },
+    ]);
+    assert.ok(Math.abs(mixed - 200 / 3) < 1e-9);
+
+    const sums = createSessionSumsCard();
+    sums.render(sum, { totalTokens: 57_500_000, costUsd: 22.74, avgTokPerSec: 86.5 });
+    const values = sums.el.querySelectorAll('.sstep-sum-value').map((el) => el.textContent);
+    assert.deepEqual(values, ['4', '57.5M', '$22.74', '86.5', '3.0', '80%']);
+    assert.match(sums.el.querySelectorAll('.sstep-sum-unit')[0].textContent, /有效 2/);
+
+    const latest = findLatestStepByAnomalyKind([
+      makeStep(7, { anomaly: { count: 1, kinds: { capacity: 1 } } }),
+      makeStep(9, { anomaly: { count: 2, kinds: { capacity: 1, rate_limit: 1 } } }),
+    ]);
+    assert.equal(latest.get('capacity').stepIndex, 9);
+    assert.equal(latest.get('rate_limit').stepIndex, 9);
+
+    const picked = [];
+    const card = createSessionAnomalyCard({ onPickKind: (k) => picked.push(k) });
+    card.render([], {});
+    assert.equal(card.el.hasAttribute('hidden'), true);
+    card.render(
+      [
+        ['capacity', 2],
+        ['rate_limit', 1],
+      ],
+      { count: 3, steps: 2, latestByKind: latest }
+    );
+    assert.equal(card.el.hasAttribute('hidden'), false);
+    const rows = card.refs.listEl.children;
+    assert.equal(rows.length, 2);
+    assert.equal(rows[0].querySelector('.sstep-anom-ref').textContent, '#9');
+    assert.equal(rows[1].querySelector('.step-anomaly-tag').classList.contains('is-danger'), true);
+    rows[1].dispatchEvent({ type: 'click' });
+    assert.deepEqual(picked, ['rate_limit']);
+  } finally {
+    setI18nLanguage(prevLocale);
+    restore();
+  }
 });
