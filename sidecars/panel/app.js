@@ -2848,6 +2848,15 @@ warning:[
 {tag: 'path',attrs:{d: 'M6.2 6.3a1.9 1.9 0 0 1 3.6.7c0 1.15-1.8 1.35-1.8 2.5'}},
 {tag: 'circle',attrs:{cx: '8',cy: '11.8',r: '0.65',fill: 'currentColor',stroke: 'none'}},
 ],
+'search-x':[
+{tag: 'circle',attrs:{cx: '7.2',cy: '7.2',r: '4.7'}},
+{tag: 'path',attrs:{d: 'M13.5 13.5l-2.9-2.9'}},
+{tag: 'path',attrs:{d: 'M5.6 5.6l3.2 3.2M8.8 5.6L5.6 8.8'}},
+],
+inbox:[
+{tag: 'path',attrs:{d: 'M14.5 8.3h-4l-1.3 2H6.8l-1.3-2h-4'}},
+{tag: 'path',attrs:{d: 'M3.8 3.4L1.5 8.3v3.9a1.3 1.3 0 0 0 1.3 1.3h10.4a1.3 1.3 0 0 0 1.3-1.3V8.3l-2.3-4.9a1.3 1.3 0 0 0-1.2-.8H5a1.3 1.3 0 0 0-1.2.8z'}},
+],
 'chevron-down':[
 {tag: 'path',attrs:{d: 'M4 6.2l4 4 4-4'}},
 ],
@@ -3610,6 +3619,15 @@ const I18N_MESSAGES_ZH_CN = Object.freeze({
 'steps.fitTitle': '趋势拟合',
 'steps.modelsTitle': '模型总览',
 'steps.modelsEmpty': '当前范围暂无模型调用记录',
+'steps.modelInferred': '推断',
+'steps.modelInferredTip': '压缩步骤缺少模型字段，按相邻步骤推断：先向前、再向后，优先同一提供方。',
+'steps.emptyNoSteps': '这个会话还没有步骤',
+'steps.emptyNoAgentSteps': '所选代理还没有步骤',
+'steps.emptyFiltered': '没有符合筛选的步骤',
+'steps.clearFilters': '清除筛选',
+'steps.emptyNoConversation': '还没有可查看的会话',
+'ctx.overAria': '上下文已用 {pct}，超出上限 {over}',
+'overview.loadingAria': '正在加载数据',
 'steps.metricTotalTokens': '总Token',
 'steps.metricContext': '上下文',
 'steps.metricTps': 'TPS',
@@ -5201,6 +5219,15 @@ const I18N_MESSAGES_ZH_TW = Object.freeze({
 "steps.fitTitle": "趨勢擬合",
 "steps.modelsTitle": "模型總覽",
 "steps.modelsEmpty": "目前範圍尚無模型呼叫紀錄",
+"steps.modelInferred": "推斷",
+"steps.modelInferredTip": "壓縮步驟缺少模型欄位，依相鄰步驟推斷：先向前、再向後，優先同一提供者。",
+"steps.emptyNoSteps": "這個工作階段還沒有步驟",
+"steps.emptyNoAgentSteps": "所選代理還沒有步驟",
+"steps.emptyFiltered": "沒有符合篩選的步驟",
+"steps.clearFilters": "清除篩選",
+"steps.emptyNoConversation": "還沒有可檢視的工作階段",
+"ctx.overAria": "上下文已用 {pct}，超出上限 {over}",
+"overview.loadingAria": "正在載入資料",
 "steps.metricTotalTokens": "總Token",
 "steps.metricContext": "上下文",
 "steps.metricTps": "TPS",
@@ -6793,6 +6820,15 @@ const I18N_MESSAGES_EN_US = Object.freeze({
 'steps.fitTitle': 'Trend Fit',
 'steps.modelsTitle': 'Model Summary',
 'steps.modelsEmpty': 'No model calls in current scope',
+'steps.modelInferred': 'Inferred',
+'steps.modelInferredTip': 'This compaction step has no model field, so the model is inferred from nearby steps: earlier ones first, then later ones, preferring the same provider.',
+'steps.emptyNoSteps': 'This session has no steps yet',
+'steps.emptyNoAgentSteps': 'The selected agents have no steps yet',
+'steps.emptyFiltered': 'No steps match the filters',
+'steps.clearFilters': 'Clear filters',
+'steps.emptyNoConversation': 'No session to show yet',
+'ctx.overAria': 'Context {pct} used, {over} over the limit',
+'overview.loadingAria': 'Loading data',
 'steps.metricTotalTokens': 'Tokens',
 'steps.metricContext': 'Context',
 'steps.metricTps': 'TPS',
@@ -8384,6 +8420,15 @@ const I18N_MESSAGES_JA_JP = Object.freeze({
 "steps.fitTitle": "トレンド近似",
 "steps.modelsTitle": "モデル概要",
 "steps.modelsEmpty": "現在の範囲にモデル呼び出し記録はありません",
+"steps.modelInferred": "推定",
+"steps.modelInferredTip": "この圧縮ステップにはモデル情報がないため、前後のステップから推定しています。前のステップを先に、次に後のステップを見て、同じプロバイダーを優先します。",
+"steps.emptyNoSteps": "このセッションにはまだステップがありません",
+"steps.emptyNoAgentSteps": "選択したエージェントにはまだステップがありません",
+"steps.emptyFiltered": "フィルターに一致するステップはありません",
+"steps.clearFilters": "フィルターを解除",
+"steps.emptyNoConversation": "表示できるセッションはまだありません",
+"ctx.overAria": "コンテキスト使用率 {pct}、上限を {over} 超過",
+"overview.loadingAria": "データを読み込み中",
 "steps.metricTotalTokens": "総トークン",
 "steps.metricContext": "コンテキスト",
 "steps.metricTps": "TPS",
@@ -9963,6 +10008,15 @@ const I18N_MESSAGES_KO_KR = Object.freeze({
 "steps.fitTitle": "추세 적합",
 "steps.modelsTitle": "모델 요약",
 "steps.modelsEmpty": "현재 범위에 모델 호출 기록이 없습니다",
+"steps.modelInferred": "추정",
+"steps.modelInferredTip": "이 압축 단계에는 모델 정보가 없어 인접 단계에서 추정했습니다. 앞 단계를 먼저, 그다음 뒤 단계를 확인하며 같은 제공자를 우선합니다.",
+"steps.emptyNoSteps": "이 세션에는 아직 단계가 없습니다",
+"steps.emptyNoAgentSteps": "선택한 에이전트에는 아직 단계가 없습니다",
+"steps.emptyFiltered": "필터와 일치하는 단계가 없습니다",
+"steps.clearFilters": "필터 지우기",
+"steps.emptyNoConversation": "표시할 세션이 아직 없습니다",
+"ctx.overAria": "컨텍스트 {pct} 사용, 한도를 {over} 초과",
+"overview.loadingAria": "데이터 불러오는 중",
 "steps.metricTotalTokens": "총 토큰",
 "steps.metricContext": "컨텍스트",
 "steps.metricTps": "TPS",
@@ -11542,6 +11596,15 @@ const I18N_MESSAGES_DE_DE = Object.freeze({
 "steps.fitTitle": "Trendanpassung",
 "steps.modelsTitle": "Modellübersicht",
 "steps.modelsEmpty": "Keine Modellaufrufe im aktuellen Bereich",
+"steps.modelInferred": "Abgeleitet",
+"steps.modelInferredTip": "Diesem Komprimierungsschritt fehlt das Modellfeld. Das Modell wird aus benachbarten Schritten abgeleitet: zuerst frühere, dann spätere, bevorzugt vom selben Anbieter.",
+"steps.emptyNoSteps": "Diese Sitzung hat noch keine Schritte",
+"steps.emptyNoAgentSteps": "Die ausgewählten Agenten haben noch keine Schritte",
+"steps.emptyFiltered": "Keine Schritte entsprechen den Filtern",
+"steps.clearFilters": "Filter zurücksetzen",
+"steps.emptyNoConversation": "Noch keine Sitzung zum Anzeigen",
+"ctx.overAria": "Kontext zu {pct} belegt, {over} über dem Limit",
+"overview.loadingAria": "Daten werden geladen",
 "steps.metricTotalTokens": "Tokens",
 "steps.metricContext": "Kontext",
 "steps.metricTps": "TPS",
@@ -13121,6 +13184,15 @@ const I18N_MESSAGES_FR_FR = Object.freeze({
 "steps.fitTitle": "Courbe de tendance",
 "steps.modelsTitle": "Résumé des modèles",
 "steps.modelsEmpty": "Aucun appel de modèle dans le périmètre actuel",
+"steps.modelInferred": "Déduit",
+"steps.modelInferredTip": "Cette étape de compaction n’indique pas de modèle ; il est déduit des étapes voisines : d’abord les précédentes, puis les suivantes, en privilégiant le même fournisseur.",
+"steps.emptyNoSteps": "Cette session n’a pas encore d’étapes",
+"steps.emptyNoAgentSteps": "Les agents sélectionnés n’ont pas encore d’étapes",
+"steps.emptyFiltered": "Aucune étape ne correspond aux filtres",
+"steps.clearFilters": "Effacer les filtres",
+"steps.emptyNoConversation": "Aucune session à afficher pour l’instant",
+"ctx.overAria": "Contexte utilisé à {pct}, {over} au-delà de la limite",
+"overview.loadingAria": "Chargement des données",
 "steps.metricTotalTokens": "Tokens",
 "steps.metricContext": "Contexte",
 "steps.metricTps": "TPS",
@@ -14713,6 +14785,15 @@ const I18N_MESSAGES_VI_VN = Object.freeze({
 'steps.fitTitle': 'Đường xu hướng',
 'steps.modelsTitle': 'Tổng hợp Model',
 'steps.modelsEmpty': 'Không có lượt gọi model trong phạm vi hiện tại',
+'steps.modelInferred': 'Suy luận',
+'steps.modelInferredTip': 'Bước nén này không có trường model nên model được suy luận từ các bước lân cận: xét bước trước trước, rồi bước sau, ưu tiên cùng nhà cung cấp.',
+'steps.emptyNoSteps': 'Phiên này chưa có bước nào',
+'steps.emptyNoAgentSteps': 'Agent đã chọn chưa có bước nào',
+'steps.emptyFiltered': 'Không có bước nào khớp bộ lọc',
+'steps.clearFilters': 'Xóa bộ lọc',
+'steps.emptyNoConversation': 'Chưa có phiên nào để hiển thị',
+'ctx.overAria': 'Đã dùng {pct} ngữ cảnh, vượt giới hạn {over}',
+'overview.loadingAria': 'Đang tải dữ liệu',
 'steps.metricTotalTokens': 'Token',
 'steps.metricContext': 'Context',
 'steps.metricTps': 'TPS',
@@ -16317,6 +16398,15 @@ const I18N_MESSAGES_RU_RU = Object.freeze({
 'steps.fitTitle': 'Аппроксимация тренда',
 'steps.modelsTitle': 'Сводка по моделям',
 'steps.modelsEmpty': 'В текущем срезе нет вызовов моделей',
+'steps.modelInferred': 'Выведено',
+'steps.modelInferredTip': 'У этого шага сжатия нет поля модели, поэтому модель определена по соседним шагам: сначала по предыдущим, затем по следующим, с приоритетом того же провайдера.',
+'steps.emptyNoSteps': 'В этой сессии пока нет шагов',
+'steps.emptyNoAgentSteps': 'У выбранных агентов пока нет шагов',
+'steps.emptyFiltered': 'Нет шагов, подходящих под фильтры',
+'steps.clearFilters': 'Сбросить фильтры',
+'steps.emptyNoConversation': 'Пока нет сессий для показа',
+'ctx.overAria': 'Контекст заполнен на {pct}, превышение лимита на {over}',
+'overview.loadingAria': 'Загрузка данных',
 'steps.metricTotalTokens': 'Токены',
 'steps.metricContext': 'Контекст',
 'steps.metricTps': 'TPS',
@@ -17921,6 +18011,15 @@ const I18N_MESSAGES_IT_IT = Object.freeze({
 'steps.fitTitle': 'Regressione trend',
 'steps.modelsTitle': 'Riepilogo modelli',
 'steps.modelsEmpty': 'Nessuna chiamata modello nell’ambito attuale',
+'steps.modelInferred': 'Dedotto',
+'steps.modelInferredTip': 'Questo passo di compattazione non indica il modello, quindi viene dedotto dai passi vicini: prima i precedenti, poi i successivi, preferendo lo stesso provider.',
+'steps.emptyNoSteps': 'Questa sessione non ha ancora passi',
+'steps.emptyNoAgentSteps': 'Gli agenti selezionati non hanno ancora passi',
+'steps.emptyFiltered': 'Nessun passo corrisponde ai filtri',
+'steps.clearFilters': 'Cancella filtri',
+'steps.emptyNoConversation': 'Ancora nessuna sessione da mostrare',
+'ctx.overAria': 'Contesto usato al {pct}, {over} oltre il limite',
+'overview.loadingAria': 'Caricamento dati',
 'steps.metricTotalTokens': 'Token',
 'steps.metricContext': 'Contesto',
 'steps.metricTps': 'TPS',
@@ -33488,6 +33587,8 @@ cb(el);
 });
 return el;
 });
+const overEl = h('div',{className: 'ctx-meter-over',hidden: true,'aria-hidden': 'true'});
+const limitEl = h('div',{className: 'ctx-meter-limit',hidden: true,'aria-hidden': 'true'});
 const trackEl = h(
 'div',
 {
@@ -33496,7 +33597,7 @@ role: 'progressbar',
 'aria-valuemin': '0',
 'aria-valuemax': '100',
 },
-slotEls
+[...slotEls,overEl,limitEl]
 );
 let lastOrderSig = '';
 function syncMeter(){
@@ -33504,11 +33605,15 @@ const props = getProps();
 const ctx = props.context ||{};
 const channelColors = props.channelColors ||{};
 const limit = Math.max(1,Number(ctx.compactionLimitTokens || ctx.limitTokens || 256000));
+const totalTokens = Number(ctx.totalTokens || 0);
+const isOver = totalTokens > limit;
+const limitPos = isOver ?(limit / totalTokens)* 100 : 0;
 const scored = SEGMENT_DEFS.map((def,defaultOrder)=>{
 const val = def.getVal(ctx);
 const pct = Math.min(100,(val / limit)* 100);
 return{def,defaultOrder,val,pct};
 });
+const sumVals = isOver ? scored.reduce((sum,item)=> sum + item.val,0)|| 1 : 1;
 scored.sort((a,b)=> b.val - a.val || a.defaultOrder - b.defaultOrder);
 
 const activeOrderSig = scored
@@ -33519,7 +33624,10 @@ const orderChanged = Boolean(lastOrderSig && activeOrderSig && activeOrderSig !=
 if(activeOrderSig){
 lastOrderSig = activeOrderSig;
 }
-patchClasses(trackEl,{'is-reordering': orderChanged});
+patchClasses(trackEl,{'is-reordering': orderChanged,'is-over': isOver});
+patchStyleVar(trackEl,'--ctx-limit-pos',isOver ? `${limitPos.toFixed(2)}%` : '');
+patchAttr(overEl,'hidden',!isOver);
+patchAttr(limitEl,'hidden',!isOver);
 let seenActive = false;
 for(let i = 0;i < slotEls.length;i++){
 const slotEl = slotEls[i];
@@ -33531,7 +33639,9 @@ const cls = `progress-seg ${item.def.cls}${isActive ? ' is-active' : ''}${hasSep
 patchAttr(slotEl,'class',cls);
 patchAttr(slotEl,'data-seg-key',item.def.key);
 patchAttr(slotEl,'title',null);
-patchStyleVar(slotEl,'--seg-w',isActive ? `${item.pct.toFixed(2)}%` : '0%');
+
+const width =(isOver ?(item.val / sumVals)* 100 : item.pct).toFixed(2);
+patchStyleVar(slotEl,'--seg-w',isActive ? `${width}%` : '0%');
 applyContextChannelColorVar(slotEl,channelColors[item.def.key]|| '');
 slotMeta[i]={
 key: item.def.key,
@@ -33542,7 +33652,12 @@ pct: item.pct,
 isActive,
 };
 }
-patchAttr(trackEl,'aria-valuenow',Math.round(ctx.compactionUsedPct ?? ctx.usedPct ?? 0));
+patchAttr(trackEl,'aria-valuenow',isOver ? 100 : Math.round(ctx.compactionUsedPct ?? ctx.usedPct ?? 0));
+const rawPct = isOver ? +((totalTokens / limit)* 100).toFixed(1): 0;
+patchAttr(trackEl,'aria-valuetext',isOver ? t('ctx.overAria',{
+pct: `${rawPct}%`,
+over: `${(rawPct - 100).toFixed(1)}%`,
+}): null);
 }
 syncMeter();
 return{
@@ -42997,22 +43112,23 @@ setCtxAgentId(item.key);
 }
 const limitTokens = Number(ctx.compactionLimitTokens || ctx.limitTokens || 256000);
 const totalTokens = Number(ctx.totalTokens || 0);
-const usedPct =
-limitTokens > 0 ? Math.min(100,+((totalTokens / limitTokens)* 100).toFixed(1)): 0;
+const rawPct = limitTokens > 0 ? +((totalTokens / limitTokens)* 100).toFixed(1): 0;
+const usedPct = Math.min(100,rawPct);
+const isOver = limitTokens > 0 && totalTokens > limitTokens;
 latestCtxSnapshot = ctx;
 latestLimitTokens = limitTokens;
 const ctxStage = resolveMetricStageStyle('context',usedPct,data.settings);
 const ctxToneCls = ctxStage.toneClass || '';
-patchAttr(ctxSummaryText,'class',ctxToneCls ? `text-mono ${ctxToneCls}` : 'text-mono');
+patchAttr(ctxSummaryText,'class',`text-mono${ctxToneCls ? ` ${ctxToneCls}` : ''}${isOver ? ' is-over' : ''}`);
 applyStageColorVars(ctxSummaryText,ctxStage.customHex);
 patchAttr(ctxCapSpan,'hidden',!showCapacity);
 patchAttr(ctxSummarySep,'hidden',!(showCapacity && showPct));
 patchAttr(ctxPctSpan,'hidden',!showPct);
 patchText(ctxCapSpan,`${formatTokens(totalTokens)} / ${formatTokens(limitTokens)}`);
-patchText(ctxPctSpan,showCapacity ? `(${usedPct}%)` : `${usedPct}%`);
+patchText(ctxPctSpan,showCapacity ? `(${rawPct}%)` : `${rawPct}%`);
 patchAttr(ctxSegmentBar.el,'hidden',!showBar);
 ctxSegmentBar.setProps({
-context:{...ctx,limitTokens,usedPct},
+context:{...ctx,limitTokens,totalTokens,usedPct},
 channelColors,
 });
 const hideLegend = legendMode === 'hidden';
@@ -48312,7 +48428,7 @@ optLabel:()=> t('stepCol.model.opt'),
 defaultSortDir: 'asc',
 sigPart:(st,ctx)=>{
 const disp = resolveModelDisplayInfo(st,ctx.displaySettings,{fallback: '—'});
-return `${disp.baseText}:${disp.title}`;
+return `${disp.baseText}:${disp.title}:${st?.modelSource === 'inferred_compaction'}`;
 },
 sortValue:(st,ctx)=>{
 const disp = resolveModelDisplayInfo(st,ctx?.displaySettings,{fallback: ''});
@@ -48320,14 +48436,21 @@ return String(disp.baseText || '').toLowerCase()|| null;
 },
 createCell:()=>{
 const nameEl = h('span',{className: 'step-model-name'});
-const wrapEl = h('span',{className: 'step-model-cell'},[nameEl]);
+const inferredEl = h('span',{className: 'step-model-inferred',hidden: true});
+const wrapEl = h('span',{className: 'step-model-cell'},[nameEl,inferredEl]);
 const td = h('td',{},[wrapEl]);
-return{td,refs:{td,wrapEl,nameEl}};
+return{td,refs:{td,wrapEl,nameEl,inferredEl}};
 },
 updateCell:(refs,st,ctx)=>{
 const modelDisplay = resolveModelDisplayInfo(st,ctx.displaySettings,{fallback: '—'});
 patchText(refs.nameEl,modelDisplay.baseText);
 patchAttr(refs.td,'title',modelDisplay.title);
+const inferred = st?.modelSource === 'inferred_compaction';
+patchAttr(refs.inferredEl,'hidden',!inferred);
+if(inferred){
+patchText(refs.inferredEl,t('steps.modelInferred'));
+patchAttr(refs.inferredEl,'title',t('steps.modelInferredTip'));
+}
 },
 },
 tps:{
@@ -49867,7 +49990,7 @@ if(needTime && !bestTimeObj && Number(st.createdAtMs || 0)> 0){
 bestTimeObj = st;
 }
 if(modelCandidates){
-const mKey = `${st.baseModelShort || st.modelShort || ''}|${st.baseModelLabel || st.modelLabel || ''}|${st.rawModel || ''}|${st.isCompactionStep ? 1 : 0}`;
+const mKey = `${st.baseModelShort || st.modelShort || ''}|${st.baseModelLabel || st.modelLabel || ''}|${st.rawModel || ''}|${st.isCompactionStep ? 1 : 0}|${st.modelSource === 'inferred_compaction' ? 1 : 0}`;
 if(!modelCandidates.has(mKey)){
 modelCandidates.set(mKey,st);
 }
@@ -50003,7 +50126,9 @@ if(needTime)colSteps.time = bestTimeObj || firstStep;
 if(needModel && modelCandidates){
 let bestModelWidth = -1;
 let bestModelObj = firstStep;
+let anyInferred = false;
 for(const cand of modelCandidates.values()){
+if(cand.modelSource === 'inferred_compaction')anyInferred = true;
 const disp = resolveModelDisplayInfo(cand,cellCtx?.displaySettings,{fallback: '—'});
 const w = estProportionalTextWidth(disp.baseText || '');
 if(w > bestModelWidth){
@@ -50011,7 +50136,10 @@ bestModelWidth = w;
 bestModelObj = cand;
 }
 }
-colSteps.model = bestModelObj;
+
+colSteps.model = anyInferred && bestModelObj.modelSource !== 'inferred_compaction'
+?{...bestModelObj,modelSource: 'inferred_compaction'}
+: bestModelObj;
 }
 if(needTps){
 colSteps.tps ={
@@ -68993,6 +69121,39 @@ return{el,update,destroy};
 return { isStandaloneOffline, OfflineBanner };
 })();
 
+// --- src/components/layout/OverviewSkeleton.js ---
+const { OverviewSkeleton } = (() => {
+function OverviewSkeleton(){
+const placeholder =(kind)=> h('i',{className: `skel skel-${kind}`});
+const metricCards = Array.from({length: 4},()=>
+h('div',{className: 'overview-skeleton-card'},[
+placeholder('label'),placeholder('value'),placeholder('sub'),
+])
+);
+const legendLines = Array.from({length: 6},()=> placeholder('line'));
+const rows = Array.from({length: 4},()=>
+h('div',{className: 'overview-skeleton-row'},[
+placeholder('chip'),placeholder('line'),placeholder('end'),
+])
+);
+const el = h('div',{className: 'overview-skeleton',role: 'status','aria-busy': 'true'},[
+h('div',{className: 'overview-skeleton-metrics','aria-hidden': 'true'},metricCards),
+h('div',{className: 'overview-skeleton-card is-ctx','aria-hidden': 'true'},[
+placeholder('title'),placeholder('bar'),
+h('div',{className: 'overview-skeleton-legend'},legendLines),
+]),
+h('div',{className: 'overview-skeleton-card is-rows','aria-hidden': 'true'},[
+placeholder('title'),...rows,
+]),
+]);
+const destroy = i18nStore.subscribe((st)=> st.locale,()=>{
+patchAttr(el,'aria-label',t('overview.loadingAria'));
+});
+return{el,destroy};
+}
+return { OverviewSkeleton };
+})();
+
 // --- src/components/layout/TopSessionHeader.js ---
 const { TopSessionHeader } = (() => {
 const normalizeClientUpdateMode = normalizePluginUpdateMode;
@@ -69422,8 +69583,9 @@ mode: 'overview',
 isVisibleFn:()=> getVisibleMonitorView()=== 'overview',
 initialModuleKeys: DEFAULT_CLIENT_OVERVIEW_MODULES,
 });
+const skeleton = OverviewSkeleton();
 const viewScrollbar = CustomScrollbar({
-contentEl: overviewInner,
+contentEl: h('div',{},[skeleton.el,overviewInner]),
 className: 'view-pane',
 });
 let latestData = null;
@@ -69464,6 +69626,10 @@ const unsubTelemetry = telemetryStore.subscribe(
 (st)=>({telemetry: st.telemetry,minuteTick: st.minuteTick}),
 ({telemetry: data})=>{
 latestData = data;
+const loading = data === null;
+patchAttr(skeleton.el,'hidden',!loading);
+patchAttr(overviewInner,'hidden',loading);
+if(loading)viewScrollbar.refresh();
 if(getVisibleMonitorView()!== 'overview'){
 const stillRunning =
 (Array.isArray(data?.runningConversations)&& data.runningConversations.length > 0)||
@@ -69510,23 +69676,9 @@ const unsubI18n = i18nStore.subscribe(
 ()=>{
 if(getVisibleMonitorView()!== 'overview'){
 isDirty = true;
-
-if(!latestData){
-widgetHost.update({
-moduleKeys: DEFAULT_CLIENT_OVERVIEW_MODULES,
-data: null,
-});
-}
 return;
 }
-if(latestData){
 renderData(latestData);
-} else{
-widgetHost.update({
-moduleKeys: DEFAULT_CLIENT_OVERVIEW_MODULES,
-data: null,
-});
-}
 }
 );
 onCleanup(()=>{
@@ -69534,6 +69686,7 @@ stopCountdownTicker();
 unsubTelemetry();
 unsubView();
 unsubI18n();
+skeleton.destroy();
 widgetHost.destroy();
 viewScrollbar.destroy();
 });
@@ -72956,6 +73109,7 @@ function createCard(onOpen){
 const badgeEl = h('span',{className: 'agent-badge'});
 const noEl = h('strong',{className: 'step-card-no text-mono'});
 const modelEl = h('span',{className: 'step-card-model'});
+const inferredEl = h('span',{className: 'step-model-inferred',hidden: true});
 const tagsEl = h('span',{className: 'step-card-tags'});
 const costEl = h('strong',{className: 'step-card-cost text-mono'});
 const speedEl = h('span',{className: 'step-card-speed text-mono'});
@@ -72971,7 +73125,7 @@ role: 'button',
 tabindex: '0',
 },
 [
-h('div',{className: 'step-card-l1'},[badgeEl,noEl,modelEl,tagsEl,costEl]),
+h('div',{className: 'step-card-l1'},[badgeEl,noEl,modelEl,inferredEl,tagsEl,costEl]),
 h('div',{className: 'step-card-l2'},[
 speedEl,
 h('span',{className: 'step-card-sep',text: '·'}),
@@ -72982,7 +73136,7 @@ tokEl,
 ]),
 ]
 );
-const refs ={el,badgeEl,noEl,modelEl,tagsEl,costEl,speedEl,ttftEl,cacheLabelEl,cacheValEl,tokEl,key: ''};
+const refs ={el,badgeEl,noEl,modelEl,inferredEl,tagsEl,costEl,speedEl,ttftEl,cacheLabelEl,cacheValEl,tokEl,key: ''};
 el.addEventListener('click',()=> onOpen?.(refs.key));
 el.addEventListener('keydown',(ev)=>{
 if(ev?.key === 'Enter' || ev?.key === ' '){
@@ -73003,6 +73157,7 @@ st.stepIndex,
 st.agentId || '',
 st.agentBadge || '',
 st.modelShort || st.modelLabel || '',
+st.modelSource || '',
 st.tokPerSec ?? '',
 st.ttftSec ?? '',
 st.cacheHitPct ?? '',
@@ -73029,6 +73184,12 @@ const model = resolveModelDisplayInfo(st,ctx.displaySettings,{fallback: '—'});
 
 patchText(refs.modelEl,model.baseText || model.text);
 patchAttr(refs.modelEl,'title',model.title && model.title !== model.text ? model.title : null);
+const inferred = st?.modelSource === 'inferred_compaction';
+patchAttr(refs.inferredEl,'hidden',!inferred);
+if(inferred){
+patchText(refs.inferredEl,t('steps.modelInferred'));
+patchAttr(refs.inferredEl,'title',t('steps.modelInferredTip'));
+}
 const tags = buildStepInspectorTags(st).filter((tag)=> tag.tone);
 while(refs.tagsEl.firstChild)refs.tagsEl.removeChild(refs.tagsEl.firstChild);
 for(const tag of tags.slice(0,2)){
@@ -73492,6 +73653,29 @@ const stepsFilterToolbarEl = h(
 {className: 'steps-filter-toolbar',hidden: true},
 [stepSearchWrapEl,stepQuickChipsEl]
 );
+const emptyIconEl = h('span',{className: 'steps-empty-icon','aria-hidden': 'true'});
+const emptyTitleEl = h('b',{className: 'steps-empty-title'});
+const emptyClearBtn = h('button',{
+type: 'button',
+className: 'btn-ghost-sm steps-empty-clear',
+hidden: true,
+text: t('steps.clearFilters'),
+onclick:()=>{
+stepSearchQuery = '';
+stepSearchBox.setValue('');
+stepQuickChip = '';
+onlyAnomalies = false;
+anomalyKindFilter = '';
+selectedTableModels =['__all__'];
+stepsModelSelect.setProps({modelValue: selectedTableModels});
+renderStepsData(latestSlice);
+if(!stepsFilterToolbarEl.hasAttribute('hidden'))stepSearchBox.focus();
+},
+});
+const emptyEl = h('div',{className: 'steps-empty',hidden: true},[
+emptyIconEl,emptyTitleEl,emptyClearBtn,
+]);
+let emptyIconName = '';
 
 const summaryPanel = createStepsSummaryPanel({
 onChange:()=>{if(latestSlice)renderStepsData(latestSlice);},
@@ -73531,6 +73715,7 @@ headerRightEl,
 ]),
 stepsFilterToolbarEl,
 anomalyFilterBarEl,
+emptyEl,
 stepsScroll.el,
 cardsScroll.el,
 modelsScroll.el,
@@ -73697,6 +73882,22 @@ options:[
 ],
 });
 }
+}
+function renderStepsEmpty(titleKey){
+const isEmpty = Boolean(titleKey);
+patchAttr(emptyEl,'hidden',!isEmpty);
+patchClasses(panelEl,{'is-steps-empty': isEmpty});
+if(!isEmpty)return;
+const isFiltered = titleKey === 'steps.emptyFiltered';
+const iconName = isFiltered ? 'search-x' : 'inbox';
+if(emptyIconName !== iconName){
+if(emptyIconEl.firstChild)emptyIconEl.removeChild(emptyIconEl.firstChild);
+emptyIconEl.appendChild(createSvgIcon(iconName,{size: 20}));
+emptyIconName = iconName;
+}
+patchText(emptyTitleEl,t(titleKey));
+patchText(emptyClearBtn,t('steps.clearFilters'));
+patchAttr(emptyClearBtn,'hidden',!isFiltered);
 }
 function renderStepsData(slice,{allowNewRowFade = false} ={}){
 if(!slice)return;
@@ -73979,6 +74180,15 @@ const kindSuffix = anomalyKindFilter
 : '';
 patchText(anomalyFilterLabelEl,`${baseLabel}${kindSuffix}`);
 }
+let emptyTitleKey;
+
+if(!showModels && slice.hasTelemetry && !(slice.stepsOmitted && slice.activeConversation && steps.length === 0)&& tableSteps.length === 0){
+if(!slice.activeConversation)emptyTitleKey = 'steps.emptyNoConversation';
+else if(steps.length > 0)emptyTitleKey = 'steps.emptyFiltered';
+else if(hasSubagents && effectiveScopes[0]!== 'all')emptyTitleKey = 'steps.emptyNoAgentSteps';
+else emptyTitleKey = 'steps.emptyNoSteps';
+}
+renderStepsEmpty(emptyTitleKey);
 const stepsTabLabel =
 tableSteps.length !== steps.length
 ? t('steps.tabStepsFiltered',{
@@ -74089,6 +74299,7 @@ stepsFilterToolbarEl,
 tab !== 'steps' || !toolbarAllowed ||(currentTableSteps.length === 0 && !stepSearchQuery && !stepQuickChip)
 );
 if(tab !== 'steps'){
+renderStepsEmpty();
 patchAttr(stepsModelSelect.el,'hidden',true);
 patchAttr(headerFiltersEl,'hidden',inlineScopeSelect.el.hasAttribute('hidden'));
 }
@@ -74109,6 +74320,8 @@ modelsScroll.refresh();
 );
 const unsubTelemetry = telemetryStore.subscribe(
 (st)=>({
+hasTelemetry: st.telemetry !== null,
+stepsOmitted: st.telemetry?.stepsOmitted === true,
 activeConversation: st.telemetry?.activeConversation,
 cascadeId: st.telemetry?.activeConversation?.cascadeId,
 recentSteps: st.telemetry?.activeConversation?.recentSteps,

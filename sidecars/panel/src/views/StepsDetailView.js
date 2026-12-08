@@ -316,6 +316,30 @@ export const StepsDetailView = defineComponent({
       [stepSearchWrapEl, stepQuickChipsEl]
     );
 
+    const emptyIconEl = h('span', { className: 'steps-empty-icon', 'aria-hidden': 'true' });
+    const emptyTitleEl = h('b', { className: 'steps-empty-title' });
+    const emptyClearBtn = h('button', {
+      type: 'button',
+      className: 'btn-ghost-sm steps-empty-clear',
+      hidden: true,
+      text: t('steps.clearFilters'),
+      onclick: () => {
+        stepSearchQuery = '';
+        stepSearchBox.setValue('');
+        stepQuickChip = '';
+        onlyAnomalies = false;
+        anomalyKindFilter = '';
+        selectedTableModels = ['__all__'];
+        stepsModelSelect.setProps({ modelValue: selectedTableModels });
+        renderStepsData(latestSlice);
+        if (!stepsFilterToolbarEl.hasAttribute('hidden')) stepSearchBox.focus();
+      },
+    });
+    const emptyEl = h('div', { className: 'steps-empty', hidden: true }, [
+      emptyIconEl, emptyTitleEl, emptyClearBtn,
+    ]);
+    let emptyIconName = '';
+
     // --- 子视图 2：总汇总分析面板 ---
     const summaryPanel = createStepsSummaryPanel({
       onChange: () => { if (latestSlice) renderStepsData(latestSlice); },
@@ -357,6 +381,7 @@ export const StepsDetailView = defineComponent({
         ]),
         stepsFilterToolbarEl,
         anomalyFilterBarEl,
+        emptyEl,
         stepsScroll.el,
         cardsScroll.el,
         modelsScroll.el,
@@ -534,6 +559,24 @@ export const StepsDetailView = defineComponent({
           ],
         });
       }
+    }
+
+    function renderStepsEmpty(titleKey) {
+      const isEmpty = Boolean(titleKey);
+      patchAttr(emptyEl, 'hidden', !isEmpty);
+      patchClasses(panelEl, { 'is-steps-empty': isEmpty });
+      if (!isEmpty) return;
+
+      const isFiltered = titleKey === 'steps.emptyFiltered';
+      const iconName = isFiltered ? 'search-x' : 'inbox';
+      if (emptyIconName !== iconName) {
+        if (emptyIconEl.firstChild) emptyIconEl.removeChild(emptyIconEl.firstChild);
+        emptyIconEl.appendChild(createSvgIcon(iconName, { size: 20 }));
+        emptyIconName = iconName;
+      }
+      patchText(emptyTitleEl, t(titleKey));
+      patchText(emptyClearBtn, t('steps.clearFilters'));
+      patchAttr(emptyClearBtn, 'hidden', !isFiltered);
     }
 
     function renderStepsData(slice, { allowNewRowFade = false } = {}) {
@@ -835,6 +878,16 @@ export const StepsDetailView = defineComponent({
         patchText(anomalyFilterLabelEl, `${baseLabel}${kindSuffix}`);
       }
 
+      let emptyTitleKey;
+      // 胶囊收起时下发的遥测不带步骤列表（stepsOmitted），完整步骤到达前按加载中处理，不显示空态
+      if (!showModels && slice.hasTelemetry && !(slice.stepsOmitted && slice.activeConversation && steps.length === 0) && tableSteps.length === 0) {
+        if (!slice.activeConversation) emptyTitleKey = 'steps.emptyNoConversation';
+        else if (steps.length > 0) emptyTitleKey = 'steps.emptyFiltered';
+        else if (hasSubagents && effectiveScopes[0] !== 'all') emptyTitleKey = 'steps.emptyNoAgentSteps';
+        else emptyTitleKey = 'steps.emptyNoSteps';
+      }
+      renderStepsEmpty(emptyTitleKey);
+
       const stepsTabLabel =
         tableSteps.length !== steps.length
           ? t('steps.tabStepsFiltered', {
@@ -949,6 +1002,7 @@ export const StepsDetailView = defineComponent({
           tab !== 'steps' || !toolbarAllowed || (currentTableSteps.length === 0 && !stepSearchQuery && !stepQuickChip)
         );
         if (tab !== 'steps') {
+          renderStepsEmpty();
           patchAttr(stepsModelSelect.el, 'hidden', true);
           patchAttr(headerFiltersEl, 'hidden', inlineScopeSelect.el.hasAttribute('hidden'));
         }
@@ -970,6 +1024,8 @@ export const StepsDetailView = defineComponent({
 
     const unsubTelemetry = telemetryStore.subscribe(
       (st) => ({
+        hasTelemetry: st.telemetry !== null,
+        stepsOmitted: st.telemetry?.stepsOmitted === true,
         activeConversation: st.telemetry?.activeConversation,
         cascadeId: st.telemetry?.activeConversation?.cascadeId,
         recentSteps: st.telemetry?.activeConversation?.recentSteps,

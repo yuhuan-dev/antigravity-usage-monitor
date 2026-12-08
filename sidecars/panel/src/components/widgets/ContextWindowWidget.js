@@ -960,24 +960,25 @@ export const ContextWindowWidget = defineComponent({
 
       const limitTokens = Number(ctx.compactionLimitTokens || ctx.limitTokens || 256000);
       const totalTokens = Number(ctx.totalTokens || 0);
-      const usedPct =
-        limitTokens > 0 ? Math.min(100, +((totalTokens / limitTokens) * 100).toFixed(1)) : 0;
+      const rawPct = limitTokens > 0 ? +((totalTokens / limitTokens) * 100).toFixed(1) : 0;
+      const usedPct = Math.min(100, rawPct);
+      const isOver = limitTokens > 0 && totalTokens > limitTokens;
       latestCtxSnapshot = ctx;
       latestLimitTokens = limitTokens;
       const ctxStage = resolveMetricStageStyle('context', usedPct, data.settings);
       const ctxToneCls = ctxStage.toneClass || '';
 
-      patchAttr(ctxSummaryText, 'class', ctxToneCls ? `text-mono ${ctxToneCls}` : 'text-mono');
+      patchAttr(ctxSummaryText, 'class', `text-mono${ctxToneCls ? ` ${ctxToneCls}` : ''}${isOver ? ' is-over' : ''}`);
       applyStageColorVars(ctxSummaryText, ctxStage.customHex);
       patchAttr(ctxCapSpan, 'hidden', !showCapacity);
       patchAttr(ctxSummarySep, 'hidden', !(showCapacity && showPct));
       patchAttr(ctxPctSpan, 'hidden', !showPct);
       patchText(ctxCapSpan, `${formatTokens(totalTokens)} / ${formatTokens(limitTokens)}`);
-      patchText(ctxPctSpan, showCapacity ? `(${usedPct}%)` : `${usedPct}%`);
+      patchText(ctxPctSpan, showCapacity ? `(${rawPct}%)` : `${rawPct}%`);
 
       patchAttr(ctxSegmentBar.el, 'hidden', !showBar);
       ctxSegmentBar.setProps({
-        context: { ...ctx, limitTokens, usedPct },
+        context: { ...ctx, limitTokens, totalTokens, usedPct },
         channelColors,
       });
 

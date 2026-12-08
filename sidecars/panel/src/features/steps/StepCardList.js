@@ -84,6 +84,7 @@ function createCard(onOpen) {
   const badgeEl = h('span', { className: 'agent-badge' });
   const noEl = h('strong', { className: 'step-card-no text-mono' });
   const modelEl = h('span', { className: 'step-card-model' });
+  const inferredEl = h('span', { className: 'step-model-inferred', hidden: true });
   const tagsEl = h('span', { className: 'step-card-tags' });
   const costEl = h('strong', { className: 'step-card-cost text-mono' });
   const speedEl = h('span', { className: 'step-card-speed text-mono' });
@@ -99,7 +100,7 @@ function createCard(onOpen) {
       tabindex: '0',
     },
     [
-      h('div', { className: 'step-card-l1' }, [badgeEl, noEl, modelEl, tagsEl, costEl]),
+      h('div', { className: 'step-card-l1' }, [badgeEl, noEl, modelEl, inferredEl, tagsEl, costEl]),
       h('div', { className: 'step-card-l2' }, [
         speedEl,
         h('span', { className: 'step-card-sep', text: '·' }),
@@ -110,7 +111,7 @@ function createCard(onOpen) {
       ]),
     ]
   );
-  const refs = { el, badgeEl, noEl, modelEl, tagsEl, costEl, speedEl, ttftEl, cacheLabelEl, cacheValEl, tokEl, key: '' };
+  const refs = { el, badgeEl, noEl, modelEl, inferredEl, tagsEl, costEl, speedEl, ttftEl, cacheLabelEl, cacheValEl, tokEl, key: '' };
   el.addEventListener('click', () => onOpen?.(refs.key));
   el.addEventListener('keydown', (ev) => {
     if (ev?.key === 'Enter' || ev?.key === ' ') {
@@ -132,6 +133,7 @@ function cardSig(st, ctx) {
     st.agentId || '',
     st.agentBadge || '',
     st.modelShort || st.modelLabel || '',
+    st.modelSource || '',
     st.tokPerSec ?? '',
     st.ttftSec ?? '',
     st.cacheHitPct ?? '',
@@ -159,6 +161,12 @@ function updateCard(refs, st, ctx) {
   // 压缩步骤已经有「压缩」标签，模型名不再带「·压缩」尾标
   patchText(refs.modelEl, model.baseText || model.text);
   patchAttr(refs.modelEl, 'title', model.title && model.title !== model.text ? model.title : null);
+  const inferred = st?.modelSource === 'inferred_compaction';
+  patchAttr(refs.inferredEl, 'hidden', !inferred);
+  if (inferred) {
+    patchText(refs.inferredEl, t('steps.modelInferred'));
+    patchAttr(refs.inferredEl, 'title', t('steps.modelInferredTip'));
+  }
 
   const tags = buildStepInspectorTags(st).filter((tag) => tag.tone);
   while (refs.tagsEl.firstChild) refs.tagsEl.removeChild(refs.tagsEl.firstChild);
