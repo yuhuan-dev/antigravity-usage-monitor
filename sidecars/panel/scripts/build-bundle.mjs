@@ -770,6 +770,7 @@ export const jsOrder = [
   'src/features/steps/StepsSessionCards.js',
   'src/features/steps/StepsSummaryPanel.js',
   'src/features/steps/StepInspector.js',
+  'src/features/steps/StepCardList.js',
   'src/views/StepsDetailView.js',
   'src/views/SettingsView.js',
   'src/App.js',

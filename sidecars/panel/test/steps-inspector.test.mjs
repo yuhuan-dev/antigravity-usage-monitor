@@ -6,6 +6,7 @@ import {
   createStepInspector,
   summarizeStepTurn,
 } from '../src/features/steps/StepInspector.js';
+import { groupStepsByTurn, pickVisibleTurnSteps } from '../src/features/steps/StepCardList.js';
 import {
   combineModelSpeeds,
   createSessionAnomalyCard,
@@ -18,7 +19,7 @@ import { telemetryStore } from '../src/store/telemetryState.js';
 import { uiStore } from '../src/store/uiStore.js';
 import { StepsDetailView } from '../src/views/StepsDetailView.js';
 
-function installMockBrowser({ wide = true } = {}) {
+function installMockBrowser({ wide = true, phone = false } = {}) {
   const prev = {
     document: globalThis.document,
     window: globalThis.window,
@@ -31,12 +32,14 @@ function installMockBrowser({ wide = true } = {}) {
   // 独立窗口宽屏：检查器只在这种布局下渲染
   document.documentElement.setAttribute('data-standalone', 'true');
   globalThis.window = {
-    innerWidth: wide ? 1440 : 900,
+    innerWidth: phone ? 375 : wide ? 1440 : 900,
     innerHeight: 900,
     location: { pathname: '/' },
     getComputedStyle: () => ({ getPropertyValue: () => '' }),
     matchMedia: (query) => ({
-      matches: wide && /min-width:\s*1200px/.test(query),
+      matches:
+        (!phone && wide && /min-width:\s*1200px/.test(query)) ||
+        (phone && /max-width:\s*640px/.test(query)),
       addEventListener() {},
       removeEventListener() {},
     }),
@@ -367,4 +370,159 @@ test('StepsSessionCards: session totals skip compaction and failed steps, speed 
     setI18nLanguage(prevLocale);
     restore();
   }
+});
+
+test('StepCardList: groups steps by turn (newest first) and folds long turns down to the newest plus notable steps', () => {
+  const steps = [
+    makeStep(1, { turnIndex: 1 }),
+    makeStep(2, { turnIndex: 1 }),
+    makeStep(3, { turnIndex: 2 }),
+    makeStep(4, { turnIndex: 2, anomaly: { count: 1, kinds: ['timeout'] } }),
+    makeStep(5, { turnIndex: 2 }),
+    makeStep(6, { turnIndex: 2, isCompactionStep: true }),
+    makeStep(7, { turnIndex: 2 }),
+    makeStep(8, { turnIndex: 2 }),
+    makeStep(9, { turnIndex: null }),
+  ];
+  const groups = groupStepsByTurn(steps);
+  assert.deepEqual(
+    groups.map((g) => g.key),
+    ['turn:none', 'turn:2', 'turn:1']
+  );
+  const turn2 = groups[1];
+  assert.deepEqual(
+    turn2.steps.map((st) => st.stepIndex),
+    [8, 7, 6, 5, 4, 3]
+  );
+
+  // 6 步的轮收起：最新 #8 + 压缩 #6 + 异常 #4，其余 3 步收进按钮
+  const folded = pickVisibleTurnSteps(turn2.steps);
+  assert.deepEqual(
+    folded.visible.map((st) => st.stepIndex),
+    [8, 6, 4]
+  );
+  assert.equal(folded.hiddenCount, 3);
+  const open = pickVisibleTurnSteps(turn2.steps, { expanded: true });
+  assert.equal(open.visible.length, 6);
+  assert.equal(open.hiddenCount, 0);
+
+  // 不超过 4 步的轮全部显示
+  const short = pickVisibleTurnSteps(groups[2].steps);
+  assert.deepEqual(
+    short.visible.map((st) => st.stepIndex),
+    [2, 1]
+  );
+  assert.equal(short.hiddenCount, 0);
+});
+
+test('StepsDetailView: phone layout swaps the table for turn cards, opens one step full-page and comes back', async (t) => {
+  const restore = installMockBrowser({ phone: true });
+  const prevLocale = i18nStore.getState().locale;
+  const prevTel = { ...telemetryStore.getState() };
+  const prevUi = { ...uiStore.getState() };
+  let view = null;
+  t.after(() => {
+    if (view) view.destroy();
+    setI18nLanguage(prevLocale);
+    telemetryStore.setState(prevTel, { sync: true });
+    uiStore.setState(prevUi, { sync: true });
+    restore();
+  });
+
+  setI18nLanguage('zh-CN');
+  uiStore.setState({ activeView: 'steps', stepsSubTab: 'steps', selectedAgentScope: 'all' }, { sync: true });
+  view = StepsDetailView();
+
+  const pushSteps = (steps) =>
+    telemetryStore.setState(
+      {
+        telemetry: {
+          settings: { modelDisplayMode: 'short', stepTableColumns: ['step', 'model', 'tps', 'cost'] },
+          activeConversation: {
+            cascadeId: 'cid-phone',
+            stepCount: steps.length,
+            isRunning: true,
+            recentSteps: [...steps].reverse(),
+            modelBreakdown: [],
+          },
+        },
+      },
+      { sync: true }
+    );
+
+  const steps = [
+    makeStep(1, { turnIndex: 1 }),
+    makeStep(2, { turnIndex: 1 }),
+    ...[3, 4, 5, 6, 7, 8, 9].map((n) =>
+      makeStep(n, { turnIndex: 2, ...(n === 5 ? { anomaly: { count: 1, kinds: ['timeout'] } } : {}) })
+    ),
+  ];
+  pushSteps(steps);
+  await Promise.resolve();
+
+  const { cardList, phoneBackEl, inspector } = view.refs;
+  const rootCls = () => view.el.className;
+  const groupEls = () => cardList.refs.listEl.children;
+  const cardKeys = (groupEl) =>
+    groupEl.querySelectorAll('.step-card').map((c) => c.getAttribute('data-row-key'));
+  const cardFor = (n) =>
+    cardList.el.querySelectorAll('.step-card').find((c) => c.getAttribute('data-row-key') === `cid-phone-${n}`);
+
+  // 卡片代替表格：表格不渲染，按轮分组、新的轮在前
+  assert.match(rootCls(), /is-phone-cards/);
+  assert.doesNotMatch(rootCls(), /has-step-inspector/);
+  assert.equal(view.refs.stepsTbody.children.length, 0);
+  assert.equal(hidden(phoneBackEl), true);
+  assert.equal(groupEls().length, 2);
+  const [g2, g1] = groupEls();
+  assert.equal(g2.querySelector('.step-card-gtitle').textContent, '第 2 轮');
+  assert.equal(g2.querySelector('.step-insp-tag').textContent, '进行中');
+  assert.equal(g1.querySelector('.step-insp-tag').textContent, '已完成');
+  assert.deepEqual(cardKeys(g2), ['cid-phone-9', 'cid-phone-5']);
+  assert.deepEqual(cardKeys(g1), ['cid-phone-2', 'cid-phone-1']);
+  const more2 = g2.querySelector('.step-card-more');
+  assert.equal(hidden(more2), false);
+  assert.equal(more2.textContent, '其余 5 步');
+  assert.equal(hidden(g1.querySelector('.step-card-more')), true);
+  const card9 = cardFor(9);
+  assert.equal(card9.querySelector('.step-card-no').textContent, '#9');
+  assert.match(card9.querySelector('.step-card-tok').textContent, /\//);
+
+  // 展开整轮，再收起
+  more2.dispatchEvent({ type: 'click' });
+  assert.equal(cardKeys(g2).length, 7);
+  assert.equal(more2.textContent, '收起');
+  more2.dispatchEvent({ type: 'click' });
+  assert.equal(cardKeys(g2).length, 2);
+
+  // 点卡片进入单步详情：卡片列表收起，检查器整页显示，返回条标题跟着步号
+  cardFor(5).dispatchEvent({ type: 'click' });
+  assert.match(rootCls(), /is-phone-detail/);
+  assert.doesNotMatch(rootCls(), /is-phone-cards/);
+  assert.equal(hidden(inspector.el), false);
+  assert.equal(hidden(phoneBackEl), false);
+  assert.equal(inspector.refs.noEl.textContent, '#5');
+  assert.equal(phoneBackEl.querySelector('.steps-phone-back-title').textContent, '步骤 #5');
+
+  // 详情里的下一步按时间走，新步到来时停在当前这步
+  inspector.refs.nextBtn.dispatchEvent({ type: 'click' });
+  assert.equal(inspector.refs.noEl.textContent, '#6');
+  assert.equal(phoneBackEl.querySelector('.steps-phone-back-title').textContent, '步骤 #6');
+  pushSteps([...steps, makeStep(10, { turnIndex: 2 })]);
+  await Promise.resolve();
+  assert.equal(inspector.refs.noEl.textContent, '#6');
+
+  // 返回：回到卡片列表，新步也在里面
+  phoneBackEl.querySelector('.steps-phone-back-btn').dispatchEvent({ type: 'click' });
+  assert.match(rootCls(), /is-phone-cards/);
+  assert.doesNotMatch(rootCls(), /is-phone-detail/);
+  assert.equal(hidden(phoneBackEl), true);
+  assert.equal(hidden(inspector.el), true);
+  assert.equal(cardKeys(groupEls()[0])[0], 'cid-phone-10');
+
+  // 总汇总子页不显示卡片和返回条
+  uiStore.setState({ stepsSubTab: 'models' }, { sync: true });
+  await Promise.resolve();
+  assert.doesNotMatch(rootCls(), /is-phone-cards|is-phone-detail/);
+  assert.equal(hidden(phoneBackEl), true);
 });

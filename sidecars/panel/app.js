@@ -3727,6 +3727,9 @@ const I18N_MESSAGES_ZH_CN = Object.freeze({
 'steps.anomMeta': '{count} 次 · {steps} 步',
 'steps.anomHelp': '点一类异常，回到「按步查看」只看这类步骤。用户取消不算异常。',
 'steps.anomLatest': '最近一次在 #{n}',
+'steps.cardMore': '其余 {n} 步',
+'steps.phoneDetailTitle': '步骤 #{n}',
+'steps.phoneBack': '返回',
 'steps.anomalyTerminalTag': '中止',
 'steps.anomalyModelTitle': '{model} · 异常 {count} 次',
 'steps.anomalyModelSub': '涉及 {steps} 步',
@@ -5307,6 +5310,9 @@ const I18N_MESSAGES_ZH_TW = Object.freeze({
 "steps.anomMeta": "{count} 次 · {steps} 步",
 "steps.anomHelp": "點一類異常，回到「按步查看」只看這類步驟。使用者取消不算異常。",
 "steps.anomLatest": "最近一次在 #{n}",
+"steps.cardMore": "其餘 {n} 步",
+"steps.phoneDetailTitle": "步驟 #{n}",
+"steps.phoneBack": "返回",
 "steps.anomalyTerminalTag": "中止",
 "steps.anomalyModelTitle": "{model} · 異常 {count} 次",
 "steps.anomalyModelSub": "涉及 {steps} 步",
@@ -6888,6 +6894,9 @@ const I18N_MESSAGES_EN_US = Object.freeze({
 'steps.anomMeta': '{count}× · {steps} steps',
 'steps.anomHelp': 'Click a type to jump back to By step, filtered to those steps. User cancellations are not counted.',
 'steps.anomLatest': 'Latest at #{n}',
+'steps.cardMore': '{n} more steps',
+'steps.phoneDetailTitle': 'Step #{n}',
+'steps.phoneBack': 'Back',
 'steps.anomalyTerminalTag': 'Stopped',
 'steps.anomalyModelTitle': '{model} · {count} Retries / Errors',
 'steps.anomalyModelSub': '{steps} steps affected',
@@ -8468,6 +8477,9 @@ const I18N_MESSAGES_JA_JP = Object.freeze({
 "steps.anomMeta": "{count} 回 · {steps} ステップ",
 "steps.anomHelp": "種類をクリックすると「ステップ別」に戻り、その種類のステップだけを表示します。ユーザーによる取り消しは異常に含めません。",
 "steps.anomLatest": "直近は #{n}",
+"steps.cardMore": "残り {n} ステップ",
+"steps.phoneDetailTitle": "ステップ #{n}",
+"steps.phoneBack": "戻る",
 "steps.anomalyTerminalTag": "中断",
 "steps.anomalyModelTitle": "{model} · リトライ/エラー {count} 回",
 "steps.anomalyModelSub": "{steps} ステップに影響",
@@ -10036,6 +10048,9 @@ const I18N_MESSAGES_KO_KR = Object.freeze({
 "steps.anomMeta": "{count}회 · {steps}단계",
 "steps.anomHelp": "유형을 누르면 「단계별 보기」로 돌아가 해당 단계만 표시합니다. 사용자 취소는 이상으로 치지 않습니다.",
 "steps.anomLatest": "최근 #{n}",
+"steps.cardMore": "나머지 {n}단계",
+"steps.phoneDetailTitle": "단계 #{n}",
+"steps.phoneBack": "뒤로",
 "steps.anomalyTerminalTag": "중단",
 "steps.anomalyModelTitle": "{model} · 재시도/오류 {count}회",
 "steps.anomalyModelSub": "{steps}개 단계 영향",
@@ -11604,6 +11619,9 @@ const I18N_MESSAGES_DE_DE = Object.freeze({
 "steps.anomMeta": "{count}× · {steps} Schritte",
 "steps.anomHelp": "Typ anklicken, um zur Schrittansicht zu wechseln und nach diesen Schritten zu filtern. Abbrüche durch den Nutzer zählen nicht.",
 "steps.anomLatest": "Zuletzt bei #{n}",
+"steps.cardMore": "{n} weitere Schritte",
+"steps.phoneDetailTitle": "Schritt #{n}",
+"steps.phoneBack": "Zurück",
 "steps.anomalyTerminalTag": "Gestoppt",
 "steps.anomalyModelTitle": "{model} · {count} Wiederholungen / Fehler",
 "steps.anomalyModelSub": "{steps} Schritte betroffen",
@@ -13172,6 +13190,9 @@ const I18N_MESSAGES_FR_FR = Object.freeze({
 "steps.anomMeta": "{count}× · {steps} étapes",
 "steps.anomHelp": "Cliquez sur un type pour revenir à la vue par étape, filtrée sur ces étapes. Les annulations par l’utilisateur ne comptent pas.",
 "steps.anomLatest": "Dernière à #{n}",
+"steps.cardMore": "{n} étapes de plus",
+"steps.phoneDetailTitle": "Étape #{n}",
+"steps.phoneBack": "Retour",
 "steps.anomalyTerminalTag": "Arrêté",
 "steps.anomalyModelTitle": "{model} · {count} tentatives / erreurs",
 "steps.anomalyModelSub": "{steps} étapes affectées",
@@ -14753,6 +14774,9 @@ const I18N_MESSAGES_VI_VN = Object.freeze({
 'steps.anomMeta': '{count} lần · {steps} bước',
 'steps.anomHelp': 'Nhấn một loại để quay lại Theo bước và chỉ xem các bước đó. Người dùng tự hủy không tính là bất thường.',
 'steps.anomLatest': 'Gần nhất ở #{n}',
+'steps.cardMore': 'Thêm {n} bước',
+'steps.phoneDetailTitle': 'Bước #{n}',
+'steps.phoneBack': 'Quay lại',
 'steps.anomalyTerminalTag': 'Đã dừng',
 'steps.anomalyModelTitle': '{model} · {count} Lần thử lại / Lỗi',
 'steps.anomalyModelSub': '{steps} bước bị ảnh hưởng',
@@ -16346,6 +16370,9 @@ const I18N_MESSAGES_RU_RU = Object.freeze({
 'steps.anomMeta': '{count}× · шагов: {steps}',
 'steps.anomHelp': 'Нажмите на тип, чтобы вернуться к списку шагов с фильтром по нему. Отмены пользователем не считаются.',
 'steps.anomLatest': 'Последняя на #{n}',
+'steps.cardMore': 'Ещё шагов: {n}',
+'steps.phoneDetailTitle': 'Шаг #{n}',
+'steps.phoneBack': 'Назад',
 'steps.anomalyTerminalTag': 'Остановлен',
 'steps.anomalyModelTitle': '{model} · Повторы / ошибки: {count}',
 'steps.anomalyModelSub': 'Затронуто шагов: {steps}',
@@ -17939,6 +17966,9 @@ const I18N_MESSAGES_IT_IT = Object.freeze({
 'steps.anomMeta': '{count}× · {steps} passi',
 'steps.anomHelp': 'Fai clic su un tipo per tornare alla vista per passo filtrata su quei passi. Gli annullamenti dell’utente non contano.',
 'steps.anomLatest': 'Ultima al #{n}',
+'steps.cardMore': 'Altri {n} passi',
+'steps.phoneDetailTitle': 'Passo #{n}',
+'steps.phoneBack': 'Indietro',
 'steps.anomalyTerminalTag': 'Fermato',
 'steps.anomalyModelTitle': '{model} · {count} tentativi / errori',
 'steps.anomalyModelSub': '{steps} passi coinvolti',
@@ -72545,6 +72575,281 @@ refs:{prevBtn,nextBtn,noEl,tagsEl,bodyEl,emptyEl,contentEl},
 return { resolveStepAgentBadge, buildStepInspectorTags, summarizeStepTurn, createStepInspector };
 })();
 
+// --- src/features/steps/StepCardList.js ---
+const { groupStepsByTurn, pickVisibleTurnSteps, createStepCardList } = (() => {
+const SHOW_ALL_UP_TO = 4;
+const COLLAPSED_LIMIT = 3;
+function turnOf(st){
+const n = Number(st?.rootTurnIndex ?? st?.turnIndex);
+return st &&(st.rootTurnIndex ?? st.turnIndex)!= null && Number.isFinite(n)? n : null;
+}
+function byNewest(a,b){
+return(
+Number(b?.createdAtMs || 0)- Number(a?.createdAtMs || 0)||
+Number(b?.stepIndex || 0)- Number(a?.stepIndex || 0)
+);
+}
+
+function groupStepsByTurn(steps){
+const groups = new Map();
+for(const st of Array.isArray(steps)? steps :[]){
+if(!st)continue;
+const turn = turnOf(st);
+const key = turn === null ? 'turn:none' : `turn:${turn}`;
+let g = groups.get(key);
+if(!g){
+g ={key,turn,steps:[]};
+groups.set(key,g);
+}
+g.steps.push(st);
+}
+const list =[...groups.values()];
+for(const g of list)g.steps.sort(byNewest);
+list.sort((a,b)=> byNewest(a.steps[0],b.steps[0]));
+return list;
+}
+function isNotableStep(st){
+return Boolean(
+(st?.anomaly && Number(st.anomaly.count)> 0)|| st?.isCompactionStep || st?.isFailedAttemptStep
+);
+}
+
+function pickVisibleTurnSteps(groupSteps,{expanded = false} ={}){
+if(expanded || groupSteps.length <= SHOW_ALL_UP_TO){
+return{visible: groupSteps,hiddenCount: 0};
+}
+const keep = new Set([groupSteps[0]]);
+for(const st of groupSteps){
+if(keep.size >= COLLAPSED_LIMIT)break;
+if(isNotableStep(st))keep.add(st);
+}
+const visible = groupSteps.filter((st)=> keep.has(st));
+return{visible,hiddenCount: groupSteps.length - visible.length};
+}
+function createCard(onOpen){
+const badgeEl = h('span',{className: 'agent-badge'});
+const noEl = h('strong',{className: 'step-card-no text-mono'});
+const modelEl = h('span',{className: 'step-card-model'});
+const tagsEl = h('span',{className: 'step-card-tags'});
+const costEl = h('strong',{className: 'step-card-cost text-mono'});
+const speedEl = h('span',{className: 'step-card-speed text-mono'});
+const ttftEl = h('span',{className: 'text-mono'});
+const cacheLabelEl = h('span');
+const cacheValEl = h('span',{className: 'text-mono'});
+const tokEl = h('span',{className: 'step-card-tok text-mono'});
+const el = h(
+'div',
+{
+className: 'step-card',
+role: 'button',
+tabindex: '0',
+},
+[
+h('div',{className: 'step-card-l1'},[badgeEl,noEl,modelEl,tagsEl,costEl]),
+h('div',{className: 'step-card-l2'},[
+speedEl,
+h('span',{className: 'step-card-sep',text: '·'}),
+ttftEl,
+h('span',{className: 'step-card-sep step-card-cache-sep',text: '·'}),
+h('span',{className: 'step-card-cache'},[cacheLabelEl,cacheValEl]),
+tokEl,
+]),
+]
+);
+const refs ={el,badgeEl,noEl,modelEl,tagsEl,costEl,speedEl,ttftEl,cacheLabelEl,cacheValEl,tokEl,key: ''};
+el.addEventListener('click',()=> onOpen?.(refs.key));
+el.addEventListener('keydown',(ev)=>{
+if(ev?.key === 'Enter' || ev?.key === ' '){
+ev.preventDefault?.();
+onOpen?.(refs.key);
+}
+});
+return refs;
+}
+function cardSig(st,ctx){
+const a = st.anomaly;
+return[
+ctx.locale,
+ctx.showAgentBadge ? 1 : 0,
+st.stepIndex,
+st.agentId || '',
+st.agentBadge || '',
+st.modelShort || st.modelLabel || '',
+st.tokPerSec ?? '',
+st.ttftSec ?? '',
+st.cacheHitPct ?? '',
+st.costUsd ?? '',
+st.contextTokens ?? '',
+st.outputTokens ?? '',
+st.thinkingTokens ?? '',
+st.responseTokens ?? '',
+st.isFailedAttemptStep ? 'F' : '',
+st.isCompactionStep ? 'C' : '',
+st.isReverted ? 'R' : '',
+a ? `${a.count}:${Object.entries(a.kinds ||{}).join(';')}:${a.totalDelaySec || 0}` : '',
+].join('|');
+}
+function updateCard(refs,st,ctx){
+refs.key = getStepSelectionKey(st,ctx.cascadeId);
+const failed = Boolean(st.isFailedAttemptStep);
+const badge = resolveStepAgentBadge(st);
+patchAttr(refs.badgeEl,'hidden',!ctx.showAgentBadge);
+patchText(refs.badgeEl,badge.text);
+patchAttr(refs.badgeEl,'class',badge.className);
+patchText(refs.noEl,`#${st.stepIndex ?? '—'}`);
+const model = resolveModelDisplayInfo(st,ctx.displaySettings,{fallback: '—'});
+
+patchText(refs.modelEl,model.baseText || model.text);
+patchAttr(refs.modelEl,'title',model.title && model.title !== model.text ? model.title : null);
+const tags = buildStepInspectorTags(st).filter((tag)=> tag.tone);
+while(refs.tagsEl.firstChild)refs.tagsEl.removeChild(refs.tagsEl.firstChild);
+for(const tag of tags.slice(0,2)){
+refs.tagsEl.appendChild(
+h('span',{className: `step-insp-tag is-${tag.tone}`,text: tag.text,...(tag.title ?{title: tag.title} :{})})
+);
+}
+patchAttr(refs.tagsEl,'hidden',tags.length === 0);
+const cost = Number(st.costUsd);
+patchText(refs.costEl,st.costUsd != null && Number.isFinite(cost)? formatUsd(cost,{precise: true}): '—');
+const speedStage = failed ? null : resolveMetricStageStyle('speed',st.tokPerSec,ctx.displaySettings);
+patchText(
+refs.speedEl,
+failed || !(Number(st.tokPerSec)> 0)
+? `${t('stepCol.tps.th')} —`
+: formatSpeedMetric(Number(st.tokPerSec))
+);
+patchAttr(refs.speedEl,'class',`step-card-speed text-mono ${speedStage?.toneClass || ''}`.trim());
+applyStageColorVars(refs.speedEl,speedStage?.customHex);
+const ttft = Number(st.ttftSec);
+patchText(
+refs.ttftEl,
+`${t('steps.metricTtft')} ${!failed && st.ttftSec != null && Number.isFinite(ttft)? formatMetric(ttft,'s'): '—'}`
+);
+const parts = resolveStepTokenParts(st);
+const cachePct = Number(st.cacheHitPct);
+const hasCache = !failed && st.cacheHitPct != null && Number.isFinite(cachePct);
+const cacheStage = hasCache
+? resolveMetricStageStyle('cache',cachePct,ctx.displaySettings,{promptTokens: parts.inTok + parts.cacheTok})
+: null;
+patchText(refs.cacheLabelEl,`${t('steps.metricCache')} `);
+patchText(refs.cacheValEl,hasCache ? formatCachePct(cachePct): '—');
+patchAttr(refs.cacheValEl,'class',`text-mono ${cacheStage?.toneClass || ''}`.trim());
+applyStageColorVars(refs.cacheValEl,cacheStage?.customHex);
+patchText(
+refs.tokEl,
+failed
+? 'Token —'
+: `${formatTokens(parts.ctxTok)} / ${formatTokens(parts.thinkTok)} / ${formatTokens(parts.respTok)}`
+);
+patchAttr(refs.el,'class',`step-card${failed || st.isReverted ? ' is-muted' : ''}`);
+patchAttr(refs.el,'data-row-key',refs.key);
+}
+function createStepCardList({onOpenStep} ={}){
+const expandedTurns = new Set();
+const listEl = h('div',{className: 'step-card-list'});
+const emptyEl = h('div',{className: 'smodel-empty text-muted',hidden: true});
+const el = h('div',{className: 'step-card-pane'},[listEl,emptyEl]);
+let lastArgs = null;
+function createGroup(){
+const titleEl = h('strong',{className: 'step-card-gtitle'});
+const stateEl = h('span',{className: 'step-insp-tag'});
+const helpEl = h('span',{className: 'step-insp-help'},[createSvgIcon('help-circle',{size: 13})]);
+const metaEl = h('span',{className: 'step-card-gmeta text-mono'});
+const headEl = h('div',{className: 'step-card-ghead'},[titleEl,stateEl,helpEl,metaEl]);
+const itemsEl = h('div',{className: 'step-card-items'});
+const moreLabelEl = h('span');
+const moreIconEl = h('span',{className: 'step-card-more-icon'},[createSvgIcon('chevron-down',{size: 13})]);
+const groupRef ={key: ''};
+const moreBtn = h(
+'button',
+{
+type: 'button',
+className: 'btn-ghost-sm step-card-more',
+onClick:()=>{
+if(expandedTurns.has(groupRef.key))expandedTurns.delete(groupRef.key);
+else expandedTurns.add(groupRef.key);
+if(lastArgs)render(...lastArgs);
+},
+},
+[moreLabelEl,moreIconEl]
+);
+const el = h('section',{className: 'step-card-group'},[headEl,itemsEl,moreBtn]);
+return{el,refs:{groupRef,headEl,titleEl,stateEl,helpEl,metaEl,itemsEl,moreBtn,moreLabelEl,moreIconEl}};
+}
+function render(tableSteps,ctx ={}){
+lastArgs =[tableSteps,ctx];
+const groups = groupStepsByTurn(tableSteps);
+patchAttr(emptyEl,'hidden',groups.length > 0);
+patchText(emptyEl,t('steps.modelsEmpty'));
+const latestTurn = groups.find((g)=> g.turn !== null)?.turn ?? null;
+const items = groups.map((g)=>{
+const expanded = expandedTurns.has(g.key);
+const pick = pickVisibleTurnSteps(g.steps,{expanded});
+const summary = g.turn === null ? null : summarizeStepTurn(ctx.allSteps || tableSteps,g.steps[0]);
+const isLive = Boolean(ctx.isRunning && g.turn !== null && g.turn === latestTurn);
+const prompt = String(g.steps[0]?.turnPromptClean || g.steps[0]?.turnPrompt || '').trim();
+return{g,expanded,pick,summary,isLive,prompt};
+});
+patchKeyedList(listEl,items,{
+keyFn:(it)=> it.g.key,
+sigFn:(it)=>
+[
+ctx.locale,
+it.expanded ? 1 : 0,
+it.isLive ? 1 : 0,
+it.prompt,
+it.summary ? `${it.summary.steps}:${it.summary.costUsd.toFixed(6)}` : '',
+it.pick.hiddenCount,
+it.g.steps.length,
+it.pick.visible.map((st)=> cardSig(st,ctx)).join('~'),
+].join('#'),
+createRow: createGroup,
+updateRow:(refs,it)=>{
+refs.groupRef.key = it.g.key;
+const hasTurn = it.g.turn !== null;
+patchAttr(refs.headEl,'hidden',!hasTurn);
+if(hasTurn){
+patchText(refs.titleEl,t('steps.inspTurn',{n: it.g.turn}));
+patchText(refs.stateEl,it.isLive ? t('steps.inspTurnRunning'): t('live.done'));
+patchAttr(refs.stateEl,'class',`step-insp-tag${it.isLive ? ' is-accent' : ''}`);
+patchAttr(refs.helpEl,'hidden',!it.prompt);
+patchAttr(refs.helpEl,'title',it.prompt || null);
+patchText(
+refs.metaEl,
+it.summary
+? t('steps.inspTurnSum',{steps: it.summary.steps,cost: formatUsd(it.summary.costUsd)})
+: ''
+);
+}
+patchKeyedList(refs.itemsEl,it.pick.visible,{
+keyFn:(st)=> getStepSelectionKey(st,ctx.cascadeId),
+sigFn:(st)=> cardSig(st,ctx),
+createRow:()=>{
+const card = createCard(onOpenStep);
+return{el: card.el,refs: card};
+},
+updateRow:(cardRefs,st)=> updateCard(cardRefs,st,ctx),
+});
+const canToggle = it.expanded || it.pick.hiddenCount > 0;
+patchAttr(refs.moreBtn,'hidden',!canToggle);
+patchText(
+refs.moreLabelEl,
+it.expanded ? t('ctx.collapse'): t('steps.cardMore',{n: it.pick.hiddenCount})
+);
+patchAttr(refs.moreIconEl,'class',`step-card-more-icon${it.expanded ? ' is-open' : ''}`);
+patchAttr(refs.moreBtn,'aria-expanded',it.expanded ? 'true' : 'false');
+},
+});
+}
+
+function reset(){
+expandedTurns.clear();
+}
+return{el,render,reset,refs:{listEl,emptyEl}};
+}
+return { groupStepsByTurn, pickVisibleTurnSteps, createStepCardList };
+})();
+
 // --- src/views/StepsDetailView.js ---
 const { StepsDetailView } = (() => {
 const normalizeClientStepColumns = normalizeStepTableColumns;
@@ -72666,6 +72971,12 @@ revealRow,
 stepsScroll = CustomScrollbar({
 contentEl: stepsTablePane,
 className: 'table-scroll-host',
+});
+
+const cardList = createStepCardList({onOpenStep:(key)=> openPhoneDetail(key)});
+const cardsScroll = CustomScrollbar({
+contentEl: cardList.el,
+className: 'table-scroll-host steps-card-scroll',
 });
 const anomalyFilterLabelEl = h('span',{className: 'steps-anomaly-filter-label text-mono'});
 const anomalyFilterClearBtn = h('button',{
@@ -72836,6 +73147,7 @@ headerRightEl,
 stepsFilterToolbarEl,
 anomalyFilterBarEl,
 stepsScroll.el,
+cardsScroll.el,
 modelsScroll.el,
 turnTipEl,
 anomalyTipEl,
@@ -72854,6 +73166,10 @@ const inspector = createStepInspector({
 onNavigate:(dir)=>{
 const target = inspectorIdx + dir;
 if(target < 0 || target >= inspectorKeys.length)return;
+if(phoneDetailKey){
+openPhoneDetail(inspectorKeys[target]);
+return;
+}
 selectInspectorKey(inspectorKeys[target],{reveal: true});
 },
 });
@@ -72901,15 +73217,20 @@ inspector.setHidden(!visible);
 patchClasses(rootEl,{'has-step-inspector': visible});
 }
 
-const wideMql =
+const matchMediaQuery =(query)=>
 typeof window !== 'undefined' && typeof window.matchMedia === 'function'
-? window.matchMedia('(min-width: 1200px)')
+? window.matchMedia(query)
 : null;
+const wideMql = matchMediaQuery('(min-width: 1200px)');
+const phoneMql = matchMediaQuery('(max-width: 640px)');
+function isStandaloneWindow(){
+return document.documentElement?.getAttribute?.('data-standalone')=== 'true';
+}
 function isInspectorLayout(){
-return(
-Boolean(wideMql?.matches)&&
-document.documentElement?.getAttribute?.('data-standalone')=== 'true'
-);
+return Boolean(wideMql?.matches)&& isStandaloneWindow();
+}
+function isPhoneLayout(){
+return Boolean(phoneMql?.matches)&& isStandaloneWindow();
 }
 function onWideLayoutChange(){
 if(getVisibleMonitorView()=== 'steps' && latestSlice){
@@ -72919,13 +73240,50 @@ isDirty = true;
 }
 }
 wideMql?.addEventListener?.('change',onWideLayoutChange);
-const rootEl = h('div',{className: 'view-pane steps-view-pane'},[panelEl,inspector.el]);
+phoneMql?.addEventListener?.('change',onWideLayoutChange);
+
+let phoneDetailKey = '';
+function openPhoneDetail(key){
+if(!key || !isPhoneLayout())return;
+phoneDetailKey = key;
+inspectorPinnedKey = key;
+if(latestSlice)renderStepsData(latestSlice);
+inspector.refs.contentEl.scrollTop = 0;
+}
+function closePhoneDetail(){
+phoneDetailKey = '';
+inspectorPinnedKey = '';
+if(latestSlice)renderStepsData(latestSlice);
+}
+const phoneBackTitleEl = h('strong',{className: 'steps-phone-back-title'});
+const phoneBackBtn = h(
+'button',
+{
+type: 'button',
+className: 'icon-btn steps-phone-back-btn',
+'aria-label': t('steps.phoneBack'),
+title: t('steps.phoneBack'),
+onClick:()=> closePhoneDetail(),
+},
+[createSvgIcon('chevron-left',{size: 18})]
+);
+const phoneBackEl = h('div',{className: 'steps-phone-back',hidden: true},[
+phoneBackBtn,
+phoneBackTitleEl,
+]);
+const rootEl = h('div',{className: 'view-pane steps-view-pane'},[
+phoneBackEl,
+panelEl,
+inspector.el,
+]);
 setInspectorVisible(false);
 let latestSlice = null;
 let isDirty = false;
 function refreshStaticLocaleLabels(){
 summaryPanel.refreshLocale();
 inspector.refreshLocale();
+patchAttr(phoneBackBtn,'aria-label',t('steps.phoneBack'));
+patchAttr(phoneBackBtn,'title',t('steps.phoneBack'));
 patchText(anomalyFilterClearBtn,t('steps.anomalyFilterAll'));
 patchAttr(stepSearchInput,'placeholder',t('steps.searchPlaceholder'));
 patchAttr(stepSearchInput,'aria-label',t('steps.searchPlaceholder'));
@@ -72965,6 +73323,8 @@ stepQuickChip = '';
 sortKey = '';
 sortDir = '';
 inspectorPinnedKey = '';
+phoneDetailKey = '';
+cardList.reset();
 }
 const baseScope = resolveScopedConversation(
 {activeConversation: slice.activeConversation},
@@ -73246,6 +73606,30 @@ currentAllConvSteps = allConversationSteps;
 currentDisplaySettings = displaySettings;
 const shouldAnimateNewRows = Boolean(allowNewRowFade && !showModels);
 if(!showModels){
+const isRunning = Boolean(
+slice.activeConversation?.isRunning || slice.activeConversation?.aggregated?.isRunning
+);
+const phone = isPhoneLayout();
+if(!phone)phoneDetailKey = '';
+const phoneDetail = phone && Boolean(phoneDetailKey);
+patchClasses(rootEl,{
+'is-phone-cards': phone && !phoneDetail,
+'is-phone-detail': phoneDetail,
+});
+patchAttr(phoneBackEl,'hidden',!phoneDetail);
+if(phone){
+if(!phoneDetail){
+cardList.render(tableSteps,{
+cascadeId: slice.cascadeId,
+allSteps: allConversationSteps,
+displaySettings,
+isRunning,
+showAgentBadge: hasSubagents && slice.showStepAgentBadge !== false,
+locale,
+});
+cardsScroll.refresh();
+}
+} else{
 const colKeys = normalizeClientStepColumns(slice.stepTableColumns);
 renderStepTable(tableSteps,slice.cascadeId,colKeys,locale,{
 effectiveScopes,
@@ -73263,21 +73647,31 @@ fontScale: slice.fontScale,
 sortKey,
 sortDir,
 });
+}
 const hasAnySteps = allConversationSteps.length > 0 || tableSteps.length > 0;
-const showInspector = hasAnySteps && isInspectorLayout();
+const showInspector = hasAnySteps &&(isInspectorLayout()|| phoneDetail);
 setInspectorVisible(showInspector);
 if(!showInspector){
 setSelectedRowKey('');
 } else{
+if(phoneDetail)inspectorPinnedKey = phoneDetailKey;
 syncInspector(tableSteps,{
 cascadeId: slice.cascadeId,
 allSteps: allConversationSteps,
 displaySettings,
 showSafetyReview: slice.showStepSafetyReview === true,
-isRunning: Boolean(
-slice.activeConversation?.isRunning || slice.activeConversation?.aggregated?.isRunning
-),
+isRunning,
 });
+if(phoneDetail){
+
+phoneDetailKey = inspectorKeys[inspectorIdx]|| phoneDetailKey;
+inspectorPinnedKey = phoneDetailKey;
+const shown = inspectorOrder[inspectorIdx];
+patchText(
+phoneBackTitleEl,
+t('steps.phoneDetailTitle',{n: shown?.stepIndex ?? '—'})
+);
+}
 }
 stepsScroll.refresh();
 summaryPanel.releasePin();
@@ -73285,6 +73679,8 @@ onLayoutChange?.();
 return;
 }
 setInspectorVisible(false);
+patchClasses(rootEl,{'is-phone-cards': false,'is-phone-detail': false});
+patchAttr(phoneBackEl,'hidden',true);
 summaryPanel.render({steps,isMergedMultiAgents,models,activeModelSource,availableModelKeys,hasMultipleModels,modelSelectOptions,modelColorByGroup,showAgentPrefix,displaySettings,locale});
 }
 const unsubUi = uiStore.subscribe(
@@ -73307,6 +73703,7 @@ patchAttr(headerFiltersEl,'hidden',inlineScopeSelect.el.hasAttribute('hidden'));
 stepsExportMenu.refs.setHidden(tab !== 'steps' || currentAllConvSteps.length === 0);
 syncHeaderRightVisibility();
 patchAttr(stepsScroll.el,'hidden',tab !== 'steps');
+patchAttr(cardsScroll.el,'hidden',tab !== 'steps');
 patchAttr(modelsScroll.el,'hidden',tab !== 'models');
 if(getVisibleMonitorView()=== 'steps' && latestSlice){
 renderStepsData(latestSlice);
@@ -73397,6 +73794,8 @@ isDirty = true;
 );
 onCleanup(()=>{
 wideMql?.removeEventListener?.('change',onWideLayoutChange);
+phoneMql?.removeEventListener?.('change',onWideLayoutChange);
+cardsScroll.destroy();
 inspector.destroy();
 stepsExportMenu.destroy();
 summaryPanel.destroy();
@@ -73437,6 +73836,8 @@ stepsScroll,
 modelsScroll,
 refreshStepTableViewport,
 inspector,
+cardList,
+phoneBackEl,
 },
 };
 },
