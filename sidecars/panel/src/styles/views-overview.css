@@ -2039,6 +2039,11 @@
   min-width: 0;
 }
 
+.quota-rate-scroll-host {
+  max-height: min(300px, 58vh);
+  min-height: 0;
+}
+
 .quota-rate-pop-body {
   display: flex;
   flex-direction: column;
@@ -2330,6 +2335,13 @@
   white-space: nowrap;
 }
 
+.ctx-detail-scroll-host {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: 196px;
+  border-top: 1px solid var(--modern-surface-hover);
+}
+
 .ctx-detail-list {
   display: flex;
   flex-direction: column;
@@ -2339,7 +2351,6 @@
   max-height: 196px;
   overflow-y: auto;
   padding-top: 5px;
-  border-top: 1px solid var(--modern-surface-hover);
 }
 
 .ctx-detail-row {
