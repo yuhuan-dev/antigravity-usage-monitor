@@ -41901,6 +41901,8 @@ const previewEditable = Boolean(props.previewEditable);
 const hoverInteractive = Boolean(props.hoverInteractive);
 const interactiveInspector = props.interactiveInspector !== false;
 const enableRichHover = interactiveInspector || preview || hoverInteractive;
+const isVisibleFn =
+typeof props.isVisibleFn === 'function' ? props.isVisibleFn :()=> true;
 const onClickSubElement =
 typeof props.onClickSubElement === 'function' ? props.onClickSubElement : null;
 const onRestoreSubElement =
