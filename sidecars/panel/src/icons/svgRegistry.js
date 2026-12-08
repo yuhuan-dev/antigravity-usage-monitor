@@ -22,6 +22,13 @@ export const SVG_ICON_DEFS = Object.freeze({
     { tag: 'path', attrs: { d: 'M8 6.2v3.4' } },
     { tag: 'circle', attrs: { cx: '8', cy: '11.5', r: '0.6', fill: 'currentColor', stroke: 'none' } },
   ],
+  'wifi-off': [
+    { tag: 'path', attrs: { d: 'M2 2l12 12' } },
+    { tag: 'path', attrs: { d: 'M5.7 11a3.3 3.3 0 0 1 4.6 0' } },
+    { tag: 'path', attrs: { d: 'M3.3 8.3a6.7 6.7 0 0 1 2.8-1.5' } },
+    { tag: 'path', attrs: { d: 'M9.9 6.8a6.7 6.7 0 0 1 2.8 1.5' } },
+    { tag: 'circle', attrs: { cx: '8', cy: '13.3', r: '0.7', fill: 'currentColor', stroke: 'none' } },
+  ],
   'help-circle': [
     { tag: 'circle', attrs: { cx: '8', cy: '8', r: '6' } },
     { tag: 'path', attrs: { d: 'M6.2 6.3a1.9 1.9 0 0 1 3.6.7c0 1.15-1.8 1.35-1.8 2.5' } },

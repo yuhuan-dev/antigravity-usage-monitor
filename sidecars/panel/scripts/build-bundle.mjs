@@ -761,6 +761,7 @@ export const jsOrder = [
   'src/features/accounts/AccountVaultPanels.js',
   'src/views/settings/SettingsAccountTab.js',
   'src/views/settings/SettingsOtherTab.js',
+  'src/components/layout/OfflineBanner.js',
   'src/components/layout/TopSessionHeader.js',
   'src/views/LiveOverviewView.js',
   'src/features/consumption/consumptionViewModel.js',

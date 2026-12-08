@@ -109,90 +109,140 @@ export const STANDALONE_LOCALE_COPY = Object.freeze({
     htmlLang: 'zh-CN',
     title: '用量监控',
     authTitle: '用量监控 · 访问验证',
-    desc: '当前独立监控服务已启用访问令牌保护，请输入 Token 继续。',
+    desc: '已启用访问令牌保护',
     err: '访问令牌无效，请核对后重新输入。',
     placeholder: '输入 --token 访问密钥',
+    tokenLabel: '访问令牌',
+    showToken: '显示令牌',
+    hideToken: '隐藏令牌',
+    howto: '如何获取令牌',
+    howtoBody: '令牌由启动本服务的人设置：启动参数 --token <令牌>，或环境变量 USAGE_MONITOR_STANDALONE_TOKEN。',
     submit: '验证并进入面板',
   },
   'zh-TW': {
     htmlLang: 'zh-TW',
     title: '用量監控',
     authTitle: '用量監控 · 存取驗證',
-    desc: '目前獨立監控服務已啟用存取權杖保護，請輸入 Token 繼續。',
+    desc: '已啟用存取權杖保護',
     err: '存取權杖無效，請核對後重新輸入。',
     placeholder: '輸入 --token 存取金鑰',
+    tokenLabel: '存取權杖',
+    showToken: '顯示權杖',
+    hideToken: '隱藏權杖',
+    howto: '如何取得權杖',
+    howtoBody: '權杖由啟動本服務的人設定：啟動參數 --token <權杖>，或環境變數 USAGE_MONITOR_STANDALONE_TOKEN。',
     submit: '驗證並進入面板',
   },
   'en-US': {
     htmlLang: 'en-US',
     title: 'Usage & Speed Monitor',
     authTitle: 'Usage & Speed Monitor · Access Verification',
-    desc: 'Access token protection is enabled for this standalone monitor. Enter your token to continue.',
+    desc: 'Access token protection is on',
     err: 'Invalid access token. Please verify and try again.',
     placeholder: 'Enter --token access secret',
+    tokenLabel: 'Access token',
+    showToken: 'Show token',
+    hideToken: 'Hide token',
+    howto: 'How do I get a token?',
+    howtoBody: 'The token is set by whoever started this service: the --token <token> launch flag, or the USAGE_MONITOR_STANDALONE_TOKEN environment variable.',
     submit: 'Verify and Open Monitor',
   },
   'ja-JP': {
     htmlLang: 'ja-JP',
     title: '使用量・速度モニター',
     authTitle: '使用量・速度モニター · アクセス認証',
-    desc: 'このスタンドアロンモニターはアクセストークン保護が有効です。続行するにはトークンを入力してください。',
+    desc: 'アクセストークン保護が有効です',
     err: 'アクセストークンが無効です。確認してもう一度入力してください。',
     placeholder: '--token アクセスキーを入力',
+    tokenLabel: 'アクセストークン',
+    showToken: 'トークンを表示',
+    hideToken: 'トークンを隠す',
+    howto: 'トークンの入手方法',
+    howtoBody: 'トークンはこのサービスを起動した人が設定します。起動オプション --token <トークン>、または環境変数 USAGE_MONITOR_STANDALONE_TOKEN です。',
     submit: '認証してモニターを開く',
   },
   'ko-KR': {
     htmlLang: 'ko-KR',
     title: '사용량 및 속도 모니터',
     authTitle: '사용량 및 속도 모니터 · 접근 인증',
-    desc: '이 독립 실행형 모니터는 액세스 토큰 보호가 활성화되어 있습니다. 계속하려면 토큰을 입력하세요.',
+    desc: '액세스 토큰 보호가 켜져 있습니다',
     err: '액세스 토큰이 올바르지 않습니다. 확인 후 다시 입력하세요.',
     placeholder: '--token 액세스 키 입력',
+    tokenLabel: '액세스 토큰',
+    showToken: '토큰 표시',
+    hideToken: '토큰 숨기기',
+    howto: '토큰은 어디서 받나요?',
+    howtoBody: '토큰은 이 서비스를 시작한 사람이 설정합니다. 실행 옵션 --token <토큰> 또는 환경 변수 USAGE_MONITOR_STANDALONE_TOKEN입니다.',
     submit: '인증하고 모니터 열기',
   },
   'de-DE': {
     htmlLang: 'de-DE',
     title: 'Nutzungs- & Geschwindigkeitsmonitor',
     authTitle: 'Nutzungs- & Geschwindigkeitsmonitor · Zugriffsprüfung',
-    desc: 'Für diesen eigenständigen Monitor ist der Zugriffstoken-Schutz aktiviert. Geben Sie Ihr Token ein, um fortzufahren.',
+    desc: 'Zugriffstoken-Schutz ist aktiv',
     err: 'Ungültiges Zugriffstoken. Bitte prüfen und erneut eingeben.',
     placeholder: '--token Zugriffsschlüssel eingeben',
+    tokenLabel: 'Zugriffstoken',
+    showToken: 'Token anzeigen',
+    hideToken: 'Token verbergen',
+    howto: 'Wie erhalte ich ein Token?',
+    howtoBody: 'Das Token wird von der Person festgelegt, die diesen Dienst gestartet hat: über die Startoption --token <Token> oder die Umgebungsvariable USAGE_MONITOR_STANDALONE_TOKEN.',
     submit: 'Bestätigen und Monitor öffnen',
   },
   'fr-FR': {
     htmlLang: 'fr-FR',
     title: 'Moniteur d’utilisation et de vitesse',
     authTitle: 'Moniteur d’utilisation et de vitesse · Vérification d’accès',
-    desc: 'La protection par jeton d’accès est activée pour ce moniteur autonome. Saisissez votre jeton pour continuer.',
+    desc: 'Protection par jeton d’accès activée',
     err: 'Jeton d’accès invalide. Veuillez vérifier et réessayer.',
     placeholder: 'Saisir la clé d’accès --token',
+    tokenLabel: 'Jeton d’accès',
+    showToken: 'Afficher le jeton',
+    hideToken: 'Masquer le jeton',
+    howto: 'Comment obtenir un jeton ?',
+    howtoBody: 'Le jeton est défini par la personne qui a lancé ce service : option de lancement --token <jeton> ou variable d’environnement USAGE_MONITOR_STANDALONE_TOKEN.',
     submit: 'Vérifier et ouvrir le moniteur',
   },
   'vi-VN': {
     htmlLang: 'vi-VN',
     title: 'Giám sát Dung lượng & Tốc độ',
     authTitle: 'Giám sát Dung lượng & Tốc độ · Xác minh truy cập',
-    desc: 'Trình giám sát độc lập này đã bật bảo vệ bằng mã truy cập. Nhập token của bạn để tiếp tục.',
+    desc: 'Đã bật bảo vệ bằng mã truy cập',
     err: 'Mã truy cập không hợp lệ. Vui lòng kiểm tra và nhập lại.',
     placeholder: 'Nhập khóa truy cập --token',
+    tokenLabel: 'Mã truy cập',
+    showToken: 'Hiện mã',
+    hideToken: 'Ẩn mã',
+    howto: 'Lấy mã ở đâu?',
+    howtoBody: 'Mã do người khởi động dịch vụ này đặt: tham số khởi động --token <mã> hoặc biến môi trường USAGE_MONITOR_STANDALONE_TOKEN.',
     submit: 'Xác minh & Mở trình giám sát',
   },
   'ru-RU': {
     htmlLang: 'ru-RU',
     title: 'Монитор использования и скорости',
     authTitle: 'Монитор использования и скорости · Проверка доступа',
-    desc: 'Для этого автономного монитора включена защита токеном доступа. Введите токен, чтобы продолжить.',
+    desc: 'Включена защита токеном доступа',
     err: 'Неверный токен доступа. Проверьте и попробуйте снова.',
     placeholder: 'Введите ключ доступа --token',
+    tokenLabel: 'Токен доступа',
+    showToken: 'Показать токен',
+    hideToken: 'Скрыть токен',
+    howto: 'Где взять токен?',
+    howtoBody: 'Токен задаёт тот, кто запустил эту службу: параметр запуска --token <токен> или переменная окружения USAGE_MONITOR_STANDALONE_TOKEN.',
     submit: 'Проверить и открыть монитор',
   },
   'it-IT': {
     htmlLang: 'it-IT',
     title: 'Monitor Utilizzo & Velocità',
     authTitle: 'Monitor Utilizzo & Velocità · Verifica accesso',
-    desc: 'La protezione con token di accesso è attiva per questo monitor autonomo. Inserisci il token per continuare.',
+    desc: 'Protezione con token di accesso attiva',
     err: 'Token di accesso non valido. Controlla e riprova.',
     placeholder: 'Inserisci la chiave di accesso --token',
+    tokenLabel: 'Token di accesso',
+    showToken: 'Mostra token',
+    hideToken: 'Nascondi token',
+    howto: 'Come ottengo un token?',
+    howtoBody: 'Il token è impostato da chi ha avviato questo servizio: opzione di avvio --token <token> oppure variabile d’ambiente USAGE_MONITOR_STANDALONE_TOKEN.',
     submit: 'Verifica e apri il monitor',
   },
 });
@@ -233,79 +283,117 @@ export function localizeStandaloneIndexHtml(html, locale = 'zh-CN') {
     .replace('<title>用量监控</title>', `<title>${copy.title}</title>`);
 }
 
-function renderTokenLoginHtml(hasError = false, locale = 'zh-CN') {
+function escapeLoginHtml(value) {
+  return String(value ?? '')
+    .replace(/&(?=[A-Za-z0-9#])/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+const LOGIN_SVG_ATTRS =
+  'viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"';
+const LOGIN_ICON_KEY = `<svg width="22" height="22" ${LOGIN_SVG_ATTRS} stroke-width="1.9"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9"/><path d="m17 6 3 3"/></svg>`;
+const LOGIN_ICON_LOCK = `<svg width="14" height="14" ${LOGIN_SVG_ATTRS} stroke-width="1.9"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>`;
+const LOGIN_ICON_EYE = `<svg class="eye-on" width="16" height="16" ${LOGIN_SVG_ATTRS} stroke-width="1.9"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/></svg>`;
+const LOGIN_ICON_EYE_OFF = `<svg class="eye-off" width="16" height="16" ${LOGIN_SVG_ATTRS} stroke-width="1.9"><path d="M3 3l18 18"/><path d="M10.6 5.6A9.8 9.8 0 0 1 12 5.5c6 0 9.5 6.5 9.5 6.5a17 17 0 0 1-2.6 3.4"/><path d="M6.4 6.9C3.9 8.6 2.5 12 2.5 12s3.5 6.5 9.5 6.5a9 9 0 0 0 4.3-1.1"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>`;
+const LOGIN_ICON_HELP = `<svg width="13" height="13" ${LOGIN_SVG_ATTRS} stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.2-2.4 3.6"/><path d="M12 17h.01"/></svg>`;
+
+export function renderTokenLoginHtml(hasError = false, locale = 'zh-CN') {
   const copy = STANDALONE_LOCALE_COPY[locale] || STANDALONE_LOCALE_COPY['zh-CN'];
-  const htmlLang = copy.htmlLang;
-  const pageTitle = copy.authTitle;
-  const descText = copy.desc;
-  const errHtml = hasError ? `<p class="err">${copy.err}</p>` : '';
-  const placeholderText = copy.placeholder;
-  const submitText = copy.submit;
+  const e = (key) => escapeLoginHtml(copy[key]);
+  const fieldState = hasError ? ' is-error' : '';
+  const errHtml = hasError ? `<p class="err" id="tk-err" role="alert">${e('err')}</p>` : '';
+  const invalidAttrs = hasError ? ' aria-invalid="true" aria-describedby="tk-err"' : '';
   return `<!DOCTYPE html>
-<html lang="${htmlLang}">
+<html lang="${e('htmlLang')}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>${pageTitle}</title>
+  <title>${e('authTitle')}</title>
   <style>
-    :root { color-scheme: dark light; }
+    :root { color-scheme: dark light; --canvas: hsl(222 18% 10%); --card: hsl(222 16% 13%); --subtle: rgb(255 255 255 / .045); --text: hsl(214 24% 92%); --text2: hsl(214 18% 76%); --muted: hsl(215 14% 58%); --accent: hsl(217 86% 61%); --bad: hsl(4 78% 60%); --card-shadow: none; }
+    @media (prefers-color-scheme: light) {
+      :root { --text: hsl(215 22% 15%); --canvas: color-mix(in srgb, #fff 94.5%, hsl(215 22% 15%) 5.5%); --card: #fff; --subtle: color-mix(in srgb, var(--text) 4.5%, transparent); --text2: color-mix(in srgb, var(--text) 78%, transparent); --muted: color-mix(in srgb, var(--text) 58%, transparent); --accent: hsl(217 82% 51%); --bad: hsl(4 78% 55%); --card-shadow: 0 1px 3px rgb(0 0 0 / .045), 0 4px 14px rgb(0 0 0 / .028); }
+    }
     * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      min-height: 100dvh;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", sans-serif;
-      background: #131720;
-      color: #e6ebf2;
-      padding: 16px;
+    body { margin: 0; min-height: 100dvh; display: flex; align-items: center; justify-content: center; padding: 16px; font-family: "Inter", "Segoe UI Variable Text", "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif; font-size: 13px; line-height: 1.4; background: var(--canvas); color: var(--text); -webkit-font-smoothing: antialiased; }
+    .card { width: 100%; max-width: 400px; display: flex; flex-direction: column; gap: 16px; padding: 24px; border-radius: 10px; background: var(--card); box-shadow: var(--card-shadow); }
+    .head { display: flex; flex-direction: column; align-items: center; gap: 4px; margin-bottom: 6px; text-align: center; }
+    .head-icon { display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; margin-bottom: 8px; border-radius: 10px; background: var(--subtle); color: var(--text2); }
+    h1 { margin: 0; font-size: 18px; font-weight: 600; }
+    .head p { margin: 0; font-size: 12.5px; color: var(--muted); }
+    .field { display: flex; flex-direction: column; gap: 6px; }
+    label { font-size: 12.5px; font-weight: 600; color: var(--text2); }
+    .input { display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 4px 0 10px; border-radius: 7px; background: var(--subtle); color: var(--muted); }
+    .input:focus-within { box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--accent) 55%, transparent); }
+    .input.is-error { box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--bad) 60%, transparent); }
+    .input svg { flex: none; }
+    input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; outline: none; background: transparent; color: var(--text); font: inherit; }
+    input::placeholder { color: var(--muted); }
+    .eye { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--muted); cursor: pointer; }
+    .eye:hover { color: var(--text2); background: var(--subtle); }
+    .eye:focus-visible { outline: 1.5px solid var(--accent); outline-offset: 1px; }
+    .eye[hidden] { display: none; }
+    .eye .eye-off, .eye[aria-pressed="true"] .eye-on { display: none; }
+    .eye[aria-pressed="true"] .eye-off { display: block; }
+    .err { margin: 0; font-size: 12px; color: var(--bad); }
+    .submit { height: 34px; padding: 0 16px; border: 0; border-radius: 9px; background: var(--accent); color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+    .submit:hover { background: color-mix(in srgb, var(--accent) 88%, #000); }
+    .submit:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent); outline-offset: 2px; }
+    .howto { align-self: center; max-width: 100%; font-size: 12.5px; color: var(--muted); }
+    .howto summary { display: flex; align-items: center; justify-content: center; gap: 5px; list-style: none; cursor: pointer; }
+    .howto summary::-webkit-details-marker { display: none; }
+    .howto summary:hover { color: var(--text2); }
+    .howto p { margin: 10px 0 0; padding: 10px 12px; border-radius: 7px; background: var(--subtle); color: var(--text2); line-height: 1.55; overflow-wrap: anywhere; }
+    @media (max-width: 480px) {
+      .card { padding: 22px 18px; }
+      .head-icon { width: 48px; height: 48px; }
+      .input { height: 44px; }
+      .submit { height: 44px; font-size: 13.5px; }
     }
-    .card {
-      width: 100%;
-      max-width: 360px;
-      background: #1a202c;
-      border: 1px solid #2b3445;
-      border-radius: 6px;
-      padding: 20px;
-    }
-    h1 { margin: 0 0 6px; font-size: 15px; font-weight: 600; }
-    p { margin: 0 0 14px; font-size: 12px; color: #9aa6b8; line-height: 1.5; }
-    p.err { color: #f06a6a; margin-bottom: 12px; }
-    input {
-      width: 100%;
-      padding: 8px 10px;
-      font-size: 13px;
-      border-radius: 4px;
-      border: 1px solid #364156;
-      background: #11151d;
-      color: #e6ebf2;
-      margin-bottom: 12px;
-      outline: none;
-    }
-    input:focus { border-color: #3b82f6; }
-    button {
-      width: 100%;
-      padding: 8px 12px;
-      font-size: 13px;
-      font-weight: 500;
-      border: none;
-      border-radius: 4px;
-      background: #2563eb;
-      color: #ffffff;
-      cursor: pointer;
-    }
-    button:hover { background: #1d4ed8; }
   </style>
 </head>
 <body>
   <form class="card" method="POST" action="/api/standalone-auth">
-    <h1>Antigravity Usage Monitor</h1>
-    <p>${descText}</p>
-    ${errHtml}
-    <input type="password" name="token" placeholder="${placeholderText}" autocomplete="current-password" required autofocus>
-    <button type="submit">${submitText}</button>
+    <div class="head">
+      <span class="head-icon">${LOGIN_ICON_KEY}</span>
+      <h1>${e('title')}</h1>
+      <p>${e('desc')}</p>
+    </div>
+    <div class="field">
+      <label for="tk">${e('tokenLabel')}</label>
+      <div class="input${fieldState}">
+        ${LOGIN_ICON_LOCK}
+        <input id="tk" type="password" name="token" placeholder="${e('placeholder')}" autocomplete="current-password" required autofocus${invalidAttrs}>
+        <button type="button" class="eye" id="tk-eye" aria-pressed="false" aria-label="${e('showToken')}" title="${e('showToken')}" data-show="${e('showToken')}" data-hide="${e('hideToken')}" hidden>${LOGIN_ICON_EYE}${LOGIN_ICON_EYE_OFF}</button>
+      </div>
+      ${errHtml}
+    </div>
+    <button type="submit" class="submit">${e('submit')}</button>
+    <details class="howto">
+      <summary>${LOGIN_ICON_HELP}${e('howto')}</summary>
+      <p>${e('howtoBody')}</p>
+    </details>
   </form>
+  <script>
+    (function () {
+      var input = document.getElementById('tk');
+      var btn = document.getElementById('tk-eye');
+      if (!input || !btn) return;
+      btn.hidden = false;
+      btn.addEventListener('click', function () {
+        var reveal = input.type === 'password';
+        input.type = reveal ? 'text' : 'password';
+        var label = reveal ? btn.getAttribute('data-hide') : btn.getAttribute('data-show');
+        btn.setAttribute('aria-pressed', reveal ? 'true' : 'false');
+        btn.setAttribute('aria-label', label);
+        btn.title = label;
+        input.focus();
+      });
+    })();
+  </script>
 </body>
 </html>`;
 }

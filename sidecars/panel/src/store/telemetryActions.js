@@ -121,6 +121,8 @@ export function resetTelemetryForEndpointSwitch() {
     selectedConversationId: '',
     telemetry: null,
     syncState: 'idle',
+    lastSyncOkAt: 0,
+    syncFailures: 0,
   }, { sync: true });
 }
 
@@ -193,6 +195,16 @@ function clearCachesIfRebuildFinished(prevTelemetry, nextPayload) {
   }
 }
 
+// 任一遥测请求成功即说明本机服务可达：清零连续失败，并结束离线/失败状态。
+function reachableSyncPatch(state) {
+  consecutivePollFailures = 0;
+  return {
+    lastSyncOkAt: Date.now(),
+    syncFailures: 0,
+    ...(state.syncState === 'error' ? { syncState: 'idle' } : {}),
+  };
+}
+
 async function requestTelemetry(params, force) {
   const reqSeq = ++latestRequestSeq;
   const readEpoch = telemetryReadEpoch;
@@ -207,6 +219,10 @@ async function requestTelemetry(params, force) {
   if (force) {
     activeForceCount += 1;
     polling.pause();
+    if (feedbackTimer) {
+      clearTimeout(feedbackTimer);
+      feedbackTimer = null;
+    }
     telemetryStore.setState({ syncState: 'syncing' });
   }
 
@@ -369,10 +385,16 @@ async function requestTelemetry(params, force) {
         telemetry: resolvedPayload,
         minuteTick: Math.floor(Date.now() / 30000),
         syncState: 'synced',
+        lastSyncOkAt: Date.now(),
+        syncFailures: 0,
       });
       feedbackTimer = setTimeout(() => {
         feedbackTimer = null;
-        if (readEpoch === telemetryReadEpoch && context.epoch === endpointSwitchEpoch) telemetryStore.setState({ syncState: 'idle' });
+        if (
+          readEpoch === telemetryReadEpoch &&
+          context.epoch === endpointSwitchEpoch &&
+          telemetryStore.getState().syncState === 'synced'
+        ) telemetryStore.setState({ syncState: 'idle' });
       }, 1100);
     } else {
       const isSame = isEquivalentTelemetry(latestSt.telemetry, resolvedPayload);
@@ -381,6 +403,8 @@ async function requestTelemetry(params, force) {
         telemetry: nextTelemetry,
         minuteTick: Math.floor(Date.now() / 30000),
         syncState: latestSt.syncState === 'synced' ? 'synced' : 'idle',
+        lastSyncOkAt: Date.now(),
+        syncFailures: 0,
       });
     }
     if (needsSilentRangeRevalidate) {
@@ -397,9 +421,11 @@ async function requestTelemetry(params, force) {
     if (reqSeq !== latestRequestSeq) return null;
     console.error('Telemetry request failed', err);
     consecutivePollFailures += 1;
+    const syncPatch = { syncFailures: consecutivePollFailures };
     if (force || consecutivePollFailures >= 2 || !telemetryStore.getState().telemetry) {
-      telemetryStore.setState({ syncState: 'error' });
+      syncPatch.syncState = 'error';
     }
+    telemetryStore.setState(syncPatch);
     return null;
   } finally {
     if (force && readEpoch === telemetryReadEpoch) {
@@ -628,12 +654,10 @@ export async function selectConversation(
           stepRevision: payload.stepRevision || '',
           stepsOmitted: Boolean(payload.stepsOmitted),
         });
-        if (!isEquivalentTelemetry(baseTelemetry, mergedTelemetry)) {
-          telemetryStore.setState({
-            telemetry: mergedTelemetry,
-            minuteTick: Math.floor(Date.now() / 30000),
-          });
-        }
+        const syncPatch = reachableSyncPatch(latestSt);
+        telemetryStore.setState(isEquivalentTelemetry(baseTelemetry, mergedTelemetry)
+          ? syncPatch
+          : { telemetry: mergedTelemetry, minuteTick: Math.floor(Date.now() / 30000), ...syncPatch });
       } else {
         return fetchTelemetry({ force: false });
       }
@@ -663,13 +687,15 @@ export async function selectConversation(
         conversationId: resolvedPayload.activeConversation?.cascadeId || '',
       });
     }
-    if (!isEquivalentTelemetry(latestSt.telemetry, resolvedPayload)) {
-      telemetryStore.setState({
+    const syncPatch = reachableSyncPatch(latestSt);
+    telemetryStore.setState(isEquivalentTelemetry(latestSt.telemetry, resolvedPayload)
+      ? syncPatch
+      : {
         telemetry: resolvedPayload,
         minuteTick: Math.floor(Date.now() / 30000),
+        ...syncPatch,
         syncState: latestSt.syncState === 'synced' ? 'synced' : 'idle',
       });
-    }
     return resolvedPayload;
   } catch (err) {
     if (err?.name === 'AbortError') return null;

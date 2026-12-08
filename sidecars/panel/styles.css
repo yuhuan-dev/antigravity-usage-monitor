@@ -2665,6 +2665,109 @@ html[data-standalone="true"] .app-shell {
   background: var(--metric-warn-soft);
 }
 
+.status-tag.state-offline {
+  color: var(--text-muted);
+  background: var(--surface-subtle);
+}
+
+.app-offline-banner {
+  margin: 0 var(--space-4) var(--space-2);
+  padding: 6px 8px 6px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--metric-warn-soft);
+  color: var(--text-primary);
+  font-size: var(--fs-md);
+  flex-shrink: 0;
+}
+
+.app-offline-banner[hidden] {
+  display: none;
+}
+
+.app-offline-banner-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 28px;
+}
+
+.app-offline-banner-row > .svg-icon {
+  flex: none;
+  color: var(--metric-warn);
+}
+
+.app-offline-banner-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.app-offline-banner-help {
+  display: inline-flex;
+  flex: none;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: none;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.app-offline-banner-help:hover,
+.app-offline-banner-help[aria-expanded="true"] {
+  color: var(--text-primary);
+}
+
+.app-offline-banner-help:focus-visible {
+  outline: 1.5px solid var(--accent-primary);
+  outline-offset: 2px;
+}
+
+.app-offline-banner-detail {
+  margin: 2px 0 2px calc(14px + var(--space-2));
+  color: var(--text-secondary);
+  font-size: var(--fs-sm);
+  line-height: 1.45;
+}
+
+.app-offline-banner-retry {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+  height: 28px;
+  margin-left: auto;
+  padding: 0 10px;
+  border: none;
+  border-radius: var(--radius-xs);
+  background: color-mix(in srgb, var(--metric-warn) 20%, transparent);
+  color: var(--metric-warn);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.app-offline-banner-retry:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--metric-warn) 28%, transparent);
+}
+
+.app-offline-banner-retry:focus-visible {
+  outline: 1.5px solid var(--metric-warn);
+  outline-offset: 1px;
+}
+
+.app-offline-banner-retry:disabled {
+  cursor: default;
+  opacity: 0.7;
+}
+
+.app-shell.is-offline .viewport-stage > :not(.settings-view-root) {
+  filter: grayscale(0.7);
+  opacity: 0.72;
+  transition: filter 0.2s ease, opacity 0.2s ease;
+}
+
 .custom-scroll-host {
   position: relative;
   display: flex;

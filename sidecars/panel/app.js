@@ -2836,6 +2836,13 @@ warning:[
 {tag: 'path',attrs:{d: 'M8 6.2v3.4'}},
 {tag: 'circle',attrs:{cx: '8',cy: '11.5',r: '0.6',fill: 'currentColor',stroke: 'none'}},
 ],
+'wifi-off':[
+{tag: 'path',attrs:{d: 'M2 2l12 12'}},
+{tag: 'path',attrs:{d: 'M5.7 11a3.3 3.3 0 0 1 4.6 0'}},
+{tag: 'path',attrs:{d: 'M3.3 8.3a6.7 6.7 0 0 1 2.8-1.5'}},
+{tag: 'path',attrs:{d: 'M9.9 6.8a6.7 6.7 0 0 1 2.8 1.5'}},
+{tag: 'circle',attrs:{cx: '8',cy: '13.3',r: '0.7',fill: 'currentColor',stroke: 'none'}},
+],
 'help-circle':[
 {tag: 'circle',attrs:{cx: '8',cy: '8',r: '6'}},
 {tag: 'path',attrs:{d: 'M6.2 6.3a1.9 1.9 0 0 1 3.6.7c0 1.15-1.8 1.35-1.8 2.5'}},
@@ -3218,6 +3225,8 @@ const I18N_MESSAGES_ZH_CN = Object.freeze({
 'header.statusSyncing': '同步中',
 'header.statusSynced': '已刷新',
 'header.statusRetrying': '重试中',
+'header.statusOffline': '离线',
+'header.statusOfflineTitle': '与本机服务的连接已中断，显示的是最后一次读到的数据',
 'header.statusGenerating': '生成中{suffix}',
 'header.statusQuotaCached': '额度缓存',
 'header.statusQuotaOffline': '额度离线',
@@ -3279,6 +3288,12 @@ const I18N_MESSAGES_ZH_CN = Object.freeze({
 'fmt.ageMins': '{n}分钟前',
 'fmt.ageHours': '{n}小时前',
 'fmt.ageDays': '{n}天前',
+'offline.updatedAgo': '数据更新于{ago}',
+'offline.neverConnected': '无法连接本机服务',
+'offline.retryDetail': '连接中断，正在自动重试（第 {n} 次）。最后一次成功：{time}。',
+'offline.retryDetailNoSuccess': '连接中断，正在自动重试（第 {n} 次）。',
+'offline.retry': '重试',
+'offline.detailAria': '连接详情',
 'fmt.activePool': '当前池',
 'fmt.weekTag': '周',
 'fmt.weekCompact': '周',
@@ -4811,6 +4826,8 @@ const I18N_MESSAGES_ZH_TW = Object.freeze({
 "header.statusSyncing": "同步中",
 "header.statusSynced": "已同步",
 "header.statusRetrying": "重試中",
+"header.statusOffline": "離線",
+"header.statusOfflineTitle": "與本機服務的連線已中斷，顯示的是最後一次讀到的資料",
 "header.statusGenerating": "生成中{suffix}",
 "header.statusQuotaCached": "額度快取",
 "header.statusQuotaOffline": "額度離線",
@@ -4871,6 +4888,12 @@ const I18N_MESSAGES_ZH_TW = Object.freeze({
 "fmt.ageMins": "{n}分鐘前",
 "fmt.ageHours": "{n}小時前",
 "fmt.ageDays": "{n}天前",
+"offline.updatedAgo": "資料更新於{ago}",
+"offline.neverConnected": "無法連線本機服務",
+"offline.retryDetail": "連線中斷，正在自動重試（第 {n} 次）。最後一次成功：{time}。",
+"offline.retryDetailNoSuccess": "連線中斷，正在自動重試（第 {n} 次）。",
+"offline.retry": "重試",
+"offline.detailAria": "連線詳情",
 "fmt.activePool": "目前資源池",
 "fmt.weekTag": "週",
 "fmt.weekCompact": "週",
@@ -6385,6 +6408,8 @@ const I18N_MESSAGES_EN_US = Object.freeze({
 'header.statusSyncing': 'Syncing',
 'header.statusSynced': 'Synced',
 'header.statusRetrying': 'Retrying',
+'header.statusOffline': 'Offline',
+'header.statusOfflineTitle': 'Lost connection to the local service. Showing the last data received.',
 'header.statusGenerating': 'Running{suffix}',
 'header.statusQuotaCached': 'Quota Cached',
 'header.statusQuotaOffline': 'Quota Offline',
@@ -6446,6 +6471,12 @@ const I18N_MESSAGES_EN_US = Object.freeze({
 'fmt.ageMins': '{n}m ago',
 'fmt.ageHours': '{n}h ago',
 'fmt.ageDays': '{n}d ago',
+'offline.updatedAgo': 'Data updated {ago}',
+'offline.neverConnected': 'Cannot reach the local service',
+'offline.retryDetail': 'Connection lost. Retrying automatically (attempt {n}). Last success: {time}.',
+'offline.retryDetailNoSuccess': 'Connection lost. Retrying automatically (attempt {n}).',
+'offline.retry': 'Retry',
+'offline.detailAria': 'Connection details',
 'fmt.activePool': 'Active Pool',
 'fmt.weekTag': 'Wk',
 'fmt.weekCompact': 'w',
@@ -7978,6 +8009,8 @@ const I18N_MESSAGES_JA_JP = Object.freeze({
 "header.statusSyncing": "同期中",
 "header.statusSynced": "同期済み",
 "header.statusRetrying": "再試行中",
+"header.statusOffline": "オフライン",
+"header.statusOfflineTitle": "ローカルサービスとの接続が切れました。最後に取得したデータを表示しています。",
 "header.statusGenerating": "生成中{suffix}",
 "header.statusQuotaCached": "クォータキャッシュ",
 "header.statusQuotaOffline": "クォータオフライン",
@@ -8038,6 +8071,12 @@ const I18N_MESSAGES_JA_JP = Object.freeze({
 "fmt.ageMins": "{n}分前",
 "fmt.ageHours": "{n}時間前",
 "fmt.ageDays": "{n}日前",
+"offline.updatedAgo": "データ更新: {ago}",
+"offline.neverConnected": "ローカルサービスに接続できません",
+"offline.retryDetail": "接続が切れました。自動で再試行しています（{n} 回目）。最終成功: {time}。",
+"offline.retryDetailNoSuccess": "接続が切れました。自動で再試行しています（{n} 回目）。",
+"offline.retry": "再試行",
+"offline.detailAria": "接続の詳細",
 "fmt.activePool": "現在のプール",
 "fmt.weekTag": "週",
 "fmt.weekCompact": "週",
@@ -9549,6 +9588,8 @@ const I18N_MESSAGES_KO_KR = Object.freeze({
 "header.statusSyncing": "동기화 중",
 "header.statusSynced": "동기화됨",
 "header.statusRetrying": "재시도 중",
+"header.statusOffline": "오프라인",
+"header.statusOfflineTitle": "로컬 서비스와의 연결이 끊어졌습니다. 마지막으로 받은 데이터를 표시합니다.",
 "header.statusGenerating": "실행 중{suffix}",
 "header.statusQuotaCached": "할당량 캐시됨",
 "header.statusQuotaOffline": "할당량 오프라인",
@@ -9609,6 +9650,12 @@ const I18N_MESSAGES_KO_KR = Object.freeze({
 "fmt.ageMins": "{n}분 전",
 "fmt.ageHours": "{n}시간 전",
 "fmt.ageDays": "{n}일 전",
+"offline.updatedAgo": "데이터 업데이트: {ago}",
+"offline.neverConnected": "로컬 서비스에 연결할 수 없습니다",
+"offline.retryDetail": "연결이 끊어졌습니다. 자동으로 다시 시도하는 중입니다({n}번째). 마지막 성공: {time}.",
+"offline.retryDetailNoSuccess": "연결이 끊어졌습니다. 자동으로 다시 시도하는 중입니다({n}번째).",
+"offline.retry": "다시 시도",
+"offline.detailAria": "연결 세부 정보",
 "fmt.activePool": "활성 풀",
 "fmt.weekTag": "주",
 "fmt.weekCompact": "주",
@@ -11120,6 +11167,8 @@ const I18N_MESSAGES_DE_DE = Object.freeze({
 "header.statusSyncing": "Synchronisiere",
 "header.statusSynced": "Synchronisiert",
 "header.statusRetrying": "Neuer Versuch",
+"header.statusOffline": "Offline",
+"header.statusOfflineTitle": "Verbindung zum lokalen Dienst unterbrochen. Es werden die zuletzt empfangenen Daten angezeigt.",
 "header.statusGenerating": "Läuft{suffix}",
 "header.statusQuotaCached": "Kontingent (Cache)",
 "header.statusQuotaOffline": "Kontingent offline",
@@ -11180,6 +11229,12 @@ const I18N_MESSAGES_DE_DE = Object.freeze({
 "fmt.ageMins": "vor {n}m",
 "fmt.ageHours": "vor {n}h",
 "fmt.ageDays": "vor {n}d",
+"offline.updatedAgo": "Daten aktualisiert: {ago}",
+"offline.neverConnected": "Lokaler Dienst nicht erreichbar",
+"offline.retryDetail": "Verbindung unterbrochen. Automatischer Neuversuch (Versuch {n}). Letzter Erfolg: {time}.",
+"offline.retryDetailNoSuccess": "Verbindung unterbrochen. Automatischer Neuversuch (Versuch {n}).",
+"offline.retry": "Erneut versuchen",
+"offline.detailAria": "Verbindungsdetails",
 "fmt.activePool": "Aktiver Pool",
 "fmt.weekTag": "Wo.",
 "fmt.weekCompact": "W",
@@ -12691,6 +12746,8 @@ const I18N_MESSAGES_FR_FR = Object.freeze({
 "header.statusSyncing": "Synchro",
 "header.statusSynced": "Synchronisé",
 "header.statusRetrying": "Nouvel essai",
+"header.statusOffline": "Hors ligne",
+"header.statusOfflineTitle": "Connexion au service local interrompue. Affichage des dernières données reçues.",
 "header.statusGenerating": "En cours{suffix}",
 "header.statusQuotaCached": "Quota en cache",
 "header.statusQuotaOffline": "Quota hors ligne",
@@ -12751,6 +12808,12 @@ const I18N_MESSAGES_FR_FR = Object.freeze({
 "fmt.ageMins": "il y a {n}m",
 "fmt.ageHours": "il y a {n}h",
 "fmt.ageDays": "il y a {n}j",
+"offline.updatedAgo": "Données mises à jour : {ago}",
+"offline.neverConnected": "Impossible de joindre le service local",
+"offline.retryDetail": "Connexion interrompue. Nouvelle tentative automatique (tentative {n}). Dernier succès : {time}.",
+"offline.retryDetailNoSuccess": "Connexion interrompue. Nouvelle tentative automatique (tentative {n}).",
+"offline.retry": "Réessayer",
+"offline.detailAria": "Détails de la connexion",
 "fmt.activePool": "Pool actif",
 "fmt.weekTag": "Sem.",
 "fmt.weekCompact": "S",
@@ -14265,6 +14328,8 @@ const I18N_MESSAGES_VI_VN = Object.freeze({
 'header.statusSyncing': 'Đang đồng bộ',
 'header.statusSynced': 'Đã đồng bộ',
 'header.statusRetrying': 'Đang thử lại',
+'header.statusOffline': 'Ngoại tuyến',
+'header.statusOfflineTitle': 'Mất kết nối tới dịch vụ cục bộ. Đang hiển thị dữ liệu nhận được lần cuối.',
 'header.statusGenerating': 'Đang chạy{suffix}',
 'header.statusQuotaCached': 'Quota (Cache)',
 'header.statusQuotaOffline': 'Quota ngoại tuyến',
@@ -14326,6 +14391,12 @@ const I18N_MESSAGES_VI_VN = Object.freeze({
 'fmt.ageMins': '{n}p trước',
 'fmt.ageHours': '{n}g trước',
 'fmt.ageDays': '{n}n trước',
+'offline.updatedAgo': 'Dữ liệu cập nhật {ago}',
+'offline.neverConnected': 'Không kết nối được dịch vụ cục bộ',
+'offline.retryDetail': 'Mất kết nối. Đang tự động thử lại (lần {n}). Lần thành công cuối: {time}.',
+'offline.retryDetailNoSuccess': 'Mất kết nối. Đang tự động thử lại (lần {n}).',
+'offline.retry': 'Thử lại',
+'offline.detailAria': 'Chi tiết kết nối',
 'fmt.activePool': 'Pool đang dùng',
 'fmt.weekTag': 'Tuần',
 'fmt.weekCompact': 't',
@@ -15861,6 +15932,8 @@ const I18N_MESSAGES_RU_RU = Object.freeze({
 'header.statusSyncing': 'Синхронизация',
 'header.statusSynced': 'Синхронизировано',
 'header.statusRetrying': 'Повтор',
+'header.statusOffline': 'Офлайн',
+'header.statusOfflineTitle': 'Соединение с локальной службой прервано. Показаны последние полученные данные.',
 'header.statusGenerating': 'В работе{suffix}',
 'header.statusQuotaCached': 'Квота (кэш)',
 'header.statusQuotaOffline': 'Квота офлайн',
@@ -15922,6 +15995,12 @@ const I18N_MESSAGES_RU_RU = Object.freeze({
 'fmt.ageMins': '{n}м назад',
 'fmt.ageHours': '{n}ч назад',
 'fmt.ageDays': '{n}д назад',
+'offline.updatedAgo': 'Данные обновлены: {ago}',
+'offline.neverConnected': 'Не удаётся подключиться к локальной службе',
+'offline.retryDetail': 'Соединение прервано. Автоматический повтор (попытка {n}). Последний успех: {time}.',
+'offline.retryDetailNoSuccess': 'Соединение прервано. Автоматический повтор (попытка {n}).',
+'offline.retry': 'Повторить',
+'offline.detailAria': 'Сведения о подключении',
 'fmt.activePool': 'Активный пул',
 'fmt.weekTag': 'Нед',
 'fmt.weekCompact': 'н',
@@ -17457,6 +17536,8 @@ const I18N_MESSAGES_IT_IT = Object.freeze({
 'header.statusSyncing': 'Sincronizzazione',
 'header.statusSynced': 'Sincronizzato',
 'header.statusRetrying': 'Nuovo tentativo',
+'header.statusOffline': 'Offline',
+'header.statusOfflineTitle': 'Connessione al servizio locale interrotta. Vengono mostrati gli ultimi dati ricevuti.',
 'header.statusGenerating': 'In corso{suffix}',
 'header.statusQuotaCached': 'Quota in cache',
 'header.statusQuotaOffline': 'Quota offline',
@@ -17518,6 +17599,12 @@ const I18N_MESSAGES_IT_IT = Object.freeze({
 'fmt.ageMins': '{n}m fa',
 'fmt.ageHours': '{n}h fa',
 'fmt.ageDays': '{n}g fa',
+'offline.updatedAgo': 'Dati aggiornati: {ago}',
+'offline.neverConnected': 'Impossibile raggiungere il servizio locale',
+'offline.retryDetail': 'Connessione interrotta. Nuovo tentativo automatico (tentativo {n}). Ultimo successo: {time}.',
+'offline.retryDetailNoSuccess': 'Connessione interrotta. Nuovo tentativo automatico (tentativo {n}).',
+'offline.retry': 'Riprova',
+'offline.detailAria': 'Dettagli connessione',
 'fmt.activePool': 'Pool attivo',
 'fmt.weekTag': 'Sett',
 'fmt.weekCompact': 's',
@@ -27039,6 +27126,8 @@ selectedCyclePool: 'all',
 customStartMs: Date.now()- 24 * 3600 * 1000,
 customEndMs: Date.now(),
 syncState: 'idle',
+lastSyncOkAt: 0,
+syncFailures: 0,
 minuteTick: 0,
 telemetry: null,
 });
@@ -28829,6 +28918,8 @@ endpointEpoch: endpointSwitchEpoch,
 selectedConversationId: '',
 telemetry: null,
 syncState: 'idle',
+lastSyncOkAt: 0,
+syncFailures: 0,
 },{sync: true});
 }
 async function fetchTelemetry({force = false} ={}){
@@ -28897,6 +28988,15 @@ clearConsumptionRangeCache();
 clearConversationViewCache();
 }
 }
+
+function reachableSyncPatch(state){
+consecutivePollFailures = 0;
+return{
+lastSyncOkAt: Date.now(),
+syncFailures: 0,
+...(state.syncState === 'error' ?{syncState: 'idle'} :{}),
+};
+}
 async function requestTelemetry(params,force){
 const reqSeq = ++latestRequestSeq;
 const readEpoch = telemetryReadEpoch;
@@ -28910,6 +29010,10 @@ const startMs = Date.now();
 if(force){
 activeForceCount += 1;
 polling.pause();
+if(feedbackTimer){
+clearTimeout(feedbackTimer);
+feedbackTimer = null;
+}
 telemetryStore.setState({syncState: 'syncing'});
 }
 try{
@@ -29062,10 +29166,16 @@ telemetryStore.setState({
 telemetry: resolvedPayload,
 minuteTick: Math.floor(Date.now()/ 30000),
 syncState: 'synced',
+lastSyncOkAt: Date.now(),
+syncFailures: 0,
 });
 feedbackTimer = setTimeout(()=>{
 feedbackTimer = null;
-if(readEpoch === telemetryReadEpoch && context.epoch === endpointSwitchEpoch)telemetryStore.setState({syncState: 'idle'});
+if(
+readEpoch === telemetryReadEpoch &&
+context.epoch === endpointSwitchEpoch &&
+telemetryStore.getState().syncState === 'synced'
+)telemetryStore.setState({syncState: 'idle'});
 },1100);
 } else{
 const isSame = isEquivalentTelemetry(latestSt.telemetry,resolvedPayload);
@@ -29074,6 +29184,8 @@ telemetryStore.setState({
 telemetry: nextTelemetry,
 minuteTick: Math.floor(Date.now()/ 30000),
 syncState: latestSt.syncState === 'synced' ? 'synced' : 'idle',
+lastSyncOkAt: Date.now(),
+syncFailures: 0,
 });
 }
 if(needsSilentRangeRevalidate){
@@ -29090,9 +29202,11 @@ if(err?.name === 'AbortError')return null;
 if(reqSeq !== latestRequestSeq)return null;
 console.error('Telemetry request failed',err);
 consecutivePollFailures += 1;
+const syncPatch ={syncFailures: consecutivePollFailures};
 if(force || consecutivePollFailures >= 2 || !telemetryStore.getState().telemetry){
-telemetryStore.setState({syncState: 'error'});
+syncPatch.syncState = 'error';
 }
+telemetryStore.setState(syncPatch);
 return null;
 } finally{
 if(force && readEpoch === telemetryReadEpoch){
@@ -29301,12 +29415,10 @@ sessionPresets: payload.consumption?.sessionPresets || null,
 stepRevision: payload.stepRevision || '',
 stepsOmitted: Boolean(payload.stepsOmitted),
 });
-if(!isEquivalentTelemetry(baseTelemetry,mergedTelemetry)){
-telemetryStore.setState({
-telemetry: mergedTelemetry,
-minuteTick: Math.floor(Date.now()/ 30000),
-});
-}
+const syncPatch = reachableSyncPatch(latestSt);
+telemetryStore.setState(isEquivalentTelemetry(baseTelemetry,mergedTelemetry)
+? syncPatch
+:{telemetry: mergedTelemetry,minuteTick: Math.floor(Date.now()/ 30000),...syncPatch});
 } else{
 return fetchTelemetry({force: false});
 }
@@ -29335,13 +29447,15 @@ customEndMs: Number(current.customEndMs || 0),
 conversationId: resolvedPayload.activeConversation?.cascadeId || '',
 });
 }
-if(!isEquivalentTelemetry(latestSt.telemetry,resolvedPayload)){
-telemetryStore.setState({
+const syncPatch = reachableSyncPatch(latestSt);
+telemetryStore.setState(isEquivalentTelemetry(latestSt.telemetry,resolvedPayload)
+? syncPatch
+:{
 telemetry: resolvedPayload,
 minuteTick: Math.floor(Date.now()/ 30000),
+...syncPatch,
 syncState: latestSt.syncState === 'synced' ? 'synced' : 'idle',
 });
-}
 return resolvedPayload;
 } catch(err){
 if(err?.name === 'AbortError')return null;
@@ -68772,6 +68886,113 @@ refreshLabels,
 return { SettingsOtherTab };
 })();
 
+// --- src/components/layout/OfflineBanner.js ---
+const { isStandaloneOffline, OfflineBanner } = (() => {
+function isStandaloneOffline(telemetryState,{
+standalone = globalThis.document?.documentElement?.getAttribute?.('data-standalone')=== 'true',
+} ={}){
+const{syncFailures,syncState} = telemetryState;
+return standalone && syncFailures > 0 &&(syncState === 'error' || syncState === 'syncing');
+}
+function OfflineBanner({onRetry}){
+const textEl = h('span',{className: 'app-offline-banner-text'});
+const detailEl = h('p',{className: 'app-offline-banner-detail',id: 'app-offline-banner-detail',hidden: true});
+const helpEl = h('button',{
+className: 'app-offline-banner-help',
+type: 'button',
+'aria-expanded': 'false',
+'aria-controls': 'app-offline-banner-detail',
+},[createSvgIcon('help-circle',{size: 14})]);
+const retryTextEl = h('span');
+const retryEl = h('button',{className: 'app-offline-banner-retry',type: 'button'},[
+createSvgIcon('refresh',{size: 13}),
+retryTextEl,
+]);
+const rowEl = h('div',{className: 'app-offline-banner-row'},[
+createSvgIcon('warning',{size: 14}),
+textEl,
+helpEl,
+retryEl,
+]);
+const el = h('div',{
+className: 'app-offline-banner',
+role: 'status',
+'aria-live': 'polite',
+hidden: true,
+},[rowEl,detailEl]);
+let expanded = false;
+function setExpanded(next){
+expanded = next;
+patchAttr(helpEl,'aria-expanded',String(next));
+patchAttr(detailEl,'hidden',!next);
+}
+const handleHelp =()=> setExpanded(!expanded);
+const handleRetry =()=> onRetry();
+helpEl.addEventListener('click',handleHelp);
+retryEl.addEventListener('click',handleRetry);
+let state;
+let timer = null;
+function refreshMessage(){
+const{lastSyncOkAt} = state;
+if(lastSyncOkAt <= 0){
+patchText(textEl,t('offline.neverConnected'));
+return;
+}
+const minutes = Math.floor((Date.now()- lastSyncOkAt)/ 60000);
+const ago = minutes < 1 ? t('fmt.ageJustNow')
+: minutes < 60 ? t('fmt.ageMins',{n: minutes})
+: t('fmt.ageHours',{n: Math.floor(minutes / 60)});
+patchText(textEl,t('offline.updatedAgo',{ago}));
+}
+function refreshLabels(){
+patchAttr(helpEl,'aria-label',t('offline.detailAria'));
+patchText(retryTextEl,t('offline.retry'));
+if(el.hasAttribute('hidden'))return;
+refreshMessage();
+const{lastSyncOkAt,syncFailures: n} = state;
+const detail = lastSyncOkAt > 0
+? t('offline.retryDetail',{
+n,
+time: new Date(lastSyncOkAt).toLocaleTimeString(i18nStore.getState().locale,{
+hour: '2-digit',minute: '2-digit',hourCycle: 'h23',
+}),
+})
+: t('offline.retryDetailNoSuccess',{n});
+patchAttr(helpEl,'title',detail);
+patchText(detailEl,detail);
+}
+function stopTimer(){
+if(timer === null)return;
+clearInterval(timer);
+timer = null;
+}
+function update(telemetryState){
+state = telemetryState;
+const offline = isStandaloneOffline(state);
+const syncing = state.syncState === 'syncing';
+patchAttr(el,'hidden',!offline);
+patchAttr(retryEl,'disabled',syncing);
+patchClasses(retryEl,{'is-spinning': syncing});
+if(!offline){
+stopTimer();
+if(expanded)setExpanded(false);
+return;
+}
+refreshLabels();
+if(timer === null)timer = setInterval(refreshMessage,30000);
+}
+const unsubLocale = i18nStore.subscribe((st)=> st.locale,refreshLabels);
+function destroy(){
+unsubLocale();
+stopTimer();
+helpEl.removeEventListener('click',handleHelp);
+retryEl.removeEventListener('click',handleRetry);
+}
+return{el,update,destroy};
+}
+return { isStandaloneOffline, OfflineBanner };
+})();
+
 // --- src/components/layout/TopSessionHeader.js ---
 const { TopSessionHeader } = (() => {
 const normalizeClientUpdateMode = normalizePluginUpdateMode;
@@ -69072,12 +69293,15 @@ cloudStatus?.latestPluginVersion
 }
 const isSyncing = telSt.syncState === 'syncing';
 const isSynced = telSt.syncState === 'synced';
+const showOffline = !isSyncing && isStandaloneOffline(telSt);
 const isError = telSt.syncState === 'error';
 const isRunning = Boolean(aggregated?.isRunning || telemetry?.activeConversation?.isRunning);
 const quotaMeta = telemetry?.quotas?.meta;
 const quotaStale = Boolean(quotaMeta?.refreshFailed || quotaMeta?.isStale);
 patchClasses(refreshBtn,{'is-spinning': isSyncing});
 patchAttr(refreshBtn,'disabled',isSyncing);
+patchClasses(statusTag,{'state-offline': showOffline});
+patchAttr(statusTag,'title',showOffline ? t('header.statusOfflineTitle'): null);
 if(isSyncing){
 patchSvgIcon(statusIcon,'refresh');
 patchText(statusText,t('header.statusSyncing'));
@@ -69092,6 +69316,14 @@ patchText(statusText,t('header.statusSynced'));
 patchClasses(statusTag,{
 'state-running': false,
 'state-synced': true,
+'state-warn': false,
+});
+} else if(showOffline){
+patchSvgIcon(statusIcon,'wifi-off');
+patchText(statusText,t('header.statusOffline'));
+patchClasses(statusTag,{
+'state-running': false,
+'state-synced': false,
 'state-warn': false,
 });
 } else if(isError){
@@ -69139,6 +69371,7 @@ const unsubTelemetry = telemetryStore.subscribe(
 selectedConversationId: st.selectedConversationId,
 hostRouteConversationId: st.hostRouteConversationId,
 syncState: st.syncState,
+offline: isStandaloneOffline(st),
 telemetry: st.telemetry,
 }),
 (slice)=>{
@@ -74340,6 +74573,7 @@ dismissible: true,
 const bannerSlotEl = h('div',{className: 'app-bridge-banner-slot',hidden: true},[
 globalBridgeNotice.el,
 ]);
+const offlineBanner = OfflineBanner({onRetry:()=> fetchTelemetry({force: true})});
 function syncGlobalBridgeBanner(){
 const activeView = uiStore.getState().activeView;
 const telemetry = telemetryStore.getState().telemetry;
@@ -74412,9 +74646,17 @@ sessionHeader.refs?.convSelect?.openAndFocusSearch?.();
 [
 h('div',{className: 'top-deck'},[sessionHeader.el,topPillNav.el]),
 bannerSlotEl,
+offlineBanner.el,
 stageEl,
 toastEl,
 ]
+);
+const unsubOffline = telemetryStore.subscribe(
+({syncState,syncFailures,lastSyncOkAt})=>({syncState,syncFailures,lastSyncOkAt}),
+(state)=>{
+offlineBanner.update(state);
+shellEl.classList.toggle('is-offline',isStandaloneOffline(state));
+}
 );
 function syncStepsBadge(){
 const uiSt = uiStore.getState();
@@ -74511,6 +74753,8 @@ patchAttr(bannerSlotEl,'hidden',globalBridgeNotice.el.hasAttribute('hidden'));
 );
 onCleanup(()=>{
 toastComponent.destroy();
+unsubOffline();
+offlineBanner.destroy();
 unsubUi();
 unsubStepCount();
 unsubScopeBadge();
