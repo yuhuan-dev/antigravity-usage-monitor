@@ -70,6 +70,44 @@
   min-width: 0;
 }
 
+/* 标题（日期）按内容宽度占位：放不下时让右侧分段控件换到下一行，而不是把日期压成 0 宽叠在按钮下面 */
+.cons-summary-panel .cons-overview-title {
+  flex: 1 0 auto;
+}
+
+/* 手机用的时间范围下拉框，宽屏时只显示分段控件 */
+.cons-summary-panel .cons-range-select {
+  display: none;
+  flex: 0 0 auto;
+  width: auto;
+}
+
+.cons-range-select .select-trigger {
+  width: auto;
+  min-height: calc(26px * var(--ui-font-scale, 1));
+  padding: 0 8px 0 10px;
+  gap: 6px;
+  font-size: var(--fs-md);
+  font-weight: 600;
+  border-radius: var(--radius-xs);
+  background: var(--modern-pill-select-bg);
+}
+
+.cons-range-select .select-trigger:hover,
+.cons-range-select.is-open .select-trigger {
+  background: var(--modern-pill-select-hover);
+}
+
+.cons-range-select .select-trigger .svg-icon {
+  width: 12px;
+  height: 12px;
+}
+
+.cons-range-select .select-menu {
+  min-width: 140px;
+  max-height: 300px;
+}
+
 .cons-overview-head .segmented {
   gap: 1px;
 }
@@ -1693,4 +1731,85 @@
   flex-direction: column;
   gap: var(--space-3);
   padding-bottom: var(--space-3);
+}
+
+/* --- 7. 栏布局：窄屏单列，宽屏左右两栏 --- */
+/* 窄屏时两个栏容器不参与排版，面板按 order 回到原来的单列顺序 */
+.cons-stack-col {
+  display: contents;
+}
+
+.cons-summary-panel { order: 1; }
+.cons-trend-panel { order: 2; }
+.cons-ranking-panel { order: 3; }
+.cons-sources-panel { order: 4; }
+.cons-monthly-panel { order: 5; }
+.cons-content-stack .safety-monitor-panel { order: 6; }
+
+/* 摘要两排数字分主次：上排总量、下排拆分小一号 */
+.cons-summary-panel .cons-matrix-bottom .cons-hero-num {
+  font-size: var(--fs-lg);
+}
+
+@media (max-width: 640px) {
+  /* 下拉框 + 日期 + 导出菜单一行放下；分段控件收起 */
+  .cons-summary-panel .cons-overview-head {
+    flex-wrap: nowrap;
+  }
+
+  .cons-summary-panel .cons-overview-title {
+    flex: 1 1 auto;
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
+
+  .cons-summary-panel .cons-range-select {
+    display: inline-flex;
+  }
+
+  .cons-summary-panel .cons-overview-controls > .segmented {
+    display: none;
+  }
+
+  .cons-summary-panel .cons-overview-title .cons-badge {
+    color: var(--text-muted);
+  }
+
+  /* 排行的两组分段铺满整行，按钮好按 */
+  .cons-ranking-head > .segmented,
+  .cons-ranking-sort-wrap,
+  .cons-ranking-sort-wrap > .segmented {
+    width: 100%;
+  }
+
+  .cons-ranking-head .seg-btn {
+    flex: 1;
+    padding-left: 4px;
+    padding-right: 4px;
+  }
+}
+
+@media (min-width: 1200px) {
+  html[data-standalone="true"] .cons-content-stack {
+    display: grid;
+    grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+    align-items: start;
+  }
+
+  html[data-standalone="true"] .cons-stack-col {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    min-width: 0;
+  }
+
+  html[data-standalone="true"] .cons-summary-panel .cons-hero-num,
+  html[data-standalone="true"] .cons-summary-panel .cons-hero-cost,
+  html[data-standalone="true"] .cons-summary-panel .cons-hero-cache {
+    font-size: var(--fs-2xl);
+  }
+
+  html[data-standalone="true"] .cons-summary-panel .cons-matrix-bottom .cons-hero-num {
+    font-size: var(--fs-hero);
+  }
 }

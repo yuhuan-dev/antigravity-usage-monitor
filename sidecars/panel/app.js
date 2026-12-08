@@ -30435,10 +30435,17 @@ return new Set(normalizeMultiSelection(modelValue,options,allValue));
 }
 function positionMenu(){
 if(!isOpen)return;
+
+const customMaxHeight = Number(getProps().menuMaxHeight)|| 0;
 positionAnchoredPopup(rootEl,triggerBtn,menuEl,{
 margin: 6,
 gap: 4,
-maxHeight: isSearchActiveForOptions(getProps().options ||[])? 268 : 220,
+maxHeight:
+customMaxHeight > 0
+? customMaxHeight
+: isSearchActiveForOptions(getProps().options ||[])
+? 268
+: 220,
 minFlipSpace: 140,
 });
 }
@@ -34485,7 +34492,7 @@ return { createFloatingChartTooltipController };
 })();
 
 // --- src/components/charts/TrendAreaChart.js ---
-const { HEATMAP_DAYS_THRESHOLD, createTrendAreaChart } = (() => {
+const { HEATMAP_DAYS_THRESHOLD, computeTickIndices, createTrendAreaChart } = (() => {
 const HEATMAP_DAYS_THRESHOLD = 90;
 let chartUidCounter = 0;
 function safeSlotTokens(v){
@@ -34505,15 +34512,32 @@ d += ` C ${cpx1.toFixed(1)} ${p0.y.toFixed(1)}, ${cpx2.toFixed(1)} ${p1.y.toFixe
 return d;
 }
 
-function computeTickIndices(slots){
+function estimateTickLabelWidth(label){
+let w = 0;
+for(const ch of String(label || '')){
+w += ch.codePointAt(0)>= 0x2e80 ? 11 : 5.8;
+}
+return w;
+}
+
+function computeTickIndices(slots,viewWidth = 0){
 const n = slots.length;
 if(n <= 1)return[0];
 const sampleLabel = String(slots[Math.floor(n / 2)]?.label || slots[0]?.label || '');
-const maxDirectTicks = sampleLabel.length > 6 ? 5 : 8;
+const isLongLabel = sampleLabel.length > 6;
+let maxDirectTicks = isLongLabel ? 5 : 8;
+let maxTicks = isLongLabel ? 5 : 6;
+const width = Number(viewWidth)|| 0;
+if(isLongLabel && width > 0){
+
+const labelW = estimateTickLabelWidth(sampleLabel);
+const fit = Math.max(2,Math.floor(width /(labelW * 1.5 + 12))+ 1);
+maxDirectTicks = Math.min(maxDirectTicks,fit);
+maxTicks = Math.min(maxTicks,fit);
+}
 if(n <= maxDirectTicks){
 return Array.from({length: n},(_,i)=> i);
 }
-const maxTicks = sampleLabel.length > 6 ? 5 : 6;
 const set = new Set();
 for(let k = 0;k < maxTicks;k++){
 const idx = Math.round((k /(maxTicks - 1))*(n - 1));
@@ -35974,7 +35998,7 @@ finalAreaD: areaD,
 skipMorph: modeChanged,
 });
 
-const tickIndices = computeTickIndices(slots);
+const tickIndices = computeTickIndices(slots,viewW);
 tickElsByIdx = new Map();
 let vLineCount = 0;
 let tickCount = 0;
@@ -36077,7 +36101,7 @@ getHeatmapMode:()=> currentHmMode,
 destroy,
 };
 }
-return { HEATMAP_DAYS_THRESHOLD, createTrendAreaChart };
+return { HEATMAP_DAYS_THRESHOLD, computeTickIndices, createTrendAreaChart };
 })();
 
 // --- src/components/charts/stepChartMath.js ---
@@ -69357,7 +69381,7 @@ className: 'text-muted text-mono cons-hover-hint',
 text: t('cons.hoverModelsHint'),
 });
 const sourcesListEl = h('div',{className: 'cons-item-list'});
-const sourcesPanel = h('section',{className: 'panel'},[
+const sourcesPanel = h('section',{className: 'panel cons-sources-panel'},[
 h('div',{className: 'panel-header'},[
 sourcesTitleSpan,
 sourcesHoverHint,
@@ -69601,7 +69625,7 @@ hideBreakdownPopover();
 },
 monthlyCols.map((c)=> c.el)
 );
-const monthlyPanel = h('section',{className: 'panel'},[
+const monthlyPanel = h('section',{className: 'panel cons-monthly-panel'},[
 h('div',{className: 'panel-header'},[
 h('span',{className: 'panel-title'},[
 monthlyTitleSpan,
@@ -69766,11 +69790,7 @@ let draftStartMs = telemetryStore.getState().customStartMs;
 let draftEndMs = telemetryStore.getState().customEndMs;
 let hasUncommittedCustomDraft = false;
 let hasCommittedCustomRange = false;
-const timeFilterSwitch = SegmentedControl({
-ariaLabel: t('cons.rangeAria'),
-modelValue: telemetryStore.getState().selectedTimeRange,
-options: getConsumptionTimeRangeOptions(),
-onUpdateModelValue:(nextRange)=>{
+function handleTimeRangeChange(nextRange){
 if(nextRange === 'custom'){
 const st = telemetryStore.getState();
 if(!hasCommittedCustomRange && st.selectedTimeRange !== 'custom'){
@@ -69793,7 +69813,21 @@ syncRangePickers();
 hasUncommittedCustomDraft = false;
 }
 selectConsumptionTimeRange(nextRange);
-},
+}
+const timeFilterSwitch = SegmentedControl({
+ariaLabel: t('cons.rangeAria'),
+modelValue: telemetryStore.getState().selectedTimeRange,
+options: getConsumptionTimeRangeOptions(),
+onUpdateModelValue: handleTimeRangeChange,
+});
+
+const timeRangeSelect = CustomSelect({
+className: 'cons-range-select',
+menuMaxHeight: 300,
+ariaLabel: t('cons.rangeAria'),
+modelValue: telemetryStore.getState().selectedTimeRange,
+options: getConsumptionTimeRangeOptions(),
+onUpdateModelValue: handleTimeRangeChange,
 });
 const startPicker = CustomDateTimePicker({
 modelValue: draftStartMs,
@@ -69997,9 +70031,10 @@ h('div',{className: 'cons-baseline'},[outputMainTokens,outputSharePct]),
 ]),
 ]),
 ]);
-const overviewPanel = h('section',{className: 'panel'},[
+const overviewPanel = h('section',{className: 'panel cons-summary-panel'},[
 h('div',{className: 'panel-header cons-overview-head'},[
 h('span',{className: 'panel-title cons-overview-title'},[
+timeRangeSelect.el,
 dateSpanBadge,
 cyclePoolSelect.el,
 ]),
@@ -70055,7 +70090,7 @@ drillDownToTimeRange(slot.startMs,slot.endMs);
 }
 },
 });
-const trendPanel = h('section',{className: 'panel'},[
+const trendPanel = h('section',{className: 'panel cons-trend-panel'},[
 h('div',{className: 'panel-header cons-trend-head'},[
 h('span',{className: 'panel-title'},[
 trendTitleSpan,
@@ -70094,18 +70129,19 @@ conversationRows: breakdown.conversationRows,
 const rankingPanel = ranking.el;
 const consumptionViewModel = createConsumptionViewModel();
 const safetyMonitorCard = SafetyMonitorCard();
+
 const scrollInner = h(
 'div',
 {
 className: 'cons-content-stack',
 },
 [
-overviewPanel,
-trendPanel,
+h('div',{className: 'cons-stack-col is-main'},[overviewPanel,trendPanel,sourcesPanel]),
+h('div',{className: 'cons-stack-col is-side'},[
 rankingPanel,
-sourcesPanel,
 monthlyPanel,
 safetyMonitorCard.el,
+]),
 ]
 );
 const viewScrollbar = CustomScrollbar({
@@ -70142,6 +70178,7 @@ safetyRange: null,
 }
 
 timeFilterSwitch.setValue(slice.range);
+timeRangeSelect.setProps({modelValue: slice.range});
 patchAttr(customRangeBar,'hidden',slice.range !== 'custom');
 if(!hasUncommittedCustomDraft){
 draftStartMs = slice.customStartMs;
@@ -70440,6 +70477,10 @@ timeFilterSwitch.setProps({
 ariaLabel: t('cons.rangeAria'),
 options: getConsumptionTimeRangeOptions(),
 });
+timeRangeSelect.setProps({
+ariaLabel: t('cons.rangeAria'),
+options: getConsumptionTimeRangeOptions(),
+});
 cyclePoolSelect.setProps({ariaLabel: t('cons.cyclePoolAria')});
 patchText(applyCustomBtnLabel,t('cons.applyFilter'));
 patchText(rangeToSpan,t('cons.rangeTo'));
@@ -70493,6 +70534,7 @@ cyclePoolSelect.destroy();
 heatmapModeSwitch.destroy();
 trendChart.destroy?.();
 timeFilterSwitch.destroy();
+timeRangeSelect.destroy();
 startPicker.destroy();
 endPicker.destroy();
 safetyMonitorCard.destroy();
@@ -70502,6 +70544,7 @@ return{
 el: rootEl,
 refs:{
 timeFilterSwitch,
+timeRangeSelect,
 cyclePoolSelect,
 heatmapModeSwitch,
 trendChart,

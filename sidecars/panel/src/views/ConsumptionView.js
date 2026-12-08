@@ -83,34 +83,46 @@ export const ConsumptionView = defineComponent({
     let hasUncommittedCustomDraft = false;
     let hasCommittedCustomRange = false;
 
+    function handleTimeRangeChange(nextRange) {
+      if (nextRange === 'custom') {
+        const st = telemetryStore.getState();
+        if (!hasCommittedCustomRange && st.selectedTimeRange !== 'custom') {
+          const nowMs = Date.now();
+          draftStartMs = floorToStartOfMinuteMs(nowMs - 24 * 3600 * 1000);
+          draftEndMs = ceilToEndOfMinuteMs(nowMs);
+          hasUncommittedCustomDraft = false;
+          syncRangePickers();
+          selectConsumptionTimeRange('custom', {
+            customStartMs: draftStartMs,
+            customEndMs: draftEndMs,
+          });
+          return;
+        }
+        draftStartMs = st.customStartMs;
+        draftEndMs = st.customEndMs;
+        hasUncommittedCustomDraft = false;
+        syncRangePickers();
+      } else {
+        hasUncommittedCustomDraft = false;
+      }
+      selectConsumptionTimeRange(nextRange);
+    }
+
     const timeFilterSwitch = SegmentedControl({
       ariaLabel: t('cons.rangeAria'),
       modelValue: telemetryStore.getState().selectedTimeRange,
       options: getConsumptionTimeRangeOptions(),
-      onUpdateModelValue: (nextRange) => {
-        if (nextRange === 'custom') {
-          const st = telemetryStore.getState();
-          if (!hasCommittedCustomRange && st.selectedTimeRange !== 'custom') {
-            const nowMs = Date.now();
-            draftStartMs = floorToStartOfMinuteMs(nowMs - 24 * 3600 * 1000);
-            draftEndMs = ceilToEndOfMinuteMs(nowMs);
-            hasUncommittedCustomDraft = false;
-            syncRangePickers();
-            selectConsumptionTimeRange('custom', {
-              customStartMs: draftStartMs,
-              customEndMs: draftEndMs,
-            });
-            return;
-          }
-          draftStartMs = st.customStartMs;
-          draftEndMs = st.customEndMs;
-          hasUncommittedCustomDraft = false;
-          syncRangePickers();
-        } else {
-          hasUncommittedCustomDraft = false;
-        }
-        selectConsumptionTimeRange(nextRange);
-      },
+      onUpdateModelValue: handleTimeRangeChange,
+    });
+
+    // 手机宽度放不下 8 个分段按钮，改用同一组选项的下拉框（样式表按宽度二选一显示）
+    const timeRangeSelect = CustomSelect({
+      className: 'cons-range-select',
+      menuMaxHeight: 300,
+      ariaLabel: t('cons.rangeAria'),
+      modelValue: telemetryStore.getState().selectedTimeRange,
+      options: getConsumptionTimeRangeOptions(),
+      onUpdateModelValue: handleTimeRangeChange,
     });
 
     const startPicker = CustomDateTimePicker({
@@ -327,9 +339,10 @@ export const ConsumptionView = defineComponent({
       ]),
     ]);
 
-    const overviewPanel = h('section', { className: 'panel' }, [
+    const overviewPanel = h('section', { className: 'panel cons-summary-panel' }, [
       h('div', { className: 'panel-header cons-overview-head' }, [
         h('span', { className: 'panel-title cons-overview-title' }, [
+          timeRangeSelect.el,
           dateSpanBadge,
           cyclePoolSelect.el,
         ]),
@@ -389,7 +402,7 @@ export const ConsumptionView = defineComponent({
       },
     });
 
-    const trendPanel = h('section', { className: 'panel' }, [
+    const trendPanel = h('section', { className: 'panel cons-trend-panel' }, [
       h('div', { className: 'panel-header cons-trend-head' }, [
         h('span', { className: 'panel-title' }, [
           trendTitleSpan,
@@ -431,18 +444,20 @@ export const ConsumptionView = defineComponent({
 
     const safetyMonitorCard = SafetyMonitorCard();
 
+    // 宽屏分两栏：左栏总览、趋势、来源，右栏排行、月度、安全审查。
+    // 窄屏两个栏容器不参与排版（display: contents），面板按 order 回到原来的单列顺序。
     const scrollInner = h(
       'div',
       {
         className: 'cons-content-stack',
       },
       [
-        overviewPanel,
-        trendPanel,
-        rankingPanel,
-        sourcesPanel,
-        monthlyPanel,
-        safetyMonitorCard.el,
+        h('div', { className: 'cons-stack-col is-main' }, [overviewPanel, trendPanel, sourcesPanel]),
+        h('div', { className: 'cons-stack-col is-side' }, [
+          rankingPanel,
+          monthlyPanel,
+          safetyMonitorCard.el,
+        ]),
       ]
     );
 
@@ -487,6 +502,7 @@ export const ConsumptionView = defineComponent({
 
       // 始终在 0ms 同步顶部时间段滑块、周期池选择器及自定义日期条显隐，给予即刻交互反馈
       timeFilterSwitch.setValue(slice.range);
+      timeRangeSelect.setProps({ modelValue: slice.range });
       patchAttr(customRangeBar, 'hidden', slice.range !== 'custom');
       if (!hasUncommittedCustomDraft) {
         draftStartMs = slice.customStartMs;
@@ -805,6 +821,10 @@ export const ConsumptionView = defineComponent({
         ariaLabel: t('cons.rangeAria'),
         options: getConsumptionTimeRangeOptions(),
       });
+      timeRangeSelect.setProps({
+        ariaLabel: t('cons.rangeAria'),
+        options: getConsumptionTimeRangeOptions(),
+      });
       cyclePoolSelect.setProps({ ariaLabel: t('cons.cyclePoolAria') });
       patchText(applyCustomBtnLabel, t('cons.applyFilter'));
       patchText(rangeToSpan, t('cons.rangeTo'));
@@ -860,6 +880,7 @@ export const ConsumptionView = defineComponent({
       heatmapModeSwitch.destroy();
       trendChart.destroy?.();
       timeFilterSwitch.destroy();
+      timeRangeSelect.destroy();
       startPicker.destroy();
       endPicker.destroy();
       safetyMonitorCard.destroy();
@@ -870,6 +891,7 @@ export const ConsumptionView = defineComponent({
       el: rootEl,
       refs: {
         timeFilterSwitch,
+        timeRangeSelect,
         cyclePoolSelect,
         heatmapModeSwitch,
         trendChart,
