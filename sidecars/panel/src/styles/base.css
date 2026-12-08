@@ -130,6 +130,71 @@ html[data-standalone="true"] .app-shell {
   }
 }
 
+/* 手机独立网页版：导航移到底部，做成四格底栏（图标在上、文字在下，当前项图标垫强调色淡底）。
+   顶栏容器 display: contents 后，导航成为外壳的直接弹性项，用 order 排到内容区之后，不用 fixed、不会盖住内容。 */
+@media (max-width: 640px) {
+  html[data-standalone="true"] .top-deck {
+    display: contents;
+  }
+
+  html[data-standalone="true"] .top-deck > .long-pill-nav {
+    order: 1;
+    flex-shrink: 0;
+    margin: 0 calc(-1 * var(--space-4)) calc(-1 * var(--space-3));
+    padding: 6px 8px max(6px, env(safe-area-inset-bottom));
+    border-radius: 0;
+    background: var(--modern-surface-card);
+    box-shadow: 0 -1px 0 var(--border-hairline);
+  }
+
+  html[data-standalone="true"] .top-deck > .long-pill-nav .pill-glider {
+    display: none;
+  }
+
+  html[data-standalone="true"] .top-deck > .long-pill-nav .pill-tab {
+    flex-direction: column;
+    gap: 3px;
+    min-height: 0;
+    padding: 5px 0;
+    border-radius: var(--radius-sm);
+    color: var(--text-muted);
+    font-size: var(--fs-xs);
+  }
+
+  html[data-standalone="true"] .top-deck > .long-pill-nav .pill-tab .svg-icon {
+    display: block;
+    box-sizing: content-box;
+    width: 20px;
+    height: 20px;
+    padding: 3px 12px;
+    border-radius: var(--radius-pill);
+    transition: background-color 160ms var(--ease-modern);
+  }
+
+  html[data-standalone="true"] .top-deck > .long-pill-nav .pill-tab-label {
+    display: block;
+    max-width: 100%;
+  }
+
+  html[data-standalone="true"] .top-deck > .long-pill-nav .pill-tab-badge {
+    display: none;
+  }
+
+  html[data-standalone="true"] .top-deck > .long-pill-nav .pill-tab.is-active {
+    color: var(--accent-primary);
+    font-weight: 600;
+  }
+
+  html[data-standalone="true"] .top-deck > .long-pill-nav .pill-tab.is-active .svg-icon {
+    background: var(--accent-primary-soft);
+  }
+
+  /* 提示条抬到底栏上方 */
+  html[data-standalone="true"] .app-toast {
+    bottom: calc(76px + env(safe-area-inset-bottom));
+  }
+}
+
 .top-deck {
   display: flex;
   flex-direction: column;

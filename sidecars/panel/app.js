@@ -131,11 +131,12 @@ const OVERVIEW_MODULE_KEYS = Object.freeze([
 'live_tasks',
 'usage_summary',
 ]);
+
 const DEFAULT_OVERVIEW_MODULES = Object.freeze([
 'metrics',
+'live_tasks',
 'context',
 'quotas',
-'live_tasks',
 'usage_summary',
 ]);
 const DEFAULT_HOVER_MODULES = Object.freeze(['metrics','context','quotas']);
@@ -170,13 +171,15 @@ const OVERVIEW_METRIC_KEYS = Object.freeze([
 'context_usage',
 'quota_tightest',
 ]);
+
 const DEFAULT_OVERVIEW_METRICS = Object.freeze([
 'tps',
 'ttft',
-'avg_tps',
 'step_cost',
+'cache_hit',
 ]);
-const DEFAULT_HOVER_METRICS = DEFAULT_OVERVIEW_METRICS;
+
+const DEFAULT_HOVER_METRICS = Object.freeze(['tps','ttft','avg_tps','step_cost']);
 const STEP_TABLE_COLUMN_KEYS = Object.freeze([
 'step',
 'time',
@@ -864,6 +867,9 @@ return raw === true;
 }
 
 function normalizeHoverMetrics(raw){
+if(!Array.isArray(raw)){
+return[...DEFAULT_HOVER_METRICS];
+}
 return normalizeOverviewMetrics(raw);
 }
 

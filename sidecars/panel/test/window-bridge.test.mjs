@@ -2270,8 +2270,8 @@ test('Compiled app.js mounts dual Shadow DOM hosts, tracks /c/<uuid> routes, pro
     assert.deepEqual(mockSettings.overviewMetrics, ['ttft', 'tps'], 'Direct Overview preview metric drag persists order');
     sec2.querySelector('.btn-ghost-sm').dispatchEvent({ type: 'click', stopPropagation() {} });
     await new Promise((r) => setTimeout(r, 40));
-    assert.deepEqual(mockSettings.overviewModules, ['metrics', 'context', 'quotas', 'live_tasks', 'usage_summary']);
-    assert.deepEqual(mockSettings.overviewMetrics, ['tps', 'ttft', 'avg_tps', 'step_cost']);
+    assert.deepEqual(mockSettings.overviewModules, ['metrics', 'live_tasks', 'context', 'quotas', 'usage_summary']);
+    assert.deepEqual(mockSettings.overviewMetrics, ['tps', 'ttft', 'step_cost', 'cache_hit']);
 
     // Pane 3 (3rd-level tab 'steps'): Step Table Columns (2..12) + real StepTableWidget preview
     const sec3 = accordionSections[4];

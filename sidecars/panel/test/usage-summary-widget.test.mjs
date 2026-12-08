@@ -2,10 +2,16 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createMockDom } from './mock-dom.mjs';
 import {
+  DEFAULT_HOVER_METRICS,
+  DEFAULT_OVERVIEW_METRIC_ROWS,
+  DEFAULT_OVERVIEW_METRIC_SIZES,
+  DEFAULT_OVERVIEW_METRICS,
   DEFAULT_OVERVIEW_MODULES,
   OVERVIEW_MODULE_KEYS,
+  normalizeHoverMetrics,
   normalizeHoverModules,
   normalizeOverviewModules,
+  packMetricBentoLayout,
 } from '../shared/settings-normalization.mjs';
 import { scaleBucketsExact } from '../shared/telemetry-display-rules.mjs';
 import { formatQuotaPoolLabel, formatTokensPrecise, formatUsd } from '../src/core/formatters.js';
@@ -65,6 +71,19 @@ test('usage_summary is a registered overview module and appended to the default 
   ]);
   assert.deepEqual(normalizeHoverModules(['usage_summary']), ['usage_summary']);
   assert.equal(OVERVIEW_WIDGET_REGISTRY.usage_summary.labelKey, 'module.usage_summary');
+});
+
+test('default overview metrics all fit the default one-row bento grid and hover keeps its own defaults', () => {
+  assert.ok(DEFAULT_OVERVIEW_METRICS.includes('cache_hit'));
+  const layout = packMetricBentoLayout({
+    rows: DEFAULT_OVERVIEW_METRIC_ROWS,
+    metrics: DEFAULT_OVERVIEW_METRICS,
+    sizes: DEFAULT_OVERVIEW_METRIC_SIZES,
+  });
+  assert.deepEqual(layout.overflowKeys, [], 'no default metric is silently dropped');
+  assert.equal(layout.placements.length, DEFAULT_OVERVIEW_METRICS.length);
+  assert.deepEqual(normalizeHoverMetrics(undefined), [...DEFAULT_HOVER_METRICS]);
+  assert.deepEqual(DEFAULT_OVERVIEW_MODULES.slice(0, 2), ['metrics', 'live_tasks']);
 });
 
 test('UsageSummaryWidget renders totals, cost, cache rate, mix legend and range badge from telemetry.consumption', (t) => {

@@ -139,11 +139,12 @@ export const OVERVIEW_MODULE_KEYS = Object.freeze([
   'usage_summary',
 ]);
 
+// 运行中的任务紧跟指标：宽屏时排在三栏的第一列（没有运行中的任务时整块隐藏、不占位）
 export const DEFAULT_OVERVIEW_MODULES = Object.freeze([
   'metrics',
+  'live_tasks',
   'context',
   'quotas',
-  'live_tasks',
   'usage_summary',
 ]);
 
@@ -182,13 +183,15 @@ export const OVERVIEW_METRIC_KEYS = Object.freeze([
   'quota_tightest',
 ]);
 
+// 单行指标网格最多放 4 张小卡：按 V4 取输出速度、首字延迟、本次费用、缓存命中率（平均速度可在结构页加回）
 export const DEFAULT_OVERVIEW_METRICS = Object.freeze([
   'tps',
   'ttft',
-  'avg_tps',
   'step_cost',
+  'cache_hit',
 ]);
-export const DEFAULT_HOVER_METRICS = DEFAULT_OVERVIEW_METRICS;
+// 悬浮窗保持原来的 4 项，不跟实时监控的默认指标一起变
+export const DEFAULT_HOVER_METRICS = Object.freeze(['tps', 'ttft', 'avg_tps', 'step_cost']);
 
 export const STEP_TABLE_COLUMN_KEYS = Object.freeze([
   'step',
@@ -573,7 +576,7 @@ export function normalizeOverviewMetrics(raw) {
 }
 
 /**
- * 归一化实时监控视图展示的模块及上下顺序（1~4 项，默认 4 项全开）。
+ * 归一化实时监控视图展示的模块及上下顺序（默认全开）。
  *
  * @param {unknown} raw
  * @returns {string[]}
@@ -1095,6 +1098,9 @@ export function normalizeHoverSyncOverviewMetrics(raw) {
  * @returns {string[]}
  */
 export function normalizeHoverMetrics(raw) {
+  if (!Array.isArray(raw)) {
+    return [...DEFAULT_HOVER_METRICS];
+  }
   return normalizeOverviewMetrics(raw);
 }
 
