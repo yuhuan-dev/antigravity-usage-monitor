@@ -68,6 +68,25 @@
   padding-bottom: 2px;
 }
 
+/* 宽屏独立网页版：指标矩阵占满一行，其余模块按用户排定的顺序并排；结构页预览保持单列 */
+@media (min-width: 1200px) {
+  html[data-standalone="true"] .overview-modules-host:not(.is-preview) {
+    flex-flow: row wrap;
+    align-content: flex-start;
+    align-items: stretch;
+  }
+
+  /* 剩几个模块就平分一行；隐藏的模块（如没有运行中的任务）不占位 */
+  html[data-standalone="true"] .overview-modules-host:not(.is-preview) > * {
+    flex: 1 1 360px;
+    min-width: 0;
+  }
+
+  html[data-standalone="true"] .overview-modules-host:not(.is-preview) > .telemetry-matrix {
+    flex-basis: 100%;
+  }
+}
+
 .live-activity-list {
   display: flex;
   flex-direction: column;

@@ -451,6 +451,26 @@ html[data-standalone="true"] .app-shell {
   }
 }
 
+@media (min-width: 1200px) {
+  html[data-standalone="true"] .app-shell {
+    max-width: none;
+    padding: var(--space-4);
+  }
+
+  html[data-standalone="true"] .top-deck {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    align-items: center;
+    gap: var(--space-3);
+  }
+
+  html[data-standalone="true"] .top-deck > .long-pill-nav {
+    grid-column: 2;
+    grid-row: 1;
+    width: min(520px, 40vw);
+  }
+}
+
 .top-deck {
   display: flex;
   flex-direction: column;
@@ -2514,6 +2534,29 @@ html[data-standalone="true"] .app-shell {
   flex-shrink: 0;
 }
 
+@media (min-width: 1200px) {
+  html[data-standalone="true"] .top-session-stack,
+  html[data-standalone="true"] .session-header {
+    display: contents;
+  }
+
+  html[data-standalone="true"] .session-left {
+    grid-column: 1;
+    grid-row: 1;
+    max-width: 452px;
+    padding: 5px var(--space-3);
+    background: var(--modern-surface-card);
+    box-shadow: var(--modern-card-shadow);
+    border-radius: var(--radius-sm);
+  }
+
+  html[data-standalone="true"] .session-right {
+    grid-column: 3;
+    grid-row: 1;
+    justify-self: end;
+  }
+}
+
 .endpoint-ssh-badge {
   display: inline-flex;
   align-items: center;
@@ -2796,6 +2839,24 @@ html[data-standalone="true"] .app-shell {
   gap: var(--space-3);
   min-width: 0;
   padding-bottom: 2px;
+}
+
+@media (min-width: 1200px) {
+  html[data-standalone="true"] .overview-modules-host:not(.is-preview) {
+    flex-flow: row wrap;
+    align-content: flex-start;
+    align-items: stretch;
+  }
+
+  
+  html[data-standalone="true"] .overview-modules-host:not(.is-preview) > * {
+    flex: 1 1 360px;
+    min-width: 0;
+  }
+
+  html[data-standalone="true"] .overview-modules-host:not(.is-preview) > .telemetry-matrix {
+    flex-basis: 100%;
+  }
 }
 
 .live-activity-list {

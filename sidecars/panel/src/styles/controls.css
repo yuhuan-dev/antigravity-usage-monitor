@@ -66,6 +66,30 @@
   flex-shrink: 0;
 }
 
+/* 宽屏独立网页版：会话下拉和状态按钮拆到顶栏两端，导航放中间（网格见 base.css 的 .top-deck） */
+@media (min-width: 1200px) {
+  html[data-standalone="true"] .top-session-stack,
+  html[data-standalone="true"] .session-header {
+    display: contents;
+  }
+
+  html[data-standalone="true"] .session-left {
+    grid-column: 1;
+    grid-row: 1;
+    max-width: 452px;
+    padding: 5px var(--space-3);
+    background: var(--modern-surface-card);
+    box-shadow: var(--modern-card-shadow);
+    border-radius: var(--radius-sm);
+  }
+
+  html[data-standalone="true"] .session-right {
+    grid-column: 3;
+    grid-row: 1;
+    justify-self: end;
+  }
+}
+
 .endpoint-ssh-badge {
   display: inline-flex;
   align-items: center;
