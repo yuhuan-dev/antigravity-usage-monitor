@@ -10113,6 +10113,22 @@ html[data-standalone="true"] .app-shell {
   max-width: none;
 }
 
+.wm-hover-bridge {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+  background: transparent;
+  pointer-events: auto;
+  -webkit-app-region: no-drag;
+  z-index: 2147483000;
+}
+
+.wm-hover-bridge[hidden] {
+  display: none !important;
+}
+
 .wm-hover-tip {
   position: fixed;
   top: 42px;

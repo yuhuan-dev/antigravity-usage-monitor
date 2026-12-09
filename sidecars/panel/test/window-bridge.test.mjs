@@ -1417,7 +1417,10 @@ test('Compiled app.js mounts dual Shadow DOM hosts, tracks /c/<uuid> routes, pro
     );
 
     capsuleBtn.dispatchEvent({ type: 'mouseenter', clientX: 960, clientY: 18 });
-    assert.equal(ov.isMultiOpen(), false, 'Mutual exclusion closes unpinned multi-session panel');
+    // Brief graze (<110ms) does not steal an already-open multi-session panel; resting switches cleanly
+    assert.equal(ov.isMultiOpen(), true, 'Brief graze onto capsule keeps unpinned multi-session panel open');
+    await new Promise((r) => setTimeout(r, 130));
+    assert.equal(ov.isMultiOpen(), false, 'Mutual exclusion closes unpinned multi-session panel after switch intent');
     assert.equal(ov.isHoverOpen(), true);
     assert.equal(hoverTipEl.hasAttribute('hidden'), false);
 
@@ -7577,12 +7580,14 @@ test('Hover HUD (.wm-hover-tip) auto-dismiss regression: outside mousedown, Esca
     mockDocument.dispatchEvent({ type: 'mouseleave', relatedTarget: body });
     assert.equal(ov.isHoverOpen(), true, 'mouseleave with a relatedTarget (internal DOM transition) is ignored');
     mockDocument.dispatchEvent({ type: 'mouseleave', relatedTarget: null });
-    assert.equal(ov.isHoverOpen(), false, 'Viewport mouseleave closes hover HUD');
+    await new Promise((r) => setTimeout(r, 220));
+    assert.equal(ov.isHoverOpen(), false, 'Viewport mouseleave closes hover HUD after grace period');
 
     multiBtn.dispatchEvent({ type: 'mouseenter', clientX: 930, clientY: 18 });
     assert.equal(ov.isMultiHoverOpen(), true, 'Unpinned multi-session panel opens on hover');
     mockDocument.dispatchEvent({ type: 'mouseleave', relatedTarget: null });
-    assert.equal(ov.isMultiOpen(), false, 'Viewport mouseleave closes unpinned multi-session panel');
+    await new Promise((r) => setTimeout(r, 220));
+    assert.equal(ov.isMultiOpen(), false, 'Viewport mouseleave closes unpinned multi-session panel after grace period');
 
     multiBtn.dispatchEvent({ type: 'click', stopPropagation() {} });
     assert.equal(ov.isMultiPinnedOpen(), true, 'Multi-session panel pinned by click');

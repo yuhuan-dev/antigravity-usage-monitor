@@ -58631,7 +58631,8 @@ const POPOVER_MAX_AUTO_WIDTH = 960;
 const MULTI_PANEL_WIDTH = 522;
 const MULTI_PANEL_EMPTY_WIDTH = 256;
 
-const HOVER_CLOSE_GRACE_MS = 160;
+const HOVER_CLOSE_GRACE_MS = 180;
+const HOVER_SWITCH_INTENT_MS = 110;
 const HOST_CASCADE_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 function mountWindowOverlay(){
 if(typeof window === 'undefined' || typeof document === 'undefined')return null;
@@ -58698,6 +58699,14 @@ let multiOpen = false;
 let multiPinned = false;
 let hoverLeaveTimer = null;
 let multiLeaveTimer = null;
+let hoverSwitchTimer = null;
+let hoverBridgeEl = null;
+function clearHoverSwitchTimer(){
+if(hoverSwitchTimer){
+clearTimeout(hoverSwitchTimer);
+hoverSwitchTimer = null;
+}
+}
 let hasPointerCoords = Boolean(
 carryOverPointer &&
 Number.isFinite(carryOverPointer.x)&&
@@ -58736,7 +58745,15 @@ lastPointerY >= r.top - 1 &&
 lastPointerY <= r.bottom + 1
 );
 }
+function isHoverBridgeHovered(){
+try{
+return Boolean(hoverBridgeEl && !hoverBridgeEl.hasAttribute?.('hidden')&& hoverBridgeEl.matches?.(':hover'));
+} catch{
+return false;
+}
+}
 function isPointerInHoverZone(){
+if(isHoverBridgeHovered())return true;
 if(isPointerStillInCapsule())return true;
 if(!tooltipOpen || !hasPointerCoords || document.hidden)return false;
 if(!hoverTipEl.getBoundingClientRect || !capsuleBtn.getBoundingClientRect)return false;
@@ -58776,7 +58793,8 @@ try{
 nativeHover = Boolean(
 capsuleBtn.matches?.(':hover')||
 topbarUpdateBtn.matches?.(':hover')||
-hoverTipEl.matches?.(':hover')
+hoverTipEl.matches?.(':hover')||
+isHoverBridgeHovered()
 );
 } catch{
 nativeHover = false;
@@ -58788,13 +58806,15 @@ setTooltipOpen(false);
 },HOVER_CLOSE_GRACE_MS);
 }
 function isPointerInMultiZone(){
+if(isHoverBridgeHovered())return true;
 if(!hasPointerCoords || document.hidden || multiBtn.hasAttribute('hidden')){
 return false;
 }
+const pad = 6;
 const bridgePad = multiOpen ? 12 : 1;
-if(multiBtn.getBoundingClientRect){
-const mr = multiBtn.getBoundingClientRect();
+const mr = multiBtn.getBoundingClientRect ? multiBtn.getBoundingClientRect(): null;
 if(
+mr &&
 mr.width > 0 &&
 mr.height > 0 &&
 lastPointerX >= mr.left - 1 &&
@@ -58804,18 +58824,30 @@ lastPointerY <= mr.bottom + bridgePad
 ){
 return true;
 }
-}
 if(multiOpen && multiPanelEl.getBoundingClientRect){
 const pr = multiPanelEl.getBoundingClientRect();
 if(
 pr.width > 0 &&
 pr.height > 0 &&
-lastPointerX >= pr.left - 1 &&
-lastPointerX <= pr.right + 1 &&
+lastPointerX >= pr.left - pad &&
+lastPointerX <= pr.right + pad &&
 lastPointerY >= pr.top - 8 &&
 lastPointerY <= pr.bottom + 12
 ){
 return true;
+}
+if(mr && mr.width > 0 && mr.height > 0 && pr.width > 0 && pr.height > 0){
+const corridorTop = Math.min(mr.bottom,pr.bottom);
+const corridorBottom = Math.max(mr.top,pr.top);
+if(
+corridorBottom > corridorTop &&
+lastPointerX >= Math.min(mr.left,pr.left)- pad &&
+lastPointerX <= Math.max(mr.right,pr.right)+ pad &&
+lastPointerY >= corridorTop - 1 &&
+lastPointerY <= corridorBottom + 1
+){
+return true;
+}
 }
 }
 return false;
@@ -58830,7 +58862,9 @@ if(disposed || multiPinned || !multiOpen)return;
 let nativeHover = false;
 try{
 nativeHover = Boolean(
-multiBtn.matches?.(':hover')|| multiPanelEl.matches?.(':hover')
+multiBtn.matches?.(':hover')||
+multiPanelEl.matches?.(':hover')||
+isHoverBridgeHovered()
 );
 } catch{
 nativeHover = false;
@@ -58839,7 +58873,7 @@ if(nativeHover || isPointerInMultiZone()){
 return;
 }
 setMultiOpen(false);
-},90);
+},HOVER_CLOSE_GRACE_MS);
 }
 function inspectSessionInMonitor(cascadeId){
 if(!cascadeId || cascadeId === 'current')return;
@@ -58907,16 +58941,26 @@ void fetchTelemetry({force: true});
 },
 onMouseenter:(e)=>{
 recordPointerCoords(e);
+clearHoverSwitchTimer();
 if(multiLeaveTimer){
 clearTimeout(multiLeaveTimer);
 multiLeaveTimer = null;
 }
 if(!popoverOpen && !multiPinned && !tooltipPinned){
+if(tooltipOpen){
+hoverSwitchTimer = setTimeout(()=>{
+hoverSwitchTimer = null;
+if(disposed || popoverOpen || multiPinned || tooltipPinned)return;
 setMultiOpen(true,{pinned: false});
+},HOVER_SWITCH_INTENT_MS);
+} else{
+setMultiOpen(true,{pinned: false});
+}
 }
 },
 onMouseleave:(e)=>{
 recordPointerCoords(e);
+clearHoverSwitchTimer();
 if(!multiPinned){
 scheduleMultiHoverClose();
 }
@@ -58996,19 +59040,27 @@ cs?.latestPluginVersion ? `v${cs.latestPluginVersion}` : t('capsule.newVersion')
 },
 onMouseenter:(e)=>{
 recordPointerCoords(e);
+clearHoverSwitchTimer();
 if(hoverLeaveTimer){
 clearTimeout(hoverLeaveTimer);
 hoverLeaveTimer = null;
 }
 if(!popoverOpen && !multiPinned){
 if(multiOpen){
+hoverSwitchTimer = setTimeout(()=>{
+hoverSwitchTimer = null;
+if(disposed || popoverOpen || multiPinned)return;
 setMultiOpen(false);
-}
 setTooltipOpen(true);
+},HOVER_SWITCH_INTENT_MS);
+} else{
+setTooltipOpen(true);
+}
 }
 },
 onMouseleave:(e)=>{
 recordPointerCoords(e);
+clearHoverSwitchTimer();
 if(!tooltipPinned){
 scheduleHoverClose();
 }
@@ -59034,19 +59086,27 @@ void fetchTelemetry({force: true});
 },
 onMouseenter:(e)=>{
 recordPointerCoords(e);
+clearHoverSwitchTimer();
 if(hoverLeaveTimer){
 clearTimeout(hoverLeaveTimer);
 hoverLeaveTimer = null;
 }
 if(!popoverOpen && !multiPinned){
 if(multiOpen){
+hoverSwitchTimer = setTimeout(()=>{
+hoverSwitchTimer = null;
+if(disposed || popoverOpen || multiPinned)return;
 setMultiOpen(false);
-}
 setTooltipOpen(true);
+},HOVER_SWITCH_INTENT_MS);
+} else{
+setTooltipOpen(true);
+}
 }
 },
 onMouseleave:(e)=>{
 recordPointerCoords(e);
+clearHoverSwitchTimer();
 if(!tooltipPinned){
 scheduleHoverClose();
 }
@@ -59410,6 +59470,31 @@ el.removeAttribute?.('data-modern-ui');
 }
 }
 }
+hoverBridgeEl = h('div',{
+className: 'wm-hover-bridge',
+hidden: true,
+onMouseenter:(e)=>{
+recordPointerCoords(e);
+if(tooltipOpen && hoverLeaveTimer){
+clearTimeout(hoverLeaveTimer);
+hoverLeaveTimer = null;
+}
+if(multiOpen && multiLeaveTimer){
+clearTimeout(multiLeaveTimer);
+multiLeaveTimer = null;
+}
+},
+onMouseleave:(e)=>{
+recordPointerCoords(e);
+if(tooltipOpen && !tooltipPinned){
+scheduleHoverClose();
+}
+if(multiOpen && !multiPinned){
+scheduleMultiHoverClose();
+}
+},
+});
+portalShadow.appendChild(hoverBridgeEl);
 portalShadow.appendChild(multiPanelEl);
 portalShadow.appendChild(hoverTipEl);
 portalShadow.appendChild(popoverEl);
@@ -60019,9 +60104,70 @@ left = Math.max(minLeft,left);
 hoverTipEl.style.top = `${top}px`;
 hoverTipEl.style.left = `${left}px`;
 }
+syncHoverBridge();
 } catch{
 
 }
+}
+function syncHoverBridge(){
+if(!hoverBridgeEl)return;
+const hideBridge =()=>{
+patchAttr(hoverBridgeEl,'hidden',true);
+};
+if(disposed || popoverOpen){
+hideBridge();
+return;
+}
+const activeMulti = multiOpen && !multiPinned && !multiBtn.hasAttribute('hidden');
+const activeTip = tooltipOpen && !tooltipPinned && !multiOpen;
+if(!activeMulti && !activeTip){
+hideBridge();
+return;
+}
+const anchorEl = activeMulti ? multiBtn : capsuleBtn;
+const panelEl = activeMulti ? multiPanelEl : hoverTipEl;
+if(!anchorEl?.getBoundingClientRect || !panelEl?.getBoundingClientRect){
+hideBridge();
+return;
+}
+const ar = anchorEl.getBoundingClientRect();
+const pr = panelEl.getBoundingClientRect();
+if(ar.width <= 0 || ar.height <= 0 || pr.width <= 0 || pr.height <= 0){
+hideBridge();
+return;
+}
+let anchorRight = ar.right;
+if(activeTip && !topbarUpdateBtn.hasAttribute('hidden')&& topbarUpdateBtn.getBoundingClientRect){
+const ur = topbarUpdateBtn.getBoundingClientRect();
+if(ur.width > 0 && ur.height > 0){
+anchorRight = Math.max(anchorRight,ur.right);
+}
+}
+let gapTop = 0;
+let gapBottom = 0;
+if(pr.top >= ar.bottom){
+gapTop = ar.bottom;
+gapBottom = pr.top + 2;
+} else if(ar.top >= pr.bottom){
+gapTop = pr.bottom - 2;
+gapBottom = ar.top;
+} else{
+hideBridge();
+return;
+}
+const left = Math.round(Math.min(ar.left,pr.left));
+const right = Math.round(Math.max(anchorRight,pr.right));
+const width = right - left;
+const height = Math.round(gapBottom - gapTop);
+if(width <= 0 || height <= 0){
+hideBridge();
+return;
+}
+hoverBridgeEl.style.left = `${left}px`;
+hoverBridgeEl.style.top = `${Math.round(gapTop)}px`;
+hoverBridgeEl.style.width = `${width}px`;
+hoverBridgeEl.style.height = `${height}px`;
+patchAttr(hoverBridgeEl,'hidden',false);
 }
 function updateResponsiveLayout(dockOverride = undefined){
 if(disposed)return;
@@ -60233,6 +60379,7 @@ requestAnimationFrame(()=> positionFloatingElements());
 }
 } else{
 multiRunningWidget.refs.pauseTicker();
+syncHoverBridge();
 }
 }
 function canOpenHoverTooltip(){
@@ -60254,6 +60401,7 @@ syncHoverActions();
 if(!tooltipPinned && tooltipOpen && !isPointerInHoverZone()){
 scheduleHoverClose();
 }
+syncHoverBridge();
 }
 function setTooltipOpen(nextOpen,{instant = false,pinned = false} ={}){
 const targetOpen = Boolean(
@@ -60290,6 +60438,7 @@ requestAnimationFrame(()=> positionFloatingElements());
 }
 } else{
 hoverWidgetHost.pauseTickers();
+syncHoverBridge();
 }
 }
 function setPopoverOpen(nextOpen,{instant = false} ={}){
@@ -60658,10 +60807,10 @@ const onDocMouseLeave =(e)=>{
 if(e?.relatedTarget)return;
 hasPointerCoords = false;
 if(tooltipOpen && !tooltipPinned){
-setTooltipOpen(false);
+scheduleHoverClose();
 }
 if(multiOpen && !multiPinned){
-setMultiOpen(false);
+scheduleMultiHoverClose();
 }
 };
 const onWindowBlur =()=>{
@@ -60975,6 +61124,7 @@ return ensureCapsuleDocked();
 if(disposed)return;
 disposed = true;
 clearInterval(watchdogTimer);
+clearHoverSwitchTimer();
 if(hoverLeaveTimer){
 clearTimeout(hoverLeaveTimer);
 hoverLeaveTimer = null;

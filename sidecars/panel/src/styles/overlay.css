@@ -623,6 +623,22 @@
   max-width: none;
 }
 
+.wm-hover-bridge {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+  background: transparent;
+  pointer-events: auto;
+  -webkit-app-region: no-drag;
+  z-index: 2147483000;
+}
+
+.wm-hover-bridge[hidden] {
+  display: none !important;
+}
+
 /* 顶栏胶囊悬停全景概览浮层（复用实时概览三卡片架构，全槽位预占，仅就地更新节点不跳动） */
 .wm-hover-tip {
   position: fixed;
