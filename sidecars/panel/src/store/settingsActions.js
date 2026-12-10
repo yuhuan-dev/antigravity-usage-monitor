@@ -12,6 +12,7 @@ import {
   normalizeAccountAutoSwitchThreshold,
   normalizeAccountQuotaRefreshMinutes,
   normalizeAutoConfigureLaunch,
+  normalizeCapsuleItemZones,
   normalizeCliStatusLineSlots,
   normalizeContextAgentMode,
   normalizeDeveloperModeEnabled,
@@ -415,6 +416,9 @@ export async function saveSettingsPatch(patch, { debounceMs = 0, immediate = fal
   }
   if (Object.prototype.hasOwnProperty.call(safePatch, 'topbarCapsuleSlots')) {
     safePatch.topbarCapsuleSlots = normalizeTopbarCapsuleSlots(safePatch.topbarCapsuleSlots);
+  }
+  if (Object.prototype.hasOwnProperty.call(safePatch, 'capsuleItemZones')) {
+    safePatch.capsuleItemZones = normalizeCapsuleItemZones(safePatch.capsuleItemZones);
   }
   if (Object.prototype.hasOwnProperty.call(safePatch, 'cliStatusLineSlots')) {
     safePatch.cliStatusLineSlots = normalizeCliStatusLineSlots(safePatch.cliStatusLineSlots);

@@ -1971,6 +1971,203 @@ export function normalizeCapsuleSlotConfigs(raw) {
   return out;
 }
 
+export const DEFAULT_COMPOSER_MOUNT_ZONE = 'composer_right_start';
+
+export const COMPOSER_MOUNT_ZONES = Object.freeze([
+  'composer_left_start',
+  'composer_left_mid',
+  'composer_left_end',
+  'composer_right_start',
+  'composer_right_after_mode',
+  'composer_right_after_context',
+  'composer_right_before_send',
+]);
+
+export const CAPSULE_MOUNT_ZONES = Object.freeze(['topbar', ...COMPOSER_MOUNT_ZONES]);
+
+export const CAPSULE_ZONE_ITEM_KEYS = Object.freeze(['multi', ...TOPBAR_SLOT_KEYS]);
+
+export function isComposerMountZone(zoneId) {
+  return COMPOSER_MOUNT_ZONES.includes(zoneId);
+}
+
+export function isValidCapsuleMountZone(zoneId) {
+  return CAPSULE_MOUNT_ZONES.includes(zoneId);
+}
+
+export function normalizeCapsuleItemZones(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const out = {};
+  for (const [key, zoneId] of Object.entries(raw)) {
+    if (!CAPSULE_ZONE_ITEM_KEYS.includes(key)) continue;
+    if (!isValidCapsuleMountZone(zoneId)) continue;
+    out[key] = zoneId;
+  }
+  return out;
+}
+
+export function resolveEffectiveCapsuleItemZone(itemKey, settings = null, options = undefined) {
+  const forceZone = isValidCapsuleMountZone(options?.forceZone) ? options.forceZone : null;
+  if (forceZone) return forceZone;
+  const raw = settings?.capsuleItemZones?.[itemKey];
+  if (isValidCapsuleMountZone(raw)) return raw;
+  const mountMode =
+    options?.mountMode ||
+    normalizeWindowMountMode(settings?.windowMountMode, settings?.enableWindowOverlay);
+  return mountMode === 'composer' ? DEFAULT_COMPOSER_MOUNT_ZONE : 'topbar';
+}
+
+export function groupCapsuleItemsByZone(settings = null, options = undefined) {
+  const slots = normalizeTopbarCapsuleSlots(
+    options?.slots !== undefined ? options.slots : settings?.topbarCapsuleSlots
+  );
+  const includeMulti =
+    options?.includeMulti !== undefined
+      ? Boolean(options.includeMulti)
+      : normalizeTopbarMultiSessionMode(
+          settings?.topbarMultiSessionMode,
+          settings?.showTopbarMultiSession
+        ) !== 'hide';
+  const mountMode =
+    options?.mountMode ||
+    normalizeWindowMountMode(settings?.windowMountMode, settings?.enableWindowOverlay);
+  const forceZone = isValidCapsuleMountZone(options?.forceZone) ? options.forceZone : null;
+  const fallbackZone =
+    forceZone || (mountMode === 'composer' ? DEFAULT_COMPOSER_MOUNT_ZONE : 'topbar');
+  const rawZones = forceZone ? {} : normalizeCapsuleItemZones(settings?.capsuleItemZones);
+
+  const byZone = new Map();
+  const ensureZone = (zoneId) => {
+    let bucket = byZone.get(zoneId);
+    if (!bucket) {
+      bucket = { zoneId, hasMulti: false, slots: [] };
+      byZone.set(zoneId, bucket);
+    }
+    return bucket;
+  };
+
+  if (includeMulti) {
+    const mz = rawZones.multi || fallbackZone;
+    ensureZone(mz).hasMulti = true;
+  }
+  for (const slotKey of slots) {
+    const sz = rawZones[slotKey] || fallbackZone;
+    ensureZone(sz).slots.push(slotKey);
+  }
+
+  const orderedZones = [];
+  for (const zoneId of CAPSULE_MOUNT_ZONES) {
+    const bucket = byZone.get(zoneId);
+    if (bucket && (bucket.hasMulti || bucket.slots.length > 0)) {
+      orderedZones.push(bucket);
+    }
+  }
+  const topbarBucket = byZone.get('topbar') || null;
+  const composerZones = orderedZones.filter((b) => isComposerMountZone(b.zoneId));
+  return {
+    mountMode,
+    fallbackZone,
+    byZone,
+    orderedZones,
+    topbarBucket,
+    composerZones,
+    hasTopbarItems: Boolean(
+      topbarBucket && (topbarBucket.hasMulti || topbarBucket.slots.length > 0)
+    ),
+    hasComposerItems: composerZones.length > 0,
+    isSplitAcrossZones: orderedZones.length > 1,
+  };
+}
+
+export function hasActiveComposerZoneItems(settings = null, options = undefined) {
+  const mountMode =
+    options?.mountMode ||
+    normalizeWindowMountMode(settings?.windowMountMode, settings?.enableWindowOverlay);
+  if (mountMode === 'sidebar') return false;
+  return groupCapsuleItemsByZone(settings, { ...options, mountMode }).hasComposerItems;
+}
+
+export function hasActiveTopbarZoneItems(settings = null, options = undefined) {
+  const mountMode =
+    options?.mountMode ||
+    normalizeWindowMountMode(settings?.windowMountMode, settings?.enableWindowOverlay);
+  if (mountMode === 'sidebar') return false;
+  return groupCapsuleItemsByZone(settings, { ...options, mountMode }).hasTopbarItems;
+}
+
+export function deriveMountSettingsFromItemZones(
+  itemZonesByKey,
+  slots,
+  options = undefined
+) {
+  const normalizedSlots = normalizeTopbarCapsuleSlots(slots);
+  const includeMulti = options?.includeMulti !== false;
+  const fallbackZone = isValidCapsuleMountZone(options?.fallbackZone)
+    ? options.fallbackZone
+    : 'topbar';
+  const activeKeys = includeMulti ? ['multi', ...normalizedSlots] : [...normalizedSlots];
+  const resolved = {};
+  let hasTopbar = false;
+  let hasComposer = false;
+  let allDefaultComposer = true;
+  let allTopbar = true;
+
+  for (const key of activeKeys) {
+    const raw = itemZonesByKey?.[key];
+    const zoneId = isValidCapsuleMountZone(raw) ? raw : fallbackZone;
+    resolved[key] = zoneId;
+    if (isComposerMountZone(zoneId)) {
+      hasComposer = true;
+      allTopbar = false;
+      if (zoneId !== DEFAULT_COMPOSER_MOUNT_ZONE) {
+        allDefaultComposer = false;
+      }
+    } else {
+      hasTopbar = true;
+      allDefaultComposer = false;
+    }
+  }
+
+  if (allTopbar || (!hasComposer && !hasTopbar)) {
+    return {
+      windowMountMode: 'dual',
+      enableWindowOverlay: true,
+      capsuleItemZones: {},
+    };
+  }
+  if (allDefaultComposer) {
+    return {
+      windowMountMode: 'composer',
+      enableWindowOverlay: true,
+      capsuleItemZones: {},
+    };
+  }
+  if (!hasTopbar && hasComposer) {
+    const nextZones = {};
+    for (const key of activeKeys) {
+      if (resolved[key] !== DEFAULT_COMPOSER_MOUNT_ZONE) {
+        nextZones[key] = resolved[key];
+      }
+    }
+    return {
+      windowMountMode: 'composer',
+      enableWindowOverlay: true,
+      capsuleItemZones: nextZones,
+    };
+  }
+  const nextZones = {};
+  for (const key of activeKeys) {
+    if (resolved[key] !== 'topbar') {
+      nextZones[key] = resolved[key];
+    }
+  }
+  return {
+    windowMountMode: 'dual',
+    enableWindowOverlay: true,
+    capsuleItemZones: nextZones,
+  };
+}
+
 export function getDefaultCliSlotConfig(slotKey) {
   const hasGaugeDefault =
     slotKey === 'context' ||
@@ -2242,6 +2439,7 @@ export function normalizeStructurePresetSnapshot(raw) {
     multiSessionCapsuleStyle: normalizeMultiSessionCapsuleStyle(s.multiSessionCapsuleStyle),
     topbarCapsuleSlots: normalizeTopbarCapsuleSlots(s.topbarCapsuleSlots),
     capsuleSlotConfigs: normalizeCapsuleSlotConfigs(s.capsuleSlotConfigs),
+    capsuleItemZones: normalizeCapsuleItemZones(s.capsuleItemZones),
     capsuleHoverMode: normalizeCapsuleHoverMode(s.capsuleHoverMode),
     hoverInteractive: normalizeHoverInteractive(s.hoverInteractive),
     capsuleClickAction: normalizeCapsuleClickAction(s.capsuleClickAction),

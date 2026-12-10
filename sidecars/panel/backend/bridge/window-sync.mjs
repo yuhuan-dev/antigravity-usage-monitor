@@ -1,6 +1,8 @@
 /** @fileoverview 按原顺序执行桥接同步阶段；复用控制器状态和原集合引用。 */
 
 import {
+  hasActiveComposerZoneItems,
+  hasActiveTopbarZoneItems,
   isContextWindowFeatureActive,
   normalizeAutoConfigureLaunch,
   normalizeEnableRemoteSshTelemetry,
@@ -122,6 +124,12 @@ export function createWindowSyncRunner({
     );
     const vsCodeMountMode = normalizeVsCodeMountMode(curSettings.vsCodeMountMode);
     const enabled = Boolean(curSettings.enableWindowOverlay !== false && mountMode !== 'sidebar');
+    const hasSplitComposerZones = Boolean(
+      enabled &&
+        mountMode === 'dual' &&
+        hasActiveComposerZoneItems(curSettings, { mountMode }) &&
+        hasActiveTopbarZoneItems(curSettings, { mountMode })
+    );
     const remoteSshEnabled = normalizeEnableRemoteSshTelemetry(
       curSettings.enableRemoteSshTelemetry
     );
@@ -157,13 +165,14 @@ export function createWindowSyncRunner({
     const antigravityNeedsCdp = Boolean(enabled || needsMainCdpContext || needsHostI18n);
 
 
-      return { curSettings, mountMode, vsCodeMountMode, enabled, remoteSshEnabled, localVsCodeSupport, hasPendingVsCodeCleanup, contextWindows, ctxMainEnabled, needsMainCdpContext, needsCloudCodeProxy, needsAnyCdpContext, hostI18nDesc, needsHostI18n, antigravityNeedsCdp };
+      return { curSettings, mountMode, vsCodeMountMode, enabled, hasSplitComposerZones, remoteSshEnabled, localVsCodeSupport, hasPendingVsCodeCleanup, contextWindows, ctxMainEnabled, needsMainCdpContext, needsCloudCodeProxy, needsAnyCdpContext, hostI18nDesc, needsHostI18n, antigravityNeedsCdp };
     }
     const {
       curSettings,
       mountMode,
       vsCodeMountMode,
       enabled,
+      hasSplitComposerZones,
       remoteSshEnabled,
       localVsCodeSupport,
       hasPendingVsCodeCleanup,
@@ -1056,6 +1065,7 @@ export function createWindowSyncRunner({
       token,
       mountMode,
       vsCodeMountMode,
+      hasSplitComposerZones,
       enabled,
       disposeSingleTarget,
     });

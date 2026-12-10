@@ -23,6 +23,8 @@ import {
   createDefaultSettingsObject,
   getContextWindowGroups,
   getContextWindowModels,
+  hasActiveComposerZoneItems,
+  hasActiveTopbarZoneItems,
   isContextWindowFeatureActive,
   isContextWindowOption,
   isContextWindowSettingId,
@@ -213,10 +215,16 @@ export function executeSettingsAction(data) {
     clearPromptCacheDesktopAlerts();
   }
   void notifyOverlaySettingsChanged(updated);
+  const prevHasComposerZones = hasActiveComposerZoneItems(current);
+  const nextHasComposerZones = hasActiveComposerZoneItems(updated);
+  const prevHasTopbarZones = hasActiveTopbarZoneItems(current);
+  const nextHasTopbarZones = hasActiveTopbarZoneItems(updated);
   if (
     updated.enableWindowOverlay !== (current.enableWindowOverlay !== false) ||
     updated.windowMountMode !== prevMountMode ||
     updated.vsCodeMountMode !== prevVsCodeMountMode ||
+    nextHasComposerZones !== prevHasComposerZones ||
+    nextHasTopbarZones !== prevHasTopbarZones ||
     bridgeAuxChanged
   ) {
     void notifyWindowOverlaySetting(updated.enableWindowOverlay, { bridgeAuxChanged });
@@ -353,10 +361,16 @@ export function executeResetSettingsAction() {
     (updated.autoConfigureLaunch !== false) !== (current.autoConfigureLaunch !== false) ||
     (updated.enableRemoteSshTelemetry !== false) !== (current.enableRemoteSshTelemetry !== false);
   void notifyOverlaySettingsChanged(updated);
+  const prevHasComposerZones = hasActiveComposerZoneItems(current);
+  const nextHasComposerZones = hasActiveComposerZoneItems(updated);
+  const prevHasTopbarZones = hasActiveTopbarZoneItems(current);
+  const nextHasTopbarZones = hasActiveTopbarZoneItems(updated);
   if (
     updated.enableWindowOverlay !== (current.enableWindowOverlay !== false) ||
     updated.windowMountMode !== prevMountMode ||
     updated.vsCodeMountMode !== prevVsCodeMountMode ||
+    nextHasComposerZones !== prevHasComposerZones ||
+    nextHasTopbarZones !== prevHasTopbarZones ||
     bridgeAuxChanged
   ) {
     void notifyWindowOverlaySetting(updated.enableWindowOverlay, { bridgeAuxChanged });
