@@ -924,21 +924,50 @@ export function createWindowTargetDiscovery({
   async function listMainWindowTargets(cdpPort, { isVsCodeHost = false } = {}) {
     const { http } = await loadNodeDeps();
     const rawBody = await new Promise((resolve, reject) => {
-      const req = http.get(`http://127.0.0.1:${cdpPort}/json/list`, (res) => {
-        if (res.statusCode !== 200) {
-          res.resume();
-          reject(new Error(`CDP HTTP ${res.statusCode}`));
-          return;
+      let settled = false;
+      const finish = (err, val) => {
+        if (settled) return;
+        settled = true;
+        if (err) reject(err);
+        else resolve(val);
+      };
+      const req = http.get(
+        {
+          hostname: '127.0.0.1',
+          port: cdpPort,
+          path: '/json/list',
+          agent: false,
+          headers: { Connection: 'close' },
+        },
+        (res) => {
+          res.on('error', (err) => finish(err));
+          res.on('aborted', () => finish(new Error('CDP list aborted')));
+          if (res.statusCode !== 200) {
+            res.resume();
+            finish(new Error(`CDP HTTP ${res.statusCode}`));
+            return;
+          }
+          let text = '';
+          res.setEncoding('utf8');
+          res.on('data', (chunk) => {
+            text += chunk;
+          });
+          res.on('end', () => {
+            if (res.complete === false) {
+              finish(new Error('CDP list incomplete'));
+              return;
+            }
+            finish(null, text);
+          });
+          res.on('close', () => {
+            if (!settled && res.complete === false) {
+              finish(new Error('CDP list incomplete'));
+            }
+          });
         }
-        let text = '';
-        res.setEncoding('utf8');
-        res.on('data', (chunk) => {
-          text += chunk;
-        });
-        res.on('end', () => resolve(text));
-      });
+      );
       req.setTimeout(1500, () => req.destroy(new Error('CDP list timeout')));
-      req.on('error', reject);
+      req.on('error', (err) => finish(err));
     });
     const parsed = JSON.parse(rawBody);
     if (!Array.isArray(parsed)) {

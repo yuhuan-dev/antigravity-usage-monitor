@@ -10,6 +10,7 @@ import {
 import { loadJson } from '../storage/cache/json-files.mjs';
 import { recordLiveCdpHostTheme } from '../host/theme-store.mjs';
 import {
+  isHardDevToolsPortFailureReason,
   resolveCurrentHostProbeState,
   resolveFollowerBridgeStatus,
 } from '../host/devtools-port-probe.mjs';
@@ -409,12 +410,6 @@ export function createWindowSyncRunner({
         antigravityTransientFiles.length > 0 ||
         probeReport.explicitPortUnreachable
     );
-    const isHardPortFailureReason = (reason) =>
-      reason === 'ECONNREFUSED' ||
-      reason === 'browser_ws_path_mismatch' ||
-      reason === 'not_devtools_endpoint' ||
-      reason === 'missing_browser_ws_url' ||
-      reason === 'invalid_version_payload';
     const tryHoldActiveOnTransientCdpMiss = ({ hardRefusal = false } = {}) => {
       if (!(antigravityNeedsCdp || localVsCodeSupport.hasAnySupport)) {
         return false;
@@ -443,7 +438,7 @@ export function createWindowSyncRunner({
 
     const cdpPorts = probeReport.livePorts;
 
-      return { antigravityPortFiles, probeReport, antigravityStaleFiles, antigravityTransientFiles, antigravityStaleDetected, vsCodeLivePortsSet, hadDeadAntigravityPort, isHardPortFailureReason, tryHoldActiveOnTransientCdpMiss, cdpPorts };
+      return { antigravityPortFiles, probeReport, antigravityStaleFiles, antigravityTransientFiles, antigravityStaleDetected, vsCodeLivePortsSet, hadDeadAntigravityPort, tryHoldActiveOnTransientCdpMiss, cdpPorts };
     }
     const {
       antigravityPortFiles,
@@ -453,7 +448,6 @@ export function createWindowSyncRunner({
       antigravityStaleDetected,
       vsCodeLivePortsSet,
       hadDeadAntigravityPort,
-      isHardPortFailureReason,
       tryHoldActiveOnTransientCdpMiss,
       cdpPorts,
     } = await discoverActiveDevToolsTargets();
@@ -471,7 +465,7 @@ export function createWindowSyncRunner({
       const hardRefusal =
         !hasTransientTimeout &&
         (relevantDeadFiles.length === 0 ||
-          relevantDeadFiles.every((f) => isHardPortFailureReason(f?.reason)));
+          relevantDeadFiles.every((f) => isHardDevToolsPortFailureReason(f?.reason)));
       if (tryHoldActiveOnTransientCdpMiss({ hardRefusal })) {
         return {
           ok: false,

@@ -1667,3 +1667,166 @@ test('Issue #124 hardening: ancestor host fallback, dual-running IDE live isolat
     await ctrlIdeFollower.stop();
   }
 });
+
+test('Standby socket resets (ECONNRESET/ETIMEDOUT/INVALID_JSON) never permanently poison DevToolsActivePort probe and Connection: close disables keep-alive pooling', async (t) => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-standby-probe-'));
+  t.after(() => fs.rmSync(tmpDir, { recursive: true, force: true }));
+  const portFile = path.join(tmpDir, 'Antigravity', 'DevToolsActivePort');
+  fs.mkdirSync(path.dirname(portFile), { recursive: true });
+  fs.writeFileSync(portFile, '54888\n/devtools/browser/standby-live\n', 'utf8');
+
+  // 1. Previously verified live port encountering ECONNRESET / ETIMEDOUT / INVALID_JSON stays out of negativeCache
+  let mode = 'live';
+  let probeCalls = 0;
+  const liveProber = createDevToolsPortProber({
+    timeoutNegativeTtlMs: 15_000,
+    fetchVersionFn: async (port) => {
+      probeCalls += 1;
+      if (mode === 'econnreset') {
+        const err = new Error('socket hang up');
+        err.code = 'ECONNRESET';
+        throw err;
+      }
+      if (mode === 'etimedout') {
+        const err = new Error('connect ETIMEDOUT');
+        err.code = 'ETIMEDOUT';
+        throw err;
+      }
+      if (mode === 'invalid_json') {
+        throw new Error('INVALID_JSON');
+      }
+      return {
+        Browser: 'Chrome/152.0.7977.167',
+        webSocketDebuggerUrl: `ws://127.0.0.1:${port}/devtools/browser/standby-live`,
+      };
+    },
+  });
+
+  const ok1 = await liveProber.probeActiveDevToolsPorts({ candidateFiles: [portFile] });
+  assert.deepEqual(ok1.livePorts, [54888]);
+  assert.equal(probeCalls, 1);
+
+  for (const transientMode of ['econnreset', 'etimedout', 'invalid_json']) {
+    mode = transientMode;
+    const miss = await liveProber.probeActiveDevToolsPorts({ candidateFiles: [portFile] });
+    assert.deepEqual(miss.livePorts, []);
+    assert.equal(miss.hasTransientTimeout, true, `${transientMode} must report transient miss`);
+    assert.equal(miss.stalePortDetected, false, `${transientMode} on verified live port must not trigger stalePortDetected`);
+    assert.equal(liveProber.getNegativeCacheSize(), 0, `${transientMode} on verified live port must not poison negativeCache`);
+  }
+
+  mode = 'live';
+  const recovered = await liveProber.probeActiveDevToolsPorts({ candidateFiles: [portFile] });
+  assert.deepEqual(recovered.livePorts, [54888]);
+  assert.equal(recovered.stalePortDetected, false);
+  assert.equal(probeCalls, 5);
+
+  // 2. Unverified port hitting ECONNRESET expires after timeoutNegativeTtlMs, and ECONNREFUSED expires after refusedNegativeTtlMs
+  let fakeNow = 100_000;
+  let coldMode = 'econnreset';
+  let coldCalls = 0;
+  const ttlProber = createDevToolsPortProber({
+    timeoutNegativeTtlMs: 15_000,
+    refusedNegativeTtlMs: 60_000,
+    nowFn: () => fakeNow,
+    fetchVersionFn: async (port) => {
+      coldCalls += 1;
+      if (coldMode === 'econnreset') {
+        const err = new Error('read ECONNRESET');
+        err.code = 'ECONNRESET';
+        throw err;
+      }
+      if (coldMode === 'refused') {
+        const err = new Error('connect ECONNREFUSED');
+        err.code = 'ECONNREFUSED';
+        throw err;
+      }
+      if (coldMode === 'mismatch') {
+        return {
+          Browser: 'Chrome/152.0',
+          webSocketDebuggerUrl: `ws://127.0.0.1:${port}/devtools/browser/other-instance`,
+        };
+      }
+      return {
+        Browser: 'Chrome/152.0',
+        webSocketDebuggerUrl: `ws://127.0.0.1:${port}/devtools/browser/standby-live`,
+      };
+    },
+  });
+
+  const c1 = await ttlProber.probeActiveDevToolsPorts({ candidateFiles: [portFile] });
+  assert.deepEqual(c1.livePorts, []);
+  assert.equal(c1.stalePortDetected, true);
+  assert.equal(coldCalls, 1);
+
+  fakeNow += 5_000;
+  const c2 = await ttlProber.probeActiveDevToolsPorts({ candidateFiles: [portFile] });
+  assert.deepEqual(c2.livePorts, []);
+  assert.equal(coldCalls, 1, 'ECONNRESET cached within 15s TTL');
+
+  coldMode = 'live';
+  fakeNow += 11_000;
+  const c3 = await ttlProber.probeActiveDevToolsPorts({ candidateFiles: [portFile] });
+  assert.deepEqual(c3.livePorts, [54888], 'ECONNRESET negative cache must expire after TTL and self-heal');
+  assert.equal(c3.stalePortDetected, false);
+  assert.equal(coldCalls, 2);
+
+  // Hard ECONNREFUSED caches immediately, skips short-term polls, then self-heals after refusedNegativeTtlMs
+  coldMode = 'refused';
+  const r1 = await ttlProber.probeActiveDevToolsPorts({ candidateFiles: [portFile] });
+  assert.deepEqual(r1.livePorts, []);
+  assert.equal(r1.stalePortDetected, true);
+  assert.equal(coldCalls, 3);
+
+  fakeNow += 30_000;
+  const r2 = await ttlProber.probeActiveDevToolsPorts({ candidateFiles: [portFile] });
+  assert.deepEqual(r2.livePorts, []);
+  assert.equal(coldCalls, 3, 'ECONNREFUSED skipped within refusedNegativeTtlMs');
+
+  coldMode = 'live';
+  fakeNow += 31_000;
+  const r3 = await ttlProber.probeActiveDevToolsPorts({ candidateFiles: [portFile] });
+  assert.deepEqual(r3.livePorts, [54888], 'ECONNREFUSED safety-net TTL allows recovery if port returns');
+  assert.equal(coldCalls, 4);
+
+  // Permanent browserWsPath identity mismatch stays negative-cached until DevToolsActivePort changes
+  coldMode = 'mismatch';
+  const m1 = await ttlProber.probeActiveDevToolsPorts({ candidateFiles: [portFile] });
+  assert.deepEqual(m1.livePorts, []);
+  assert.equal(m1.staleFiles[0]?.reason, 'browser_ws_path_mismatch');
+  assert.equal(coldCalls, 5);
+
+  coldMode = 'live';
+  fakeNow += 600_000;
+  const m2 = await ttlProber.probeActiveDevToolsPorts({ candidateFiles: [portFile] });
+  assert.deepEqual(m2.livePorts, []);
+  assert.equal(coldCalls, 5, 'Identity mismatch remains cached until file metadata changes');
+
+  // 3. Real HTTP probe sends Connection: close so pooled keep-alive sockets cannot trigger stale ECONNRESET
+  const seenConnectionHeaders = [];
+  let srvPort = 0;
+  const srv = http.createServer((req, res) => {
+    seenConnectionHeaders.push(String(req.headers.connection || '').toLowerCase());
+    if (req.url === '/json/version') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(
+        JSON.stringify({
+          Browser: 'Chrome/152.0.7977.167',
+          webSocketDebuggerUrl: `ws://127.0.0.1:${srvPort}/devtools/browser/no-keepalive`,
+        })
+      );
+      return;
+    }
+    res.writeHead(404);
+    res.end();
+  });
+  await new Promise((resolve) => srv.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise((resolve) => srv.close(() => resolve())));
+  srvPort = srv.address().port;
+  fs.writeFileSync(portFile, `${srvPort}\n/devtools/browser/no-keepalive\n`, 'utf8');
+
+  const realProber = createDevToolsPortProber({ timeoutMs: 500 });
+  const realRes = await realProber.probeActiveDevToolsPorts({ candidateFiles: [portFile] });
+  assert.deepEqual(realRes.livePorts, [srvPort]);
+  assert.deepEqual(seenConnectionHeaders, ['close']);
+});
