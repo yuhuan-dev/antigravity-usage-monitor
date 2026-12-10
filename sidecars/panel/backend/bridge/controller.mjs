@@ -111,9 +111,20 @@ export function createWindowBridgeController(options) {
         : () => ({ active: false, revision: '', getPayload: null }),
   } = options || {};
 
+  const { isRemoteHost, isWslRemote, remoteKind: remoteHostKind } = detectRemoteHostEnvironment({
+    env, platform, procVersion: options?.procVersion, readProcVersion: options?.readProcVersion, execPath: options?.execPath,
+  });
   const activeCloudCodeProxy =
     cloudCodeProxy || (manageCloudCodeProxy ? getDefaultCloudCodeProxy() : null);
+  const enableDefaultProcessPortFallback =
+    platform === 'win32' &&
+    !isRemoteHost &&
+    options?.env === undefined &&
+    options?.homeDir === undefined &&
+    lsRuntimeEndpoint.addr !== 'test.invalid';
   const portProber = createDevToolsPortProber({
+    platform,
+    enableProcessFallback: enableDefaultProcessPortFallback,
     ...(portProberOptions || {}),
     fsOps: {
       existsSync: portProberOptions?.fsOps?.existsSync || existsSync,
@@ -183,9 +194,6 @@ export function createWindowBridgeController(options) {
   launcherState.lastStalePortDetected = false;
   launcherState.lastLiveProducts = [];
   launcherState.lastStaleProducts = [];
-  const { isRemoteHost, isWslRemote, remoteKind: remoteHostKind } = detectRemoteHostEnvironment({
-    env, platform, procVersion: options?.procVersion, readProcVersion: options?.readProcVersion, execPath: options?.execPath,
-  });
   const remoteHostFields = { isRemoteHost, isWslRemote, remoteKind: remoteHostKind };
   // Windows / macOS / Linux 支持从运行中宿主进程动态反查路径；WSL / Remote SSH 远端无本机桌面 GUI，明确禁用一键重拉
   const hostProductResolver = createCurrentHostProductResolver({
@@ -453,6 +461,7 @@ export function createWindowBridgeController(options) {
     rememberedVsCodePortFiles,
     allowedDynamicOrigins,
     loadNodeDeps,
+    getExtraLivePortsFn: (opts) => portProber.getRecoveredLivePorts?.(opts) || [],
   });
 
   const { resolveFallbackRulesForEndpoint, syncContextWindows, syncHostI18n, collectHostI18nUntranslatedFromTargets } = createWindowContextSync({
