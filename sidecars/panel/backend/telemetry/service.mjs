@@ -82,6 +82,10 @@ import { getContextWindowGroups, getContextWindowModels } from '../settings/sche
 import { getDefaultCloudCodeProxyStatus } from '../bridge/cloudcode-proxy.mjs';
 import { getDefaultWindowBridgeStatus } from '../bridge/controller.mjs';
 import {
+  getDeveloperRadarTelemetrySummary,
+  maybeScheduleBackgroundDeveloperRadarCheck,
+} from '../bridge/hot-update-radar.mjs';
+import {
   getCachedOsSystemProxyUrl,
   inspectNetworkProxyRuntime,
 } from '../proxy/system-proxy.mjs';
@@ -815,6 +819,8 @@ export async function buildTelemetryPayloadInternal(
     }
   );
 
+  maybeScheduleBackgroundDeveloperRadarCheck(settings, isRemote ? endpoint : null);
+
   const finalPayload = {
     timestamp: new Date().toISOString(),
     hostPlatform: process.platform || 'unknown',
@@ -827,6 +833,7 @@ export async function buildTelemetryPayloadInternal(
     windowBridge: getDefaultWindowBridgeStatus(),
     hostTheme: getEffectiveHostTheme(),
     cloudCodeProxy: getDefaultCloudCodeProxyStatus(),
+    developerRadar: getDeveloperRadarTelemetrySummary(settings),
     networkProxy: inspectNetworkProxyRuntime(settings, {
       systemProxyUrl: getCachedOsSystemProxyUrl(process.platform, {
         triggerRefresh:

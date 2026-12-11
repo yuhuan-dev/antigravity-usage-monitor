@@ -1456,6 +1456,166 @@ export function normalizeDeveloperModeEnabled(val) {
   return val === true;
 }
 
+export const DEVELOPER_EXPERIMENT_VALUE_TYPES = Object.freeze([
+  'string',
+  'json',
+  'bool',
+  'int',
+  'double',
+]);
+
+export const MAX_DEVELOPER_EXPERIMENT_MODELS = 64;
+export const MAX_DEVELOPER_EXPERIMENTS_PER_MODEL = 64;
+export const MAX_DEVELOPER_UNIGNORE_PER_MODEL = 64;
+export const MAX_DEVELOPER_EXPERIMENT_VALUE_LEN = 8192;
+
+const DEV_EXP_MODEL_TARGET_RE = /^(?:\*|MODEL_[A-Z0-9_]{1,120}|[a-zA-Z0-9][a-zA-Z0-9._:/-]{0,119})$/;
+const DEV_EXP_KEY_RE = /^[a-zA-Z0-9._:/-]{1,160}$/;
+
+function normalizeSingleDeveloperExperimentRule(rawRule) {
+  if (!rawRule || typeof rawRule !== 'object' || Array.isArray(rawRule)) return null;
+  const mode = rawRule.mode === 'delete' ? 'delete' : 'override';
+  if (mode === 'delete') {
+    return { mode: 'delete' };
+  }
+  const rawType = String(rawRule.valueType || 'string').trim().toLowerCase();
+  const valueType = DEVELOPER_EXPERIMENT_VALUE_TYPES.includes(rawType) ? rawType : 'string';
+  const rawVal = rawRule.value;
+  if (valueType === 'bool') {
+    const asBool =
+      rawVal === true ||
+      String(rawVal || '').trim().toLowerCase() === 'true' ||
+      String(rawVal || '').trim() === '1';
+    return { mode: 'override', valueType: 'bool', value: asBool ? 'true' : 'false' };
+  }
+  if (valueType === 'int') {
+    const num = Number(String(rawVal ?? '').trim());
+    if (!Number.isFinite(num) || !Number.isSafeInteger(Math.trunc(num))) return null;
+    return { mode: 'override', valueType: 'int', value: String(Math.trunc(num)) };
+  }
+  if (valueType === 'double') {
+    const num = Number(String(rawVal ?? '').trim());
+    if (!Number.isFinite(num)) return null;
+    return { mode: 'override', valueType: 'double', value: String(num) };
+  }
+  if (valueType === 'json') {
+    const text = typeof rawVal === 'string' ? rawVal.trim() : JSON.stringify(rawVal ?? {});
+    if (!text || text.length > MAX_DEVELOPER_EXPERIMENT_VALUE_LEN) return null;
+    try {
+      const parsed = JSON.parse(text);
+      const canonical = JSON.stringify(parsed);
+      if (canonical.length > MAX_DEVELOPER_EXPERIMENT_VALUE_LEN) return null;
+      return { mode: 'override', valueType: 'json', value: canonical };
+    } catch {
+      return null;
+    }
+  }
+  const strVal = String(rawVal ?? '');
+  if (strVal.length > MAX_DEVELOPER_EXPERIMENT_VALUE_LEN) return null;
+  return { mode: 'override', valueType: 'string', value: strVal };
+}
+
+/**
+ * 归一化开发者模式下的 CloudCode 云端实验参数覆盖配置（按模型键或 `'*'` 全局通配）。
+ *
+ * @param {unknown} raw
+ * @returns {Record<string, { unignore: string[], experiments: Record<string, { mode: 'override'|'delete', valueType?: string, value?: string }> }>}
+ */
+export function normalizeDeveloperExperimentOverrides(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const out = {};
+  let modelCount = 0;
+  for (const [rawModelKey, rawEntry] of Object.entries(raw)) {
+    if (modelCount >= MAX_DEVELOPER_EXPERIMENT_MODELS) break;
+    const modelKey = String(rawModelKey || '').trim();
+    if (!DEV_EXP_MODEL_TARGET_RE.test(modelKey)) continue;
+    if (!rawEntry || typeof rawEntry !== 'object' || Array.isArray(rawEntry)) continue;
+
+    const unignore = [];
+    const seenUnignore = new Set();
+    if (Array.isArray(rawEntry.unignore)) {
+      for (const item of rawEntry.unignore) {
+        if (unignore.length >= MAX_DEVELOPER_UNIGNORE_PER_MODEL) break;
+        const clean = String(item || '').trim();
+        if (!clean || seenUnignore.has(clean)) continue;
+        if (clean !== '*' && !DEV_EXP_KEY_RE.test(clean)) continue;
+        seenUnignore.add(clean);
+        unignore.push(clean);
+      }
+    }
+
+    const experiments = {};
+    let expCount = 0;
+    if (
+      rawEntry.experiments &&
+      typeof rawEntry.experiments === 'object' &&
+      !Array.isArray(rawEntry.experiments)
+    ) {
+      for (const [rawExpKey, rawRule] of Object.entries(rawEntry.experiments)) {
+        if (expCount >= MAX_DEVELOPER_EXPERIMENTS_PER_MODEL) break;
+        const expKey = String(rawExpKey || '').trim();
+        if (!DEV_EXP_KEY_RE.test(expKey)) continue;
+        const normRule = normalizeSingleDeveloperExperimentRule(rawRule);
+        if (!normRule) continue;
+        experiments[expKey] = normRule;
+        expCount += 1;
+      }
+    }
+
+    if (unignore.length > 0 || expCount > 0) {
+      out[modelKey] = { unignore, experiments };
+      modelCount += 1;
+    }
+  }
+  return out;
+}
+
+export function countDeveloperExperimentOverrides(overrides) {
+  const norm = normalizeDeveloperExperimentOverrides(overrides);
+  let total = 0;
+  for (const entry of Object.values(norm)) {
+    total += entry.unignore.length + Object.keys(entry.experiments).length;
+  }
+  return total;
+}
+
+export function hasDeveloperExperimentOverrides(overrides) {
+  return countDeveloperExperimentOverrides(overrides) > 0;
+}
+
+export function isDeveloperExperimentFeatureActive(settings) {
+  return Boolean(
+    isRiskyFeaturesGateOpen(settings) && settings.developerExperimentRiskAccepted === true
+  );
+}
+
+export function getActiveDeveloperExperimentOverrides(settings) {
+  if (!isDeveloperExperimentFeatureActive(settings)) return {};
+  return normalizeDeveloperExperimentOverrides(settings.developerExperimentOverrides);
+}
+
+export function getActiveDeveloperProxyOptions(settings) {
+  if (!isDeveloperExperimentFeatureActive(settings)) {
+    return {
+      observeEnabled: false,
+      blockTelemetry: false,
+    };
+  }
+  return {
+    observeEnabled: settings.developerProxyObserveEnabled === true,
+    blockTelemetry: settings.developerProxyBlockTelemetry === true,
+  };
+}
+
+export function hasActiveDeveloperExperimentOverrides(settings) {
+  if (!isDeveloperExperimentFeatureActive(settings)) return false;
+  return Boolean(
+    settings.developerProxyObserveEnabled === true ||
+      settings.developerProxyBlockTelemetry === true ||
+      hasDeveloperExperimentOverrides(settings.developerExperimentOverrides)
+  );
+}
+
 /**
  * 归一化高风险功能总开关（必须同时开启开发者模式，默认 `false`）。
  *

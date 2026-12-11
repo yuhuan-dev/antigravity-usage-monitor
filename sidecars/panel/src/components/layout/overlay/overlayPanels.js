@@ -23,7 +23,7 @@ import {
 import { resolveOverlayCtxInspectorAgentId } from '../../../domain/telemetrySelectors.js';
 import { fetchTelemetry, setOverlayStepsDemand } from '../../../store/telemetryActions.js';
 import { telemetryStore } from '../../../store/telemetryState.js';
-import { uiStore } from '../../../store/uiStore.js';
+import { lockDeepDeveloperMode, uiStore } from '../../../store/uiStore.js';
 import {
   createHoverMotionCoordinator,
   createHoverSurfaceMotion,
@@ -797,6 +797,9 @@ export function createOverlayPanels({ capsuleBtn, multiBtn, topbarUpdateBtn, car
     patchClasses(popoverEl, { 'is-instant': Boolean(instant && popoverOpen) });
     patchAttr(capsuleBtn, 'aria-expanded', popoverOpen ? 'true' : 'false');
     patchAttr(popoverEl, 'hidden', !popoverOpen);
+    if (!popoverOpen && uiStore.getState().deepDeveloperUnlocked) {
+      lockDeepDeveloperMode({ fallbackSubTab: 'general' });
+    }
     uiStore.setState({ monitorVisible: popoverOpen && !document.hidden }, { sync: true });
     if (popoverOpen) {
       positionFloatingElements();

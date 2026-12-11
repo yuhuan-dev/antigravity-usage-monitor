@@ -116,7 +116,15 @@ export function isEquivalentTelemetry(prev, next) {
   ) {
     return false;
   }
-  if (Boolean(pSet?.contextWindowRiskAccepted) !== Boolean(nSet?.contextWindowRiskAccepted)) {
+  if (
+    Boolean(pSet?.contextWindowRiskAccepted) !== Boolean(nSet?.contextWindowRiskAccepted) ||
+    Boolean(pSet?.developerExperimentRiskAccepted) !==
+      Boolean(nSet?.developerExperimentRiskAccepted) ||
+    Boolean(pSet?.developerProxyObserveEnabled) !==
+      Boolean(nSet?.developerProxyObserveEnabled) ||
+    Boolean(pSet?.developerProxyBlockTelemetry) !==
+      Boolean(nSet?.developerProxyBlockTelemetry)
+  ) {
     return false;
   }
   if (
@@ -128,8 +136,23 @@ export function isEquivalentTelemetry(prev, next) {
   if (
     (prev.cloudCodeProxy?.state || 'disabled') !== (next.cloudCodeProxy?.state || 'disabled') ||
     Number(prev.cloudCodeProxy?.ruleCount || 0) !== Number(next.cloudCodeProxy?.ruleCount || 0) ||
+    Number(prev.cloudCodeProxy?.overrideCount || 0) !==
+      Number(next.cloudCodeProxy?.overrideCount || 0) ||
     String(prev.cloudCodeProxy?.error || '') !== String(next.cloudCodeProxy?.error || '') ||
     Number(prev.cloudCodeProxy?.syncedAtMs || 0) !== Number(next.cloudCodeProxy?.syncedAtMs || 0)
+  ) {
+    return false;
+  }
+  if (
+    Boolean(prev.developerRadar?.enabled) !== Boolean(next.developerRadar?.enabled) ||
+    Number(prev.developerRadar?.unreadCount || 0) !==
+      Number(next.developerRadar?.unreadCount || 0) ||
+    Number(prev.developerRadar?.lastCheckedAtMs || 0) !==
+      Number(next.developerRadar?.lastCheckedAtMs || 0) ||
+    Number(prev.developerRadar?.lastChangeAtMs || 0) !==
+      Number(next.developerRadar?.lastChangeAtMs || 0) ||
+    Number(prev.developerRadar?.overrideCount || 0) !==
+      Number(next.developerRadar?.overrideCount || 0)
   ) {
     return false;
   }
@@ -149,6 +172,8 @@ export function isEquivalentTelemetry(prev, next) {
   }
   if (
     JSON.stringify(pSet?.modelContextWindows) !== JSON.stringify(nSet?.modelContextWindows) ||
+    JSON.stringify(pSet?.developerExperimentOverrides) !==
+      JSON.stringify(nSet?.developerExperimentOverrides) ||
     JSON.stringify(prev.contextWindowModels) !== JSON.stringify(next.contextWindowModels)
   ) {
     return false;

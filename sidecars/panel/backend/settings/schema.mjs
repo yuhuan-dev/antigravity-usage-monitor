@@ -63,6 +63,7 @@ import {
   DEFAULT_TOPBAR_MULTI_SESSION_MODE,
   DEFAULT_TOPBAR_SLOTS,
   DEFAULT_VSCODE_MOUNT_MODE,
+  DEVELOPER_EXPERIMENT_VALUE_TYPES,
   FONT_SCALE_KEYS,
   HOVER_METRIC_STYLES,
   MAX_CLI_STATUSLINE_SLOTS,
@@ -106,9 +107,15 @@ import {
   getDefaultCapsuleSlotConfig,
   getDefaultCliSlotConfig,
   getDefaultMetricStageRule,
+  countDeveloperExperimentOverrides,
+  getActiveDeveloperExperimentOverrides,
+  getActiveDeveloperProxyOptions,
+  hasActiveDeveloperExperimentOverrides,
+  hasDeveloperExperimentOverrides,
   isAccountSwitchFeatureActive,
   isContextWindowFeatureActive,
   isDefaultMetricStageRule,
+  isDeveloperExperimentFeatureActive,
   isNetworkProxyFeatureActive,
   isNetworkProxyGateOpen,
   isRiskyFeaturesGateOpen,
@@ -126,6 +133,7 @@ import {
   normalizeCliStatusLineSlots,
   normalizeContextAgentMode,
   normalizeContextChannelColors,
+  normalizeDeveloperExperimentOverrides,
   normalizeDeveloperModeEnabled,
   normalizeEnableCliUsageHook,
   normalizeEnableRemoteSshTelemetry,
@@ -255,6 +263,7 @@ export {
   DEFAULT_TOPBAR_MULTI_SESSION_MODE,
   DEFAULT_TOPBAR_SLOTS,
   DEFAULT_VSCODE_MOUNT_MODE,
+  DEVELOPER_EXPERIMENT_VALUE_TYPES,
   FONT_SCALE_KEYS,
   HOVER_METRIC_STYLES,
   MAX_CLI_STATUSLINE_SLOTS,
@@ -299,9 +308,15 @@ export {
   getDefaultCapsuleSlotConfig,
   getDefaultCliSlotConfig,
   getDefaultMetricStageRule,
+  countDeveloperExperimentOverrides,
+  getActiveDeveloperExperimentOverrides,
+  getActiveDeveloperProxyOptions,
+  hasActiveDeveloperExperimentOverrides,
+  hasDeveloperExperimentOverrides,
   isAccountSwitchFeatureActive,
   isContextWindowFeatureActive,
   isDefaultMetricStageRule,
+  isDeveloperExperimentFeatureActive,
   isNetworkProxyFeatureActive,
   isNetworkProxyGateOpen,
   isRiskyFeaturesGateOpen,
@@ -319,6 +334,7 @@ export {
   normalizeCliStatusLineSlots,
   normalizeContextAgentMode,
   normalizeContextChannelColors,
+  normalizeDeveloperExperimentOverrides,
   normalizeDeveloperModeEnabled,
   normalizeDisplayCurrency,
   normalizeEnableCliUsageHook,
@@ -493,9 +509,13 @@ export const DEFAULT_SETTINGS_SCHEMA = Object.freeze({
   networkProxyBypass: DEFAULT_NETWORK_PROXY_BYPASS,
   accountSwitchRiskAccepted: false,
   contextWindowRiskAccepted: false,
+  developerExperimentRiskAccepted: false,
   contextWindowMainEnabled: true,
   contextWindowSwarmEnabled: false,
   modelContextWindows: Object.freeze({}),
+  developerExperimentOverrides: Object.freeze({}),
+  developerProxyObserveEnabled: false,
+  developerProxyBlockTelemetry: false,
 });
 
 /**
@@ -523,6 +543,7 @@ export function createDefaultSettingsObject() {
     promptCacheFamilyTtlSec: { ...DEFAULT_PROMPT_CACHE_FAMILY_TTL_SEC },
     promptCacheModelTtlSec: {},
     modelContextWindows: {},
+    developerExperimentOverrides: {},
   };
 }
 
@@ -698,9 +719,16 @@ export function normalizeFullSettings(rawInput) {
     networkProxyBypass: normalizeNetworkProxyBypass(safeRaw.networkProxyBypass),
     accountSwitchRiskAccepted: riskyFeaturesEnabled && safeRaw.accountSwitchRiskAccepted === true,
     contextWindowRiskAccepted: riskyFeaturesEnabled && safeRaw.contextWindowRiskAccepted === true,
+    developerExperimentRiskAccepted:
+      riskyFeaturesEnabled && safeRaw.developerExperimentRiskAccepted === true,
     contextWindowMainEnabled: safeRaw.contextWindowMainEnabled !== false,
     contextWindowSwarmEnabled: riskyFeaturesEnabled && safeRaw.contextWindowSwarmEnabled === true,
     modelContextWindows: normalizeModelContextWindows(safeRaw.modelContextWindows),
+    developerExperimentOverrides: normalizeDeveloperExperimentOverrides(
+      safeRaw.developerExperimentOverrides
+    ),
+    developerProxyObserveEnabled: safeRaw.developerProxyObserveEnabled === true,
+    developerProxyBlockTelemetry: safeRaw.developerProxyBlockTelemetry === true,
   };
 }
 

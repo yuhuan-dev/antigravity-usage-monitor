@@ -1,6 +1,9 @@
 /** @fileoverview 按原顺序执行桥接同步阶段；复用控制器状态和原集合引用。 */
 
 import {
+  getActiveDeveloperExperimentOverrides,
+  getActiveDeveloperProxyOptions,
+  hasActiveDeveloperExperimentOverrides,
   isContextWindowFeatureActive,
   normalizeAutoConfigureLaunch,
   normalizeEnableRemoteSshTelemetry,
@@ -26,6 +29,7 @@ import {
   resolveDevToolsPortCandidates,
 } from './targets.mjs';
 import { pruneStaleRemoteEndpoints } from '../upstream/endpoints.mjs';
+import { getContextModelCatalog } from '../upstream/rpc.mjs';
 import {
   buildDesktopClassifyExpression,
   buildHostThemeProbeSnippet,
@@ -144,8 +148,12 @@ export function createWindowSyncRunner({
     const hasContextWindows = Object.keys(contextWindows).length > 0;
     const ctxMainEnabled = contextWindowAllowed && curSettings.contextWindowMainEnabled !== false;
     const ctxSwarmEnabled = contextWindowAllowed && curSettings.contextWindowSwarmEnabled === true;
+    const devExperimentOverrides = getActiveDeveloperExperimentOverrides(curSettings);
+    const devProxyOptions = getActiveDeveloperProxyOptions(curSettings);
+    const hasDevExperimentOverrides = hasActiveDeveloperExperimentOverrides(curSettings);
     const needsMainCdpContext = hasContextWindows && ctxMainEnabled;
-    const needsCloudCodeProxy = hasContextWindows && ctxSwarmEnabled;
+    const needsContextSwarmProxy = hasContextWindows && ctxSwarmEnabled;
+    const needsCloudCodeProxy = Boolean(needsContextSwarmProxy || hasDevExperimentOverrides);
     const needsAnyCdpContext = hasContextWindows && (ctxMainEnabled || ctxSwarmEnabled);
     const hostI18nDesc =
       typeof getHostI18nDescriptorFn === 'function' ? getHostI18nDescriptorFn() : null;
@@ -157,7 +165,7 @@ export function createWindowSyncRunner({
     const antigravityNeedsCdp = Boolean(enabled || needsMainCdpContext || needsHostI18n);
 
 
-      return { curSettings, mountMode, vsCodeMountMode, enabled, remoteSshEnabled, localVsCodeSupport, hasPendingVsCodeCleanup, contextWindows, ctxMainEnabled, needsMainCdpContext, needsCloudCodeProxy, needsAnyCdpContext, hostI18nDesc, needsHostI18n, antigravityNeedsCdp };
+      return { curSettings, mountMode, vsCodeMountMode, enabled, remoteSshEnabled, localVsCodeSupport, hasPendingVsCodeCleanup, contextWindows, ctxMainEnabled, devExperimentOverrides, devProxyOptions, needsContextSwarmProxy, needsMainCdpContext, needsCloudCodeProxy, needsAnyCdpContext, hostI18nDesc, needsHostI18n, antigravityNeedsCdp };
     }
     const {
       curSettings,
@@ -169,6 +177,9 @@ export function createWindowSyncRunner({
       hasPendingVsCodeCleanup,
       contextWindows,
       ctxMainEnabled,
+      devExperimentOverrides,
+      devProxyOptions,
+      needsContextSwarmProxy,
       needsMainCdpContext,
       needsCloudCodeProxy,
       needsAnyCdpContext,
@@ -298,20 +309,28 @@ export function createWindowSyncRunner({
     let preResolvedLocalCtx = null;
     if (activeCloudCodeProxy) {
       async function synchronizeCloudCodeProxy() {
-      if (needsCloudCodeProxy) {
-        preResolvedLocalCtx = await resolveFallbackRulesForEndpoint(
-          LOCAL_ENDPOINT_ID,
-          contextWindows
-        );
-        await activeCloudCodeProxy.reconcile({
-          enabled: true,
-          rulesByModelId: preResolvedLocalCtx.rules,
-          initialCatalogModels: preResolvedLocalCtx.catalog,
-        });
-      } else {
-        await activeCloudCodeProxy.reconcile({ enabled: false, rulesByModelId: {} });
-      }
-
+        if (needsCloudCodeProxy) {
+          preResolvedLocalCtx = needsContextSwarmProxy
+            ? await resolveFallbackRulesForEndpoint(LOCAL_ENDPOINT_ID, contextWindows)
+            : { verified: false, rules: {}, catalog: null };
+          const catalogForSeed =
+            preResolvedLocalCtx.catalog ||
+            (await getContextModelCatalog(null).catch(() => null));
+          await activeCloudCodeProxy.reconcile({
+            enabled: true,
+            rulesByModelId: needsContextSwarmProxy ? preResolvedLocalCtx.rules : {},
+            developerOverrides: devExperimentOverrides,
+            observeEnabled: devProxyOptions.observeEnabled,
+            blockTelemetry: devProxyOptions.blockTelemetry,
+            initialCatalogModels: catalogForSeed,
+          });
+        } else {
+          await activeCloudCodeProxy.reconcile({
+            enabled: false,
+            rulesByModelId: {},
+            developerOverrides: {},
+          });
+        }
       }
       await synchronizeCloudCodeProxy();
     }
