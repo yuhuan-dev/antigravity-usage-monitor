@@ -1034,6 +1034,12 @@ export function isEquivalentTelemetry(prev, next) {
   ) {
     return false;
   }
+  if (
+    JSON.stringify(prev.quotas?.externalChannels || null) !==
+    JSON.stringify(next.quotas?.externalChannels || null)
+  ) {
+    return false;
+  }
 
   const pConvs = prev.conversations || [];
   const nConvs = next.conversations || [];

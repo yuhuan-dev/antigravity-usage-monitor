@@ -5189,6 +5189,23 @@ html[data-standalone="true"] .app-shell {
   gap: 0;
 }
 
+.quota-ext-channels {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-hairline);
+}
+
+.quota-ext-channel-row {
+  min-width: 0;
+}
+
+.quota-ext-right.is-idle {
+  color: var(--text-muted);
+}
+
 .panel-header[hidden],
 .panel-title[hidden],
 .panel-meta[hidden],
@@ -5206,6 +5223,8 @@ html[data-standalone="true"] .app-shell {
 .quota-pool-row[hidden],
 .quota-window-row[hidden],
 .quota-pool-group-title[hidden],
+.quota-ext-channels[hidden],
+.quota-ext-sub[hidden],
 .live-task-header[hidden],
 .live-task-title-wrap[hidden],
 .live-task-main-row[hidden],

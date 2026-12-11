@@ -288,17 +288,44 @@ export function preserveCachedContextTelemetry(steps, prev) {
   return { steps: preservedSteps, lastKnownStaticContext };
 }
 
-export function attachStepAccountOwners(steps, prev, currentAccountName, entryAccountName) {
+const TS_LIVE_CHANNEL_STAMP_MAX_AGE_MS = 10 * 60 * 1000;
+
+export function attachStepAccountOwners(
+  steps,
+  prev,
+  currentAccountName,
+  entryAccountName,
+  activeBillingChannel = ''
+) {
   if (!Array.isArray(steps) || steps.length === 0) return steps;
   const activeOwner = normalizeScannerOwnerAccount(currentAccountName);
   const entryOwner = normalizeScannerOwnerAccount(entryAccountName);
   const prevOwner = normalizeScannerOwnerAccount(prev?.accountName);
   const prevSteps = Array.isArray(prev?.steps) ? prev.steps : [];
+  const validLiveChannel =
+    activeBillingChannel === 'gemini_api' || activeBillingChannel === 'vertex_ai'
+      ? activeBillingChannel
+      : '';
+  const nowMs = Date.now();
 
   if (prevSteps.length === 0) {
     const initialOwner = prevOwner || activeOwner || entryOwner;
-    if (!initialOwner || initialOwner === entryOwner) return steps;
-    return steps.map((s) => ({ ...s, accountName: initialOwner }));
+    const needOwner = Boolean(initialOwner && initialOwner !== entryOwner);
+    if (!needOwner && !validLiveChannel) return steps;
+    let changed = false;
+    const mapped = steps.map((s) => {
+      const cMs = Number(s?.createdAtMs || 0);
+      const isFreshLiveStep =
+        validLiveChannel && !s?.billingChannel && cMs > 0 && nowMs - cMs <= TS_LIVE_CHANNEL_STAMP_MAX_AGE_MS;
+      if (!needOwner && !isFreshLiveStep) return s;
+      changed = true;
+      return {
+        ...s,
+        ...(needOwner ? { accountName: initialOwner } : {}),
+        ...(isFreshLiveStep ? { billingChannel: validLiveChannel } : {}),
+      };
+    });
+    return changed ? mapped : steps;
   }
 
   const prevByIndex = new Map();
@@ -323,8 +350,12 @@ export function attachStepAccountOwners(steps, prev, currentAccountName, entryAc
     const candidatePrev = Number.isFinite(idx) ? prevByIndex.get(idx) : null;
     const matchedPrev = candidatePrev && isSameStepSlot(s, candidatePrev) ? candidatePrev : null;
     let stepOwner = '';
+    let stepChannel = s?.billingChannel || undefined;
     if (matchedPrev) {
       stepOwner = normalizeScannerOwnerAccount(matchedPrev.accountName) || prevOwner;
+      if (!stepChannel && matchedPrev.billingChannel) {
+        stepChannel = matchedPrev.billingChannel;
+      }
     } else {
       const cMs = Number(s?.createdAtMs || 0);
       const hasComparableTs = cMs > 0 && maxPrevCreatedAtMs > 0;
@@ -332,15 +363,19 @@ export function attachStepAccountOwners(steps, prev, currentAccountName, entryAc
         ? cMs <= maxPrevCreatedAtMs
         : !candidatePrev && Number.isFinite(idx) && maxPrevStepIndex >= 0 && idx <= maxPrevStepIndex;
       stepOwner = isHistoricalBackfill ? prevOwner || activeOwner : activeOwner || prevOwner;
+      if (!isHistoricalBackfill && !stepChannel && validLiveChannel) {
+        stepChannel = validLiveChannel;
+      }
     }
     const storedAccount = stepOwner && stepOwner !== entryOwner ? stepOwner : undefined;
-    if (s?.accountName === storedAccount) return s;
+    if (s?.accountName === storedAccount && s?.billingChannel === stepChannel) return s;
     mutated = true;
-    if (storedAccount) {
-      return { ...s, accountName: storedAccount };
-    }
-    const { accountName: _removed, ...rest } = s;
-    return rest;
+    const nextStep = { ...s };
+    if (storedAccount) nextStep.accountName = storedAccount;
+    else delete nextStep.accountName;
+    if (stepChannel) nextStep.billingChannel = stepChannel;
+    else delete nextStep.billingChannel;
+    return nextStep;
   });
   return mutated ? out : steps;
 }

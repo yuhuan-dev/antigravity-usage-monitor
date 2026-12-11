@@ -35,6 +35,7 @@ import {
   attachSafetyReviewsToActiveConversation,
   buildActivePoolAndWeeklyQuotas,
   buildConversationListViews,
+  buildExternalChannelsView,
   buildRunningConversationViews,
   buildWeeklyCapacityEstimate,
   createEmptyCycleSummary,
@@ -55,6 +56,7 @@ import {
   getCliFallbackQuotaSummary,
   getContextModelCatalog,
   getOfficialQuotaSummary,
+  readCliBillingProviderMode,
 } from '../upstream/rpc.mjs';
 import {
   clearCompletedTelemetrySnapshots,
@@ -101,6 +103,7 @@ import {
   flushAccountQuotaHistoryNow,
   getAccountLatestQuotaSnapshots,
   recordAccountQuotaSnapshot,
+  resolveExternalBillingRuntimeContext,
 } from '../quota/account-history.mjs';
 import { refreshSafetyMonitorTelemetry } from '../safety/scanner.mjs';
 import { updatePoolQuotaReservationEstimates } from '../quota/reservation-tracker.mjs';
@@ -363,6 +366,14 @@ async function readTelemetrySources(
     getContextModelCatalog(endpoint),
   ]);
 
+  const liveBillingChannel =
+    !isRemote &&
+    (officialQuotaInfo?.geminiApiKeyStatus?.active || userStatus?.isUsingLocalGeminiApiKey)
+      ? 'gemini_api'
+      : userStatus?.isAdc || officialQuotaInfo?.vertexAdcActive
+        ? 'vertex_ai'
+        : '';
+
   const sessions = await enumerateAndSyncConversations({
     summariesObj: localSummaries.available
       ? localSummaries.summariesObj
@@ -372,6 +383,7 @@ async function readTelemetrySources(
     localSummaryIndex: localSummaries.available ? localSummaries.byId : null,
     sideQuestionParents: localSummaries.available ? localSummaries.sideQuestionParents : {},
     currentAccountName: accountScope,
+    activeBillingChannel: liveBillingChannel,
     requestedConvId,
     forceRefresh: forceQuotaRefresh,
     progressiveLocalSync,
@@ -484,11 +496,30 @@ export async function buildTelemetryPayloadInternal(
   const officialQuota = officialQuotaInfo?.data || null;
   const clientConfigs = userStatus?.cascadeModelConfigData?.clientModelConfigs || [];
 
-  // 1. 构建官方实时配额池与动态模型目录
-  const { dynamicModelMap, quotaPoolsMap } = buildOfficialQuotaPools(
-    officialQuota,
-    clientConfigs
+  const isGeminiApiKeyActive = Boolean(
+    !isRemote && (officialQuotaInfo?.geminiApiKeyStatus?.active || userStatus?.isUsingLocalGeminiApiKey)
   );
+
+  // 1. 构建官方实时配额池与动态模型目录
+  const { dynamicModelMap, quotaPoolsMap, detectedExternalCatalog } = buildOfficialQuotaPools(
+    officialQuota,
+    clientConfigs,
+    { availableModelsCatalog: contextModelCatalog, isGeminiApiKeyActive }
+  );
+
+  const cliBillingMode = isRemote ? '' : readCliBillingProviderMode();
+  const extRuntime = resolveExternalBillingRuntimeContext({
+    endpointId,
+    isRemote,
+    userStatus,
+    officialQuotaInfo,
+    clientConfigs,
+    contextModelCatalog,
+    quotaPoolsMap,
+    detectedExternalCatalog,
+    cliBillingMode,
+    accountScope: accountScope || '',
+  });
 
   const resolveStepModel = createStepModelResolver(dynamicModelMap);
 
@@ -500,6 +531,11 @@ export async function buildTelemetryPayloadInternal(
     catalogRevision: pricingCatalogRevision,
     phaseEpoch: getPricingPhaseEpoch(),
     dynamicModelMap,
+    runtimeBillingMode: extRuntime.runtimeBillingMode,
+    cliBillingMode,
+    hasOfficialSubscriptionBuckets: extRuntime.hasOfficialSubscriptionBuckets,
+    externalChannelBindings: extRuntime.externalChannelBindings,
+    externalChannelBindingsSig: extRuntime.externalChannelBindingsSig,
   };
   const {
     activeConversation: assembledActiveConversation,
@@ -518,10 +554,12 @@ export async function buildTelemetryPayloadInternal(
   });
 
   // 4. 识别当前活跃会话家族绑定的模型池（与 quota/pools.mjs 保持一致，将 Other 第三方模型归入 Claude & GPT）
-  const { activePoolKey, activeLive5h, activeLiveWeekly } = resolveActivePoolKeyFromStep(
-    latestFamilyStep,
-    quotaPoolsMap
-  );
+  const {
+    activePoolKey,
+    isExternalChannel: isActiveExternalChannel,
+    activeLive5h,
+    activeLiveWeekly,
+  } = resolveActivePoolKeyFromStep(latestFamilyStep, quotaPoolsMap);
 
   // 全局账号周期锚点采用稳定的配额池优先级（Gemini -> Argon -> Carbon -> Claude & GPT），
   // 防止切换不同会话时全局消费统计（consumption.presets.week / 5h）因重置时间偏移而突变
@@ -565,6 +603,7 @@ export async function buildTelemetryPayloadInternal(
     topWorkspaces,
     poolCycleStats,
     poolsWeeklySummary,
+    externalChannelStats,
   } = aggregateMultiWindowUsage({
     filterOpts,
     cycleAnchors,
@@ -601,10 +640,15 @@ export async function buildTelemetryPayloadInternal(
         return;
       }
       const mInfo = resolveStepModel(lastStep);
+      const lastBillingChannel = lastStep.billingChannel || mInfo.billingChannel || 'official';
+      if (lastBillingChannel !== 'official') {
+        return;
+      }
       const { activePoolKey: pKey } = resolveActivePoolKeyFromStep(
         {
           modelKey: lastStep.modelKey || mInfo.modelId || 'unknown',
           family: mInfo.family,
+          billingChannel: lastBillingChannel,
           modelLabel: mInfo.label,
           modelShort: mInfo.shortName,
           modelUpstream: mInfo.modelId,
@@ -766,7 +810,7 @@ export async function buildTelemetryPayloadInternal(
           : {}),
       }
     );
-    if (lsRuntimeEndpoint.addr !== 'test.invalid') {
+    if (!isActiveExternalChannel && lsRuntimeEndpoint.addr !== 'test.invalid') {
       void evaluateAndTriggerAccountAutoSwitch({
         settings,
         accountStatus,
@@ -783,6 +827,13 @@ export async function buildTelemetryPayloadInternal(
     sortedPools: sortedQuotaPools,
     isCustomWeeklyMode,
     hasOfficialData: Boolean(officialQuotaInfo?.data),
+  });
+  const externalChannels = buildExternalChannelsView({
+    externalChannelStats,
+    detectedExternalCatalog,
+    ...extRuntime,
+    cliBillingMode,
+    hasDesktopUserStatus: Boolean(userStatus),
   });
 
   const hasSafetyMonitorData = Boolean(
@@ -911,6 +962,7 @@ export async function buildTelemetryPayloadInternal(
       pools: sortedQuotaPools,
       weekly: weeklyQuota,
       weeklyCapacityEstimate,
+      ...(externalChannels.length > 0 ? { externalChannels } : {}),
     },
     ...(!isRemote ? { cacheRebuild: getLocalCacheRebuildStatus() } : {}),
     modelBreakdown: appendSafetyModelsToBreakdown(
@@ -941,6 +993,7 @@ export async function buildTelemetryPayloadInternal(
         account: finalPayload.account,
         quotas: {
           weeklyCapacityEstimate: finalPayload.quotas?.weeklyCapacityEstimate || null,
+          externalChannels: finalPayload.quotas?.externalChannels || [],
         },
       },
       deferredCascadeIds: deferredCascadeIds instanceof Set ? deferredCascadeIds : null,
