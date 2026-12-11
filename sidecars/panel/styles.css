@@ -9213,6 +9213,11 @@ html[data-standalone="true"] .app-shell {
   background: color-mix(in srgb, var(--accent-primary) 8%, transparent);
   pointer-events: none;
   flex-shrink: 0;
+  transition:
+    width 160ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 140ms ease-out,
+    border-color 140ms ease-out,
+    transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .preview-capsule-bar.is-zone-dragging .preview-zone-slot.is-composer-zone[data-has-items="0"] {
@@ -9235,19 +9240,31 @@ html[data-standalone="true"] .app-shell {
   width: 56px;
 }
 
-.preview-capsule-bar.is-zone-dragging .preview-zone-slot.is-drop-active {
+.preview-capsule-bar.is-zone-dragging .preview-zone-slot[data-has-items="0"].is-drop-active {
   background: color-mix(in srgb, var(--accent-primary) 16%, transparent);
   box-shadow: inset 0 0 0 1px var(--accent-primary);
   padding: 0 4px;
+}
+
+.preview-capsule-bar.is-zone-dragging .preview-zone-slot[data-has-items="1"]:not(.is-drag-source-zone).is-drop-active {
+  background: color-mix(in srgb, var(--accent-primary) 14%, transparent);
+  box-shadow: inset 0 0 0 1px var(--accent-primary);
 }
 
 .preview-capsule-bar.is-zone-dragging .preview-zone-slot.is-composer-zone[data-has-items="0"].is-drop-active {
   min-width: 26px;
 }
 
-.preview-capsule-bar.is-zone-dragging .preview-zone-slot.is-drop-active .preview-zone-drop-pill {
-  display: inline-block;
+.preview-capsule-bar.is-zone-dragging .preview-zone-slot.is-composer-zone[data-has-items="0"].is-drop-active .preview-zone-drop-pill {
   width: 18px;
+  border-style: solid;
+  border-color: var(--accent-primary);
+  background: color-mix(in srgb, var(--accent-primary) 24%, transparent);
+}
+
+.preview-capsule-bar.is-zone-dragging .preview-zone-slot.is-topbar-zone[data-has-items="0"].is-drop-active .preview-zone-drop-pill {
+  width: 64px;
+  border-style: solid;
   border-color: var(--accent-primary);
   background: color-mix(in srgb, var(--accent-primary) 24%, transparent);
 }
@@ -9364,7 +9381,16 @@ html[data-standalone="true"] .app-shell {
 }
 
 .preview-capsule-bar .is-drag-origin {
-  opacity: 0.32;
+  opacity: 0.28;
+}
+
+.preview-capsule-bar.is-slot-reorderable .wm-cap-slot.is-drag-placeholder.is-placeholder-active {
+  opacity: 0.42;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--accent-primary) 14%, transparent);
+  box-shadow:
+    0 0 0 2px color-mix(in srgb, var(--accent-primary) 14%, transparent),
+    0 0 0 3px var(--accent-primary-border);
 }
 
 .preview-zone-drag-ghost {
@@ -9508,11 +9534,16 @@ html[data-standalone="true"] .app-shell {
 }
 
 .preview-capsule-bar.is-slot-reorderable .wm-cap-slot.is-drag-sibling,
+.preview-capsule-bar.is-slot-reorderable .wm-cap-slot.is-drag-placeholder,
 .cli-status-preview.is-cli-reorderable .cli-preview-slot.is-drag-sibling,
 .is-modules-reorderable > .is-module-drag-sibling,
 .telemetry-matrix.is-metrics-reorderable .matrix-cell.is-cell-drag-sibling,
 .step-table-preview-host.is-col-reorderable .steps-data-table .is-col-drag-sibling {
-  transition: transform 210ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition:
+    transform 210ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 140ms ease-out,
+    background-color 140ms ease-out,
+    box-shadow 140ms ease-out;
   will-change: transform;
 }
 
@@ -9539,6 +9570,8 @@ html[data-standalone="true"] .app-shell {
 }
 
 .preview-capsule-bar.is-slot-reorderable .wm-cap-slot.is-settling,
+.preview-capsule-bar .wm-multi-btn.is-settling,
+.preview-capsule-bar .wm-capsule-btn.is-settling,
 .cli-status-preview.is-cli-reorderable .cli-preview-slot.is-settling,
 .is-modules-reorderable > .is-module-settling,
 .telemetry-matrix.is-metrics-reorderable .matrix-cell.is-settling,
@@ -9550,8 +9583,12 @@ html[data-standalone="true"] .app-shell {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .preview-zone-drop-pill,
   .preview-capsule-bar.is-slot-reorderable .wm-cap-slot.is-drag-sibling,
+  .preview-capsule-bar.is-slot-reorderable .wm-cap-slot.is-drag-placeholder,
   .preview-capsule-bar.is-slot-reorderable .wm-cap-slot.is-settling,
+  .preview-capsule-bar .wm-multi-btn.is-settling,
+  .preview-capsule-bar .wm-capsule-btn.is-settling,
   .preview-capsule-bar.is-slot-reorderable .wm-sep.is-drag-sep,
   .cli-status-preview.is-cli-reorderable .cli-preview-slot.is-drag-sibling,
   .cli-status-preview.is-cli-reorderable .cli-preview-slot.is-settling,

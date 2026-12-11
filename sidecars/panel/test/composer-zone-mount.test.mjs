@@ -821,3 +821,286 @@ test('MountSettingsSection replaces Desktop/IDE mount dropdown with binary enabl
     globalThis.window = prevWin;
   }
 });
+
+test('Dual-bar CapsuleBarWidget animates live intra-zone slot permutation, cross-zone parting, preview sync, and Escape revert without oscillation', () => {
+  const prevDoc = globalThis.document;
+  const prevWin = globalThis.window;
+  const { document } = createMockDom();
+  globalThis.document = document;
+  globalThis.window = {
+    innerWidth: 1200,
+    innerHeight: 800,
+    addEventListener() {},
+    removeEventListener() {},
+  };
+
+  let widget = null;
+  try {
+    setI18nLanguage('zh-CN');
+    const layoutCommits = [];
+    const previewEvents = [];
+
+    widget = CapsuleBarWidget({
+      onChangeMountLayout: (payload) => layoutCommits.push(payload),
+      onPreviewSlots: (slots) => previewEvents.push(slots),
+    });
+    document.body.appendChild(widget.el);
+
+    const makeTelemetry = (settingsPatch = {}) => ({
+      settings: {
+        windowMountMode: 'dual',
+        enableWindowOverlay: true,
+        topbarMultiSessionMode: 'show',
+        topbarCapsuleSlots: ['tps', 'ttft', 'context'],
+        capsuleItemZones: {},
+        ...settingsPatch,
+      },
+      activeConversation: {
+        cascadeId: 'preview-intra',
+        latestTokPerSec: 68.4,
+        latestTtftSec: 1.1,
+        context: { totalTokens: 143360, limitTokens: 256000 },
+      },
+    });
+
+    widget.refs.update({ data: makeTelemetry() });
+    const { topbarRowEl, composerRowEl, zoneElementsById, capsuleBtn, capsuleSlots, capsuleSeps } =
+      widget.refs;
+
+    topbarRowEl.getBoundingClientRect = () => ({
+      left: 20,
+      top: 10,
+      right: 500,
+      bottom: 50,
+      width: 480,
+      height: 40,
+    });
+    composerRowEl.getBoundingClientRect = () => ({
+      left: 20,
+      top: 60,
+      right: 500,
+      bottom: 116,
+      width: 480,
+      height: 56,
+    });
+    zoneElementsById.get('topbar').getBoundingClientRect = () => ({
+      left: 240,
+      top: 16,
+      right: 480,
+      bottom: 44,
+      width: 240,
+      height: 28,
+    });
+    capsuleBtn.getBoundingClientRect = () => ({
+      left: 296,
+      top: 19,
+      right: 472,
+      bottom: 41,
+      width: 176,
+      height: 22,
+    });
+    // Slot 0 (`tps`): [300, 352] (w=52, center=326)
+    // Sep 0: [360, 361] (w=1)
+    // Slot 1 (`ttft`): [369, 399] (w=30, center=384)
+    // Sep 1: [407, 408] (w=1)
+    // Slot 2 (`context`): [416, 466] (w=50, center=441)
+    capsuleSlots[0].el.getBoundingClientRect = () => ({
+      left: 300,
+      top: 21,
+      right: 352,
+      bottom: 39,
+      width: 52,
+      height: 18,
+    });
+    capsuleSeps[0].getBoundingClientRect = () => ({
+      left: 360,
+      top: 24,
+      right: 361,
+      bottom: 36,
+      width: 1,
+      height: 12,
+    });
+    capsuleSlots[1].el.getBoundingClientRect = () => ({
+      left: 369,
+      top: 21,
+      right: 399,
+      bottom: 39,
+      width: 30,
+      height: 18,
+    });
+    capsuleSeps[1].getBoundingClientRect = () => ({
+      left: 407,
+      top: 24,
+      right: 408,
+      bottom: 36,
+      width: 1,
+      height: 12,
+    });
+    capsuleSlots[2].el.getBoundingClientRect = () => ({
+      left: 416,
+      top: 21,
+      right: 466,
+      bottom: 39,
+      width: 50,
+      height: 18,
+    });
+
+    // 1) Grab right side of `context` (startX=460, grabOffsetX=+19) and drag left by 80px (clientX=380 -> draggedCenter=361 < 384)
+    capsuleSlots[2].el.dispatchEvent({
+      type: 'pointerdown',
+      button: 0,
+      clientX: 460,
+      clientY: 30,
+      preventDefault() {},
+      stopPropagation() {},
+    });
+    document.dispatchEvent({ type: 'pointermove', clientX: 380, clientY: 32, preventDefault() {} });
+
+    assert.equal(zoneElementsById.get('topbar').classList.contains('is-drag-source-zone'), true);
+    assert.equal(capsuleSlots[1].el.classList.contains('is-drag-sibling'), true);
+    assert.equal(capsuleSlots[2].el.classList.contains('is-drag-placeholder'), true);
+    assert.equal(capsuleSlots[2].el.classList.contains('is-placeholder-active'), true);
+    assert.equal(
+      capsuleSlots[1].el.style.transform,
+      'translate3d(67.00px, 0px, 0)',
+      'Sibling `1.1s` slides right by (50 + 17)px to make room for `56%`'
+    );
+    assert.equal(
+      capsuleSlots[2].el.style.transform,
+      'translate3d(-47.00px, 0px, 0)',
+      'Placeholder `56%` slides left by -(30 + 17)px into slot 2'
+    );
+    assert.equal(
+      capsuleSeps[1].style.transform,
+      'translate3d(20.00px, 0px, 0)',
+      'Separator glides smoothly to new boundary between `56%` and `1.1s`'
+    );
+    assert.deepEqual(previewEvents, [['tps', 'context', 'ttft']], 'Fires live onPreviewSlots mid-drag');
+
+    // Escape cancels and reverts preview + clears all transforms
+    document.dispatchEvent({ type: 'keydown', key: 'Escape', preventDefault() {} });
+    assert.deepEqual(
+      previewEvents[previewEvents.length - 1],
+      ['tps', 'ttft', 'context'],
+      'Escape reverts onPreviewSlots to start order'
+    );
+    assert.equal(capsuleSlots[1].el.style.transform, '');
+    assert.equal(capsuleSlots[2].el.style.transform, '');
+    assert.equal(layoutCommits.length, 0);
+
+    // 2) Drag `context` all the way to index 0 and drop -> commits ['context', 'tps', 'ttft']
+    previewEvents.length = 0;
+    capsuleSlots[2].el.dispatchEvent({
+      type: 'pointerdown',
+      button: 0,
+      clientX: 441,
+      clientY: 30,
+      preventDefault() {},
+      stopPropagation() {},
+    });
+    document.dispatchEvent({ type: 'pointermove', clientX: 315, clientY: 30, preventDefault() {} });
+    assert.deepEqual(previewEvents, [['context', 'tps', 'ttft']]);
+    assert.equal(
+      capsuleSlots[0].el.style.transform,
+      'translate3d(67.00px, 0px, 0)',
+      'First slot `68.4 t/s` also slides right when `56%` crosses to index 0'
+    );
+    document.dispatchEvent({ type: 'pointerup', clientX: 315, clientY: 30 });
+
+    assert.equal(layoutCommits.length, 1);
+    assert.deepEqual(layoutCommits[0].topbarCapsuleSlots, ['context', 'tps', 'ttft']);
+    assert.deepEqual(layoutCommits[0].capsuleItemZones, {});
+
+    // 3) Cross-zone parting: put `tps` and `ttft` in `composer_right_after_mode`, drag `context` from topbar between them
+    widget.refs.update({
+      data: makeTelemetry({
+        topbarCapsuleSlots: ['tps', 'ttft', 'context'],
+        capsuleItemZones: {
+          tps: 'composer_right_after_mode',
+          ttft: 'composer_right_after_mode',
+        },
+      }),
+    });
+    const afterModeZone = zoneElementsById.get('composer_right_after_mode');
+    const afterModeBtn = afterModeZone.querySelector('.wm-capsule-btn');
+    afterModeZone.getBoundingClientRect = () => ({
+      left: 300,
+      top: 76,
+      right: 410,
+      bottom: 104,
+      width: 110,
+      height: 28,
+    });
+    afterModeBtn.getBoundingClientRect = () => ({
+      left: 304,
+      top: 76,
+      right: 406,
+      bottom: 104,
+      width: 102,
+      height: 28,
+    });
+    // In `composer_right_after_mode`: slot 0 (`tps`) center=330, slot 1 (`ttft`) center=384
+    capsuleSlots[0].el.getBoundingClientRect = () => ({
+      left: 306,
+      top: 82,
+      right: 354,
+      bottom: 98,
+      width: 48,
+      height: 16,
+    });
+    capsuleSlots[1].el.getBoundingClientRect = () => ({
+      left: 368,
+      top: 82,
+      right: 400,
+      bottom: 98,
+      width: 32,
+      height: 16,
+    });
+    capsuleSlots[2].el.getBoundingClientRect = () => ({
+      left: 416,
+      top: 21,
+      right: 466,
+      bottom: 39,
+      width: 50,
+      height: 18,
+    });
+
+    capsuleSlots[2].el.dispatchEvent({
+      type: 'pointerdown',
+      button: 0,
+      clientX: 441,
+      clientY: 30,
+      preventDefault() {},
+      stopPropagation() {},
+    });
+    document.dispatchEvent({ type: 'pointermove', clientX: 358, clientY: 90, preventDefault() {} });
+    assert.equal(
+      capsuleSlots[0].el.style.transform,
+      'translate3d(-5.00px, 0px, 0)',
+      'Left slot in target composer zone parts left (-5px)'
+    );
+    assert.equal(
+      capsuleSlots[1].el.style.transform,
+      'translate3d(5.00px, 0px, 0)',
+      'Right slot in target composer zone parts right (+5px)'
+    );
+    document.dispatchEvent({ type: 'pointerup', clientX: 358, clientY: 90 });
+
+    assert.equal(layoutCommits.length, 2);
+    assert.deepEqual(
+      layoutCommits[1].topbarCapsuleSlots,
+      ['tps', 'context', 'ttft'],
+      'Inserts dropped slot right between `tps` and `ttft` inside target composer zone'
+    );
+    assert.equal(layoutCommits[1].windowMountMode, 'dual');
+    assert.deepEqual(layoutCommits[1].capsuleItemZones, {
+      tps: 'composer_right_after_mode',
+      context: 'composer_right_after_mode',
+      ttft: 'composer_right_after_mode',
+    });
+  } finally {
+    widget?.destroy?.();
+    globalThis.document = prevDoc;
+    globalThis.window = prevWin;
+  }
+});

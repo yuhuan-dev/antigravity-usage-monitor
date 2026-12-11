@@ -770,6 +770,8 @@ export const CapsuleBarWidget = defineComponent({
     const zoneElementsById = new Map();
     let topbarRowEl = null;
     let composerRowEl = null;
+    let topbarChromeEl = null;
+    let composerFooterEl = null;
     let topbarSessionLabelEl = null;
     let topbarOpenIdeLabelEl = null;
     let composerModeLabelEl = null;
@@ -857,19 +859,18 @@ export const CapsuleBarWidget = defineComponent({
         h('span', { className: 'preview-topbar-ide-btn' }, [topbarOpenIdeLabelEl]),
         h('span', { className: 'preview-topbar-icon-btn' }, [createSvgIcon('file-text', { size: 14 })]),
       ]);
+      topbarChromeEl = h('div', { className: 'preview-topbar-chrome' }, [
+        topbarBreadcrumbEl,
+        zoneViews.get('topbar').el,
+        topbarRightActionsEl,
+      ]);
       topbarRowEl = h(
         'div',
         {
           className: 'preview-host-row is-topbar-row',
           'aria-label': t('settings.str.previewRowTopbar'),
         },
-        [
-          h('div', { className: 'preview-topbar-chrome' }, [
-            topbarBreadcrumbEl,
-            zoneViews.get('topbar').el,
-            topbarRightActionsEl,
-          ]),
-        ]
+        [topbarChromeEl]
       );
 
       composerModeLabelEl = h('span', {
@@ -909,20 +910,17 @@ export const CapsuleBarWidget = defineComponent({
           createSvgIcon('arrow-right', { size: 14 }),
         ]),
       ]);
+      composerFooterEl = h('div', { className: 'preview-composer-footer' }, [
+        composerLeftGroupEl,
+        composerRightGroupEl,
+      ]);
       composerRowEl = h(
         'div',
         {
           className: 'preview-host-row is-composer-row',
           'aria-label': t('settings.str.previewRowComposer'),
         },
-        [
-          h('div', { className: 'preview-composer-card' }, [
-            h('div', { className: 'preview-composer-footer' }, [
-              composerLeftGroupEl,
-              composerRightGroupEl,
-            ]),
-          ]),
-        ]
+        [h('div', { className: 'preview-composer-card' }, [composerFooterEl])]
       );
 
       hostBarEl = h(
@@ -1032,14 +1030,18 @@ export const CapsuleBarWidget = defineComponent({
 
         const btnChildren = [];
         for (let k = 0; k < view.slotIndices.length; k += 1) {
-          btnChildren.push(capsuleSlots[view.slotIndices[k]].el);
+          const slotEl = capsuleSlots[view.slotIndices[k]].el;
+          patchAttr(slotEl, 'data-vis-rank', String(k + 1));
+          btnChildren.push(slotEl);
           if (k < view.slotIndices.length - 1 && view.seps[k]) {
             patchAttr(view.seps[k], 'hidden', false);
+            patchAttr(view.seps[k], 'data-sep-for-rank', String(k + 2));
             btnChildren.push(view.seps[k]);
           }
         }
         for (let k = Math.max(0, view.slotIndices.length - 1); k < view.seps.length; k += 1) {
           patchAttr(view.seps[k], 'hidden', true);
+          patchAttr(view.seps[k], 'data-sep-for-rank', '');
           btnChildren.push(view.seps[k]);
         }
         if (zoneId === primaryInactiveSlotOwner) {
@@ -1095,7 +1097,13 @@ export const CapsuleBarWidget = defineComponent({
       });
       patchClasses(capsuleBtn, { 'is-dragging-capsule': false });
       for (const slot of capsuleSlots) {
-        patchClasses(slot.el, { 'is-dragging': false, 'is-drag-sibling': false, 'is-drag-origin': false });
+        patchClasses(slot.el, {
+          'is-dragging': false,
+          'is-drag-sibling': false,
+          'is-drag-origin': false,
+          'is-drag-placeholder': false,
+          'is-placeholder-active': false,
+        });
         if (slot.el?.style) {
           slot.el.style.transition = '';
           slot.el.style.transform = '';
@@ -1106,6 +1114,17 @@ export const CapsuleBarWidget = defineComponent({
         if (sep?.style) {
           sep.style.transition = '';
           sep.style.transform = '';
+        }
+      }
+      for (const view of zoneViews.values()) {
+        patchClasses(view.el, { 'is-drop-active': false, 'is-drag-source-zone': false });
+        patchClasses(view.capsuleBtn, { 'is-dragging-capsule': false });
+        for (const sep of view.seps) {
+          patchClasses(sep, { 'is-drag-sep': false });
+          if (sep?.style) {
+            sep.style.transition = '';
+            sep.style.transform = '';
+          }
         }
       }
     }
@@ -1140,12 +1159,12 @@ export const CapsuleBarWidget = defineComponent({
 
     function teardownActiveDrag({ revert = false, flushPending = true } = {}) {
       if (!activeDrag) return;
-      const { startKeys, getWorkingKeys, session, isZoneSession } = activeDrag;
+      const { startKeys, getWorkingKeys, session } = activeDrag;
       const moved = session.isMoved();
       activeDrag = null;
       session.cancel(true);
       resetDragVisuals();
-      if (!isZoneSession && revert && moved && !areSlotListsEqual(startKeys, getWorkingKeys())) {
+      if (revert && moved && !areSlotListsEqual(startKeys, getWorkingKeys())) {
         props?.onPreviewSlots?.([...startKeys]);
       }
       if (flushPending && pendingUpdatePayload) {
@@ -1155,6 +1174,50 @@ export const CapsuleBarWidget = defineComponent({
       }
     }
 
+    function triggerZoneDropSettle(ghostCenter, itemKind, itemKey, targetZoneId) {
+      if (!ghostCenter) return;
+      let landedEls = [];
+      if (itemKind === 'slot') {
+        const landedIdx = currentSlotKeys.indexOf(itemKey);
+        const slotEl = landedIdx >= 0 ? capsuleSlots[landedIdx]?.el : null;
+        if (slotEl && !slotEl.hasAttribute?.('hidden')) {
+          landedEls = [slotEl];
+        }
+      } else if (itemKind === 'multi') {
+        if (!multiBtn.hasAttribute?.('hidden')) {
+          landedEls = [multiBtn];
+        }
+      } else if (itemKind === 'group') {
+        const view = zoneViews.get(targetZoneId);
+        if (currentShowMulti && currentZonesByKey.multi === targetZoneId && !multiBtn.hasAttribute?.('hidden')) {
+          landedEls.push(multiBtn);
+        }
+        if (view && view.slotIndices.length > 0 && !view.capsuleBtn.hasAttribute?.('hidden')) {
+          landedEls.push(view.capsuleBtn);
+        }
+      }
+      if (landedEls.length === 0) return;
+
+      let minL = Infinity;
+      let minT = Infinity;
+      let maxR = -Infinity;
+      let maxB = -Infinity;
+      for (const el of landedEls) {
+        const r = el?.getBoundingClientRect?.();
+        if (!r || !(r.width > 0 && r.height > 0)) continue;
+        if (r.left < minL) minL = r.left;
+        if (r.top < minT) minT = r.top;
+        if (r.right > maxR) maxR = r.right;
+        if (r.bottom > maxB) maxB = r.bottom;
+      }
+      if (!Number.isFinite(minL) || !Number.isFinite(maxR)) return;
+      const finalCenterX = (minL + maxR) * 0.5;
+      const finalCenterY = (minT + maxB) * 0.5;
+      const residualX = Math.max(-88, Math.min(88, ghostCenter.x - finalCenterX));
+      const residualY = Math.max(-14, Math.min(14, ghostCenter.y - finalCenterY));
+      settleAnimator.trigger(landedEls.length === 1 ? landedEls[0] : landedEls, residualX, residualY);
+    }
+
     function startCrossZoneDrag(e, { itemKind, slotIdx = -1, itemKey = '', sourceZoneId = 'topbar', originEl, originEls = null, excludeSlotEl = null, ghostLabelText = '' }) {
       if (!hasZoneDragCallback || (e && e.button != null && e.button !== 0)) return;
       e?.preventDefault?.();
@@ -1162,16 +1225,32 @@ export const CapsuleBarWidget = defineComponent({
       if (activeDrag) teardownActiveDrag({ revert: false, flushPending: true });
       settleAnimator.clear();
 
+      const startKeys = [...currentSlotKeys];
+      let workingSlotKeys = [...startKeys];
       const fallbackZone = currentMountMode === 'composer' ? 'composer_right_start' : 'topbar';
       const session = startCapsuleZoneDrag(e, {
         hostBarEl,
         topbarRowEl,
         composerRowEl,
+        topbarScrollEl: topbarChromeEl,
+        composerScrollEl: composerFooterEl,
         zoneElementsById,
         getZoneSlotEls: (zoneId) => {
           const view = zoneViews.get(zoneId);
           return view ? view.slotIndices.map((idx) => capsuleSlots[idx].el) : [];
         },
+        getZoneLayout: (zoneId) => {
+          const view = zoneViews.get(zoneId);
+          if (!view) return { containerEl: null, slotEls: [], sepEls: [] };
+          const slotEls = view.slotIndices.map((idx) => capsuleSlots[idx].el);
+          const sepCount = Math.max(0, slotEls.length - 1);
+          return {
+            containerEl: view.capsuleBtn,
+            slotEls,
+            sepEls: view.seps.slice(0, sepCount),
+          };
+        },
+        itemKind,
         originEl,
         originEls,
         excludeSlotEl,
@@ -1179,6 +1258,26 @@ export const CapsuleBarWidget = defineComponent({
         initialZoneId: sourceZoneId,
         onDragStart: () => {
           props?.onDragStart?.();
+        },
+        onTargetChange: (nextTarget) => {
+          if (itemKind !== 'slot') return;
+          const preview = computeNextZoneLayout({
+            itemKind,
+            itemKey,
+            sourceZoneId,
+            targetZoneId: nextTarget.zoneId,
+            insertIndexInZone: nextTarget.insertIndex,
+            currentSlots: startKeys,
+            currentZonesByKey,
+            currentMountMode,
+            currentPersistedZones,
+            includeMulti: currentShowMulti,
+            fallbackZone,
+          });
+          if (!areSlotListsEqual(workingSlotKeys, preview.topbarCapsuleSlots)) {
+            workingSlotKeys = [...preview.topbarCapsuleSlots];
+            props?.onPreviewSlots?.([...workingSlotKeys]);
+          }
         },
         onTap: () => {
           clickSuppressor.arm();
@@ -1200,7 +1299,7 @@ export const CapsuleBarWidget = defineComponent({
             sourceZoneId,
             targetZoneId: target.zoneId,
             insertIndexInZone: target.insertIndex,
-            currentSlots: currentSlotKeys,
+            currentSlots: startKeys,
             currentZonesByKey,
             currentMountMode,
             currentPersistedZones,
@@ -1232,13 +1331,14 @@ export const CapsuleBarWidget = defineComponent({
               enableWindowOverlay: result.enableWindowOverlay,
             });
           }
+          triggerZoneDropSettle(target.ghostCenter, itemKind, itemKey, target.zoneId);
         },
       });
 
       activeDrag = {
         isZoneSession: true,
-        startKeys: [...currentSlotKeys],
-        getWorkingKeys: () => currentSlotKeys,
+        startKeys,
+        getWorkingKeys: () => workingSlotKeys,
         session,
       };
     }
