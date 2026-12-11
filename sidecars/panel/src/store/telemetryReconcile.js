@@ -1069,6 +1069,8 @@ export function isEquivalentTelemetry(prev, next) {
       (pr?.swarmCount || 0) !== (nr?.swarmCount || 0) ||
       pr?.runningSubagentCount !== nr?.runningSubagentCount ||
       (pr?.runningSwarmCount || 0) !== (nr?.runningSwarmCount || 0) ||
+      pr?.latestTokPerSec !== nr?.latestTokPerSec ||
+      pr?.contextUsedPct !== nr?.contextUsedPct ||
       pr?.mainActivity?.signature !== nr?.mainActivity?.signature ||
       pr?.mainActivity?.startedAtMs !== nr?.mainActivity?.startedAtMs ||
       getTaskStepsSignature(pr?.mainActivity?.taskSteps) !==
@@ -1087,6 +1089,7 @@ export function isEquivalentTelemetry(prev, next) {
         pSubs[j]?.role !== nSubs[j]?.role ||
         pSubs[j]?.isRunning !== nSubs[j]?.isRunning ||
         pSubs[j]?.stepCount !== nSubs[j]?.stepCount ||
+        pSubs[j]?.contextUsedPct !== nSubs[j]?.contextUsedPct ||
         pSubs[j]?.liveActivity?.signature !== nSubs[j]?.liveActivity?.signature ||
         pSubs[j]?.liveActivity?.startedAtMs !== nSubs[j]?.liveActivity?.startedAtMs ||
         getTaskStepsSignature(pSubs[j]?.liveActivity?.taskSteps) !==

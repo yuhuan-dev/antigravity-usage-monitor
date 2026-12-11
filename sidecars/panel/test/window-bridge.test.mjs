@@ -7576,7 +7576,78 @@ test('Hover HUD (.wm-hover-tip) auto-dismiss regression: outside mousedown, Esca
     settings: { ...mockSettings },
     quotas: { pools: [] },
     conversations: [],
-    runningConversations: [],
+    runningConversations: [
+      {
+        cascadeId: rootUuid,
+        title: 'Hover Dismiss',
+        isCurrentSelected: true,
+        isMainRunning: true,
+        isRunning: true,
+        stepCount: 4,
+        totalStepCount: 21,
+        latestTokPerSec: 26.0,
+        contextUsedPct: 55.2,
+        subagentCount: 2,
+        runningSubagentCount: 1,
+        mainActivity: {
+          phase: 'tool',
+          actionKey: 'run_command',
+          label: '执行命令',
+          detail: 'Run full verification chain',
+          stepProgress: '4/4',
+          startedAtMs: 1700000000000,
+          signature: 'cmd:4',
+        },
+        subagents: [
+          {
+            cascadeId: `${rootUuid}-sub-1`,
+            index: 1,
+            agentKind: 'subagent',
+            agentOrdinal: 1,
+            badgeText: '子1',
+            shortLabel: '子代理 #1',
+            role: 'Reference Site Visual',
+            customRole: 'Reference Site Visual',
+            isRunning: false,
+            stepCount: 14,
+            contextUsedPct: 48.1,
+            lastModifiedMs: 1700000005000,
+            liveActivity: {
+              phase: 'done',
+              actionKey: 'done',
+              label: '已完成',
+              detail: '',
+              stepProgress: '',
+              startedAtMs: 1700000005000,
+              signature: 'done:14',
+            },
+          },
+          {
+            cascadeId: `${rootUuid}-sub-2`,
+            index: 2,
+            agentKind: 'subagent',
+            agentOrdinal: 2,
+            badgeText: '子2',
+            shortLabel: '子代理 #2',
+            role: 'Backend Verifier',
+            customRole: 'Backend Verifier',
+            isRunning: true,
+            stepCount: 3,
+            contextUsedPct: 62.5,
+            lastModifiedMs: 1700000008000,
+            liveActivity: {
+              phase: 'thinking',
+              actionKey: 'thinking',
+              label: '推理中',
+              detail: '',
+              stepProgress: '',
+              startedAtMs: 1700000008000,
+              signature: 'think:3',
+            },
+          },
+        ],
+      },
+    ],
     activeConversation: {
       cascadeId: rootUuid,
       title: 'Hover Dismiss',
@@ -7690,6 +7761,11 @@ test('Hover HUD (.wm-hover-tip) auto-dismiss regression: outside mousedown, Esca
 
     multiBtn.dispatchEvent({ type: 'mouseenter', clientX: 930, clientY: 18 });
     assert.equal(ov.isMultiHoverOpen(), true, 'Unpinned multi-session panel opens on hover');
+    mockDocument.dispatchEvent({ type: 'mousedown', target: body, composedPath: () => [body] });
+    assert.equal(ov.isMultiOpen(), false, 'Outside mousedown closes unpinned multi-session panel');
+
+    multiBtn.dispatchEvent({ type: 'mouseenter', clientX: 930, clientY: 18 });
+    assert.equal(ov.isMultiHoverOpen(), true, 'Unpinned multi-session panel re-opens on hover');
     mockDocument.dispatchEvent({ type: 'mouseleave', relatedTarget: null });
     assert.equal(ov.isMultiOpen(), false, 'Viewport mouseleave closes unpinned multi-session panel');
 
@@ -7697,6 +7773,35 @@ test('Hover HUD (.wm-hover-tip) auto-dismiss regression: outside mousedown, Esca
     assert.equal(ov.isMultiPinnedOpen(), true, 'Multi-session panel pinned by click');
     mockDocument.dispatchEvent({ type: 'mouseleave', relatedTarget: null });
     assert.equal(ov.isMultiPinnedOpen(), true, 'Viewport mouseleave keeps pinned multi-session panel open');
+    mockDocument.dispatchEvent({ type: 'mousedown', target: body, composedPath: () => [body] });
+    assert.equal(ov.isMultiPinnedOpen(), true, 'Outside mousedown keeps pinned multi-session panel locked open');
+    mockDocument.dispatchEvent({ type: 'keydown', key: 'Escape', target: body, composedPath: () => [body] });
+    assert.equal(ov.isMultiPinnedOpen(), true, 'Host editor Escape keeps pinned multi-session panel locked open');
+
+    const portalHost = mockDocument.getElementById('ag-usage-monitor-portal');
+    const multiPanelEl = portalHost.shadowRoot.querySelector('.wm-multi-panel');
+    const mainRingFill = multiPanelEl.querySelector('.live-task-main-row .live-ctx-ring-fill');
+    assert.ok(mainRingFill && !mainRingFill.classList.contains('is-empty'), 'Main row renders left-column context ring');
+    const subRows = Array.from(multiPanelEl.querySelectorAll('.live-sub-row'));
+    assert.equal(subRows.length, 2, 'Running and completed subagents render in multi-session panel');
+    const doneSubRow = subRows.find((r) => r.classList.contains('is-done'));
+    assert.ok(doneSubRow, 'Completed subagent row is present');
+    const doneSubRingFill = doneSubRow.querySelector('.live-ctx-ring-fill');
+    assert.ok(doneSubRingFill && !doneSubRingFill.classList.contains('is-empty'), 'Subagent row renders left-column context ring');
+    assert.equal(
+      doneSubRow.querySelector('.live-sub-summary').textContent.trim(),
+      'Done',
+      'Completed subagent status does not duplicate step count in middle summary'
+    );
+    assert.equal(
+      doneSubRow.querySelector('.live-sub-elapsed').textContent.trim(),
+      '14 steps',
+      'Completed subagent step count is shown only once at the trailing end'
+    );
+
+    const pinBadgeBtn = multiPanelEl.querySelector('.wm-pin-badge');
+    pinBadgeBtn.dispatchEvent({ type: 'click', stopPropagation() {} });
+    assert.equal(ov.isMultiOpen(), false, 'Clicking pinned badge unlocks and closes multi-session panel');
   } finally {
     ov?.dispose?.();
   }
