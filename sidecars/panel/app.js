@@ -30480,11 +30480,13 @@ typeof optionsOrContext.isValid === 'function' &&
 typeof optionsOrContext.onPage !== 'function' &&
 optionsOrContext.context === undefined &&
 optionsOrContext.includePreview === undefined &&
+optionsOrContext.force === undefined &&
 optionsOrContext.isCurrent === undefined;
 const opts = isDirectContext ?{context: optionsOrContext} :(optionsOrContext ||{});
 const context = opts.context || captureEndpointContext();
 const onPage = typeof opts.onPage === 'function' ? opts.onPage : null;
 const includePreview = opts.includePreview !== false;
+const force = opts.force === true;
 const isCurrent =()=>
 (typeof opts.isCurrent === 'function' ? Boolean(opts.isCurrent()): true)&&
 (!context || context.isValid());
@@ -30495,7 +30497,17 @@ let scanId;
 let index = 0;
 let complete = false;
 const read =(extra)=>
-requestLocalSessionsPage({stream: true,scanId,index,includePreview,...extra},context);
+requestLocalSessionsPage(
+{
+stream: true,
+scanId,
+index,
+includePreview,
+...(force && !scanId ?{force: true} :{}),
+...extra,
+},
+context
+);
 try{
 while(isCurrent()){
 const page = await read();
@@ -57361,8 +57373,9 @@ ui.rebuildTopMoreMenu();
 }
 }
 }
-async function reload(){
+async function reload(options = undefined){
 if(disposed)return;
+const force = options?.force !== false;
 const seq = ++reloadSeq;
 const context = captureEndpointContext(()=> !disposed && seq === reloadSeq);
 clearTimeout(previewTimer);
@@ -57380,27 +57393,76 @@ try{
 const previewClients = new Set();
 const previewRows =[];
 const byClient ={};
+const previewMigClientsById = new Map();
+const previewMigSessionsByClient ={};
+const previewMigDesktopProjects =[];
+let previewMigSqliteSupported = true;
 const showPreview = !state.loadedOnce;
 let lastPaint = -Infinity;
+const buildPreviewMigrationCatalog =()=>{
+if(previewMigClientsById.size === 0)return null;
+const clients = Array.from(previewMigClientsById.values());
+const detected = clients.filter((c)=> c?.exists);
+const hasAnyTarget = detected.some((c)=> c?.canBeTarget);
+const sessionsByClient ={};
+for(const client of clients){
+sessionsByClient[client.id]=[...(previewMigSessionsByClient[client.id]||[])];
+}
+return{
+available: Boolean(previewMigSqliteSupported && detected.length >= 2 && hasAnyTarget),
+sqliteSupported: previewMigSqliteSupported,
+partial: true,
+clients,
+sessionsByClient,
+desktopProjects:[...previewMigDesktopProjects],
+};
+};
 const res = await resolveApi().loadList({
 context,
 includePreview: showPreview,
+force,
 isCurrent:()=> context.isValid(),
 onPage(page){
-if(!context.isValid()|| !showPreview || !Array.isArray(page?.sessions)|| !page.sessions.length){
+if(!context.isValid()|| !showPreview || !page){
 return;
 }
 if(page.preview)previewClients.add(page.clientId);
 if(!page.preview && previewClients.has(page.clientId))return;
+let hasVisualUpdate = false;
+if(page.migClient && page.clientId){
+previewMigClientsById.set(page.clientId,page.migClient);
+if(typeof page.migSqliteSupported === 'boolean'){
+previewMigSqliteSupported = page.migSqliteSupported;
+}
+hasVisualUpdate = true;
+}
+if(page.clientId && Array.isArray(page.moves)&& page.moves.length > 0){
+(previewMigSessionsByClient[page.clientId]??=[]).push(...page.moves);
+hasVisualUpdate = true;
+}
+if(Array.isArray(page.projects)&& page.projects.length > 0){
+previewMigDesktopProjects.push(...page.projects);
+hasVisualUpdate = true;
+}
+if(Array.isArray(page.sessions)&& page.sessions.length > 0){
 previewRows.push(...page.sessions);
-state.partial = true;
 byClient[page.clientId]=(byClient[page.clientId]|| 0)+ page.sessions.length;
 state.catalog ={sessions: previewRows,counts:{total: previewRows.length,byClient}};
+hasVisualUpdate = true;
+}
+if(!hasVisualUpdate)return;
+state.partial = true;
 const now = Date.now();
 const paint =()=>{
 previewTimer = null;
 if(!context.isValid()|| !state.partial)return;
+if(previewRows.length > 0){
 ui.refreshPreview?.();
+}
+const previewMig = buildPreviewMigrationCatalog();
+if(previewMig){
+getProps()?.onCatalogPreview?.(previewMig);
+}
 lastPaint = Date.now();
 };
 if(now - lastPaint >= 70){
@@ -57446,7 +57508,7 @@ ui.renderList();
 state.loadError = err?.message || 'scan_failed';
 state.resultBanner ={ok: false,text: state.loadError};
 ui.renderResultBanner();
-getProps()?.onCatalogError?.(state.loadError);
+getProps()?.onCatalogError?.(state.loadError,err);
 } finally{
 if(inFlightReloadPromise === run){
 inFlightReloadPromise = null;
@@ -57466,7 +57528,7 @@ return run;
 async function ensureLoaded(){
 if(disposed || state.loadedOnce)return;
 if(inFlightReloadPromise)return inFlightReloadPromise;
-await reload();
+await reload({force: false});
 }
 function markStale(){
 operationEpoch += 1;
@@ -58580,6 +58642,7 @@ typeof props?.runMigrate === 'function' ? props.runMigrate : executeSessionMigra
 let catalog = null;
 let hasLoadedOnce = false;
 let isLoading = false;
+let isPartial = false;
 let isMigrating = false;
 let destroyed = false;
 let migrationEpoch = 0;
@@ -58906,7 +58969,7 @@ return;
 }
 ensureBodyMounted();
 syncModeControls();
-patchAttr(refreshBtn,'disabled',isLoading || isMigrating);
+patchAttr(refreshBtn,'disabled',isLoading || isPartial || isMigrating);
 const detected = getDetectedClients();
 const sourceOptions = detected
 .filter((c)=> getTargetClientsFor(c.id).length > 0)
@@ -59031,7 +59094,9 @@ lastAnchorId = item.cascadeId;
 renderSessionList();
 };
 const metaParts =[t('settings.oth.migStepsUnit',{count: item.stepCount})];
-if(item.sizeTruncated || Number(item.sizeBytes || 0)> 0){
+if(item.sizePending){
+metaParts.push('…');
+} else if(item.sizeTruncated || Number(item.sizeBytes || 0)> 0){
 metaParts.push((item.sizeTruncated ? '≥ ' : '')+ formatCompactBytes(item.sizeBytes));
 }
 const age = smigFormatAge(item.lastModifiedMs);
@@ -59189,17 +59254,21 @@ resultBoxEl.appendChild(cmdWrap);
 }
 }
 let catalogLoadSeq = 0;
-function applyCatalog(nextCatalog){
+function applyCatalog(nextCatalog,options = undefined){
 if(destroyed)return;
+const partial = Boolean(options?.partial);
+if(!partial){
 catalogLoadSeq += 1;
 hasLoadedOnce = true;
 isLoading = false;
-if(refreshBtn)patchAttr(refreshBtn,'disabled',false);
+}
+isPartial = partial;
+if(refreshBtn)patchAttr(refreshBtn,'disabled',isLoading || isPartial || isMigrating);
 if(nextCatalog && typeof nextCatalog === 'object'){
 catalog = nextCatalog;
 ensureValidSelectionDefaults();
 syncControlsAndList();
-} else{
+} else if(!partial){
 catalog = null;
 patchAttr(rootEl,'hidden',true);
 props?.onStateChange?.({status: 'unavailable'});
@@ -59256,9 +59325,11 @@ function reportError(errMsg){
 if(destroyed)return;
 catalogLoadSeq += 1;
 isLoading = false;
+isPartial = false;
 if(refreshBtn)patchAttr(refreshBtn,'disabled',false);
 const reason = String(errMsg || 'scan_failed');
-if(!catalog){
+if(!catalog || catalog.partial){
+catalog = null;
 patchAttr(rootEl,'hidden',true);
 props?.onStateChange?.({status: 'error',error: reason});
 } else{
@@ -59271,6 +59342,7 @@ migrationEpoch += 1;
 isMigrating = false;
 catalogLoadSeq += 1;
 isLoading = false;
+isPartial = false;
 hasLoadedOnce = false;
 catalog = null;
 selectedIds.clear();
@@ -65757,6 +65829,7 @@ setup({getProps,onCleanup}){
 let activeMode = 'manage';
 let migrationStatus = 'loading';
 let migrationError = '';
+let sharedLoadOutcome = 'idle';
 
 const thirdNavBtnMap = new Map();
 const thirdNavBtns = SESSIONS_THIRD_TABS.map((item)=>{
@@ -65864,14 +65937,31 @@ syncEmptyFallback();
 getProps()?.onLayoutChange?.();
 },
 });
+function isLegacyListEndpointMissing(err){
+const status = Number(err?.httpStatus || err?.status || 0);
+return status === 404 || status === 405 || status === 501;
+}
+function shouldFallbackToLegacyMigrationCatalog(){
+return(
+sharedLoadOutcome === 'missing_migration_catalog' ||
+sharedLoadOutcome === 'legacy_endpoint_missing'
+);
+}
 const sessionManagerCard = SessionManagerCard({
 onLayoutChange:()=>{
 getProps()?.onLayoutChange?.();
 },
+onCatalogPreview:(previewMigrationCatalog)=>{
+if(previewMigrationCatalog?.available){
+sessionMigrationCard.refs.applyCatalog(previewMigrationCatalog,{partial: true});
+}
+},
 onCatalogLoaded:(res)=>{
 if(res?.migrationCatalog && typeof res.migrationCatalog === 'object'){
+sharedLoadOutcome = 'loaded';
 sessionMigrationCard.refs.applyCatalog(res.migrationCatalog);
 } else if(res?.error === 'unsupported_remote'){
+sharedLoadOutcome = 'loaded';
 sessionMigrationCard.refs.applyCatalog({
 available: false,
 sqliteSupported: false,
@@ -65880,28 +65970,40 @@ sessionsByClient:{},
 desktopProjects:[],
 error: 'unsupported_remote',
 });
+} else{
+sharedLoadOutcome = 'missing_migration_catalog';
 }
 },
-onCatalogError:(errMsg)=>{
+onCatalogError:(errMsg,err)=>{
+sharedLoadOutcome = isLegacyListEndpointMissing(err)? 'legacy_endpoint_missing' : 'error';
 sessionMigrationCard.refs.reportError?.(errMsg);
 },
 });
 async function ensureSharedLoaded(){
-if(!sessionManagerCard.refs.isLoaded()){
+if(!sessionManagerCard.refs.isLoaded()&& sharedLoadOutcome !== 'error'){
 await sessionManagerCard.refs.ensureLoaded();
 }
-if(activeMode === 'migrate' && !sessionMigrationCard.refs.hasCatalog()){
+if(
+activeMode === 'migrate' &&
+!sessionMigrationCard.refs.hasCatalog()&&
+shouldFallbackToLegacyMigrationCatalog()
+){
 await sessionMigrationCard.refs.ensureLoaded();
 }
 }
 async function reloadSharedCatalog(){
+sharedLoadOutcome = 'idle';
 if(migrationStatus === 'error'){
 migrationStatus = 'loading';
 migrationError = '';
 syncEmptyFallback();
 }
-await sessionManagerCard.refs.reload();
-if(activeMode === 'migrate' && !sessionMigrationCard.refs.hasCatalog()){
+await sessionManagerCard.refs.reload({force: true});
+if(
+activeMode === 'migrate' &&
+!sessionMigrationCard.refs.hasCatalog()&&
+shouldFallbackToLegacyMigrationCatalog()
+){
 await sessionMigrationCard.refs.reload(false);
 }
 }
@@ -65970,6 +66072,7 @@ reload: reloadSharedCatalog,
 markStale:()=>{
 migrationStatus = 'loading';
 migrationError = '';
+sharedLoadOutcome = 'idle';
 syncEmptyFallback();
 sessionManagerCard.refs.markStale?.();
 sessionMigrationCard.refs.markStale?.();
