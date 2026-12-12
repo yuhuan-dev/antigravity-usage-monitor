@@ -1064,6 +1064,8 @@ export const I18N_MESSAGES_DE_DE = Object.freeze({
   "settings.oth.remoteSshDesc": "IDE-Remote-SSH-Fenster automatisch erkennen",
   "settings.oth.detectExternalQuotaLabel": "Fremd-Kontingentverbrauch erkennen",
   "settings.oth.detectExternalQuotaDesc": "Erkennt Kontingentverbrauch anderer Geräte oder geteilter Pools desselben Kontos und markiert ihn in der Kontingentleiste",
+  "settings.oth.quotaConcurrencyOnlyLabel": "Lite-Modus (Nur Kontingent & Live-Tasks)",
+  "settings.oth.quotaConcurrencyOnlyDesc": "Überspringt Verlauf-Scans, SQLite-Ledger-Zugriffe und Sicherheitsmonitor-Scans und behält nur offizielle Kontingent-Pools sowie aktive parallele Sitzungen bei",
   "settings.oth.macWrapperLabel": "Verwalteter macOS-Launcher (.app)",
   "settings.oth.macWrapperDesc": "Ein verwalteter Debug-Port-Launcher ist derzeit in ~/Applications installiert und kann jederzeit entfernt werden",
   "settings.oth.macRemoveWrapperBtn": "macOS-Launcher entfernen",

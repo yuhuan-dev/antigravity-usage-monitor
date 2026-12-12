@@ -1105,6 +1105,8 @@ export const I18N_MESSAGES_RU_RU = Object.freeze({
   'settings.oth.remoteSshDesc': 'Автоматически определять окна IDE Remote-SSH',
   'settings.oth.detectExternalQuotaLabel': 'Отслеживать внешний расход квоты',
   'settings.oth.detectExternalQuotaDesc': 'Определять расход квоты с других устройств или из общих пулов того же аккаунта и отмечать его на шкале доступной квоты',
+  'settings.oth.quotaConcurrencyOnlyLabel': 'Облегчённый режим (только квоты и активные задачи)',
+  'settings.oth.quotaConcurrencyOnlyDesc': 'Пропускает сканирование траекторий, чтение/запись SQLite-журнала и аудит безопасности, оставляя только официальные пулы квот и активные сессии для снижения нагрузки на CPU и память',
   'settings.oth.macWrapperLabel': 'Управляемый лаунчер macOS (.app)',
   'settings.oth.macWrapperDesc': 'В ~/Applications установлен управляемый лаунчер с портом отладки; его можно удалить в любой момент',
   'settings.oth.macRemoveWrapperBtn': 'Удалить лаунчер macOS',

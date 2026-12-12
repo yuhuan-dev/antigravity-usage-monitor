@@ -1064,6 +1064,8 @@ export const I18N_MESSAGES_KO_KR = Object.freeze({
   "settings.oth.remoteSshDesc": "IDE Remote-SSH 창을 자동 감지",
   "settings.oth.detectExternalQuotaLabel": "비자체 할당량 사용 감지",
   "settings.oth.detectExternalQuotaDesc": "동일 계정의 다른 기기나 공유 풀에서 발생한 외부 소비를 감지해 사용 가능 할당량 막대에 표시합니다",
+  "settings.oth.quotaConcurrencyOnlyLabel": "라이트 모드 (할당량 및 실시간 동시 작업만)",
+  "settings.oth.quotaConcurrencyOnlyDesc": "대화 궤적 스캔, SQLite 원장 읽기/쓰기 및 안전 감사 스캔을 건너뛰고 공식 할당량 풀과 실시간 동시 세션만 유지해 대량 기록 환경에서 CPU 및 메모리 사용량을 줄입니다",
   "settings.oth.macWrapperLabel": "macOS 관리형 런처 (.app)",
   "settings.oth.macWrapperDesc": "현재 ~/Applications에 디버그 포트 관리형 런처가 설치되어 있으며 언제든 제거할 수 있습니다",
   "settings.oth.macRemoveWrapperBtn": "macOS 런처 제거",

@@ -72,6 +72,7 @@ export function aggregateMultiWindowUsage({
   quotaPoolsMap = null,
   modelInputs = null,
   endpoint = null,
+  skipLedger = false,
 }) {
   const isRemote = Boolean(endpoint && endpoint.isRemote);
   const endpointKey = isRemote ? String(endpoint.id || 'remote') : 'local';
@@ -165,7 +166,7 @@ export function aggregateMultiWindowUsage({
   }));
 
   const perSourceStats = new Map();
-  const allEntriesToAggregate = collectUsageEntriesToAggregate(familySet, endpoint);
+  const allEntriesToAggregate = skipLedger ? [] : collectUsageEntriesToAggregate(familySet, endpoint);
   const familySig = buildFamilySig(familySet);
 
   const timeZone = modelInputs ? resolveCachedLocalTimeZone() : '';

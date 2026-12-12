@@ -1064,6 +1064,8 @@ export const I18N_MESSAGES_JA_JP = Object.freeze({
   "settings.oth.remoteSshDesc": "IDE Remote-SSH ウィンドウを自動検出します",
   "settings.oth.detectExternalQuotaLabel": "非自用クォータ消費を検出",
   "settings.oth.detectExternalQuotaDesc": "同一アカウントの別端末や共有プールによる非ローカル消費を検出し、利用可能クォータバーに表示します",
+  "settings.oth.quotaConcurrencyOnlyLabel": "ライトモード（クォータと同時実行のみ）",
+  "settings.oth.quotaConcurrencyOnlyDesc": "会話トレースのスキャン、SQLite 台帳の読み書き、安全監査スキャンをスキップし、公式クォータと同時実行タスクのみを表示して大量履歴時の CPU・メモリ負荷を抑えます",
   "settings.oth.macWrapperLabel": "管理下の macOS ランチャー (.app)",
   "settings.oth.macWrapperDesc": "~/Applications にデバッグポート付きランチャーが作成済みです。いつでも削除できます",
   "settings.oth.macRemoveWrapperBtn": "macOS ランチャーを削除",

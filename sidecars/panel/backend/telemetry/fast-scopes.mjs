@@ -26,6 +26,180 @@ import { summarizeSafetyMonitorForRange } from '../safety/log-format.mjs';
 const MAX_TELEMETRY_SNAPSHOT_ENDPOINTS = 8;
 const lastCompletedTelemetrySnapshotsByEndpoint = new Map();
 
+export const LITE_NOOP_CACHE_STORE = Object.freeze({
+  getCachedTrajectory: () => null,
+  getCachedTrajectoryEntryByLower: () => null,
+  getHydratedTrajectory: () => null,
+  getHydratedTrajectoryEntryByLower: () => null,
+  listCachedTrajectoryEntries: () => [],
+  hasPendingTrajectoryCacheSave: () => false,
+  ensureHotSessionCapacity: () => {},
+  setCachedTrajectory: () => {},
+  removeCachedTrajectory: () => {},
+  persistTrajectoryCacheIfNeeded: () => {},
+});
+
+/**
+ * 极简配额+并发模式：仅基于 `conversation_summaries.db` 摘要快照构建根会话与活跃子代理视图，
+ * 零 `.db` 轨迹解析、零 `GetCascadeTrajectory` RPC、零 `trajectory_store.sqlite` 读写。
+ */
+export function buildLiteSummarySessions({
+  localSummaries = null,
+  allTrajRes = null,
+  requestedConvId = '',
+} = {}) {
+  const rawList = [];
+  const byLower = new Map();
+  const STALE_RUNNING_MS = 10 * 60_000;
+  const nowMs = Date.now();
+
+  if (localSummaries?.available && localSummaries.byId instanceof Map) {
+    for (const [cidLower, row] of localSummaries.byId.entries()) {
+      if (!cidLower || !row) continue;
+      const isKilled = Boolean(row.killed);
+      const isRunning =
+        !isKilled &&
+        row.status === 'CASCADE_RUN_STATUS_RUNNING' &&
+        (Number(row.lastModifiedMs || 0) <= 0 || nowMs - Number(row.lastModifiedMs || 0) <= STALE_RUNNING_MS);
+      const isSideQuestion = Boolean(row.isSideQuestion);
+      const parentId = String(
+        row.parentConversationId || (isSideQuestion ? row.forkParentConversationId : '') || ''
+      )
+        .trim()
+        .toLowerCase();
+      const rootId = String(row.rootConversationId || '').trim().toLowerCase();
+      const rec = {
+        cascadeId: cidLower,
+        title: String(row.title || '').trim() || (isSideQuestion ? '旁路提问' : cidLower.slice(0, 8)),
+        stepCount: Number(row.stepCount || 0),
+        rawStepCount: Number(row.stepCount || 0),
+        status: isRunning ? 'CASCADE_RUN_STATUS_RUNNING' : 'IDLE',
+        killed: isKilled,
+        lastModifiedTime: row.lastModifiedTime || '',
+        lastModifiedMs: Number(row.lastModifiedMs || 0),
+        createdTimeMs: 0,
+        workspaceUri: row.workspaceUri || '',
+        isSubagent: Boolean(isSideQuestion || parentId || (rootId && rootId !== cidLower)),
+        isSideQuestion,
+        isSwarmWorker: Boolean(!isSideQuestion && parentId && row.agentName && !row.subagentSpec?.typeName),
+        parentConversationId: parentId,
+        rootConversationId: (rootId && rootId !== cidLower ? rootId : '') || parentId,
+        subagentSpec: row.subagentSpec || (row.agentName ? { role: row.agentName } : null),
+        agentScriptName: row.agentName || '',
+        subagents: [],
+      };
+      byLower.set(cidLower, rec);
+      rawList.push(rec);
+    }
+  } else if (allTrajRes?.trajectorySummaries && typeof allTrajRes.trajectorySummaries === 'object') {
+    for (const [cid, item] of Object.entries(allTrajRes.trajectorySummaries)) {
+      const cidLower = String(cid || '').trim().toLowerCase();
+      if (!cidLower || !item) continue;
+      const meta = item.trajectoryMetadata || item.metadata || {};
+      const parentId = String(meta.parentConversationId || '').trim().toLowerCase();
+      const rootId = String(meta.rootConversationId || '').trim().toLowerCase();
+      const isKilled = Boolean(item.killed);
+      const isRunning = !isKilled && item.status === 'CASCADE_RUN_STATUS_RUNNING';
+      const rec = {
+        cascadeId: cidLower,
+        title: String(item.annotations?.title || item.summary || '').trim() || cidLower.slice(0, 8),
+        stepCount: Number(item.stepCount || 0),
+        rawStepCount: Number(item.stepCount || 0),
+        status: isRunning ? 'CASCADE_RUN_STATUS_RUNNING' : 'IDLE',
+        killed: isKilled,
+        lastModifiedTime: item.lastModifiedTime || '',
+        lastModifiedMs: Date.parse(item.lastModifiedTime || '') || 0,
+        createdTimeMs: 0,
+        workspaceUri: '',
+        isSubagent: Boolean(parentId || (rootId && rootId !== cidLower)),
+        isSideQuestion: false,
+        isSwarmWorker: false,
+        parentConversationId: parentId,
+        rootConversationId: (rootId && rootId !== cidLower ? rootId : '') || parentId,
+        subagentSpec: meta.subagentSpec || null,
+        agentScriptName: meta.agentScript?.name || '',
+        subagents: [],
+      };
+      byLower.set(cidLower, rec);
+      rawList.push(rec);
+    }
+  }
+
+  const resolveTopRoot = (rec) => {
+    let cur = rec.rootConversationId || rec.parentConversationId || '';
+    const seen = new Set([rec.cascadeId]);
+    for (let hop = 0; hop < 8 && cur; hop++) {
+      if (seen.has(cur)) break;
+      seen.add(cur);
+      const parent = byLower.get(cur);
+      const next = parent ? parent.rootConversationId || parent.parentConversationId || '' : '';
+      if (!next || next === cur) return cur;
+      cur = next;
+    }
+    return cur;
+  };
+
+  const roots = [];
+  const rootMap = new Map();
+  for (const rec of rawList) {
+    if (!rec.isSubagent) {
+      rootMap.set(rec.cascadeId, rec);
+      roots.push(rec);
+    }
+  }
+  for (const rec of rawList) {
+    if (!rec.isSubagent || rec.killed || rec.status !== 'CASCADE_RUN_STATUS_RUNNING') continue;
+    const topId = resolveTopRoot(rec);
+    const parentRoot = topId ? rootMap.get(topId) : null;
+    if (parentRoot) {
+      rec.rootConversationId = topId;
+      parentRoot.subagents.push(rec);
+    } else {
+      roots.push(rec);
+    }
+  }
+
+  for (const root of roots) {
+    let maxMs = root.lastModifiedMs || 0;
+    let totalSteps = root.stepCount || 0;
+    let swarmCount = 0;
+    for (const sub of root.subagents) {
+      if ((sub.lastModifiedMs || 0) > maxMs) maxMs = sub.lastModifiedMs;
+      totalSteps += sub.stepCount || 0;
+      if (sub.isSwarmWorker) swarmCount += 1;
+    }
+    root.groupLastModifiedMs = maxMs;
+    root.totalStepCount = totalSteps;
+    root.subagentCount = root.subagents.length;
+    root.swarmCount = swarmCount;
+  }
+  roots.sort((a, b) => (b.groupLastModifiedMs || 0) - (a.groupLastModifiedMs || 0));
+
+  const reqLower = String(requestedConvId || '').trim().toLowerCase();
+  const activeConvSummary = reqLower
+    ? rootMap.get(reqLower) ||
+      roots.find((r) => r.subagents.some((s) => s.cascadeId === reqLower)) ||
+      roots[0] ||
+      null
+    : roots[0] || null;
+  return {
+    conversations: roots,
+    activeConvSummary,
+    activeCascadeId: activeConvSummary?.cascadeId || null,
+    deferredCascadeIds: null,
+  };
+}
+
+export function selectConversationsForListView(conversations, liteMode) {
+  if (!liteMode) return conversations;
+  return conversations.filter(
+    (c, i) =>
+      i < 40 ||
+      c.status === 'CASCADE_RUN_STATUS_RUNNING' ||
+      (Array.isArray(c.subagents) && c.subagents.some((s) => s.status === 'CASCADE_RUN_STATUS_RUNNING'))
+  );
+}
+
 function resolveValidFastSnapshot(endpoint = null) {
   const isRemote = Boolean(endpoint?.isRemote);
   const endpointId = isRemote ? String(endpoint.id || 'remote') : LOCAL_ENDPOINT_ID;
@@ -45,7 +219,8 @@ function resolveValidFastSnapshot(endpoint = null) {
   if (
     latestSettings.weeklyLimitMode !== snap.weeklyLimitMode ||
     latestSettings.weeklyTokenBudget !== snap.weeklyTokenBudget ||
-    latestSettings.weeklyCostBudget !== snap.weeklyCostBudget
+    latestSettings.weeklyCostBudget !== snap.weeklyCostBudget ||
+    (latestSettings.quotaConcurrencyOnly === true) !== Boolean(snap.liteMode)
   ) {
     return null;
   }
@@ -90,9 +265,9 @@ function entryNeedsLazyTelemetryUpgrade(entry) {
 export function tryBuildFastConversationPayload(requestedConvId, filterOpts = {}) {
   const endpoint = filterOpts?.endpoint && filterOpts.endpoint.isRemote ? filterOpts.endpoint : null;
   const endpointId = endpoint ? String(endpoint.id || 'remote') : LOCAL_ENDPOINT_ID;
-  const cacheStore = getEndpointCacheStore(endpoint);
   const snap = resolveValidFastSnapshot(endpoint);
-  if (!snap || !Array.isArray(snap.sessions?.conversations)) return null;
+  if (!snap || snap.liteMode || !Array.isArray(snap.sessions?.conversations)) return null;
+  const cacheStore = getEndpointCacheStore(endpoint);
 
   const convList = snap.sessions.conversations;
   const reqLower = String(requestedConvId || '').trim().toLowerCase();

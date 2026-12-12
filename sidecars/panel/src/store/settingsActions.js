@@ -85,6 +85,7 @@ const TELEMETRY_RECOMPUTE_SETTING_KEYS = new Set([
   'autoConfigureLaunch',
   'enableRemoteSshTelemetry',
   'detectExternalQuotaUsage',
+  'quotaConcurrencyOnly',
   'showStepSafetyReview',
   'developerModeEnabled',
   'riskyFeaturesEnabled',
@@ -602,6 +603,9 @@ export async function saveSettingsPatch(patch, { debounceMs = 0, immediate = fal
   }
   if (Object.prototype.hasOwnProperty.call(safePatch, 'detectExternalQuotaUsage')) {
     safePatch.detectExternalQuotaUsage = Boolean(safePatch.detectExternalQuotaUsage);
+  }
+  if (Object.prototype.hasOwnProperty.call(safePatch, 'quotaConcurrencyOnly')) {
+    safePatch.quotaConcurrencyOnly = Boolean(safePatch.quotaConcurrencyOnly);
   }
   if (Object.prototype.hasOwnProperty.call(safePatch, 'windowMountMode')) {
     const normMount = normalizeWindowMountMode(

@@ -1105,6 +1105,8 @@ export const I18N_MESSAGES_IT_IT = Object.freeze({
   'settings.oth.remoteSshDesc': 'Rileva automaticamente le finestre IDE Remote-SSH',
   'settings.oth.detectExternalQuotaLabel': 'Rileva uso quota esterno',
   'settings.oth.detectExternalQuotaDesc': 'Rileva consumi quota da altri dispositivi o pool condivisi sullo stesso account e li evidenzia nella barra quote',
+  'settings.oth.quotaConcurrencyOnlyLabel': 'Modalità leggera (solo quote e attività live)',
+  'settings.oth.quotaConcurrencyOnlyDesc': 'Salta la scansione delle traiettorie, la lettura/scrittura del registro SQLite e i controlli di sicurezza, mantenendo solo i pool di quota ufficiali e le sessioni simultanee attive',
   'settings.oth.macWrapperLabel': 'Launcher macOS gestito (.app)',
   'settings.oth.macWrapperDesc': 'È installato un launcher gestito con porta di debug in ~/Applications, rimovibile in qualsiasi momento',
   'settings.oth.macRemoveWrapperBtn': 'Rimuovi launcher macOS',

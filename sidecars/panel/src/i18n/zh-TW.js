@@ -1064,6 +1064,8 @@ export const I18N_MESSAGES_ZH_TW = Object.freeze({
   "settings.oth.remoteSshDesc": "自動辨識 IDE Remote-SSH 視窗",
   "settings.oth.detectExternalQuotaLabel": "偵測非自用額度",
   "settings.oth.detectExternalQuotaDesc": "偵測同帳號多裝置或共享池的非本機額度消耗，在可用額度進度條中標示",
+  "settings.oth.quotaConcurrencyOnlyLabel": "極簡模式（僅配額與並發）",
+  "settings.oth.quotaConcurrencyOnlyDesc": "跳過底層對話軌跡掃描、SQLite 帳本讀寫與安全稽核掃描，僅保留官方配額池與即時並發任務，適合大量歷史會話場景大幅降低 CPU 與記憶體佔用",
   "settings.oth.macWrapperLabel": "macOS 受管啟動器 (.app)",
   "settings.oth.macWrapperDesc": "目前已於 ~/Applications 下安裝受管偵錯連接埠啟動器，可隨時在此一鍵移除",
   "settings.oth.macRemoveWrapperBtn": "移除 macOS 啟動器",

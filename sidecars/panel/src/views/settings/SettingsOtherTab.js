@@ -69,6 +69,7 @@ export const SettingsOtherTab = defineComponent({
     let draftAutoConfigureLaunch = true;
     let draftEnableRemoteSshTelemetry = true;
     let draftDetectExternalQuotaUsage = false;
+    let draftQuotaConcurrencyOnly = false;
     let draftEnableCliUsageHook = false;
     let draftExperimentalQuotaReservation = true;
     let draftDeveloperModeEnabled = false;
@@ -242,6 +243,26 @@ export const SettingsOtherTab = defineComponent({
       },
     });
 
+    const quotaConcurrencyOnlyLabelEl = h('span', {
+      className: 'settings-action-title',
+      text: t('settings.oth.quotaConcurrencyOnlyLabel'),
+    });
+    const quotaConcurrencyOnlyDescEl = h('span', {
+      className: 'settings-action-desc',
+      text: t('settings.oth.quotaConcurrencyOnlyDesc'),
+    });
+    const quotaConcurrencyOnlyToggle = ToggleSwitch({
+      modelValue: 'off',
+      ariaLabelKey: 'settings.oth.quotaConcurrencyOnlyLabel',
+      preset: 'enable',
+      onUpdateModelValue: async (val) => {
+        const nextEnabled = val === 'on';
+        draftQuotaConcurrencyOnly = nextEnabled;
+        quotaConcurrencyOnlyToggle.setProps({ modelValue: nextEnabled ? 'on' : 'off' });
+        await savePreferencePatch({ quotaConcurrencyOnly: nextEnabled }, showHostFeedback);
+      },
+    });
+
     const promptCacheConfig = PromptCacheAlertConfig({
       onLayoutChange: () => getProps().onLayoutChange?.(),
       onSavePatch: (patch) => savePreferencePatch(patch, showHostFeedback),
@@ -383,6 +404,13 @@ export const SettingsOtherTab = defineComponent({
             detectExternalQuotaDescEl,
           ]),
           detectExternalQuotaToggle.el,
+        ]),
+        h('div', { className: 'settings-action-block' }, [
+          h('div', { className: 'settings-action-info' }, [
+            quotaConcurrencyOnlyLabelEl,
+            quotaConcurrencyOnlyDescEl,
+          ]),
+          quotaConcurrencyOnlyToggle.el,
         ]),
         promptCacheConfig.el,
         cliUsageHookRow,
@@ -1325,6 +1353,7 @@ export const SettingsOtherTab = defineComponent({
         settings.enableRemoteSshTelemetry
       );
       draftDetectExternalQuotaUsage = settings.detectExternalQuotaUsage === true;
+      draftQuotaConcurrencyOnly = settings.quotaConcurrencyOnly === true;
       draftEnableCliUsageHook = settings.enableCliUsageHook === true;
       draftExperimentalQuotaReservation = normalizeClientExperimentalQuotaReservation(
         settings.experimentalQuotaReservation
@@ -1361,6 +1390,9 @@ export const SettingsOtherTab = defineComponent({
       detectExternalQuotaToggle.setProps({
         modelValue: draftDetectExternalQuotaUsage ? 'on' : 'off',
       });
+      quotaConcurrencyOnlyToggle.setProps({
+        modelValue: draftQuotaConcurrencyOnly ? 'on' : 'off',
+      });
       cliUsageHookToggle.setProps({
         modelValue: draftEnableCliUsageHook ? 'on' : 'off',
       });
@@ -1386,6 +1418,8 @@ export const SettingsOtherTab = defineComponent({
       patchText(remoteSshDescEl, t('settings.oth.remoteSshDesc'));
       patchText(detectExternalQuotaLabelEl, t('settings.oth.detectExternalQuotaLabel'));
       patchText(detectExternalQuotaDescEl, t('settings.oth.detectExternalQuotaDesc'));
+      patchText(quotaConcurrencyOnlyLabelEl, t('settings.oth.quotaConcurrencyOnlyLabel'));
+      patchText(quotaConcurrencyOnlyDescEl, t('settings.oth.quotaConcurrencyOnlyDesc'));
       patchText(cliUsageHookLabelEl, t('settings.str.cliUsageHookToggle'));
       patchText(macWrapperLabelEl, t('settings.oth.macWrapperLabel'));
       patchText(macWrapperDescEl, t('settings.oth.macWrapperDesc'));
@@ -1398,6 +1432,9 @@ export const SettingsOtherTab = defineComponent({
       });
       detectExternalQuotaToggle.setProps({
         modelValue: draftDetectExternalQuotaUsage ? 'on' : 'off',
+      });
+      quotaConcurrencyOnlyToggle.setProps({
+        modelValue: draftQuotaConcurrencyOnly ? 'on' : 'off',
       });
       cliUsageHookToggle.setProps({
         modelValue: draftEnableCliUsageHook ? 'on' : 'off',
@@ -1454,6 +1491,7 @@ export const SettingsOtherTab = defineComponent({
       autoLaunchToggle.destroy();
       remoteSshToggle.destroy();
       detectExternalQuotaToggle.destroy();
+      quotaConcurrencyOnlyToggle.destroy();
       promptCacheConfig.destroy();
       cliUsageHookToggle.destroy();
       quotaReserveToggle.destroy();
@@ -1474,6 +1512,7 @@ export const SettingsOtherTab = defineComponent({
         autoLaunchToggle,
         remoteSshToggle,
         detectExternalQuotaToggle,
+        quotaConcurrencyOnlyToggle,
         promptCacheConfig,
         cliUsageHookRow,
         cliUsageHookToggle,

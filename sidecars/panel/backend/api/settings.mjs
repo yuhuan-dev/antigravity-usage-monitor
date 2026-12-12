@@ -211,6 +211,7 @@ export function executeSettingsAction(data) {
     updated.weeklyTokenBudget !== current.weeklyTokenBudget ||
     updated.weeklyCostBudget !== current.weeklyCostBudget ||
     (updated.detectExternalQuotaUsage === true) !== (current.detectExternalQuotaUsage === true) ||
+    (updated.quotaConcurrencyOnly === true) !== (current.quotaConcurrencyOnly === true) ||
     riskyGateChanged ||
     contextWindowScopeChanged ||
     networkProxyChanged ||

@@ -63,6 +63,7 @@ export function aggregateSelectedWindowUsage({
   precollectedEntries = null,
   endpoint = null,
   nowMs: explicitNowMs = 0,
+  skipLedger = false,
 }) {
   const isRemote = Boolean(endpoint && endpoint.isRemote);
   const endpointKey = isRemote ? String(endpoint.id || 'remote') : 'local';
@@ -102,9 +103,11 @@ export function aggregateSelectedWindowUsage({
   const normalizedQuotaAccount =
     currentAccountName === null ? null : normalizeUsageOwnerAccount(currentAccountName);
 
-  const allEntriesToAggregate = Array.isArray(precollectedEntries)
-    ? precollectedEntries
-    : collectUsageEntriesToAggregate(familySet, endpoint);
+  const allEntriesToAggregate = skipLedger
+    ? []
+    : Array.isArray(precollectedEntries)
+      ? precollectedEntries
+      : collectUsageEntriesToAggregate(familySet, endpoint);
   const familySig = buildFamilySig(familySet);
   const currentYear = new Date(nowMs).getFullYear();
   const timeZone = modelInputs ? resolveCachedLocalTimeZone() : '';
@@ -540,9 +543,10 @@ export function aggregateSessionUsageForFamily({
   quotaPoolsMap = null,
   modelInputs = null,
   endpoint = null,
+  skipLedger = false,
 }) {
   const isRemote = Boolean(endpoint && endpoint.isRemote);
-  const cacheStore = getEndpointCacheStore(endpoint);
+  const cacheStore = skipLedger ? null : getEndpointCacheStore(endpoint);
   const rawFamilyIds =
     activeFamilyCascadeIds instanceof Set
       ? Array.from(activeFamilyCascadeIds)
@@ -573,7 +577,9 @@ export function aggregateSessionUsageForFamily({
     currentAccountName === null ? null : normalizeUsageOwnerAccount(currentAccountName);
 
   const familyEntries = [];
-  if (typeof cacheStore.getCachedTrajectoryEntryByLower === 'function') {
+  if (!cacheStore) {
+    // quotaConcurrencyOnly 轻量模式：跳过轨迹账本读取
+  } else if (typeof cacheStore.getCachedTrajectoryEntryByLower === 'function') {
     for (const fidLower of familySet) {
       const hit = cacheStore.getCachedTrajectoryEntryByLower(fidLower);
       const entry = hit?.entry;
@@ -629,7 +635,9 @@ export function aggregateConsumptionPresetBundle(params) {
         ? [activeCascadeId]
         : [];
   const familySet = new Set(rawFamilyIds.map((id) => String(id || '').toLowerCase()));
-  const precollectedEntries = collectUsageEntriesToAggregate(familySet, endpoint);
+  const precollectedEntries = params?.skipLedger
+    ? []
+    : collectUsageEntriesToAggregate(familySet, endpoint);
   const bundleNowMs = Number(params?.nowMs) > 0 ? Number(params.nowMs) : Date.now();
   const ranges = {};
   let usageRevision = usageSnapshotRevisionSeq;

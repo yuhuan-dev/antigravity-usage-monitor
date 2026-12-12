@@ -478,6 +478,7 @@ export const DEFAULT_SETTINGS_SCHEMA = Object.freeze({
   autoConfigureLaunch: true,
   enableRemoteSshTelemetry: true,
   detectExternalQuotaUsage: false,
+  quotaConcurrencyOnly: false,
   promptCacheAlertEnabled: DEFAULT_PROMPT_CACHE_ALERT_ENABLED,
   promptCacheMinContextPct: DEFAULT_PROMPT_CACHE_MIN_CONTEXT_PCT,
   promptCacheWarnBeforeSec: DEFAULT_PROMPT_CACHE_WARN_BEFORE_SEC,
@@ -677,6 +678,7 @@ export function normalizeFullSettings(rawInput) {
     autoConfigureLaunch: normalizeAutoConfigureLaunch(safeRaw.autoConfigureLaunch),
     enableRemoteSshTelemetry: normalizeEnableRemoteSshTelemetry(safeRaw.enableRemoteSshTelemetry),
     detectExternalQuotaUsage: safeRaw.detectExternalQuotaUsage === true,
+    quotaConcurrencyOnly: safeRaw.quotaConcurrencyOnly === true,
     promptCacheAlertEnabled: normalizePromptCacheAlertEnabled(safeRaw.promptCacheAlertEnabled),
     promptCacheMinContextPct: normalizePromptCacheMinContextPct(
       safeRaw.promptCacheMinContextPct

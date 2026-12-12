@@ -59,6 +59,9 @@ import {
   readCliBillingProviderMode,
 } from '../upstream/rpc.mjs';
 import {
+  LITE_NOOP_CACHE_STORE,
+  buildLiteSummarySessions,
+  selectConversationsForListView,
   clearCompletedTelemetrySnapshots,
   deleteCompletedTelemetrySnapshot,
   getCompletedTelemetrySnapshot,
@@ -338,14 +341,8 @@ setLocalBackgroundRebuildHook(({ finished } = {}) => {
 });
 
 async function readTelemetrySources(
-  requestedConvId,
-  forceQuotaRefresh,
-  currentAccountName,
-  accountScope,
-  userStatus,
-  endpoint = null,
-  progressiveLocalSync = false,
-  expectedGeneration = null
+  requestedConvId, forceQuotaRefresh, currentAccountName, accountScope, userStatus,
+  endpoint = null, progressiveLocalSync = false, expectedGeneration = null, liteMode = false
 ) {
   const isRemote = Boolean(endpoint && endpoint.isRemote);
   const skipRedundantSummaryForce =
@@ -370,6 +367,9 @@ async function readTelemetrySources(
     getContextModelCatalog(endpoint),
   ]);
 
+  if (liteMode && !isRemote) {
+    return { officialQuotaInfo, contextModelCatalog, sessions: buildLiteSummarySessions({ localSummaries, allTrajRes, requestedConvId }) };
+  }
   const liveBillingChannel =
     !isRemote &&
     (officialQuotaInfo?.geminiApiKeyStatus?.active || userStatus?.isUsingLocalGeminiApiKey)
@@ -379,9 +379,7 @@ async function readTelemetrySources(
         : '';
 
   const sessions = await enumerateAndSyncConversations({
-    summariesObj: localSummaries.available
-      ? localSummaries.summariesObj
-      : allTrajRes?.trajectorySummaries || {},
+    summariesObj: localSummaries.available ? localSummaries.summariesObj : allTrajRes?.trajectorySummaries || {},
     summariesFromLocalDb: localSummaries.available,
     summariesAvailable: Boolean(localSummaries.available || allTrajRes?.trajectorySummaries),
     localSummaryIndex: localSummaries.available ? localSummaries.byId : null,
@@ -398,35 +396,14 @@ async function readTelemetrySources(
 }
 
 function getTelemetrySources(
-  requestedConvId,
-  forceQuotaRefresh,
-  currentAccountName,
-  accountScope,
-  userStatus,
-  endpoint = null,
-  progressiveLocalSync = false,
-  expectedGeneration = null
+  requestedConvId, forceQuotaRefresh, currentAccountName, accountScope, userStatus,
+  endpoint = null, progressiveLocalSync = false, expectedGeneration = null, liteMode = false
 ) {
   const endpointKey = endpoint?.isRemote ? String(endpoint.id || 'remote') : LOCAL_ENDPOINT_ID;
-  const read = () => readTelemetrySources(
-    requestedConvId,
-    forceQuotaRefresh,
-    currentAccountName,
-    accountScope,
-    userStatus,
-    endpoint,
-    progressiveLocalSync,
-    expectedGeneration
-  );
+  const read = () =>
+    readTelemetrySources(requestedConvId, forceQuotaRefresh, currentAccountName, accountScope, userStatus, endpoint, progressiveLocalSync, expectedGeneration, liteMode);
   if (forceQuotaRefresh) return read();
-  const key = JSON.stringify([
-    endpointKey,
-    requestedConvId || '',
-    accountScope,
-    Boolean(userStatus),
-    Boolean(progressiveLocalSync),
-    expectedGeneration,
-  ]);
+  const key = JSON.stringify([endpointKey, requestedConvId || '', accountScope, Boolean(userStatus), Boolean(progressiveLocalSync), expectedGeneration, Boolean(liteMode)]);
   const existing = inFlightTelemetrySources.get(key);
   if (existing) return existing;
   const pending = read().finally(() => {
@@ -453,10 +430,11 @@ export async function buildTelemetryPayloadInternal(
   const isRemote = Boolean(endpoint);
   const endpointId = isRemote ? String(endpoint.id || 'remote') : LOCAL_ENDPOINT_ID;
   const endpointLabel = isRemote ? String(endpoint.label || 'SSH') : '';
-  const cacheStore = getEndpointCacheStore(endpoint);
   const buildGeneration = isRemote ? 0 : getLocalRebuildGeneration();
 
   const settings = loadSettings();
+  const liteMode = !isRemote && settings.quotaConcurrencyOnly === true;
+  const cacheStore = liteMode ? LITE_NOOP_CACHE_STORE : getEndpointCacheStore(endpoint);
   let userStatus = await callLsRpc('GetUserStatus', {}, 5000, endpoint)
     .then((data) => data?.userStatus)
     .catch(() => null);
@@ -493,7 +471,8 @@ export async function buildTelemetryPayloadInternal(
     userStatus,
     endpoint,
     Boolean(filterOpts?.progressiveLocalSync),
-    isRemote ? null : buildGeneration
+    isRemote ? null : buildGeneration,
+    liteMode
   );
   const { conversations, activeConvSummary, activeCascadeId, deferredCascadeIds } = sessions;
 
@@ -558,12 +537,8 @@ export async function buildTelemetryPayloadInternal(
   });
 
   // 4. 识别当前活跃会话家族绑定的模型池（与 quota/pools.mjs 保持一致，将 Other 第三方模型归入 Claude & GPT）
-  const {
-    activePoolKey,
-    isExternalChannel: isActiveExternalChannel,
-    activeLive5h,
-    activeLiveWeekly,
-  } = resolveActivePoolKeyFromStep(latestFamilyStep, quotaPoolsMap);
+  const { activePoolKey, isExternalChannel: isActiveExternalChannel, activeLive5h, activeLiveWeekly } =
+    resolveActivePoolKeyFromStep(latestFamilyStep, quotaPoolsMap, liteMode ? { fallbackOrder: POOL_PRIORITY_ORDER } : undefined);
 
   // 全局账号周期锚点采用稳定的配额池优先级（Gemini -> Argon -> Carbon -> Claude & GPT），
   // 防止切换不同会话时全局消费统计（consumption.presets.week / 5h）因重置时间偏移而突变
@@ -619,6 +594,7 @@ export async function buildTelemetryPayloadInternal(
     quotaPoolsMap,
     modelInputs,
     endpoint,
+    skipLedger: liteMode,
   });
 
   for (const [pk, poolObj] of quotaPoolsMap.entries()) {
@@ -730,24 +706,16 @@ export async function buildTelemetryPayloadInternal(
               .slice(0, 32);
 
   const nowMs = Date.now();
-  const safetyMonitorSnapshot = !isRemote
-    ? refreshSafetyMonitorTelemetry({ nowMs, accountScope: accountScope || '' })
-    : null;
+  const safetyMonitorSnapshot = !isRemote && !liteMode ? refreshSafetyMonitorTelemetry({ nowMs, accountScope: accountScope || '' }) : null;
 
-  updatePoolQuotaReservationEstimates({
-    endpointId,
-    accountScope: accountScope || '',
-    planTier: quotaPlanTier,
-    quotaPoolsMap,
-    poolCycleStats,
-    runningPoolKeys,
-    hasUnknownRunningPool,
-    localScanIncomplete,
-    detectExternalUsage: settings.detectExternalQuotaUsage === true,
-    safetyMonitor: safetyMonitorSnapshot,
-    quotaFetchedAtMs: officialQuotaInfo?.fetchedAtMs || 0,
-    nowMs,
-  });
+  if (!liteMode) {
+    updatePoolQuotaReservationEstimates({
+      endpointId, accountScope: accountScope || '', planTier: quotaPlanTier, quotaPoolsMap, poolCycleStats,
+      runningPoolKeys, hasUnknownRunningPool, localScanIncomplete,
+      detectExternalUsage: settings.detectExternalQuotaUsage === true,
+      safetyMonitor: safetyMonitorSnapshot, quotaFetchedAtMs: officialQuotaInfo?.fetchedAtMs || 0, nowMs,
+    });
+  }
 
   // 6. 组装当前活跃配额池与每周限额视图数据
   const { activePoolQuota, weeklyQuota } = buildActivePoolAndWeeklyQuotas({
@@ -932,7 +900,7 @@ export async function buildTelemetryPayloadInternal(
       totalConversations: conversations.length,
     },
     runningConversations,
-    conversations: buildConversationListViews(conversations, activeCascadeId, cacheStore, getConversationQuickStats),
+    conversations: buildConversationListViews(selectConversationsForListView(conversations, liteMode), activeCascadeId, cacheStore, getConversationQuickStats),
     activeConversation: activeConversationWithSafety,
     consumption: {
       revision: usageRevision,
@@ -985,6 +953,7 @@ export async function buildTelemetryPayloadInternal(
   if (isRemote || buildGeneration === getLocalRebuildGeneration()) {
     prepareCompletedTelemetrySnapshot(endpointId);
     rememberCompletedTelemetrySnapshot(endpointId, {
+      liteMode,
       quickCosts,
       endpointId,
       isRemote,
@@ -1026,6 +995,7 @@ export async function buildTelemetryPayloadInternal(
         quotaPoolsMap,
         modelInputs,
         endpoint,
+        skipLedger: liteMode,
       },
     });
 

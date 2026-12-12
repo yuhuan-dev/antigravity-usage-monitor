@@ -5022,6 +5022,8 @@ const I18N_MESSAGES_ZH_CN = Object.freeze({
 'settings.oth.remoteSshDesc': '自动识别 IDE Remote-SSH 窗口',
 'settings.oth.detectExternalQuotaLabel': '检测非自用额度',
 'settings.oth.detectExternalQuotaDesc': '检测同账号多设备或共享池的非本机额度消耗，在可用额度进度条中标出',
+'settings.oth.quotaConcurrencyOnlyLabel': '极简模式（仅配额与并发）',
+'settings.oth.quotaConcurrencyOnlyDesc': '跳过底层对话轨迹扫描、SQLite 账本读写与安全审计扫描，仅保留官方配额池与实时并发任务，适合海量历史会话场景大幅降低 CPU 与内存占用',
 'settings.oth.macWrapperLabel': 'macOS 受管启动器 (.app)',
 'settings.oth.macWrapperDesc': '当前已在 ~/Applications 下创建带参启动器，可在此随时一键清理',
 'settings.oth.macRemoveWrapperBtn': '移除 macOS 启动器',
@@ -6775,6 +6777,8 @@ const I18N_MESSAGES_ZH_TW = Object.freeze({
 "settings.oth.remoteSshDesc": "自動辨識 IDE Remote-SSH 視窗",
 "settings.oth.detectExternalQuotaLabel": "偵測非自用額度",
 "settings.oth.detectExternalQuotaDesc": "偵測同帳號多裝置或共享池的非本機額度消耗，在可用額度進度條中標示",
+"settings.oth.quotaConcurrencyOnlyLabel": "極簡模式（僅配額與並發）",
+"settings.oth.quotaConcurrencyOnlyDesc": "跳過底層對話軌跡掃描、SQLite 帳本讀寫與安全稽核掃描，僅保留官方配額池與即時並發任務，適合大量歷史會話場景大幅降低 CPU 與記憶體佔用",
 "settings.oth.macWrapperLabel": "macOS 受管啟動器 (.app)",
 "settings.oth.macWrapperDesc": "目前已於 ~/Applications 下安裝受管偵錯連接埠啟動器，可隨時在此一鍵移除",
 "settings.oth.macRemoveWrapperBtn": "移除 macOS 啟動器",
@@ -8544,6 +8548,8 @@ const I18N_MESSAGES_EN_US = Object.freeze({
 'settings.oth.remoteSshDesc': 'Automatically detect IDE Remote-SSH windows',
 'settings.oth.detectExternalQuotaLabel': 'Detect Non-Self Quota Usage',
 'settings.oth.detectExternalQuotaDesc': 'Detect quota consumption from other devices or shared pools on the same account and highlight it in the available quota bar',
+'settings.oth.quotaConcurrencyOnlyLabel': 'Lite Mode (Quota & Live Tasks Only)',
+'settings.oth.quotaConcurrencyOnlyDesc': 'Skip trajectory scanning, SQLite ledger reads/writes, and safety monitor scans; keep only official quota pools and live concurrent sessions to reduce CPU and memory usage on large histories',
 'settings.oth.macWrapperLabel': 'Managed macOS Launcher (.app)',
 'settings.oth.macWrapperDesc': 'A managed debug-port launcher is currently installed in ~/Applications and can be removed anytime',
 'settings.oth.macRemoveWrapperBtn': 'Remove macOS Launcher',
@@ -10296,6 +10302,8 @@ const I18N_MESSAGES_JA_JP = Object.freeze({
 "settings.oth.remoteSshDesc": "IDE Remote-SSH ウィンドウを自動検出します",
 "settings.oth.detectExternalQuotaLabel": "非自用クォータ消費を検出",
 "settings.oth.detectExternalQuotaDesc": "同一アカウントの別端末や共有プールによる非ローカル消費を検出し、利用可能クォータバーに表示します",
+"settings.oth.quotaConcurrencyOnlyLabel": "ライトモード（クォータと同時実行のみ）",
+"settings.oth.quotaConcurrencyOnlyDesc": "会話トレースのスキャン、SQLite 台帳の読み書き、安全監査スキャンをスキップし、公式クォータと同時実行タスクのみを表示して大量履歴時の CPU・メモリ負荷を抑えます",
 "settings.oth.macWrapperLabel": "管理下の macOS ランチャー (.app)",
 "settings.oth.macWrapperDesc": "~/Applications にデバッグポート付きランチャーが作成済みです。いつでも削除できます",
 "settings.oth.macRemoveWrapperBtn": "macOS ランチャーを削除",
@@ -12044,6 +12052,8 @@ const I18N_MESSAGES_KO_KR = Object.freeze({
 "settings.oth.remoteSshDesc": "IDE Remote-SSH 창을 자동 감지",
 "settings.oth.detectExternalQuotaLabel": "비자체 할당량 사용 감지",
 "settings.oth.detectExternalQuotaDesc": "동일 계정의 다른 기기나 공유 풀에서 발생한 외부 소비를 감지해 사용 가능 할당량 막대에 표시합니다",
+"settings.oth.quotaConcurrencyOnlyLabel": "라이트 모드 (할당량 및 실시간 동시 작업만)",
+"settings.oth.quotaConcurrencyOnlyDesc": "대화 궤적 스캔, SQLite 원장 읽기/쓰기 및 안전 감사 스캔을 건너뛰고 공식 할당량 풀과 실시간 동시 세션만 유지해 대량 기록 환경에서 CPU 및 메모리 사용량을 줄입니다",
 "settings.oth.macWrapperLabel": "macOS 관리형 런처 (.app)",
 "settings.oth.macWrapperDesc": "현재 ~/Applications에 디버그 포트 관리형 런처가 설치되어 있으며 언제든 제거할 수 있습니다",
 "settings.oth.macRemoveWrapperBtn": "macOS 런처 제거",
@@ -13792,6 +13802,8 @@ const I18N_MESSAGES_DE_DE = Object.freeze({
 "settings.oth.remoteSshDesc": "IDE-Remote-SSH-Fenster automatisch erkennen",
 "settings.oth.detectExternalQuotaLabel": "Fremd-Kontingentverbrauch erkennen",
 "settings.oth.detectExternalQuotaDesc": "Erkennt Kontingentverbrauch anderer Geräte oder geteilter Pools desselben Kontos und markiert ihn in der Kontingentleiste",
+"settings.oth.quotaConcurrencyOnlyLabel": "Lite-Modus (Nur Kontingent & Live-Tasks)",
+"settings.oth.quotaConcurrencyOnlyDesc": "Überspringt Verlauf-Scans, SQLite-Ledger-Zugriffe und Sicherheitsmonitor-Scans und behält nur offizielle Kontingent-Pools sowie aktive parallele Sitzungen bei",
 "settings.oth.macWrapperLabel": "Verwalteter macOS-Launcher (.app)",
 "settings.oth.macWrapperDesc": "Ein verwalteter Debug-Port-Launcher ist derzeit in ~/Applications installiert und kann jederzeit entfernt werden",
 "settings.oth.macRemoveWrapperBtn": "macOS-Launcher entfernen",
@@ -15540,6 +15552,8 @@ const I18N_MESSAGES_FR_FR = Object.freeze({
 "settings.oth.remoteSshDesc": "Détecte automatiquement les fenêtres IDE Remote-SSH",
 "settings.oth.detectExternalQuotaLabel": "Détecter la consommation externe",
 "settings.oth.detectExternalQuotaDesc": "Détecte la consommation de quota d'autres appareils ou pools partagés du même compte et la signale dans la barre de quota",
+"settings.oth.quotaConcurrencyOnlyLabel": "Mode léger (Quota et tâches actives)",
+"settings.oth.quotaConcurrencyOnlyDesc": "Ignore l'analyse des trajectoires, les accès au registre SQLite et l'audit de sécurité pour ne conserver que les pools de quota officiels et les sessions actives",
 "settings.oth.macWrapperLabel": "Lanceur macOS géré (.app)",
 "settings.oth.macWrapperDesc": "Un lanceur géré avec port de débogage est installé dans ~/Applications et peut être supprimé à tout moment",
 "settings.oth.macRemoveWrapperBtn": "Supprimer le lanceur macOS",
@@ -17309,6 +17323,8 @@ const I18N_MESSAGES_VI_VN = Object.freeze({
 'settings.oth.remoteSshDesc': 'Tự động phát hiện các cửa sổ IDE Remote-SSH',
 'settings.oth.detectExternalQuotaLabel': 'Phát hiện hạn mức ngoài máy',
 'settings.oth.detectExternalQuotaDesc': 'Phát hiện lượng tiêu thụ từ thiết bị khác hoặc nhóm dùng chung cùng tài khoản và đánh dấu trên thanh hạn mức khả dụng',
+'settings.oth.quotaConcurrencyOnlyLabel': 'Chế độ gọn nhẹ (chỉ hạn mức & tác vụ đang chạy)',
+'settings.oth.quotaConcurrencyOnlyDesc': 'Bỏ qua quét quỹ đạo hội thoại, đọc/ghi sổ cái SQLite và quét giám sát an toàn; chỉ giữ nhóm hạn mức chính thức và phiên đồng thời đang chạy để giảm tải CPU và bộ nhớ',
 'settings.oth.macWrapperLabel': 'Trình khởi chạy macOS (.app)',
 'settings.oth.macWrapperDesc': 'Trình khởi chạy có cờ debug-port hiện đang cài trong ~/Applications và có thể gỡ bất kỳ lúc nào',
 'settings.oth.macRemoveWrapperBtn': 'Gỡ trình khởi chạy macOS',
@@ -19082,6 +19098,8 @@ const I18N_MESSAGES_RU_RU = Object.freeze({
 'settings.oth.remoteSshDesc': 'Автоматически определять окна IDE Remote-SSH',
 'settings.oth.detectExternalQuotaLabel': 'Отслеживать внешний расход квоты',
 'settings.oth.detectExternalQuotaDesc': 'Определять расход квоты с других устройств или из общих пулов того же аккаунта и отмечать его на шкале доступной квоты',
+'settings.oth.quotaConcurrencyOnlyLabel': 'Облегчённый режим (только квоты и активные задачи)',
+'settings.oth.quotaConcurrencyOnlyDesc': 'Пропускает сканирование траекторий, чтение/запись SQLite-журнала и аудит безопасности, оставляя только официальные пулы квот и активные сессии для снижения нагрузки на CPU и память',
 'settings.oth.macWrapperLabel': 'Управляемый лаунчер macOS (.app)',
 'settings.oth.macWrapperDesc': 'В ~/Applications установлен управляемый лаунчер с портом отладки; его можно удалить в любой момент',
 'settings.oth.macRemoveWrapperBtn': 'Удалить лаунчер macOS',
@@ -20855,6 +20873,8 @@ const I18N_MESSAGES_IT_IT = Object.freeze({
 'settings.oth.remoteSshDesc': 'Rileva automaticamente le finestre IDE Remote-SSH',
 'settings.oth.detectExternalQuotaLabel': 'Rileva uso quota esterno',
 'settings.oth.detectExternalQuotaDesc': 'Rileva consumi quota da altri dispositivi o pool condivisi sullo stesso account e li evidenzia nella barra quote',
+'settings.oth.quotaConcurrencyOnlyLabel': 'Modalità leggera (solo quote e attività live)',
+'settings.oth.quotaConcurrencyOnlyDesc': 'Salta la scansione delle traiettorie, la lettura/scrittura del registro SQLite e i controlli di sicurezza, mantenendo solo i pool di quota ufficiali e le sessioni simultanee attive',
 'settings.oth.macWrapperLabel': 'Launcher macOS gestito (.app)',
 'settings.oth.macWrapperDesc': 'È installato un launcher gestito con porta di debug in ~/Applications, rimovibile in qualsiasi momento',
 'settings.oth.macRemoveWrapperBtn': 'Rimuovi launcher macOS',
@@ -26009,6 +26029,7 @@ normField('standalonePort',normalizeStandalonePort),
 normField('autoConfigureLaunch',normalizeAutoConfigureLaunch),
 normField('enableRemoteSshTelemetry',normalizeEnableRemoteSshTelemetry),
 boolField('detectExternalQuotaUsage',false),
+boolField('quotaConcurrencyOnly',false),
 normField('promptCacheAlertEnabled',normalizePromptCacheAlertEnabled),
 normField('promptCacheMinContextPct',normalizePromptCacheMinContextPct),
 normField('promptCacheWarnBeforeSec',normalizePromptCacheWarnBeforeSec),
@@ -30246,6 +30267,9 @@ return false;
 if(Boolean(pSet?.detectExternalQuotaUsage)!== Boolean(nSet?.detectExternalQuotaUsage)){
 return false;
 }
+if(Boolean(pSet?.quotaConcurrencyOnly)!== Boolean(nSet?.quotaConcurrencyOnly)){
+return false;
+}
 if(!sameArr(pSet?.topbarCapsuleSlots,nSet?.topbarCapsuleSlots))return false;
 if(!sameArr(pSet?.hoverModules,nSet?.hoverModules))return false;
 if(
@@ -32195,6 +32219,7 @@ const TELEMETRY_RECOMPUTE_SETTING_KEYS = new Set([
 'autoConfigureLaunch',
 'enableRemoteSshTelemetry',
 'detectExternalQuotaUsage',
+'quotaConcurrencyOnly',
 'showStepSafetyReview',
 'developerModeEnabled',
 'riskyFeaturesEnabled',
@@ -32698,6 +32723,9 @@ safePatch.enableRemoteSshTelemetry
 }
 if(Object.prototype.hasOwnProperty.call(safePatch,'detectExternalQuotaUsage')){
 safePatch.detectExternalQuotaUsage = Boolean(safePatch.detectExternalQuotaUsage);
+}
+if(Object.prototype.hasOwnProperty.call(safePatch,'quotaConcurrencyOnly')){
+safePatch.quotaConcurrencyOnly = Boolean(safePatch.quotaConcurrencyOnly);
 }
 if(Object.prototype.hasOwnProperty.call(safePatch,'windowMountMode')){
 const normMount = normalizeWindowMountMode(
@@ -75782,6 +75810,7 @@ let draftModelDisplayMode = 'short';
 let draftAutoConfigureLaunch = true;
 let draftEnableRemoteSshTelemetry = true;
 let draftDetectExternalQuotaUsage = false;
+let draftQuotaConcurrencyOnly = false;
 let draftEnableCliUsageHook = false;
 let draftExperimentalQuotaReservation = true;
 let draftDeveloperModeEnabled = false;
@@ -75945,6 +75974,25 @@ detectExternalQuotaToggle.setProps({modelValue: nextEnabled ? 'on' : 'off'});
 await savePreferencePatch({detectExternalQuotaUsage: nextEnabled},showHostFeedback);
 },
 });
+const quotaConcurrencyOnlyLabelEl = h('span',{
+className: 'settings-action-title',
+text: t('settings.oth.quotaConcurrencyOnlyLabel'),
+});
+const quotaConcurrencyOnlyDescEl = h('span',{
+className: 'settings-action-desc',
+text: t('settings.oth.quotaConcurrencyOnlyDesc'),
+});
+const quotaConcurrencyOnlyToggle = ToggleSwitch({
+modelValue: 'off',
+ariaLabelKey: 'settings.oth.quotaConcurrencyOnlyLabel',
+preset: 'enable',
+onUpdateModelValue: async(val)=>{
+const nextEnabled = val === 'on';
+draftQuotaConcurrencyOnly = nextEnabled;
+quotaConcurrencyOnlyToggle.setProps({modelValue: nextEnabled ? 'on' : 'off'});
+await savePreferencePatch({quotaConcurrencyOnly: nextEnabled},showHostFeedback);
+},
+});
 const promptCacheConfig = PromptCacheAlertConfig({
 onLayoutChange:()=> getProps().onLayoutChange?.(),
 onSavePatch:(patch)=> savePreferencePatch(patch,showHostFeedback),
@@ -76082,6 +76130,13 @@ detectExternalQuotaLabelEl,
 detectExternalQuotaDescEl,
 ]),
 detectExternalQuotaToggle.el,
+]),
+h('div',{className: 'settings-action-block'},[
+h('div',{className: 'settings-action-info'},[
+quotaConcurrencyOnlyLabelEl,
+quotaConcurrencyOnlyDescEl,
+]),
+quotaConcurrencyOnlyToggle.el,
 ]),
 promptCacheConfig.el,
 cliUsageHookRow,
@@ -76987,6 +77042,7 @@ draftEnableRemoteSshTelemetry = normalizeClientEnableRemoteSshTelemetry(
 settings.enableRemoteSshTelemetry
 );
 draftDetectExternalQuotaUsage = settings.detectExternalQuotaUsage === true;
+draftQuotaConcurrencyOnly = settings.quotaConcurrencyOnly === true;
 draftEnableCliUsageHook = settings.enableCliUsageHook === true;
 draftExperimentalQuotaReservation = normalizeClientExperimentalQuotaReservation(
 settings.experimentalQuotaReservation
@@ -77023,6 +77079,9 @@ modelValue: draftEnableRemoteSshTelemetry ? 'on' : 'off',
 detectExternalQuotaToggle.setProps({
 modelValue: draftDetectExternalQuotaUsage ? 'on' : 'off',
 });
+quotaConcurrencyOnlyToggle.setProps({
+modelValue: draftQuotaConcurrencyOnly ? 'on' : 'off',
+});
 cliUsageHookToggle.setProps({
 modelValue: draftEnableCliUsageHook ? 'on' : 'off',
 });
@@ -77047,6 +77106,8 @@ patchText(remoteSshLabelEl,t('settings.oth.remoteSshLabel'));
 patchText(remoteSshDescEl,t('settings.oth.remoteSshDesc'));
 patchText(detectExternalQuotaLabelEl,t('settings.oth.detectExternalQuotaLabel'));
 patchText(detectExternalQuotaDescEl,t('settings.oth.detectExternalQuotaDesc'));
+patchText(quotaConcurrencyOnlyLabelEl,t('settings.oth.quotaConcurrencyOnlyLabel'));
+patchText(quotaConcurrencyOnlyDescEl,t('settings.oth.quotaConcurrencyOnlyDesc'));
 patchText(cliUsageHookLabelEl,t('settings.str.cliUsageHookToggle'));
 patchText(macWrapperLabelEl,t('settings.oth.macWrapperLabel'));
 patchText(macWrapperDescEl,t('settings.oth.macWrapperDesc'));
@@ -77059,6 +77120,9 @@ modelValue: draftEnableRemoteSshTelemetry ? 'on' : 'off',
 });
 detectExternalQuotaToggle.setProps({
 modelValue: draftDetectExternalQuotaUsage ? 'on' : 'off',
+});
+quotaConcurrencyOnlyToggle.setProps({
+modelValue: draftQuotaConcurrencyOnly ? 'on' : 'off',
 });
 cliUsageHookToggle.setProps({
 modelValue: draftEnableCliUsageHook ? 'on' : 'off',
@@ -77112,6 +77176,7 @@ stepModelSelect.destroy();
 autoLaunchToggle.destroy();
 remoteSshToggle.destroy();
 detectExternalQuotaToggle.destroy();
+quotaConcurrencyOnlyToggle.destroy();
 promptCacheConfig.destroy();
 cliUsageHookToggle.destroy();
 quotaReserveToggle.destroy();
@@ -77131,6 +77196,7 @@ stepModelSelect,
 autoLaunchToggle,
 remoteSshToggle,
 detectExternalQuotaToggle,
+quotaConcurrencyOnlyToggle,
 promptCacheConfig,
 cliUsageHookRow,
 cliUsageHookToggle,

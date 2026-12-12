@@ -315,6 +315,9 @@ export function isEquivalentTelemetry(prev, next) {
   if (Boolean(pSet?.detectExternalQuotaUsage) !== Boolean(nSet?.detectExternalQuotaUsage)) {
     return false;
   }
+  if (Boolean(pSet?.quotaConcurrencyOnly) !== Boolean(nSet?.quotaConcurrencyOnly)) {
+    return false;
+  }
   if (!sameArr(pSet?.topbarCapsuleSlots, nSet?.topbarCapsuleSlots)) return false;
   if (!sameArr(pSet?.hoverModules, nSet?.hoverModules)) return false;
   if (

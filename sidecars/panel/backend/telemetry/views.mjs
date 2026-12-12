@@ -180,7 +180,11 @@ export function createEmptyCycleSummary() {
   };
 }
 
-export function resolveActivePoolKeyFromStep(latestFamilyStep, quotaPoolsMap) {
+export function resolveActivePoolKeyFromStep(
+  latestFamilyStep,
+  quotaPoolsMap,
+  { fallbackOrder = null } = {}
+) {
   const stepChannel = latestFamilyStep?.billingChannel || 'official';
   if (stepChannel && stepChannel !== 'official') {
     return {
@@ -212,7 +216,7 @@ export function resolveActivePoolKeyFromStep(latestFamilyStep, quotaPoolsMap) {
       )
     : false;
   const rawActiveFamily = latestFamilyStep?.family || 'Other';
-  const activePoolKey = !hasResolvedStepModel
+  let activePoolKey = !hasResolvedStepModel
     ? 'Unknown'
     : latestIsCarbon && quotaPoolsMap.has('Carbon')
       ? 'Carbon'
@@ -223,6 +227,15 @@ export function resolveActivePoolKeyFromStep(latestFamilyStep, quotaPoolsMap) {
           : ['Claude', 'GPT', 'Other'].includes(rawActiveFamily)
             ? 'Claude & GPT'
             : 'Unknown';
+  if (activePoolKey === 'Unknown' && Array.isArray(fallbackOrder)) {
+    const fallbackPool =
+      fallbackOrder.map((pk) => quotaPoolsMap.get(pk)).find((p) => p && (p.has5h || p.hasWeekly)) ||
+      Array.from(quotaPoolsMap.values()).find((p) => p && (p.has5h || p.hasWeekly)) ||
+      null;
+    if (fallbackPool?.poolKey) {
+      activePoolKey = fallbackPool.poolKey;
+    }
+  }
   const matchedActivePool = quotaPoolsMap.get(activePoolKey) || null;
   const activeLive5h = matchedActivePool?.has5h
     ? {

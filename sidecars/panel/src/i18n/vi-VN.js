@@ -1105,6 +1105,8 @@ export const I18N_MESSAGES_VI_VN = Object.freeze({
   'settings.oth.remoteSshDesc': 'Tự động phát hiện các cửa sổ IDE Remote-SSH',
   'settings.oth.detectExternalQuotaLabel': 'Phát hiện hạn mức ngoài máy',
   'settings.oth.detectExternalQuotaDesc': 'Phát hiện lượng tiêu thụ từ thiết bị khác hoặc nhóm dùng chung cùng tài khoản và đánh dấu trên thanh hạn mức khả dụng',
+  'settings.oth.quotaConcurrencyOnlyLabel': 'Chế độ gọn nhẹ (chỉ hạn mức & tác vụ đang chạy)',
+  'settings.oth.quotaConcurrencyOnlyDesc': 'Bỏ qua quét quỹ đạo hội thoại, đọc/ghi sổ cái SQLite và quét giám sát an toàn; chỉ giữ nhóm hạn mức chính thức và phiên đồng thời đang chạy để giảm tải CPU và bộ nhớ',
   'settings.oth.macWrapperLabel': 'Trình khởi chạy macOS (.app)',
   'settings.oth.macWrapperDesc': 'Trình khởi chạy có cờ debug-port hiện đang cài trong ~/Applications và có thể gỡ bất kỳ lúc nào',
   'settings.oth.macRemoveWrapperBtn': 'Gỡ trình khởi chạy macOS',
