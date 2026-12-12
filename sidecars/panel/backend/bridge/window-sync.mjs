@@ -36,6 +36,7 @@ import {
 } from './page-scripts.mjs';
 import { lsRuntimeEndpoint } from '../core/environment.mjs';
 import { registerClassifiedEndpoints } from './window-rpc.mjs';
+import { filterVerifiedDesktopHttpTargets } from './transports.mjs';
 import { normalizeHostThemeSnapshot } from '../../shared/host-theme.mjs';
 import { createWindowOverlayDisposer, createWindowOverlayPass } from './overlay-sync.mjs';
 
@@ -90,6 +91,7 @@ export function createWindowSyncRunner({
   updateBridgeStatus,
   resolvePreferredTargetProduct,
   collectAllMainWindowTargets,
+  allowedDynamicOrigins = null,
   evaluateOnTarget,
   getLocalHubPortsFn,
   ideRemoteSshOptions,
@@ -519,10 +521,11 @@ export function createWindowSyncRunner({
     launcherState.lastStaleProducts = initialOwnHostState.staleProducts;
     launcherState.lastStalePortDetected = Boolean(initialOwnHostState.staleDetected);
     launcherState.lastTargetProduct = resolvePreferredTargetProduct(probeReport);
-    const { reachableCount, targets, hostI18nExtraWsUrls } = await collectAllMainWindowTargets(
+    const { reachableCount, targets: discoveredTargets, hostI18nExtraWsUrls } = await collectAllMainWindowTargets(
       cdpPorts,
       vsCodeLivePortsSet
     );
+    let targets = discoveredTargets;
     if (reachableCount === 0) {
       if (tryHoldActiveOnTransientCdpMiss({ hardRefusal: false })) {
         return {
@@ -660,9 +663,9 @@ export function createWindowSyncRunner({
 
     const nowClassifyMs = Date.now();
     const localHubInfo =
-      typeof getLocalHubPortsFn === 'function' ? getLocalHubPortsFn() : { allPorts: new Set(), httpsPorts: new Set(), csrfTokens: new Set() };
+      typeof getLocalHubPortsFn === 'function' ? getLocalHubPortsFn() : { allPorts: new Set(), httpPorts: new Set(), httpsPorts: new Set(), csrfTokens: new Set() };
     const probedByWsUrl = new Map();
-    const desktopTargets = targets.filter((t) => !t.isIdeWorkbench && t.webSocketDebuggerUrl);
+    let desktopTargets = targets.filter((t) => !t.isIdeWorkbench && t.webSocketDebuggerUrl);
     const ideTargets = targets.filter((t) => t.isIdeWorkbench && t.webSocketDebuggerUrl);
     const ideChatProbeTargets = new Map();
     const defaultHubPort = Number(LOOPBACK_HUB_ORIGIN_RE.exec(lsRuntimeEndpoint.baseUrl)?.[1]);
@@ -719,6 +722,31 @@ export function createWindowSyncRunner({
       for (const [k, rec] of targetClassifyCache.entries()) {
         if (nowClassifyMs - rec.ts > 30_000) targetClassifyCache.delete(k);
       }
+    }
+
+    const verifiedHttpPass = filterVerifiedDesktopHttpTargets({
+      targets,
+      desktopTargets,
+      probedByWsUrl,
+      localHubInfo,
+      allowedDynamicOrigins,
+    });
+    targets = verifiedHttpPass.targets;
+    desktopTargets = verifiedHttpPass.desktopTargets;
+    if (verifiedHttpPass.rejectedCount > 0 && !targets.length && !hostI18nExtraWsUrls.length) {
+      attachmentState.activeIdeSshHostKeys = new Set();
+      attachmentState.activeOverlayWsUrls?.clear();
+      pruneStaleRemoteEndpoints(new Set());
+      ideSshCoordinator.pruneInactiveHosts(attachmentState.activeIdeSshHostKeys);
+      const noTargetsState = antigravityNeedsCdp
+        ? !currentHostProbeState.hasLive
+          ? currentHostProbeState.hasDead
+            ? 'cdp_unreachable'
+            : 'no_devtools_port'
+          : 'no_targets'
+        : 'disabled';
+      updateBridgeStatus(noTargetsState, { enabled, leasedBySelf, bundleVersion, prevLease: currentLease });
+      return { ok: true, enabled, reason: 'no_targets', injected: 0 };
     }
 
     // 两趟分类：第一趟确认明确归属本机的 Desktop 窗口端口，第二趟据此精准识别 SSH 远端窗口与 IDE Remote-SSH 窗口
