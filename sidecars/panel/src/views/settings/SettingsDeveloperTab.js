@@ -543,6 +543,24 @@ export const SettingsDeveloperTab = defineComponent({
       },
     });
 
+    const boolActionRows = [
+      skipAssessorRow,
+      retryCapRow,
+      ephemeralRow,
+      unlockReadRow,
+      clearSuffixRow,
+      proxyObserveRow,
+      proxyBlockTelRow,
+      expMonitorRow,
+    ];
+    let dynamicRawKeyControls = [];
+    function disposeDynamicRawKeyControls() {
+      for (const ctrl of dynamicRawKeyControls) {
+        ctrl?.destroy?.();
+      }
+      dynamicRawKeyControls = [];
+    }
+
     const commonPanelEl = Panel({
       title: [createSvgIcon('sliders', { size: 13 }), commonTitleEl],
       actions: expStatusTextEl,
@@ -1053,6 +1071,7 @@ export const SettingsDeveloperTab = defineComponent({
     }
 
     function renderRawKeysList() {
+      disposeDynamicRawKeyControls();
       const explorer = radarData?.explorer || null;
       const models = Array.isArray(explorer?.models) ? explorer.models : [];
       const qLower = searchQuery.toLowerCase();
@@ -1103,6 +1122,7 @@ export const SettingsDeveloperTab = defineComponent({
             });
           },
         });
+        dynamicRawKeyControls.push(sw);
         const row = h('div', { className: 'settings-action-block' }, [
           h('div', { className: 'settings-action-info' }, [
             h('span', { className: 'settings-action-title text-mono', text: ig.flagKey }),
@@ -1261,6 +1281,7 @@ export const SettingsDeveloperTab = defineComponent({
               renderRawKeysList();
             },
           });
+          dynamicRawKeyControls.push(rowTypeSelect);
           const editorArea = h('textarea', {
             className: 'dev-textarea text-mono',
             rows: editorTypeDraft === 'json' ? 5 : 2,
@@ -1725,6 +1746,10 @@ export const SettingsDeveloperTab = defineComponent({
     onCleanup(() => {
       disposed = true;
       if (clearAllConfirmTimer) clearTimeout(clearAllConfirmTimer);
+      disposeDynamicRawKeyControls();
+      for (const row of boolActionRows) {
+        row?.toggle?.destroy?.();
+      }
       inspectorView.destroy();
       modelSelect.destroy();
       compactSelect.destroy();

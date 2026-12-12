@@ -1557,7 +1557,10 @@ test('Compiled app.js mounts dual Shadow DOM hosts, tracks /c/<uuid> routes, pro
       /\.settings-subnav-bar\s+\.segmented\s*\{[^}]*grid-auto-flow:\s*column;[^}]*grid-auto-columns:\s*minmax\(0,\s*1fr\);/,
       'Settings subnav uses auto-sized equal columns regardless of visible tab count'
     );
-    const [generalPane, structurePane, sessionsPane, accountPane, otherPane] = settingsRoot.querySelectorAll('.settings-tab-stack');
+    const [generalPane, structurePane, sessionsPane, accountPane, developerPane, otherPane] =
+      settingsRoot
+        .querySelectorAll('.settings-tab-stack')
+        .filter((el) => !el.parentElement?.classList?.contains('settings-developer-tab'));
     const thirdNavBar = settingsRoot.querySelector('.settings-thirdnav-bar');
     assert.ok(thirdNavBar, '3rd-level structure menu bar mounted in SettingsView');
     assert.equal(thirdNavBar.hasAttribute('hidden'), true, '3rd-level menu hidden when General tab is active');
@@ -1565,6 +1568,7 @@ test('Compiled app.js mounts dual Shadow DOM hosts, tracks /c/<uuid> routes, pro
     assert.equal(structurePane.hasAttribute('hidden'), true);
     assert.equal(sessionsPane.hasAttribute('hidden'), true);
     assert.equal(accountPane.hasAttribute('hidden'), true);
+    assert.equal(developerPane.hasAttribute('hidden'), true);
     assert.equal(otherPane.hasAttribute('hidden'), true);
 
     // --- Tab 0: 常规 (languageSwitch, currencySelect, themeAccent, fontScaleSwitch, hostI18nDepth, pluginUpdateMode) ---

@@ -9,7 +9,7 @@ import { parseIdeRemoteAuthority, parseIdeWslAuthority } from '../../shared/work
 import { normalizeEnableRemoteSshTelemetry } from '../settings/schema.mjs';
 import { resolveVsCodeDevToolsPortCandidates } from '../host/vscode-support.mjs';
 import { lsRuntimeEndpoint } from '../core/environment.mjs';
-import { rememberAllowedDynamicOrigin } from './transports.mjs';
+import { fetchLocalCdpJsonList, rememberAllowedDynamicOrigin } from './transports.mjs';
 
 const CASCADE_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export function sanitizeRouteCascadeId(raw) {
@@ -950,52 +950,7 @@ export function createWindowTargetDiscovery({
 
   async function listMainWindowTargets(cdpPort, { isVsCodeHost = false } = {}) {
     const { http } = await loadNodeDeps();
-    const rawBody = await new Promise((resolve, reject) => {
-      let settled = false;
-      const finish = (err, val) => {
-        if (settled) return;
-        settled = true;
-        if (err) reject(err);
-        else resolve(val);
-      };
-      const req = http.get(
-        {
-          hostname: '127.0.0.1',
-          port: cdpPort,
-          path: '/json/list',
-          agent: false,
-          headers: { Connection: 'close' },
-        },
-        (res) => {
-          res.on('error', (err) => finish(err));
-          res.on('aborted', () => finish(new Error('CDP list aborted')));
-          if (res.statusCode !== 200) {
-            res.resume();
-            finish(new Error(`CDP HTTP ${res.statusCode}`));
-            return;
-          }
-          let text = '';
-          res.setEncoding('utf8');
-          res.on('data', (chunk) => {
-            text += chunk;
-          });
-          res.on('end', () => {
-            if (res.complete === false) {
-              finish(new Error('CDP list incomplete'));
-              return;
-            }
-            finish(null, text);
-          });
-          res.on('close', () => {
-            if (!settled && res.complete === false) {
-              finish(new Error('CDP list incomplete'));
-            }
-          });
-        }
-      );
-      req.setTimeout(1500, () => req.destroy(new Error('CDP list timeout')));
-      req.on('error', (err) => finish(err));
-    });
+    const rawBody = await fetchLocalCdpJsonList(http, cdpPort, 1500);
     const parsed = JSON.parse(rawBody);
     if (!Array.isArray(parsed)) {
       return { mainTargets: [], hostI18nExtraWsUrls: [] };

@@ -2,7 +2,7 @@
 'use strict';
 
 // --- shared/settings-normalization.mjs ---
-const { SUPPORTED_LOCALE_ENTRIES, SUPPORTED_LOCALES, SUPPORTED_LANGUAGES, THEME_ACCENT_KEYS, FONT_SCALE_KEYS, TOPBAR_SLOT_KEYS, DEFAULT_TOPBAR_SLOTS, MIN_TOPBAR_SLOTS, MAX_TOPBAR_SLOTS, DEFAULT_CLI_STATUSLINE_SLOTS, MIN_CLI_STATUSLINE_SLOTS, MAX_CLI_STATUSLINE_SLOTS, CLI_STATUSLINE_PRESETS, OVERVIEW_MODULE_KEYS, DEFAULT_OVERVIEW_MODULES, DEFAULT_HOVER_MODULES, METRIC_CARD_STYLES, HOVER_METRIC_STYLES, DEFAULT_OVERVIEW_METRIC_STYLE, DEFAULT_HOVER_METRIC_STYLE, DEFAULT_HOVER_SYNC_OVERVIEW_METRICS, MAX_LARGE_METRIC_SLOTS, METRIC_GRID_COLS, METRIC_GRID_ROWS, DEFAULT_METRIC_ROWS, DEFAULT_OVERVIEW_METRIC_ROWS, DEFAULT_HOVER_METRIC_ROWS, METRIC_CARD_SIZES, DEFAULT_OVERVIEW_METRIC_SIZES, DEFAULT_HOVER_METRIC_SIZES, METRIC_TEXT_MODES, DEFAULT_METRIC_TEXT_MODE, DEFAULT_OVERVIEW_METRIC_TEXT_MODE, DEFAULT_HOVER_METRIC_TEXT_MODE, MAX_OVERVIEW_METRICS, OVERVIEW_METRIC_KEYS, DEFAULT_OVERVIEW_METRICS, DEFAULT_HOVER_METRICS, STEP_TABLE_COLUMN_KEYS, DEFAULT_STEP_TABLE_COLUMNS, DEFAULT_STEP_TOKEN_COMBO_FORMAT, STEP_TOKEN_SEGMENT_ALIASES, POPOVER_WIDTH_MODES, MIN_POPOVER_WIDTH, MAX_POPOVER_WIDTH, DEFAULT_POPOVER_WIDTH, resolveLocaleFromLanguageTag, normalizeLanguageSetting, normalizeThemeAccent, normalizeFontScale, normalizeModelDisplayMode, normalizePopoverWidthMode, normalizePopoverWidth, parseStepTokenComboSegments, normalizeStepTokenComboFormat, normalizePluginUpdateMode, normalizeWindowMountMode, VSCODE_MOUNT_MODES, DEFAULT_VSCODE_MOUNT_MODE, normalizeVsCodeMountMode, normalizeWeeklyLimitMode, normalizeTopbarCapsuleSlots, normalizeCliStatusLineSlots, resolveEffectiveCliStatusLineSlots, normalizeOverviewMetrics, normalizeOverviewModules, normalizeHoverModules, normalizeMetricCardStyle, normalizeOverviewMetricStyle, normalizeHoverMetricStyle, normalizeMetricGridRows, normalizeOverviewMetricRows, normalizeHoverMetricRows, normalizeMetricCardSize, normalizeMetricCardSizes, normalizeOverviewMetricSizes, normalizeHoverMetricSizes, normalizeMetricTextMode, normalizeOverviewMetricTextMode, normalizeHoverMetricTextMode, deriveMetricCardStyleFromLayout, packMetricBentoLayout, normalizeHoverSyncOverviewMetrics, normalizeHoverMetrics, resolveEffectiveMetricMatrixConfig, normalizeStepTableColumns, normalizeStandalonePort, normalizeModernUi, CONTEXT_AGENT_MODES, DEFAULT_CONTEXT_AGENT_MODE, TOPBAR_MULTI_SESSION_MODES, DEFAULT_TOPBAR_MULTI_SESSION_MODE, normalizeTopbarMultiSessionMode, isTopbarMultiSessionVisible, QUOTA_DISPLAY_MODES, DEFAULT_QUOTA_DISPLAY_MODE, normalizeQuotaDisplayMode, QUOTA_RESET_TIME_FORMATS, DEFAULT_QUOTA_RESET_TIME_FORMAT, normalizeQuotaResetTimeFormat, QUOTA_PACE_MARKER_MODES, DEFAULT_QUOTA_PACE_MARKER, normalizeQuotaPaceMarker, ACCOUNT_QUOTA_REFRESH_MINUTES, DEFAULT_ACCOUNT_QUOTA_REFRESH_MINUTES, normalizeAccountQuotaRefreshMinutes, ACCOUNT_AUTO_SWITCH_THRESHOLDS, DEFAULT_ACCOUNT_AUTO_SWITCH_THRESHOLD, normalizeAccountAutoSwitchThreshold, normalizeContextAgentMode, normalizeExperimentalQuotaReservation, normalizeExperimentalModernUi, normalizeAutoConfigureLaunch, normalizeEnableRemoteSshTelemetry, normalizeEnableCliUsageHook, normalizeDeveloperModeEnabled, normalizeRiskyFeaturesEnabled, isRiskyFeaturesGateOpen, isContextWindowFeatureActive, isAccountSwitchFeatureActive, STAGE_COLOR_TOKENS, METRIC_STAGE_FAMILY_KEYS, METRIC_STAGE_FAMILY_DEFS, CONTEXT_UI_CHANNEL_KEYS, QUOTA_LEGEND_ITEM_KEYS, CAPSULE_HOVER_MODES, DEFAULT_CAPSULE_HOVER_MODE, DEFAULT_HOVER_INTERACTIVE, CAPSULE_CLICK_ACTIONS, DEFAULT_CAPSULE_CLICK_ACTION, MULTI_SESSION_CAPSULE_STYLES, DEFAULT_MULTI_SESSION_CAPSULE_STYLE, CAPSULE_PCT_SLOT_KEYS, CAPSULE_GRAPHIC_MODES, CAPSULE_CONTEXT_HOVER_LEGEND_MODES, DEFAULT_CAPSULE_CONTEXT_HOVER_LEGEND_MODE, CLI_GRAPHIC_MODES, SLOT_DENSITY_MODES, STEP_COLORABLE_COLUMN_KEYS, STEP_UNIT_COLUMN_KEYS, MAX_CUSTOM_STRUCTURE_PRESETS, DEFAULT_MODULE_CONFIGS, DEFAULT_HOVER_MODULE_CONFIGS, cloneDefaultHoverModuleConfigs, normalizeStageColorValue, getDefaultMetricStageRule, normalizeSingleMetricStageRule, isDefaultMetricStageRule, normalizeMetricStageRules, resolveMetricStageRule, resolveMetricStageFamilyForKey, normalizeContextChannelColors, normalizeCapsuleHoverMode, normalizeHoverInteractive, normalizeCapsuleClickAction, normalizeMultiSessionCapsuleStyle, normalizeCapsuleContextHoverLegendMode, getDefaultCapsuleSlotConfig, resolveCapsuleSlotConfig, normalizeCapsuleSlotConfigs, DEFAULT_COMPOSER_MOUNT_ZONE, COMPOSER_MOUNT_ZONES, CAPSULE_MOUNT_ZONES, CAPSULE_ZONE_ITEM_KEYS, isComposerMountZone, isValidCapsuleMountZone, normalizeCapsuleItemZones, resolveEffectiveCapsuleItemZone, groupCapsuleItemsByZone, hasActiveComposerZoneItems, hasActiveTopbarZoneItems, deriveMountSettingsFromItemZones, getDefaultCliSlotConfig, resolveCliSlotConfig, normalizeCliSlotConfigs, normalizeModuleConfigs, normalizeHoverModuleConfigs, resolveEffectiveModuleConfigs, normalizeStepColumnConfigs, normalizeStructurePresetSnapshot, normalizeStructurePresets, BUILT_IN_STRUCTURE_PRESETS, NETWORK_PROXY_MODES, DEFAULT_NETWORK_PROXY_MODE, DEFAULT_NETWORK_PROXY_BYPASS, normalizeNetworkProxyMode, formatNetworkProxyHost, normalizeNetworkProxyUrl, isValidNetworkProxyUrl, maskNetworkProxyUrl, normalizeNetworkProxyBypass, isValidNetworkProxyBypass, isNetworkProxyGateOpen, isNetworkProxyFeatureActive, DEFAULT_PROMPT_CACHE_ALERT_ENABLED, DEFAULT_PROMPT_CACHE_MIN_CONTEXT_PCT, PROMPT_CACHE_MIN_CONTEXT_PCT_PRESETS, DEFAULT_PROMPT_CACHE_WARN_BEFORE_SEC, PROMPT_CACHE_WARN_BEFORE_PRESETS, DEFAULT_PROMPT_CACHE_OVERLAY_ALERT, DEFAULT_PROMPT_CACHE_DESKTOP_NOTIFY, PROMPT_CACHE_FAMILIES, DEFAULT_PROMPT_CACHE_FAMILY_TTL_SEC, PROMPT_CACHE_TTL_PRESET_SECONDS, MIN_PROMPT_CACHE_TTL_SEC, MAX_PROMPT_CACHE_TTL_SEC, normalizePromptCacheAlertEnabled, normalizePromptCacheMinContextPct, normalizePromptCacheWarnBeforeSec, normalizePromptCacheOverlayAlert, normalizePromptCacheDesktopNotify, normalizePromptCacheTtlSeconds, normalizePromptCacheFamilyTtlSec, normalizePromptCacheModelTtlSec, normalizePromptCacheFamilyName, derivePromptCacheModelGroupId, resolvePromptCacheTtlSec } = (() => {
+const { SUPPORTED_LOCALE_ENTRIES, SUPPORTED_LOCALES, SUPPORTED_LANGUAGES, THEME_ACCENT_KEYS, FONT_SCALE_KEYS, TOPBAR_SLOT_KEYS, DEFAULT_TOPBAR_SLOTS, MIN_TOPBAR_SLOTS, MAX_TOPBAR_SLOTS, DEFAULT_CLI_STATUSLINE_SLOTS, MIN_CLI_STATUSLINE_SLOTS, MAX_CLI_STATUSLINE_SLOTS, CLI_STATUSLINE_PRESETS, OVERVIEW_MODULE_KEYS, DEFAULT_OVERVIEW_MODULES, DEFAULT_HOVER_MODULES, METRIC_CARD_STYLES, HOVER_METRIC_STYLES, DEFAULT_OVERVIEW_METRIC_STYLE, DEFAULT_HOVER_METRIC_STYLE, DEFAULT_HOVER_SYNC_OVERVIEW_METRICS, MAX_LARGE_METRIC_SLOTS, METRIC_GRID_COLS, METRIC_GRID_ROWS, DEFAULT_METRIC_ROWS, DEFAULT_OVERVIEW_METRIC_ROWS, DEFAULT_HOVER_METRIC_ROWS, METRIC_CARD_SIZES, DEFAULT_OVERVIEW_METRIC_SIZES, DEFAULT_HOVER_METRIC_SIZES, METRIC_TEXT_MODES, DEFAULT_METRIC_TEXT_MODE, DEFAULT_OVERVIEW_METRIC_TEXT_MODE, DEFAULT_HOVER_METRIC_TEXT_MODE, MAX_OVERVIEW_METRICS, OVERVIEW_METRIC_KEYS, DEFAULT_OVERVIEW_METRICS, DEFAULT_HOVER_METRICS, STEP_TABLE_COLUMN_KEYS, DEFAULT_STEP_TABLE_COLUMNS, DEFAULT_STEP_TOKEN_COMBO_FORMAT, STEP_TOKEN_SEGMENT_ALIASES, POPOVER_WIDTH_MODES, MIN_POPOVER_WIDTH, MAX_POPOVER_WIDTH, DEFAULT_POPOVER_WIDTH, resolveLocaleFromLanguageTag, normalizeLanguageSetting, normalizeThemeAccent, normalizeFontScale, normalizeModelDisplayMode, normalizePopoverWidthMode, normalizePopoverWidth, parseStepTokenComboSegments, normalizeStepTokenComboFormat, normalizePluginUpdateMode, normalizeWindowMountMode, VSCODE_MOUNT_MODES, DEFAULT_VSCODE_MOUNT_MODE, normalizeVsCodeMountMode, normalizeWeeklyLimitMode, normalizeTopbarCapsuleSlots, normalizeCliStatusLineSlots, resolveEffectiveCliStatusLineSlots, normalizeOverviewMetrics, normalizeOverviewModules, normalizeHoverModules, normalizeMetricCardStyle, normalizeOverviewMetricStyle, normalizeHoverMetricStyle, normalizeMetricGridRows, normalizeOverviewMetricRows, normalizeHoverMetricRows, normalizeMetricCardSize, normalizeMetricCardSizes, normalizeOverviewMetricSizes, normalizeHoverMetricSizes, normalizeMetricTextMode, normalizeOverviewMetricTextMode, normalizeHoverMetricTextMode, deriveMetricCardStyleFromLayout, packMetricBentoLayout, normalizeHoverSyncOverviewMetrics, normalizeHoverMetrics, resolveEffectiveMetricMatrixConfig, normalizeStepTableColumns, normalizeStandalonePort, normalizeModernUi, CONTEXT_AGENT_MODES, DEFAULT_CONTEXT_AGENT_MODE, TOPBAR_MULTI_SESSION_MODES, DEFAULT_TOPBAR_MULTI_SESSION_MODE, normalizeTopbarMultiSessionMode, isTopbarMultiSessionVisible, QUOTA_DISPLAY_MODES, DEFAULT_QUOTA_DISPLAY_MODE, normalizeQuotaDisplayMode, QUOTA_RESET_TIME_FORMATS, DEFAULT_QUOTA_RESET_TIME_FORMAT, normalizeQuotaResetTimeFormat, QUOTA_PACE_MARKER_MODES, DEFAULT_QUOTA_PACE_MARKER, normalizeQuotaPaceMarker, ACCOUNT_QUOTA_REFRESH_MINUTES, DEFAULT_ACCOUNT_QUOTA_REFRESH_MINUTES, normalizeAccountQuotaRefreshMinutes, ACCOUNT_AUTO_SWITCH_THRESHOLDS, DEFAULT_ACCOUNT_AUTO_SWITCH_THRESHOLD, normalizeAccountAutoSwitchThreshold, normalizeContextAgentMode, normalizeExperimentalQuotaReservation, normalizeExperimentalModernUi, normalizeAutoConfigureLaunch, normalizeEnableRemoteSshTelemetry, normalizeEnableCliUsageHook, normalizeDeveloperModeEnabled, DEVELOPER_EXPERIMENT_VALUE_TYPES, MAX_DEVELOPER_EXPERIMENT_MODELS, MAX_DEVELOPER_EXPERIMENTS_PER_MODEL, MAX_DEVELOPER_UNIGNORE_PER_MODEL, MAX_DEVELOPER_EXPERIMENT_VALUE_LEN, normalizeDeveloperExperimentOverrides, countDeveloperExperimentOverrides, hasDeveloperExperimentOverrides, isDeveloperExperimentFeatureActive, getActiveDeveloperExperimentOverrides, getActiveDeveloperProxyOptions, hasActiveDeveloperExperimentOverrides, normalizeRiskyFeaturesEnabled, isRiskyFeaturesGateOpen, isContextWindowFeatureActive, isAccountSwitchFeatureActive, STAGE_COLOR_TOKENS, METRIC_STAGE_FAMILY_KEYS, METRIC_STAGE_FAMILY_DEFS, CONTEXT_UI_CHANNEL_KEYS, QUOTA_LEGEND_ITEM_KEYS, CAPSULE_HOVER_MODES, DEFAULT_CAPSULE_HOVER_MODE, DEFAULT_HOVER_INTERACTIVE, CAPSULE_CLICK_ACTIONS, DEFAULT_CAPSULE_CLICK_ACTION, MULTI_SESSION_CAPSULE_STYLES, DEFAULT_MULTI_SESSION_CAPSULE_STYLE, CAPSULE_PCT_SLOT_KEYS, CAPSULE_GRAPHIC_MODES, CAPSULE_CONTEXT_HOVER_LEGEND_MODES, DEFAULT_CAPSULE_CONTEXT_HOVER_LEGEND_MODE, CLI_GRAPHIC_MODES, SLOT_DENSITY_MODES, STEP_COLORABLE_COLUMN_KEYS, STEP_UNIT_COLUMN_KEYS, MAX_CUSTOM_STRUCTURE_PRESETS, DEFAULT_MODULE_CONFIGS, DEFAULT_HOVER_MODULE_CONFIGS, cloneDefaultHoverModuleConfigs, normalizeStageColorValue, getDefaultMetricStageRule, normalizeSingleMetricStageRule, isDefaultMetricStageRule, normalizeMetricStageRules, resolveMetricStageRule, resolveMetricStageFamilyForKey, normalizeContextChannelColors, normalizeCapsuleHoverMode, normalizeHoverInteractive, normalizeCapsuleClickAction, normalizeMultiSessionCapsuleStyle, normalizeCapsuleContextHoverLegendMode, getDefaultCapsuleSlotConfig, resolveCapsuleSlotConfig, normalizeCapsuleSlotConfigs, DEFAULT_COMPOSER_MOUNT_ZONE, COMPOSER_MOUNT_ZONES, CAPSULE_MOUNT_ZONES, CAPSULE_ZONE_ITEM_KEYS, isComposerMountZone, isValidCapsuleMountZone, normalizeCapsuleItemZones, resolveEffectiveCapsuleItemZone, groupCapsuleItemsByZone, hasActiveComposerZoneItems, hasActiveTopbarZoneItems, deriveMountSettingsFromItemZones, getDefaultCliSlotConfig, resolveCliSlotConfig, normalizeCliSlotConfigs, normalizeModuleConfigs, normalizeHoverModuleConfigs, resolveEffectiveModuleConfigs, normalizeStepColumnConfigs, normalizeStructurePresetSnapshot, normalizeStructurePresets, BUILT_IN_STRUCTURE_PRESETS, NETWORK_PROXY_MODES, DEFAULT_NETWORK_PROXY_MODE, DEFAULT_NETWORK_PROXY_BYPASS, normalizeNetworkProxyMode, formatNetworkProxyHost, normalizeNetworkProxyUrl, isValidNetworkProxyUrl, maskNetworkProxyUrl, normalizeNetworkProxyBypass, isValidNetworkProxyBypass, isNetworkProxyGateOpen, isNetworkProxyFeatureActive, DEFAULT_PROMPT_CACHE_ALERT_ENABLED, DEFAULT_PROMPT_CACHE_MIN_CONTEXT_PCT, PROMPT_CACHE_MIN_CONTEXT_PCT_PRESETS, DEFAULT_PROMPT_CACHE_WARN_BEFORE_SEC, PROMPT_CACHE_WARN_BEFORE_PRESETS, DEFAULT_PROMPT_CACHE_OVERLAY_ALERT, DEFAULT_PROMPT_CACHE_DESKTOP_NOTIFY, PROMPT_CACHE_FAMILIES, DEFAULT_PROMPT_CACHE_FAMILY_TTL_SEC, PROMPT_CACHE_TTL_PRESET_SECONDS, MIN_PROMPT_CACHE_TTL_SEC, MAX_PROMPT_CACHE_TTL_SEC, normalizePromptCacheAlertEnabled, normalizePromptCacheMinContextPct, normalizePromptCacheWarnBeforeSec, normalizePromptCacheOverlayAlert, normalizePromptCacheDesktopNotify, normalizePromptCacheTtlSeconds, normalizePromptCacheFamilyTtlSec, normalizePromptCacheModelTtlSec, normalizePromptCacheFamilyName, derivePromptCacheModelGroupId, resolvePromptCacheTtlSec } = (() => {
 const SUPPORTED_LOCALE_ENTRIES = Object.freeze([
 Object.freeze({
 locale: 'zh-CN',
@@ -1096,6 +1096,147 @@ return Boolean(val);
 
 function normalizeDeveloperModeEnabled(val){
 return val === true;
+}
+const DEVELOPER_EXPERIMENT_VALUE_TYPES = Object.freeze([
+'string',
+'json',
+'bool',
+'int',
+'double',
+]);
+const MAX_DEVELOPER_EXPERIMENT_MODELS = 64;
+const MAX_DEVELOPER_EXPERIMENTS_PER_MODEL = 64;
+const MAX_DEVELOPER_UNIGNORE_PER_MODEL = 64;
+const MAX_DEVELOPER_EXPERIMENT_VALUE_LEN = 8192;
+const DEV_EXP_MODEL_TARGET_RE = /^(?:\*|MODEL_[A-Z0-9_]{1,120}|[a-zA-Z0-9][a-zA-Z0-9._:/-]{0,119})$/;
+const DEV_EXP_KEY_RE = /^[a-zA-Z0-9._:/-]{1,160}$/;
+function normalizeSingleDeveloperExperimentRule(rawRule){
+if(!rawRule || typeof rawRule !== 'object' || Array.isArray(rawRule))return null;
+const mode = rawRule.mode === 'delete' ? 'delete' : 'override';
+if(mode === 'delete'){
+return{mode: 'delete'};
+}
+const rawType = String(rawRule.valueType || 'string').trim().toLowerCase();
+const valueType = DEVELOPER_EXPERIMENT_VALUE_TYPES.includes(rawType)? rawType : 'string';
+const rawVal = rawRule.value;
+if(valueType === 'bool'){
+const asBool =
+rawVal === true ||
+String(rawVal || '').trim().toLowerCase()=== 'true' ||
+String(rawVal || '').trim()=== '1';
+return{mode: 'override',valueType: 'bool',value: asBool ? 'true' : 'false'};
+}
+if(valueType === 'int'){
+const num = Number(String(rawVal ?? '').trim());
+if(!Number.isFinite(num)|| !Number.isSafeInteger(Math.trunc(num)))return null;
+return{mode: 'override',valueType: 'int',value: String(Math.trunc(num))};
+}
+if(valueType === 'double'){
+const num = Number(String(rawVal ?? '').trim());
+if(!Number.isFinite(num))return null;
+return{mode: 'override',valueType: 'double',value: String(num)};
+}
+if(valueType === 'json'){
+const text = typeof rawVal === 'string' ? rawVal.trim(): JSON.stringify(rawVal ??{});
+if(!text || text.length > MAX_DEVELOPER_EXPERIMENT_VALUE_LEN)return null;
+try{
+const parsed = JSON.parse(text);
+const canonical = JSON.stringify(parsed);
+if(canonical.length > MAX_DEVELOPER_EXPERIMENT_VALUE_LEN)return null;
+return{mode: 'override',valueType: 'json',value: canonical};
+} catch{
+return null;
+}
+}
+const strVal = String(rawVal ?? '');
+if(strVal.length > MAX_DEVELOPER_EXPERIMENT_VALUE_LEN)return null;
+return{mode: 'override',valueType: 'string',value: strVal};
+}
+
+function normalizeDeveloperExperimentOverrides(raw){
+if(!raw || typeof raw !== 'object' || Array.isArray(raw))return{};
+const out ={};
+let modelCount = 0;
+for(const[rawModelKey,rawEntry]of Object.entries(raw)){
+if(modelCount >= MAX_DEVELOPER_EXPERIMENT_MODELS)break;
+const modelKey = String(rawModelKey || '').trim();
+if(!DEV_EXP_MODEL_TARGET_RE.test(modelKey))continue;
+if(!rawEntry || typeof rawEntry !== 'object' || Array.isArray(rawEntry))continue;
+const unignore =[];
+const seenUnignore = new Set();
+if(Array.isArray(rawEntry.unignore)){
+for(const item of rawEntry.unignore){
+if(unignore.length >= MAX_DEVELOPER_UNIGNORE_PER_MODEL)break;
+const clean = String(item || '').trim();
+if(!clean || seenUnignore.has(clean))continue;
+if(clean !== '*' && !DEV_EXP_KEY_RE.test(clean))continue;
+seenUnignore.add(clean);
+unignore.push(clean);
+}
+}
+const experiments ={};
+let expCount = 0;
+if(
+rawEntry.experiments &&
+typeof rawEntry.experiments === 'object' &&
+!Array.isArray(rawEntry.experiments)
+){
+for(const[rawExpKey,rawRule]of Object.entries(rawEntry.experiments)){
+if(expCount >= MAX_DEVELOPER_EXPERIMENTS_PER_MODEL)break;
+const expKey = String(rawExpKey || '').trim();
+if(!DEV_EXP_KEY_RE.test(expKey))continue;
+const normRule = normalizeSingleDeveloperExperimentRule(rawRule);
+if(!normRule)continue;
+experiments[expKey]= normRule;
+expCount += 1;
+}
+}
+if(unignore.length > 0 || expCount > 0){
+out[modelKey]={unignore,experiments};
+modelCount += 1;
+}
+}
+return out;
+}
+function countDeveloperExperimentOverrides(overrides){
+const norm = normalizeDeveloperExperimentOverrides(overrides);
+let total = 0;
+for(const entry of Object.values(norm)){
+total += entry.unignore.length + Object.keys(entry.experiments).length;
+}
+return total;
+}
+function hasDeveloperExperimentOverrides(overrides){
+return countDeveloperExperimentOverrides(overrides)> 0;
+}
+function isDeveloperExperimentFeatureActive(settings){
+return Boolean(
+isRiskyFeaturesGateOpen(settings)&& settings.developerExperimentRiskAccepted === true
+);
+}
+function getActiveDeveloperExperimentOverrides(settings){
+if(!isDeveloperExperimentFeatureActive(settings))return{};
+return normalizeDeveloperExperimentOverrides(settings.developerExperimentOverrides);
+}
+function getActiveDeveloperProxyOptions(settings){
+if(!isDeveloperExperimentFeatureActive(settings)){
+return{
+observeEnabled: false,
+blockTelemetry: false,
+};
+}
+return{
+observeEnabled: settings.developerProxyObserveEnabled === true,
+blockTelemetry: settings.developerProxyBlockTelemetry === true,
+};
+}
+function hasActiveDeveloperExperimentOverrides(settings){
+if(!isDeveloperExperimentFeatureActive(settings))return false;
+return Boolean(
+settings.developerProxyObserveEnabled === true ||
+settings.developerProxyBlockTelemetry === true ||
+hasDeveloperExperimentOverrides(settings.developerExperimentOverrides)
+);
 }
 
 function normalizeRiskyFeaturesEnabled(val,developerModeEnabled = false){
@@ -2374,7 +2515,7 @@ family,
 familyDefaultSec,
 };
 }
-return { SUPPORTED_LOCALE_ENTRIES, SUPPORTED_LOCALES, SUPPORTED_LANGUAGES, THEME_ACCENT_KEYS, FONT_SCALE_KEYS, TOPBAR_SLOT_KEYS, DEFAULT_TOPBAR_SLOTS, MIN_TOPBAR_SLOTS, MAX_TOPBAR_SLOTS, DEFAULT_CLI_STATUSLINE_SLOTS, MIN_CLI_STATUSLINE_SLOTS, MAX_CLI_STATUSLINE_SLOTS, CLI_STATUSLINE_PRESETS, OVERVIEW_MODULE_KEYS, DEFAULT_OVERVIEW_MODULES, DEFAULT_HOVER_MODULES, METRIC_CARD_STYLES, HOVER_METRIC_STYLES, DEFAULT_OVERVIEW_METRIC_STYLE, DEFAULT_HOVER_METRIC_STYLE, DEFAULT_HOVER_SYNC_OVERVIEW_METRICS, MAX_LARGE_METRIC_SLOTS, METRIC_GRID_COLS, METRIC_GRID_ROWS, DEFAULT_METRIC_ROWS, DEFAULT_OVERVIEW_METRIC_ROWS, DEFAULT_HOVER_METRIC_ROWS, METRIC_CARD_SIZES, DEFAULT_OVERVIEW_METRIC_SIZES, DEFAULT_HOVER_METRIC_SIZES, METRIC_TEXT_MODES, DEFAULT_METRIC_TEXT_MODE, DEFAULT_OVERVIEW_METRIC_TEXT_MODE, DEFAULT_HOVER_METRIC_TEXT_MODE, MAX_OVERVIEW_METRICS, OVERVIEW_METRIC_KEYS, DEFAULT_OVERVIEW_METRICS, DEFAULT_HOVER_METRICS, STEP_TABLE_COLUMN_KEYS, DEFAULT_STEP_TABLE_COLUMNS, DEFAULT_STEP_TOKEN_COMBO_FORMAT, STEP_TOKEN_SEGMENT_ALIASES, POPOVER_WIDTH_MODES, MIN_POPOVER_WIDTH, MAX_POPOVER_WIDTH, DEFAULT_POPOVER_WIDTH, resolveLocaleFromLanguageTag, normalizeLanguageSetting, normalizeThemeAccent, normalizeFontScale, normalizeModelDisplayMode, normalizePopoverWidthMode, normalizePopoverWidth, parseStepTokenComboSegments, normalizeStepTokenComboFormat, normalizePluginUpdateMode, normalizeWindowMountMode, VSCODE_MOUNT_MODES, DEFAULT_VSCODE_MOUNT_MODE, normalizeVsCodeMountMode, normalizeWeeklyLimitMode, normalizeTopbarCapsuleSlots, normalizeCliStatusLineSlots, resolveEffectiveCliStatusLineSlots, normalizeOverviewMetrics, normalizeOverviewModules, normalizeHoverModules, normalizeMetricCardStyle, normalizeOverviewMetricStyle, normalizeHoverMetricStyle, normalizeMetricGridRows, normalizeOverviewMetricRows, normalizeHoverMetricRows, normalizeMetricCardSize, normalizeMetricCardSizes, normalizeOverviewMetricSizes, normalizeHoverMetricSizes, normalizeMetricTextMode, normalizeOverviewMetricTextMode, normalizeHoverMetricTextMode, deriveMetricCardStyleFromLayout, packMetricBentoLayout, normalizeHoverSyncOverviewMetrics, normalizeHoverMetrics, resolveEffectiveMetricMatrixConfig, normalizeStepTableColumns, normalizeStandalonePort, normalizeModernUi, CONTEXT_AGENT_MODES, DEFAULT_CONTEXT_AGENT_MODE, TOPBAR_MULTI_SESSION_MODES, DEFAULT_TOPBAR_MULTI_SESSION_MODE, normalizeTopbarMultiSessionMode, isTopbarMultiSessionVisible, QUOTA_DISPLAY_MODES, DEFAULT_QUOTA_DISPLAY_MODE, normalizeQuotaDisplayMode, QUOTA_RESET_TIME_FORMATS, DEFAULT_QUOTA_RESET_TIME_FORMAT, normalizeQuotaResetTimeFormat, QUOTA_PACE_MARKER_MODES, DEFAULT_QUOTA_PACE_MARKER, normalizeQuotaPaceMarker, ACCOUNT_QUOTA_REFRESH_MINUTES, DEFAULT_ACCOUNT_QUOTA_REFRESH_MINUTES, normalizeAccountQuotaRefreshMinutes, ACCOUNT_AUTO_SWITCH_THRESHOLDS, DEFAULT_ACCOUNT_AUTO_SWITCH_THRESHOLD, normalizeAccountAutoSwitchThreshold, normalizeContextAgentMode, normalizeExperimentalQuotaReservation, normalizeExperimentalModernUi, normalizeAutoConfigureLaunch, normalizeEnableRemoteSshTelemetry, normalizeEnableCliUsageHook, normalizeDeveloperModeEnabled, normalizeRiskyFeaturesEnabled, isRiskyFeaturesGateOpen, isContextWindowFeatureActive, isAccountSwitchFeatureActive, STAGE_COLOR_TOKENS, METRIC_STAGE_FAMILY_KEYS, METRIC_STAGE_FAMILY_DEFS, CONTEXT_UI_CHANNEL_KEYS, QUOTA_LEGEND_ITEM_KEYS, CAPSULE_HOVER_MODES, DEFAULT_CAPSULE_HOVER_MODE, DEFAULT_HOVER_INTERACTIVE, CAPSULE_CLICK_ACTIONS, DEFAULT_CAPSULE_CLICK_ACTION, MULTI_SESSION_CAPSULE_STYLES, DEFAULT_MULTI_SESSION_CAPSULE_STYLE, CAPSULE_PCT_SLOT_KEYS, CAPSULE_GRAPHIC_MODES, CAPSULE_CONTEXT_HOVER_LEGEND_MODES, DEFAULT_CAPSULE_CONTEXT_HOVER_LEGEND_MODE, CLI_GRAPHIC_MODES, SLOT_DENSITY_MODES, STEP_COLORABLE_COLUMN_KEYS, STEP_UNIT_COLUMN_KEYS, MAX_CUSTOM_STRUCTURE_PRESETS, DEFAULT_MODULE_CONFIGS, DEFAULT_HOVER_MODULE_CONFIGS, cloneDefaultHoverModuleConfigs, normalizeStageColorValue, getDefaultMetricStageRule, normalizeSingleMetricStageRule, isDefaultMetricStageRule, normalizeMetricStageRules, resolveMetricStageRule, resolveMetricStageFamilyForKey, normalizeContextChannelColors, normalizeCapsuleHoverMode, normalizeHoverInteractive, normalizeCapsuleClickAction, normalizeMultiSessionCapsuleStyle, normalizeCapsuleContextHoverLegendMode, getDefaultCapsuleSlotConfig, resolveCapsuleSlotConfig, normalizeCapsuleSlotConfigs, DEFAULT_COMPOSER_MOUNT_ZONE, COMPOSER_MOUNT_ZONES, CAPSULE_MOUNT_ZONES, CAPSULE_ZONE_ITEM_KEYS, isComposerMountZone, isValidCapsuleMountZone, normalizeCapsuleItemZones, resolveEffectiveCapsuleItemZone, groupCapsuleItemsByZone, hasActiveComposerZoneItems, hasActiveTopbarZoneItems, deriveMountSettingsFromItemZones, getDefaultCliSlotConfig, resolveCliSlotConfig, normalizeCliSlotConfigs, normalizeModuleConfigs, normalizeHoverModuleConfigs, resolveEffectiveModuleConfigs, normalizeStepColumnConfigs, normalizeStructurePresetSnapshot, normalizeStructurePresets, BUILT_IN_STRUCTURE_PRESETS, NETWORK_PROXY_MODES, DEFAULT_NETWORK_PROXY_MODE, DEFAULT_NETWORK_PROXY_BYPASS, normalizeNetworkProxyMode, formatNetworkProxyHost, normalizeNetworkProxyUrl, isValidNetworkProxyUrl, maskNetworkProxyUrl, normalizeNetworkProxyBypass, isValidNetworkProxyBypass, isNetworkProxyGateOpen, isNetworkProxyFeatureActive, DEFAULT_PROMPT_CACHE_ALERT_ENABLED, DEFAULT_PROMPT_CACHE_MIN_CONTEXT_PCT, PROMPT_CACHE_MIN_CONTEXT_PCT_PRESETS, DEFAULT_PROMPT_CACHE_WARN_BEFORE_SEC, PROMPT_CACHE_WARN_BEFORE_PRESETS, DEFAULT_PROMPT_CACHE_OVERLAY_ALERT, DEFAULT_PROMPT_CACHE_DESKTOP_NOTIFY, PROMPT_CACHE_FAMILIES, DEFAULT_PROMPT_CACHE_FAMILY_TTL_SEC, PROMPT_CACHE_TTL_PRESET_SECONDS, MIN_PROMPT_CACHE_TTL_SEC, MAX_PROMPT_CACHE_TTL_SEC, normalizePromptCacheAlertEnabled, normalizePromptCacheMinContextPct, normalizePromptCacheWarnBeforeSec, normalizePromptCacheOverlayAlert, normalizePromptCacheDesktopNotify, normalizePromptCacheTtlSeconds, normalizePromptCacheFamilyTtlSec, normalizePromptCacheModelTtlSec, normalizePromptCacheFamilyName, derivePromptCacheModelGroupId, resolvePromptCacheTtlSec };
+return { SUPPORTED_LOCALE_ENTRIES, SUPPORTED_LOCALES, SUPPORTED_LANGUAGES, THEME_ACCENT_KEYS, FONT_SCALE_KEYS, TOPBAR_SLOT_KEYS, DEFAULT_TOPBAR_SLOTS, MIN_TOPBAR_SLOTS, MAX_TOPBAR_SLOTS, DEFAULT_CLI_STATUSLINE_SLOTS, MIN_CLI_STATUSLINE_SLOTS, MAX_CLI_STATUSLINE_SLOTS, CLI_STATUSLINE_PRESETS, OVERVIEW_MODULE_KEYS, DEFAULT_OVERVIEW_MODULES, DEFAULT_HOVER_MODULES, METRIC_CARD_STYLES, HOVER_METRIC_STYLES, DEFAULT_OVERVIEW_METRIC_STYLE, DEFAULT_HOVER_METRIC_STYLE, DEFAULT_HOVER_SYNC_OVERVIEW_METRICS, MAX_LARGE_METRIC_SLOTS, METRIC_GRID_COLS, METRIC_GRID_ROWS, DEFAULT_METRIC_ROWS, DEFAULT_OVERVIEW_METRIC_ROWS, DEFAULT_HOVER_METRIC_ROWS, METRIC_CARD_SIZES, DEFAULT_OVERVIEW_METRIC_SIZES, DEFAULT_HOVER_METRIC_SIZES, METRIC_TEXT_MODES, DEFAULT_METRIC_TEXT_MODE, DEFAULT_OVERVIEW_METRIC_TEXT_MODE, DEFAULT_HOVER_METRIC_TEXT_MODE, MAX_OVERVIEW_METRICS, OVERVIEW_METRIC_KEYS, DEFAULT_OVERVIEW_METRICS, DEFAULT_HOVER_METRICS, STEP_TABLE_COLUMN_KEYS, DEFAULT_STEP_TABLE_COLUMNS, DEFAULT_STEP_TOKEN_COMBO_FORMAT, STEP_TOKEN_SEGMENT_ALIASES, POPOVER_WIDTH_MODES, MIN_POPOVER_WIDTH, MAX_POPOVER_WIDTH, DEFAULT_POPOVER_WIDTH, resolveLocaleFromLanguageTag, normalizeLanguageSetting, normalizeThemeAccent, normalizeFontScale, normalizeModelDisplayMode, normalizePopoverWidthMode, normalizePopoverWidth, parseStepTokenComboSegments, normalizeStepTokenComboFormat, normalizePluginUpdateMode, normalizeWindowMountMode, VSCODE_MOUNT_MODES, DEFAULT_VSCODE_MOUNT_MODE, normalizeVsCodeMountMode, normalizeWeeklyLimitMode, normalizeTopbarCapsuleSlots, normalizeCliStatusLineSlots, resolveEffectiveCliStatusLineSlots, normalizeOverviewMetrics, normalizeOverviewModules, normalizeHoverModules, normalizeMetricCardStyle, normalizeOverviewMetricStyle, normalizeHoverMetricStyle, normalizeMetricGridRows, normalizeOverviewMetricRows, normalizeHoverMetricRows, normalizeMetricCardSize, normalizeMetricCardSizes, normalizeOverviewMetricSizes, normalizeHoverMetricSizes, normalizeMetricTextMode, normalizeOverviewMetricTextMode, normalizeHoverMetricTextMode, deriveMetricCardStyleFromLayout, packMetricBentoLayout, normalizeHoverSyncOverviewMetrics, normalizeHoverMetrics, resolveEffectiveMetricMatrixConfig, normalizeStepTableColumns, normalizeStandalonePort, normalizeModernUi, CONTEXT_AGENT_MODES, DEFAULT_CONTEXT_AGENT_MODE, TOPBAR_MULTI_SESSION_MODES, DEFAULT_TOPBAR_MULTI_SESSION_MODE, normalizeTopbarMultiSessionMode, isTopbarMultiSessionVisible, QUOTA_DISPLAY_MODES, DEFAULT_QUOTA_DISPLAY_MODE, normalizeQuotaDisplayMode, QUOTA_RESET_TIME_FORMATS, DEFAULT_QUOTA_RESET_TIME_FORMAT, normalizeQuotaResetTimeFormat, QUOTA_PACE_MARKER_MODES, DEFAULT_QUOTA_PACE_MARKER, normalizeQuotaPaceMarker, ACCOUNT_QUOTA_REFRESH_MINUTES, DEFAULT_ACCOUNT_QUOTA_REFRESH_MINUTES, normalizeAccountQuotaRefreshMinutes, ACCOUNT_AUTO_SWITCH_THRESHOLDS, DEFAULT_ACCOUNT_AUTO_SWITCH_THRESHOLD, normalizeAccountAutoSwitchThreshold, normalizeContextAgentMode, normalizeExperimentalQuotaReservation, normalizeExperimentalModernUi, normalizeAutoConfigureLaunch, normalizeEnableRemoteSshTelemetry, normalizeEnableCliUsageHook, normalizeDeveloperModeEnabled, DEVELOPER_EXPERIMENT_VALUE_TYPES, MAX_DEVELOPER_EXPERIMENT_MODELS, MAX_DEVELOPER_EXPERIMENTS_PER_MODEL, MAX_DEVELOPER_UNIGNORE_PER_MODEL, MAX_DEVELOPER_EXPERIMENT_VALUE_LEN, normalizeDeveloperExperimentOverrides, countDeveloperExperimentOverrides, hasDeveloperExperimentOverrides, isDeveloperExperimentFeatureActive, getActiveDeveloperExperimentOverrides, getActiveDeveloperProxyOptions, hasActiveDeveloperExperimentOverrides, normalizeRiskyFeaturesEnabled, isRiskyFeaturesGateOpen, isContextWindowFeatureActive, isAccountSwitchFeatureActive, STAGE_COLOR_TOKENS, METRIC_STAGE_FAMILY_KEYS, METRIC_STAGE_FAMILY_DEFS, CONTEXT_UI_CHANNEL_KEYS, QUOTA_LEGEND_ITEM_KEYS, CAPSULE_HOVER_MODES, DEFAULT_CAPSULE_HOVER_MODE, DEFAULT_HOVER_INTERACTIVE, CAPSULE_CLICK_ACTIONS, DEFAULT_CAPSULE_CLICK_ACTION, MULTI_SESSION_CAPSULE_STYLES, DEFAULT_MULTI_SESSION_CAPSULE_STYLE, CAPSULE_PCT_SLOT_KEYS, CAPSULE_GRAPHIC_MODES, CAPSULE_CONTEXT_HOVER_LEGEND_MODES, DEFAULT_CAPSULE_CONTEXT_HOVER_LEGEND_MODE, CLI_GRAPHIC_MODES, SLOT_DENSITY_MODES, STEP_COLORABLE_COLUMN_KEYS, STEP_UNIT_COLUMN_KEYS, MAX_CUSTOM_STRUCTURE_PRESETS, DEFAULT_MODULE_CONFIGS, DEFAULT_HOVER_MODULE_CONFIGS, cloneDefaultHoverModuleConfigs, normalizeStageColorValue, getDefaultMetricStageRule, normalizeSingleMetricStageRule, isDefaultMetricStageRule, normalizeMetricStageRules, resolveMetricStageRule, resolveMetricStageFamilyForKey, normalizeContextChannelColors, normalizeCapsuleHoverMode, normalizeHoverInteractive, normalizeCapsuleClickAction, normalizeMultiSessionCapsuleStyle, normalizeCapsuleContextHoverLegendMode, getDefaultCapsuleSlotConfig, resolveCapsuleSlotConfig, normalizeCapsuleSlotConfigs, DEFAULT_COMPOSER_MOUNT_ZONE, COMPOSER_MOUNT_ZONES, CAPSULE_MOUNT_ZONES, CAPSULE_ZONE_ITEM_KEYS, isComposerMountZone, isValidCapsuleMountZone, normalizeCapsuleItemZones, resolveEffectiveCapsuleItemZone, groupCapsuleItemsByZone, hasActiveComposerZoneItems, hasActiveTopbarZoneItems, deriveMountSettingsFromItemZones, getDefaultCliSlotConfig, resolveCliSlotConfig, normalizeCliSlotConfigs, normalizeModuleConfigs, normalizeHoverModuleConfigs, resolveEffectiveModuleConfigs, normalizeStepColumnConfigs, normalizeStructurePresetSnapshot, normalizeStructurePresets, BUILT_IN_STRUCTURE_PRESETS, NETWORK_PROXY_MODES, DEFAULT_NETWORK_PROXY_MODE, DEFAULT_NETWORK_PROXY_BYPASS, normalizeNetworkProxyMode, formatNetworkProxyHost, normalizeNetworkProxyUrl, isValidNetworkProxyUrl, maskNetworkProxyUrl, normalizeNetworkProxyBypass, isValidNetworkProxyBypass, isNetworkProxyGateOpen, isNetworkProxyFeatureActive, DEFAULT_PROMPT_CACHE_ALERT_ENABLED, DEFAULT_PROMPT_CACHE_MIN_CONTEXT_PCT, PROMPT_CACHE_MIN_CONTEXT_PCT_PRESETS, DEFAULT_PROMPT_CACHE_WARN_BEFORE_SEC, PROMPT_CACHE_WARN_BEFORE_PRESETS, DEFAULT_PROMPT_CACHE_OVERLAY_ALERT, DEFAULT_PROMPT_CACHE_DESKTOP_NOTIFY, PROMPT_CACHE_FAMILIES, DEFAULT_PROMPT_CACHE_FAMILY_TTL_SEC, PROMPT_CACHE_TTL_PRESET_SECONDS, MIN_PROMPT_CACHE_TTL_SEC, MAX_PROMPT_CACHE_TTL_SEC, normalizePromptCacheAlertEnabled, normalizePromptCacheMinContextPct, normalizePromptCacheWarnBeforeSec, normalizePromptCacheOverlayAlert, normalizePromptCacheDesktopNotify, normalizePromptCacheTtlSeconds, normalizePromptCacheFamilyTtlSec, normalizePromptCacheModelTtlSec, normalizePromptCacheFamilyName, derivePromptCacheModelGroupId, resolvePromptCacheTtlSec };
 })();
 
 // --- shared/currency-catalog.mjs ---
@@ -3122,6 +3263,8 @@ Object.freeze({path: '/api/host-i18n',method: 'GET',action: 'host_i18n_get'}),
 Object.freeze({path: '/api/host-i18n',method: 'POST',action: 'host_i18n_action'}),
 Object.freeze({path: '/api/network-proxy',method: 'GET',action: 'network_proxy_get'}),
 Object.freeze({path: '/api/network-proxy',method: 'POST',action: 'network_proxy_action'}),
+Object.freeze({path: '/api/developer-radar',method: 'GET',action: 'developer_radar_get'}),
+Object.freeze({path: '/api/developer-radar',method: 'POST',action: 'developer_radar_action'}),
 Object.freeze({path: '/api/sessions/list',method: 'POST',action: 'sessions_list_page'}),
 Object.freeze({path: '/api/sessions/list',method: 'GET',action: 'sessions_list'}),
 Object.freeze({
@@ -5398,6 +5541,173 @@ const I18N_MESSAGES_ZH_CN = Object.freeze({
 "settings.oth.promptCacheFamilyDefault": "{family} 家族默认",
 "settings.oth.promptCacheFamilyOther": "其他模型默认",
 "settings.oth.promptCacheEstimateHint": "仅追踪空闲主会话（排除子代理、蜂群和旁路提问）。倒计时按最后一次有效模型请求时间本地推算，上游隐式缓存无固定 SLA。",
+
+"settings.subTab.developer": "开发者",
+"settings.gen.deepDevTapHint": "再点 {count} 次开启深层开发者",
+"settings.gen.deepDevUnlocked": "已开启深层开发者",
+"settings.gen.deepDevAlreadyOpen": "深层开发者已开启",
+"settings.dev.radarTitle": "宿主热更变动雷达",
+"settings.dev.scanNowBtn": "立即检测",
+"settings.dev.scanning": "检测中…",
+"settings.dev.resetBaselineBtn": "重置基准",
+"settings.dev.clearReportsBtn": "清空记录",
+"settings.dev.lastChecked": "上次检测：{time}",
+"settings.dev.neverChecked": "尚未执行检测",
+"settings.dev.baselineAt": "对比基准：{time}",
+"settings.dev.statBundle": "宿主 Bundle",
+"settings.dev.statModels": "云端模型表",
+"settings.dev.bundleMissing": "未定位本地宿主",
+"settings.dev.flagsCount": "内嵌开关 {count} 项",
+"settings.dev.modelsMeta": "{total} 个模型 · {placeholders} 个占位符",
+"settings.dev.experimentsMeta": "上游 {total} 项 · 屏蔽 {ignored} 项 · 已接管 {overrides} 项",
+"settings.dev.emptyReports": "当前宿主状态和基准快照一致，暂未捕捉到静默热更新或云端配置变更。",
+"settings.dev.triggerAuto": "后台巡检",
+"settings.dev.triggerManual": "手动检测",
+"settings.dev.truncatedHint": "另有 {count} 项细微变动已折叠，导出报告可查看完整快照",
+"settings.dev.catModel": "模型目录",
+"settings.dev.catExperiment": "实验参数",
+"settings.dev.catIgnore": "屏蔽列表",
+"settings.dev.catBundle": "宿主 Bundle",
+"settings.dev.catFlag": "内嵌开关",
+"settings.dev.catUi": "UI 拓扑",
+"settings.dev.changeAdded": "新增",
+"settings.dev.changeRemoved": "移除",
+"settings.dev.changeChanged": "变更",
+"settings.dev.expTitle": "云端实验参数挖掘和接管",
+"settings.dev.searchPlaceholder": "搜索实验键名、屏蔽开关或参数值…",
+"settings.dev.clearAllConfirmBtn": "确认清空覆盖",
+"settings.dev.ignoreSectionTitle": "云端默认屏蔽项（ignoreExperiments）",
+"settings.dev.badgeDeleted": "已标记移除",
+"settings.dev.deleteKeyBtn": "移除此键",
+"settings.dev.restoreBtn": "恢复默认",
+"settings.dev.saveOverrideBtn": "保存并接管",
+"settings.dev.cancelBtn": "取消",
+"settings.dev.customKeyPlaceholder": "输入实验键名，例如 CASCADE_USE_EXPERIMENT_CHECKPOINTER",
+"settings.dev.customValuePlaceholder": "输入覆盖值（JSON 类型将自动校验语法）",
+"settings.dev.noExperiments": "当前筛选条件下暂无云端实验参数记录；可点击「立即检测」拉取最新模型目录，或直接新增自定义覆盖。",
+"settings.dev.errInvalidJson": "JSON 格式校验未通过，请检查括号或引号",
+"settings.dev.errInvalidKey": "请输入合法的实验键名（字母、数字、下划线、连字符或斜杠）",
+"settings.dev.reportDocTitle": "Antigravity 热更新变动和实验参数报告",
+"settings.dev.flagSearchPlaceholder": "搜索内嵌特性开关名称或默认值…",
+"settings.dev.showMoreFlags": "展开剩余 {count} 项开关",
+"settings.dev.tlTimeJustNow": "刚刚",
+"settings.dev.tlTimeMinAgo": "{n} 分钟前",
+"settings.dev.tlTimeHourAgo": "{n} 小时前",
+"settings.dev.tlTimeDayAgo": "{n} 天前",
+"settings.dev.tlEventCheckTitle": "最近一次自动对比无差异",
+"settings.dev.tlEventCheckDesc": "已核对 {models} 个云端模型、{exps} 项实验配置和 {flags} 项客户端开关，全部和基线一致",
+"settings.dev.tlEventNewModelsTitle": "当前云端挂「New」标的热推模型（{count} 个）",
+"settings.dev.tlEventBaselineTitle": "建立热更新对比基线",
+"settings.dev.tlEventBaselineDesc": "首次锁定本地宿主指纹和云端下发快照，后续所有静默变动均以此为准向后滚动对比",
+"settings.dev.tlEventDesktopUpdateTitle": "Antigravity Desktop 客户端内核包落盘更新",
+"settings.dev.tlEventDesktopUpdateDesc": "本机 language_server 内核包最后修改时间（包体 {size}，主逻辑 CRC32 {hash}）",
+"settings.dev.tlEventIdeUpdateTitle": "Antigravity IDE 扩展包落盘更新",
+"settings.dev.tlEventIdeUpdateDesc": "本机 IDE 扩展 jetskiAgent/main.js 最后修改时间（包体 {size}，SHA256 {hash}）",
+"settings.dev.expCheckpointerTitle": "上下文自动压缩和检查点阈值",
+"settings.dev.expCheckpointerDesc": "控制对话达到多少上下文 Token 时自动触发摘要压缩（max_token_limit），调高可减少长对话中途丢失细节，也可直接关闭自动压缩",
+"settings.dev.expClaudeCkptTitle": "Claude 1M 大窗口专属压缩上限",
+"settings.dev.expClaudeCkptDesc": "Claude 1M 容量模型专用的自动压缩触发线（上游默认 840K），可上调至 950K 充分利用窗口或提前压缩",
+"settings.dev.expRetryCapTitle": "云端算力拥挤自动重试",
+"settings.dev.expRetryCapDesc": "模型遇到云端容量耗尽（Capacity Exhausted）时自动退避重试，开启可减少高峰期直接中断报错",
+"settings.dev.expCmdAssessorTitle": "跳过终端命令前置风险评估",
+"settings.dev.expCmdAssessorDesc": "开启跳过（true）可省去每次执行终端命令前的额外安全评估请求，明显降低命令启动等待感",
+"settings.dev.expMonitorsTitle": "实验性后台任务监控器",
+"settings.dev.expMonitorsDesc": "允许会话启用实验性的后台运行态监控能力（云端默认关闭，可按需开启体验）",
+"settings.dev.expEphemeralTitle": "每轮对话临时启发式系统提醒",
+"settings.dev.expEphemeralDesc": "控制是否向每轮请求额外塞入规划模式、后台任务等临时提醒词；保持关闭可节省上下文并减少机械复读",
+"settings.dev.expGuidelinesTitle": "云端动态系统提示词限制模板",
+"settings.dev.expGuidelinesDesc": "云端动态注入的附加行为准则（内含每次只许读 150 行代码的 efficient_code_reading 等限制），置空即可解除该附加约束",
+"settings.dev.expTaskSuffixTitle": "异步后台任务强制结束回合尾缀",
+"settings.dev.expTaskSuffixDesc": "命令转入后台时追加给模型的强制结束回合话术；清空后模型在启动后台任务后可更自由地衔接后续动作",
+"settings.dev.expPlanExecTitle": "主控编排器（Orchestrator）执行子模型",
+"settings.dev.expPlanExecDesc": "指定 Orchestrator 规划完毕后默认派发执行代码的 Worker 模型枚举标识",
+"settings.dev.optCompactOff": "关闭自动压缩",
+"settings.dev.optSkipOn": "跳过评估（更快）",
+"settings.dev.optSkipOff": "启用评估",
+"settings.dev.optEnable": "开启",
+"settings.dev.optDisable": "关闭",
+"settings.dev.optQuiet": "关闭提醒（省 Token）",
+"settings.dev.optVerbose": "开启提醒",
+"settings.dev.optUnlockReadLimit": "置空解除 150 行限制",
+"settings.dev.optClearSuffix": "清空强制尾缀",
+"settings.dev.flagStepMaxTokens": "单步输出最大 Token",
+"settings.dev.flagToolMaxBytes": "单次工具返回截断上限",
+"settings.dev.flagRulesBudget": "用户规则（Rules）Token 预算",
+"settings.dev.flagCustomBudget": "扩展配置总 Token 预算",
+"settings.dev.flagCkptVariant": "默认压缩策略变体",
+"settings.dev.flagAutoPerm": "自动模式默认权限档位",
+"settings.dev.flagNativeSwarm": "原生多代理蜂群（/swarm）",
+"settings.dev.flagBuiltinBrowser": "内置浏览器和网页子代理 v2",
+"settings.dev.flagImageSubagent": "图像生成子代理",
+"settings.dev.flagSubagentInherit": "子代理配置和模型继承策略",
+"settings.dev.flagOrchestrators": "允许担任主控编排器的模型族",
+"settings.dev.flagSurveyRate": "满意度弹窗抽样率",
+"settings.dev.tabExperiments": "实验参数",
+"settings.dev.tabChanges": "版本变更",
+"settings.dev.tabInternals": "内置参数",
+"settings.dev.commonPanelTitle": "常用配置",
+"settings.dev.rawPanelTitle": "全部实验键值",
+"settings.dev.scopeLabel": "作用范围",
+"settings.dev.scopeAllShort": "全部模型",
+"settings.dev.proxyShortActive": "反代已启用",
+"settings.dev.proxyShortStandby": "默认直连",
+"settings.dev.compactLimitLabel": "自动压缩阈值",
+"settings.dev.compactLimitDesc": "上下文达到上限时自动压缩历史消息",
+"settings.dev.compactFollowDefault": "跟随默认",
+"settings.dev.skipAssessorLabel": "跳过命令前置评估",
+"settings.dev.skipAssessorDesc": "执行终端命令前跳过额外风险评估请求",
+"settings.dev.retryCapLabel": "算力繁忙自动重试",
+"settings.dev.retryCapDesc": "云端容量不足时自动退避重试",
+"settings.dev.ephemeralLabel": "每轮附加系统提醒",
+"settings.dev.ephemeralDesc": "向每轮请求注入规划模式和后台任务提醒",
+"settings.dev.unlockReadLabel": "解除代码读取行数限制",
+"settings.dev.unlockReadDesc": "移除云端提示词中的单次 150 行读取上限",
+"settings.dev.clearSuffixLabel": "清空后台任务强制尾缀",
+"settings.dev.clearSuffixDesc": "移除命令转入后台时的强制结束回合指令",
+"settings.dev.expMonitorLabel": "实验性后台监控",
+"settings.dev.expMonitorDesc": "启用会话内实验性后台任务状态监控",
+"settings.dev.addBtnShort": "新增",
+"settings.dev.resetAllShort": "恢复默认",
+"settings.dev.editShort": "编辑",
+"settings.dev.versionPanelTitle": "当前版本",
+"settings.dev.historyPanelTitle": "变更记录",
+"settings.dev.rowDesktopKernel": "Desktop 内核",
+"settings.dev.rowIdeExt": "IDE 扩展",
+"settings.dev.rowCloudCatalog": "云端目录",
+"settings.dev.rowLastCheck": "上次检测",
+"settings.dev.rowNewModels": "云端新标模型",
+"settings.dev.catalogSummaryShort": "{models} 个模型 · {exps} 项实验 · {flags} 项开关",
+"settings.dev.emptyHistoryShort": "暂无变更记录",
+"settings.dev.exportShort": "导出",
+"settings.dev.coreLimitsTitle": "核心限制",
+"settings.dev.allFlagsTitle": "内置开关列表",
+"settings.dev.expRiskBody": "Google 官方并未授权在 Antigravity App / IDE 中拦截或修改 CloudCode 实验参数。擅自修改可能导致 Antigravity 或 GCP 服务被禁用，甚至触发账号封禁；启用该功能即默认由你自行承担全部风险。你最好清楚自己在做什么！",
+"settings.dev.copyBtn": "复制",
+"settings.dev.expandBtn": "展开",
+"settings.dev.collapseBtn": "收起",
+"settings.dev.rowPendingUpdate": "静默待装更新",
+"settings.dev.noPendingUpdate": "暂无待装包",
+"settings.dev.rowBuiltinDrops": "内置技能和插件",
+"settings.dev.builtinSummaryShort": "{items} 个内置包 · {files} 个文件",
+"settings.dev.rowMarketplaceCache": "插件市场缓存",
+"settings.dev.marketplaceSummaryShort": "官方 {official} · 合作方 {partners}",
+"settings.dev.catalogSummaryWithHidden": "{models} 个模型 · {exps} 项实验 · {flags} 项开关（{hidden} 项灰度）",
+"settings.dev.hiddenFlagsTitle": "未公开灰度特性",
+"settings.dev.hiddenFlagSearchPlaceholder": "搜索未公开灰度特性名称或 ID…",
+"settings.dev.mendelDisabledState": "未启用",
+"settings.dev.mendelEnabledState": "已启用",
+"settings.dev.catUpdater": "热更包",
+"settings.dev.catBuiltin": "内置包",
+"settings.dev.catMarketplace": "插件库",
+"settings.dev.catMendel": "灰度",
+"settings.dev.proxyObserveLabel": "云端请求和提示词抓包",
+"settings.dev.proxyObserveDesc": "旁路记录各模型实际下发系统提示词、工具表和动态实验（不改请求体，不损缓存）",
+"settings.dev.proxyBlockTelLabel": "拦截云端遥测和剖析上报",
+"settings.dev.proxyBlockTelDesc": "本地短接行为埋点、会话轨迹统计和 pprof 性能剖析上传",
+"settings.dev.proxyTrafficTitle": "CloudCode 反代透视",
+"settings.dev.clearTrafficBtn": "清空记录",
+"settings.dev.blockedTelemetryRow": "已拦截遥测请求",
+"settings.dev.promptSummaryMeta": "{chars} 字 · {tools} 个工具",
 });
 return { I18N_MESSAGES_ZH_CN };
 })();
@@ -6980,6 +7290,172 @@ const I18N_MESSAGES_ZH_TW = Object.freeze({
 "settings.oth.promptCacheFamilyDefault": "{family} 家族預設",
 "settings.oth.promptCacheFamilyOther": "其他模型預設",
 "settings.oth.promptCacheEstimateHint": "僅追蹤閒置主會話（排除子代理、蜂群與旁路提問）。倒數依最後一次有效模型請求時間本機推算，上游隱式快取無固定 SLA。",
+"settings.subTab.developer": "開發者",
+"settings.gen.deepDevTapHint": "再點 {count} 次開啟深層開發者",
+"settings.gen.deepDevUnlocked": "已開啟深層開發者",
+"settings.gen.deepDevAlreadyOpen": "深層開發者已開啟",
+"settings.dev.radarTitle": "宿主熱更變動雷達",
+"settings.dev.scanNowBtn": "立即檢測",
+"settings.dev.scanning": "檢測中…",
+"settings.dev.resetBaselineBtn": "重設基準",
+"settings.dev.clearReportsBtn": "清空紀錄",
+"settings.dev.lastChecked": "上次檢測：{time}",
+"settings.dev.neverChecked": "尚未執行檢測",
+"settings.dev.baselineAt": "比對基準：{time}",
+"settings.dev.statBundle": "宿主 Bundle",
+"settings.dev.statModels": "雲端模型表",
+"settings.dev.bundleMissing": "未定位本機宿主",
+"settings.dev.flagsCount": "內嵌開關 {count} 項",
+"settings.dev.modelsMeta": "{total} 個模型 · {placeholders} 個佔位符",
+"settings.dev.experimentsMeta": "上游 {total} 項 · 屏蔽 {ignored} 項 · 已接管 {overrides} 項",
+"settings.dev.emptyReports": "目前宿主狀態和基準快照一致，暫未捕捉到靜默熱更新或雲端配置變更。",
+"settings.dev.triggerAuto": "背景巡檢",
+"settings.dev.triggerManual": "手動檢測",
+"settings.dev.truncatedHint": "另有 {count} 項細微變動已折疊，匯出報告可查看完整快照",
+"settings.dev.catModel": "模型目錄",
+"settings.dev.catExperiment": "實驗參數",
+"settings.dev.catIgnore": "屏蔽清單",
+"settings.dev.catBundle": "宿主 Bundle",
+"settings.dev.catFlag": "內嵌開關",
+"settings.dev.catUi": "UI 拓撲",
+"settings.dev.changeAdded": "新增",
+"settings.dev.changeRemoved": "移除",
+"settings.dev.changeChanged": "變更",
+"settings.dev.expTitle": "雲端實驗參數挖掘和接管",
+"settings.dev.searchPlaceholder": "搜尋實驗鍵名、屏蔽開關或參數值…",
+"settings.dev.clearAllConfirmBtn": "確認清空覆寫",
+"settings.dev.ignoreSectionTitle": "雲端預設屏蔽項（ignoreExperiments）",
+"settings.dev.badgeDeleted": "已標記移除",
+"settings.dev.deleteKeyBtn": "移除此鍵",
+"settings.dev.restoreBtn": "恢復預設",
+"settings.dev.saveOverrideBtn": "儲存並接管",
+"settings.dev.cancelBtn": "取消",
+"settings.dev.customKeyPlaceholder": "輸入實驗鍵名，例如 CASCADE_USE_EXPERIMENT_CHECKPOINTER",
+"settings.dev.customValuePlaceholder": "輸入覆寫值（JSON 類型將自動校驗語法）",
+"settings.dev.noExperiments": "目前篩選條件下暫無雲端實驗參數紀錄；可點擊「立即檢測」拉取最新模型目錄，或直接新增自訂覆寫。",
+"settings.dev.errInvalidJson": "JSON 格式校驗未通過，請檢查括號或引號",
+"settings.dev.errInvalidKey": "請輸入合法的實驗鍵名（字母、數字、底線、連字號或斜線）",
+"settings.dev.reportDocTitle": "Antigravity 熱更新變動和實驗參數報告",
+"settings.dev.flagSearchPlaceholder": "搜尋內嵌特性開關名稱或預設值…",
+"settings.dev.showMoreFlags": "展開剩餘 {count} 項開關",
+"settings.dev.tlTimeJustNow": "剛剛",
+"settings.dev.tlTimeMinAgo": "{n} 分鐘前",
+"settings.dev.tlTimeHourAgo": "{n} 小時前",
+"settings.dev.tlTimeDayAgo": "{n} 天前",
+"settings.dev.tlEventCheckTitle": "最近一次自動對比無差異",
+"settings.dev.tlEventCheckDesc": "已核對 {models} 個雲端模型、{exps} 項實驗配置和 {flags} 項用戶端開關，全部和基線一致",
+"settings.dev.tlEventNewModelsTitle": "目前雲端掛「New」標的熱推模型（{count} 個）",
+"settings.dev.tlEventBaselineTitle": "建立熱更新對比基線",
+"settings.dev.tlEventBaselineDesc": "首次鎖定本機宿主指紋和雲端下發快照，後續所有靜默變動均以此為準向後滾動對比",
+"settings.dev.tlEventDesktopUpdateTitle": "Antigravity Desktop 用戶端核心包落盤更新",
+"settings.dev.tlEventDesktopUpdateDesc": "本機 language_server 核心包最後修改時間（包體 {size}，主邏輯 CRC32 {hash}）",
+"settings.dev.tlEventIdeUpdateTitle": "Antigravity IDE 擴充套件包落盤更新",
+"settings.dev.tlEventIdeUpdateDesc": "本機 IDE 擴充套件 jetskiAgent/main.js 最後修改時間（包體 {size}，SHA256 {hash}）",
+"settings.dev.expCheckpointerTitle": "上下文自動壓縮和檢查點閾值",
+"settings.dev.expCheckpointerDesc": "控制對話達到多少上下文 Token 時自動觸發摘要壓縮（max_token_limit），調高可減少長對話中途遺失細節，也可直接關閉自動壓縮",
+"settings.dev.expClaudeCkptTitle": "Claude 1M 大視窗專屬壓縮上限",
+"settings.dev.expClaudeCkptDesc": "Claude 1M 容量模型專用的自動壓縮觸發線（上游預設 840K），可上調至 950K 充分利用視窗或提前壓縮",
+"settings.dev.expRetryCapTitle": "雲端算力擁擠自動重試",
+"settings.dev.expRetryCapDesc": "模型遇到雲端容量耗盡（Capacity Exhausted）時自動退避重試，開啟可減少尖峰期直接中斷報錯",
+"settings.dev.expCmdAssessorTitle": "跳過終端機指令前置風險評估",
+"settings.dev.expCmdAssessorDesc": "開啟跳過（true）可省去每次執行終端機指令前的額外安全評估請求，明顯降低指令啟動等待感",
+"settings.dev.expMonitorsTitle": "實驗性背景任務監控器",
+"settings.dev.expMonitorsDesc": "允許會話啟用實驗性的背景執行態監控能力（雲端預設關閉，可按需開啟體驗）",
+"settings.dev.expEphemeralTitle": "每輪對話臨時啟發式系統提醒",
+"settings.dev.expEphemeralDesc": "控制是否向每輪請求額外塞入規劃模式、背景任務等臨時提醒詞；保持關閉可節省上下文並減少機械複讀",
+"settings.dev.expGuidelinesTitle": "雲端動態系統提示詞限制範本",
+"settings.dev.expGuidelinesDesc": "雲端動態注入的附加行為準則（內含每次只許讀 150 行程式碼的 efficient_code_reading 等限制），置空即可解除該附加約束",
+"settings.dev.expTaskSuffixTitle": "非同步背景任務強制結束回合尾綴",
+"settings.dev.expTaskSuffixDesc": "指令轉入背景時追加給模型的強制結束回合話術；清空後模型在啟動背景任務後可更自由地銜接後續動作",
+"settings.dev.expPlanExecTitle": "主控編排器（Orchestrator）執行子模型",
+"settings.dev.expPlanExecDesc": "指定 Orchestrator 規劃完畢後預設派發執行程式碼的 Worker 模型列舉標識",
+"settings.dev.optCompactOff": "關閉自動壓縮",
+"settings.dev.optSkipOn": "跳過評估（更快）",
+"settings.dev.optSkipOff": "啟用評估",
+"settings.dev.optEnable": "開啟",
+"settings.dev.optDisable": "關閉",
+"settings.dev.optQuiet": "關閉提醒（省 Token）",
+"settings.dev.optVerbose": "開啟提醒",
+"settings.dev.optUnlockReadLimit": "置空解除 150 行限制",
+"settings.dev.optClearSuffix": "清空強制尾綴",
+"settings.dev.flagStepMaxTokens": "單步輸出最大 Token",
+"settings.dev.flagToolMaxBytes": "單次工具回傳截斷上限",
+"settings.dev.flagRulesBudget": "使用者規則（Rules）Token 預算",
+"settings.dev.flagCustomBudget": "擴充配置總 Token 預算",
+"settings.dev.flagCkptVariant": "預設壓縮策略變體",
+"settings.dev.flagAutoPerm": "自動模式預設權限檔位",
+"settings.dev.flagNativeSwarm": "原生多代理蜂群（/swarm）",
+"settings.dev.flagBuiltinBrowser": "內建瀏覽器和網頁子代理 v2",
+"settings.dev.flagImageSubagent": "圖像生成子代理",
+"settings.dev.flagSubagentInherit": "子代理配置和模型繼承策略",
+"settings.dev.flagOrchestrators": "允許擔任主控編排器的模型族",
+"settings.dev.flagSurveyRate": "滿意度彈窗抽樣率",
+"settings.dev.tabExperiments": "實驗參數",
+"settings.dev.tabChanges": "版本變更",
+"settings.dev.tabInternals": "內建參數",
+"settings.dev.commonPanelTitle": "常用配置",
+"settings.dev.rawPanelTitle": "全部實驗鍵值",
+"settings.dev.scopeLabel": "作用範圍",
+"settings.dev.scopeAllShort": "全部模型",
+"settings.dev.proxyShortActive": "反代已啟用",
+"settings.dev.proxyShortStandby": "預設直連",
+"settings.dev.compactLimitLabel": "自動壓縮閾值",
+"settings.dev.compactLimitDesc": "上下文達到上限時自動壓縮歷史訊息",
+"settings.dev.compactFollowDefault": "跟隨預設",
+"settings.dev.skipAssessorLabel": "跳過指令前置評估",
+"settings.dev.skipAssessorDesc": "執行終端機指令前跳過額外風險評估請求",
+"settings.dev.retryCapLabel": "算力繁忙自動重試",
+"settings.dev.retryCapDesc": "雲端容量不足時自動退避重試",
+"settings.dev.ephemeralLabel": "每輪附加系統提醒",
+"settings.dev.ephemeralDesc": "向每輪請求注入規劃模式和背景任務提醒",
+"settings.dev.unlockReadLabel": "解除程式碼讀取行數限制",
+"settings.dev.unlockReadDesc": "移除雲端提示詞中的單次 150 行讀取上限",
+"settings.dev.clearSuffixLabel": "清空背景任務強制尾綴",
+"settings.dev.clearSuffixDesc": "移除指令轉入背景時的強制結束回合指令",
+"settings.dev.expMonitorLabel": "實驗性背景監控",
+"settings.dev.expMonitorDesc": "啟用會話內實驗性背景任務狀態監控",
+"settings.dev.addBtnShort": "新增",
+"settings.dev.resetAllShort": "恢復預設",
+"settings.dev.editShort": "編輯",
+"settings.dev.versionPanelTitle": "目前版本",
+"settings.dev.historyPanelTitle": "變更記錄",
+"settings.dev.rowDesktopKernel": "Desktop 核心",
+"settings.dev.rowIdeExt": "IDE 擴充套件",
+"settings.dev.rowCloudCatalog": "雲端目錄",
+"settings.dev.rowLastCheck": "上次檢測",
+"settings.dev.rowNewModels": "雲端新標模型",
+"settings.dev.catalogSummaryShort": "{models} 個模型 · {exps} 項實驗 · {flags} 項開關",
+"settings.dev.emptyHistoryShort": "暫無變更記錄",
+"settings.dev.exportShort": "匯出",
+"settings.dev.coreLimitsTitle": "核心限制",
+"settings.dev.allFlagsTitle": "內建開關列表",
+"settings.dev.expRiskBody": "Google 官方並未授權在 Antigravity App / IDE 中攔截或修改 CloudCode 實驗參數。擅自修改可能導致 Antigravity 或 GCP 服務被停用，甚至觸發帳號封鎖；啟用該功能即預設由你自行承擔全部風險。你最好清楚自己在做什麼！",
+"settings.dev.copyBtn": "複製",
+"settings.dev.expandBtn": "展開",
+"settings.dev.collapseBtn": "收合",
+"settings.dev.rowPendingUpdate": "靜默待裝更新",
+"settings.dev.noPendingUpdate": "暫無待裝包",
+"settings.dev.rowBuiltinDrops": "內建技能和外掛",
+"settings.dev.builtinSummaryShort": "{items} 個內建包 · {files} 個檔案",
+"settings.dev.rowMarketplaceCache": "外掛市集快取",
+"settings.dev.marketplaceSummaryShort": "官方 {official} · 合作方 {partners}",
+"settings.dev.catalogSummaryWithHidden": "{models} 個模型 · {exps} 項實驗 · {flags} 項開關（{hidden} 項灰度）",
+"settings.dev.hiddenFlagsTitle": "未公開灰度特性",
+"settings.dev.hiddenFlagSearchPlaceholder": "搜尋未公開灰度特性名稱或 ID…",
+"settings.dev.mendelDisabledState": "未啟用",
+"settings.dev.mendelEnabledState": "已啟用",
+"settings.dev.catUpdater": "熱更包",
+"settings.dev.catBuiltin": "內建包",
+"settings.dev.catMarketplace": "外掛庫",
+"settings.dev.catMendel": "灰度",
+"settings.dev.proxyObserveLabel": "雲端請求和提示詞抓包",
+"settings.dev.proxyObserveDesc": "旁路記錄各模型實際下發系統提示詞、工具表和動態實驗（不改請求體，不損快取）",
+"settings.dev.proxyBlockTelLabel": "攔截雲端遙測和剖析上報",
+"settings.dev.proxyBlockTelDesc": "本機短接行為埋點、工作階段軌跡統計和 pprof 效能剖析上傳",
+"settings.dev.proxyTrafficTitle": "CloudCode 反代透視",
+"settings.dev.clearTrafficBtn": "清空記錄",
+"settings.dev.blockedTelemetryRow": "已攔截遙測請求",
+"settings.dev.promptSummaryMeta": "{chars} 字 · {tools} 個工具",
 });
 return { I18N_MESSAGES_ZH_TW };
 })();
@@ -8587,6 +9063,172 @@ const I18N_MESSAGES_EN_US = Object.freeze({
 "settings.oth.promptCacheFamilyDefault": "{family} Family Default",
 "settings.oth.promptCacheFamilyOther": "Other Models Default",
 "settings.oth.promptCacheEstimateHint": "Tracks idle main sessions only (excludes subagents, swarm workers, and side questions). Timers are local estimates from the last valid LLM call, not an upstream SLA.",
+"settings.subTab.developer": "Developer",
+"settings.gen.deepDevTapHint": "Tap {count} more times to unlock deep developer tools",
+"settings.gen.deepDevUnlocked": "Deep developer tools unlocked",
+"settings.gen.deepDevAlreadyOpen": "Deep developer tools already open",
+"settings.dev.radarTitle": "Host Hot-Update Radar",
+"settings.dev.scanNowBtn": "Scan Now",
+"settings.dev.scanning": "Scanning…",
+"settings.dev.resetBaselineBtn": "Reset Baseline",
+"settings.dev.clearReportsBtn": "Clear History",
+"settings.dev.lastChecked": "Last checked: {time}",
+"settings.dev.neverChecked": "Not scanned yet",
+"settings.dev.baselineAt": "Baseline: {time}",
+"settings.dev.statBundle": "Host Bundle",
+"settings.dev.statModels": "CloudCode Models",
+"settings.dev.bundleMissing": "Host binary not found",
+"settings.dev.flagsCount": "{count} embedded flags",
+"settings.dev.modelsMeta": "{total} models · {placeholders} placeholders",
+"settings.dev.experimentsMeta": "{total} upstream · {ignored} ignored · {overrides} overridden",
+"settings.dev.emptyReports": "Current host and CloudCode snapshots match the baseline. No silent hot-updates detected.",
+"settings.dev.triggerAuto": "Auto Check",
+"settings.dev.triggerManual": "Manual Scan",
+"settings.dev.truncatedHint": "{count} additional minor changes folded; export report for full details",
+"settings.dev.catModel": "Model Catalog",
+"settings.dev.catExperiment": "Experiment",
+"settings.dev.catIgnore": "Ignore List",
+"settings.dev.catBundle": "Host Bundle",
+"settings.dev.catFlag": "Embedded Flag",
+"settings.dev.catUi": "UI Topology",
+"settings.dev.changeAdded": "Added",
+"settings.dev.changeRemoved": "Removed",
+"settings.dev.changeChanged": "Changed",
+"settings.dev.expTitle": "CloudCode Experiment Explorer & Overrides",
+"settings.dev.searchPlaceholder": "Search experiment keys, ignored flags, or values…",
+"settings.dev.clearAllConfirmBtn": "Confirm Clear",
+"settings.dev.ignoreSectionTitle": "Cloud-Ignored Flags (ignoreExperiments)",
+"settings.dev.badgeDeleted": "Deleted",
+"settings.dev.deleteKeyBtn": "Delete Key",
+"settings.dev.restoreBtn": "Reset Default",
+"settings.dev.saveOverrideBtn": "Save & Apply",
+"settings.dev.cancelBtn": "Cancel",
+"settings.dev.customKeyPlaceholder": "Experiment key, e.g. CASCADE_USE_EXPERIMENT_CHECKPOINTER",
+"settings.dev.customValuePlaceholder": "Override value (JSON syntax is validated automatically)",
+"settings.dev.noExperiments": "No CloudCode experiments match the current filter. Click Scan Now to fetch the latest catalog or add a custom override.",
+"settings.dev.errInvalidJson": "Invalid JSON syntax; please check brackets and quotes",
+"settings.dev.errInvalidKey": "Enter a valid experiment key (letters, digits, underscore, hyphen, or slash)",
+"settings.dev.reportDocTitle": "Antigravity Hot-Update & CloudCode Experiment Report",
+"settings.dev.flagSearchPlaceholder": "Search embedded flag names or defaults…",
+"settings.dev.showMoreFlags": "Show {count} more flags",
+"settings.dev.tlTimeJustNow": "just now",
+"settings.dev.tlTimeMinAgo": "{n}m ago",
+"settings.dev.tlTimeHourAgo": "{n}h ago",
+"settings.dev.tlTimeDayAgo": "{n}d ago",
+"settings.dev.tlEventCheckTitle": "Latest background comparison matched baseline",
+"settings.dev.tlEventCheckDesc": "Verified {models} CloudCode models, {exps} experiments, and {flags} host flags with zero silent drift",
+"settings.dev.tlEventNewModelsTitle": "Currently badged [New] CloudCode models ({count})",
+"settings.dev.tlEventBaselineTitle": "Monitoring baseline established",
+"settings.dev.tlEventBaselineDesc": "Locked initial host bundle checksums and CloudCode catalog snapshot for rolling comparison",
+"settings.dev.tlEventDesktopUpdateTitle": "Antigravity Desktop binary last updated on disk",
+"settings.dev.tlEventDesktopUpdateDesc": "Local language_server binary modification time ({size}, main bundle CRC32 {hash})",
+"settings.dev.tlEventIdeUpdateTitle": "Antigravity IDE extension last updated on disk",
+"settings.dev.tlEventIdeUpdateDesc": "Local jetskiAgent/main.js modification time ({size}, SHA256 {hash})",
+"settings.dev.expCheckpointerTitle": "Auto-Compaction & Checkpointer Threshold",
+"settings.dev.expCheckpointerDesc": "Controls the token threshold (max_token_limit) before conversations auto-compact; raise to preserve detail longer or turn off auto-compaction",
+"settings.dev.expClaudeCkptTitle": "Claude 1M Dedicated Compaction Limit",
+"settings.dev.expClaudeCkptDesc": "Auto-compaction threshold specific to 1M-window Claude models (840K upstream default)",
+"settings.dev.expRetryCapTitle": "Auto-Retry on Model Capacity Exhausted",
+"settings.dev.expRetryCapDesc": "Automatically backs off and retries when CloudCode reports model capacity exhaustion during peak load",
+"settings.dev.expCmdAssessorTitle": "Skip Pre-Command Risk Assessor",
+"settings.dev.expCmdAssessorDesc": "When true, skips the extra risk-assessment LLM call before terminal commands for snappier execution",
+"settings.dev.expMonitorsTitle": "Experimental Background Monitors",
+"settings.dev.expMonitorsDesc": "Enables experimental background task monitoring hooks inside agent sessions",
+"settings.dev.expEphemeralTitle": "Per-Turn Ephemeral System Reminders",
+"settings.dev.expEphemeralDesc": "Controls injected per-turn heuristic reminders (planning mode, background tasks); keeping off saves tokens",
+"settings.dev.expGuidelinesTitle": "Cloud-Injected System Prompt Guidelines",
+"settings.dev.expGuidelinesDesc": "Dynamic Go-template prompt rules (including the 150-line efficient_code_reading cap); clearing lifts that extra restriction",
+"settings.dev.expTaskSuffixTitle": "Async Background Task Turn-End Suffix",
+"settings.dev.expTaskSuffixDesc": "Mandatory turn-ending instruction appended whenever a command backgrounds; clearing removes the rigid prompt suffix",
+"settings.dev.expPlanExecTitle": "Orchestrator Execution Worker Model",
+"settings.dev.expPlanExecDesc": "Specifies which Worker model enum executes tasks planned by Orchestrator models",
+"settings.dev.optCompactOff": "Disable Auto-Compact",
+"settings.dev.optSkipOn": "Skip Assessor (Faster)",
+"settings.dev.optSkipOff": "Enable Assessor",
+"settings.dev.optEnable": "Enabled",
+"settings.dev.optDisable": "Disabled",
+"settings.dev.optQuiet": "Quiet (Save Tokens)",
+"settings.dev.optVerbose": "Enable Reminders",
+"settings.dev.optUnlockReadLimit": "Clear 150-Line Cap",
+"settings.dev.optClearSuffix": "Clear Forced Suffix",
+"settings.dev.flagStepMaxTokens": "Max Output Tokens per Step",
+"settings.dev.flagToolMaxBytes": "Tool Output Truncation Limit",
+"settings.dev.flagRulesBudget": "User Rules Token Budget",
+"settings.dev.flagCustomBudget": "Customizations Token Budget",
+"settings.dev.flagCkptVariant": "Default Checkpoint Variant",
+"settings.dev.flagAutoPerm": "Auto-Mode Permission Preset",
+"settings.dev.flagNativeSwarm": "Native Multi-Agent Swarm (/swarm)",
+"settings.dev.flagBuiltinBrowser": "Built-in Browser Subagent v2",
+"settings.dev.flagImageSubagent": "Image Generator Subagent",
+"settings.dev.flagSubagentInherit": "Subagent Model Inheritance Config",
+"settings.dev.flagOrchestrators": "Allowed Orchestrator Model Roles",
+"settings.dev.flagSurveyRate": "Feedback Survey Sampling Rate",
+"settings.dev.tabExperiments": "Experiments",
+"settings.dev.tabChanges": "Changes",
+"settings.dev.tabInternals": "Internals",
+"settings.dev.commonPanelTitle": "Common Options",
+"settings.dev.rawPanelTitle": "All Experiment Keys",
+"settings.dev.scopeLabel": "Scope",
+"settings.dev.scopeAllShort": "All Models",
+"settings.dev.proxyShortActive": "Proxy active",
+"settings.dev.proxyShortStandby": "Direct",
+"settings.dev.compactLimitLabel": "Auto-Compaction Threshold",
+"settings.dev.compactLimitDesc": "Automatically compact history once context reaches this limit",
+"settings.dev.compactFollowDefault": "Default",
+"settings.dev.skipAssessorLabel": "Skip Pre-Command Assessor",
+"settings.dev.skipAssessorDesc": "Bypass extra pre-execution risk assessment requests",
+"settings.dev.retryCapLabel": "Retry on Capacity Exhausted",
+"settings.dev.retryCapDesc": "Automatically retry when upstream model capacity is busy",
+"settings.dev.ephemeralLabel": "Per-Turn System Reminders",
+"settings.dev.ephemeralDesc": "Inject planning and background-task reminders on each turn",
+"settings.dev.unlockReadLabel": "Remove 150-Line Read Cap",
+"settings.dev.unlockReadDesc": "Clear the cloud prompt rule limiting file reads to 150 lines",
+"settings.dev.clearSuffixLabel": "Clear Async Task Suffix",
+"settings.dev.clearSuffixDesc": "Remove mandatory turn-ending text appended to background tasks",
+"settings.dev.expMonitorLabel": "Experimental Task Monitors",
+"settings.dev.expMonitorDesc": "Enable experimental background task monitor hooks",
+"settings.dev.addBtnShort": "Add",
+"settings.dev.resetAllShort": "Reset All",
+"settings.dev.editShort": "Edit",
+"settings.dev.versionPanelTitle": "Current Version",
+"settings.dev.historyPanelTitle": "Change Log",
+"settings.dev.rowDesktopKernel": "Desktop Core",
+"settings.dev.rowIdeExt": "IDE Extension",
+"settings.dev.rowCloudCatalog": "Cloud Catalog",
+"settings.dev.rowLastCheck": "Last Checked",
+"settings.dev.rowNewModels": "Badged Models",
+"settings.dev.catalogSummaryShort": "{models} models · {exps} experiments · {flags} flags",
+"settings.dev.emptyHistoryShort": "No changes recorded",
+"settings.dev.exportShort": "Export",
+"settings.dev.coreLimitsTitle": "Core Limits",
+"settings.dev.allFlagsTitle": "Built-in Flags",
+"settings.dev.expRiskBody": "Google has not authorized intercepting or modifying CloudCode experiment parameters in Antigravity App / IDE. Altering experiment parameters may get your Antigravity access, GCP services, or Google account disabled or banned; enabling this feature means you assume all associated risks. Make sure you know what you are doing!",
+"settings.dev.copyBtn": "Copy",
+"settings.dev.expandBtn": "Expand",
+"settings.dev.collapseBtn": "Collapse",
+"settings.dev.rowPendingUpdate": "Staged Update",
+"settings.dev.noPendingUpdate": "None",
+"settings.dev.rowBuiltinDrops": "Built-in Bundles",
+"settings.dev.builtinSummaryShort": "{items} bundles · {files} files",
+"settings.dev.rowMarketplaceCache": "Marketplace Cache",
+"settings.dev.marketplaceSummaryShort": "Official {official} · Partners {partners}",
+"settings.dev.catalogSummaryWithHidden": "{models} models · {exps} exp · {flags} flags ({hidden} hidden)",
+"settings.dev.hiddenFlagsTitle": "Unreleased Gray-Rollout Flags",
+"settings.dev.hiddenFlagSearchPlaceholder": "Search unreleased gray-rollout flag names or IDs…",
+"settings.dev.mendelDisabledState": "disabled",
+"settings.dev.mendelEnabledState": "enabled",
+"settings.dev.catUpdater": "Updater",
+"settings.dev.catBuiltin": "Built-in",
+"settings.dev.catMarketplace": "Market",
+"settings.dev.catMendel": "Rollout",
+"settings.dev.proxyObserveLabel": "Cloud Request & Prompt Sniffer",
+"settings.dev.proxyObserveDesc": "Passively record real model system prompts, tool lists, and dynamic experiments",
+"settings.dev.proxyBlockTelLabel": "Block Cloud Telemetry Uploads",
+"settings.dev.proxyBlockTelDesc": "Locally short-circuit analytics, trajectory telemetry, and pprof uploads",
+"settings.dev.proxyTrafficTitle": "CloudCode Proxy Inspector",
+"settings.dev.clearTrafficBtn": "Clear",
+"settings.dev.blockedTelemetryRow": "Blocked Telemetry Requests",
+"settings.dev.promptSummaryMeta": "{chars} chars · {tools} tools",
 });
 return { I18N_MESSAGES_EN_US };
 })();
@@ -10169,6 +10811,172 @@ const I18N_MESSAGES_JA_JP = Object.freeze({
 "settings.oth.promptCacheFamilyDefault": "{family} ファミリー既定",
 "settings.oth.promptCacheFamilyOther": "その他モデル既定",
 "settings.oth.promptCacheEstimateHint": "アイドル中のメインセッションのみ監視します（サブエージェント・スウォーム・サイド質問は除外）。最後の有効なモデル呼び出し時刻からのローカル推定であり、上流 SLA ではありません。",
+"settings.subTab.developer": "開発者",
+"settings.gen.deepDevTapHint": "あと {count} 回タップで深層開発者ツールを表示",
+"settings.gen.deepDevUnlocked": "深層開発者ツールを表示しました",
+"settings.gen.deepDevAlreadyOpen": "深層開発者ツールは既に表示されています",
+"settings.dev.radarTitle": "ホスト更新レーダー",
+"settings.dev.scanNowBtn": "今すぐスキャン",
+"settings.dev.scanning": "スキャン中…",
+"settings.dev.resetBaselineBtn": "基準をリセット",
+"settings.dev.clearReportsBtn": "履歴を消去",
+"settings.dev.lastChecked": "最終確認：{time}",
+"settings.dev.neverChecked": "未スキャン",
+"settings.dev.baselineAt": "基準日時：{time}",
+"settings.dev.statBundle": "ホスト Bundle",
+"settings.dev.statModels": "クラウドモデル",
+"settings.dev.bundleMissing": "ホスト未検出",
+"settings.dev.flagsCount": "内蔵フラグ {count} 件",
+"settings.dev.modelsMeta": "{total} モデル · {placeholders} プレースホルダー",
+"settings.dev.experimentsMeta": "上流 {total} · 無効化 {ignored} · 上書き {overrides}",
+"settings.dev.emptyReports": "現在のホストとクラウド構成は基準スナップショットと一致しています。",
+"settings.dev.triggerAuto": "自動巡回",
+"settings.dev.triggerManual": "手動検査",
+"settings.dev.truncatedHint": "他 {count} 件の軽微な変更を省略しています（出力レポートで全件確認可能）",
+"settings.dev.catModel": "モデル一覧",
+"settings.dev.catExperiment": "実験パラメータ",
+"settings.dev.catIgnore": "無効化リスト",
+"settings.dev.catBundle": "ホスト Bundle",
+"settings.dev.catFlag": "内蔵フラグ",
+"settings.dev.catUi": "UI 構造",
+"settings.dev.changeAdded": "追加",
+"settings.dev.changeRemoved": "削除",
+"settings.dev.changeChanged": "変更",
+"settings.dev.expTitle": "CloudCode 実験パラメータ探索・上書き",
+"settings.dev.searchPlaceholder": "実験キー、無効化フラグ、値を検索…",
+"settings.dev.clearAllConfirmBtn": "解除を確定",
+"settings.dev.ignoreSectionTitle": "クラウド既定の無効化項目（ignoreExperiments）",
+"settings.dev.badgeDeleted": "削除指定",
+"settings.dev.deleteKeyBtn": "キー除外",
+"settings.dev.restoreBtn": "既定に戻す",
+"settings.dev.saveOverrideBtn": "保存して適用",
+"settings.dev.cancelBtn": "キャンセル",
+"settings.dev.customKeyPlaceholder": "実験キー名（例: CASCADE_USE_EXPERIMENT_CHECKPOINTER）",
+"settings.dev.customValuePlaceholder": "上書き値を入力（JSON は自動構文チェック）",
+"settings.dev.noExperiments": "条件に一致する実験項目がありません。「今すぐスキャン」を実行するかカスタム上書きを追加してください。",
+"settings.dev.errInvalidJson": "JSON 構文が無効です。括弧や引用符を確認してください",
+"settings.dev.errInvalidKey": "有効な実験キー名を入力してください",
+"settings.dev.reportDocTitle": "Antigravity ホットアップデート・実験パラメータレポート",
+"settings.dev.flagSearchPlaceholder": "埋め込みフラグ名または既定値を検索…",
+"settings.dev.showMoreFlags": "残り {count} 件を表示",
+"settings.dev.tlTimeJustNow": "just now",
+"settings.dev.tlTimeMinAgo": "{n}m ago",
+"settings.dev.tlTimeHourAgo": "{n}h ago",
+"settings.dev.tlTimeDayAgo": "{n}d ago",
+"settings.dev.tlEventCheckTitle": "Latest background comparison matched baseline",
+"settings.dev.tlEventCheckDesc": "Verified {models} CloudCode models, {exps} experiments, and {flags} host flags with zero silent drift",
+"settings.dev.tlEventNewModelsTitle": "Currently badged [New] CloudCode models ({count})",
+"settings.dev.tlEventBaselineTitle": "Monitoring baseline established",
+"settings.dev.tlEventBaselineDesc": "Locked initial host bundle checksums and CloudCode catalog snapshot for rolling comparison",
+"settings.dev.tlEventDesktopUpdateTitle": "Antigravity Desktop binary last updated on disk",
+"settings.dev.tlEventDesktopUpdateDesc": "Local language_server binary modification time ({size}, main bundle CRC32 {hash})",
+"settings.dev.tlEventIdeUpdateTitle": "Antigravity IDE extension last updated on disk",
+"settings.dev.tlEventIdeUpdateDesc": "Local jetskiAgent/main.js modification time ({size}, SHA256 {hash})",
+"settings.dev.expCheckpointerTitle": "Auto-Compaction & Checkpointer Threshold",
+"settings.dev.expCheckpointerDesc": "Controls the token threshold (max_token_limit) before conversations auto-compact; raise to preserve detail longer or turn off auto-compaction",
+"settings.dev.expClaudeCkptTitle": "Claude 1M Dedicated Compaction Limit",
+"settings.dev.expClaudeCkptDesc": "Auto-compaction threshold specific to 1M-window Claude models (840K upstream default)",
+"settings.dev.expRetryCapTitle": "Auto-Retry on Model Capacity Exhausted",
+"settings.dev.expRetryCapDesc": "Automatically backs off and retries when CloudCode reports model capacity exhaustion during peak load",
+"settings.dev.expCmdAssessorTitle": "Skip Pre-Command Risk Assessor",
+"settings.dev.expCmdAssessorDesc": "When true, skips the extra risk-assessment LLM call before terminal commands for snappier execution",
+"settings.dev.expMonitorsTitle": "Experimental Background Monitors",
+"settings.dev.expMonitorsDesc": "Enables experimental background task monitoring hooks inside agent sessions",
+"settings.dev.expEphemeralTitle": "Per-Turn Ephemeral System Reminders",
+"settings.dev.expEphemeralDesc": "Controls injected per-turn heuristic reminders (planning mode, background tasks); keeping off saves tokens",
+"settings.dev.expGuidelinesTitle": "Cloud-Injected System Prompt Guidelines",
+"settings.dev.expGuidelinesDesc": "Dynamic Go-template prompt rules (including the 150-line efficient_code_reading cap); clearing lifts that extra restriction",
+"settings.dev.expTaskSuffixTitle": "Async Background Task Turn-End Suffix",
+"settings.dev.expTaskSuffixDesc": "Mandatory turn-ending instruction appended whenever a command backgrounds; clearing removes the rigid prompt suffix",
+"settings.dev.expPlanExecTitle": "Orchestrator Execution Worker Model",
+"settings.dev.expPlanExecDesc": "Specifies which Worker model enum executes tasks planned by Orchestrator models",
+"settings.dev.optCompactOff": "Disable Auto-Compact",
+"settings.dev.optSkipOn": "Skip Assessor (Faster)",
+"settings.dev.optSkipOff": "Enable Assessor",
+"settings.dev.optEnable": "Enabled",
+"settings.dev.optDisable": "Disabled",
+"settings.dev.optQuiet": "Quiet (Save Tokens)",
+"settings.dev.optVerbose": "Enable Reminders",
+"settings.dev.optUnlockReadLimit": "Clear 150-Line Cap",
+"settings.dev.optClearSuffix": "Clear Forced Suffix",
+"settings.dev.flagStepMaxTokens": "Max Output Tokens per Step",
+"settings.dev.flagToolMaxBytes": "Tool Output Truncation Limit",
+"settings.dev.flagRulesBudget": "User Rules Token Budget",
+"settings.dev.flagCustomBudget": "Customizations Token Budget",
+"settings.dev.flagCkptVariant": "Default Checkpoint Variant",
+"settings.dev.flagAutoPerm": "Auto-Mode Permission Preset",
+"settings.dev.flagNativeSwarm": "Native Multi-Agent Swarm (/swarm)",
+"settings.dev.flagBuiltinBrowser": "Built-in Browser Subagent v2",
+"settings.dev.flagImageSubagent": "Image Generator Subagent",
+"settings.dev.flagSubagentInherit": "Subagent Model Inheritance Config",
+"settings.dev.flagOrchestrators": "Allowed Orchestrator Model Roles",
+"settings.dev.flagSurveyRate": "Feedback Survey Sampling Rate",
+"settings.dev.tabExperiments": "Experiments",
+"settings.dev.tabChanges": "Changes",
+"settings.dev.tabInternals": "Internals",
+"settings.dev.commonPanelTitle": "Common Options",
+"settings.dev.rawPanelTitle": "All Experiment Keys",
+"settings.dev.scopeLabel": "Scope",
+"settings.dev.scopeAllShort": "All Models",
+"settings.dev.proxyShortActive": "Proxy active",
+"settings.dev.proxyShortStandby": "Direct",
+"settings.dev.compactLimitLabel": "Auto-Compaction Threshold",
+"settings.dev.compactLimitDesc": "Automatically compact history once context reaches this limit",
+"settings.dev.compactFollowDefault": "Default",
+"settings.dev.skipAssessorLabel": "Skip Pre-Command Assessor",
+"settings.dev.skipAssessorDesc": "Bypass extra pre-execution risk assessment requests",
+"settings.dev.retryCapLabel": "Retry on Capacity Exhausted",
+"settings.dev.retryCapDesc": "Automatically retry when upstream model capacity is busy",
+"settings.dev.ephemeralLabel": "Per-Turn System Reminders",
+"settings.dev.ephemeralDesc": "Inject planning and background-task reminders on each turn",
+"settings.dev.unlockReadLabel": "Remove 150-Line Read Cap",
+"settings.dev.unlockReadDesc": "Clear the cloud prompt rule limiting file reads to 150 lines",
+"settings.dev.clearSuffixLabel": "Clear Async Task Suffix",
+"settings.dev.clearSuffixDesc": "Remove mandatory turn-ending text appended to background tasks",
+"settings.dev.expMonitorLabel": "Experimental Task Monitors",
+"settings.dev.expMonitorDesc": "Enable experimental background task monitor hooks",
+"settings.dev.addBtnShort": "Add",
+"settings.dev.resetAllShort": "Reset All",
+"settings.dev.editShort": "Edit",
+"settings.dev.versionPanelTitle": "Current Version",
+"settings.dev.historyPanelTitle": "Change Log",
+"settings.dev.rowDesktopKernel": "Desktop Core",
+"settings.dev.rowIdeExt": "IDE Extension",
+"settings.dev.rowCloudCatalog": "Cloud Catalog",
+"settings.dev.rowLastCheck": "Last Checked",
+"settings.dev.rowNewModels": "Badged Models",
+"settings.dev.catalogSummaryShort": "{models} models · {exps} experiments · {flags} flags",
+"settings.dev.emptyHistoryShort": "No changes recorded",
+"settings.dev.exportShort": "Export",
+"settings.dev.coreLimitsTitle": "Core Limits",
+"settings.dev.allFlagsTitle": "Built-in Flags",
+"settings.dev.expRiskBody": "Google は Antigravity App / IDE で CloudCode の実験パラメータを傍受・変更することを承認していません。変更により Antigravity や GCP サービスの停止、アカウント凍結につながるおそれがあります。有効化に伴うすべてのリスクはご自身の責任となります。内容を理解した上で操作してください！",
+"settings.dev.copyBtn": "コピー",
+"settings.dev.expandBtn": "展開",
+"settings.dev.collapseBtn": "折りたたむ",
+"settings.dev.rowPendingUpdate": "待機中の更新パッケージ",
+"settings.dev.noPendingUpdate": "なし",
+"settings.dev.rowBuiltinDrops": "内蔵スキル・プラグイン",
+"settings.dev.builtinSummaryShort": "{items} パッケージ · {files} ファイル",
+"settings.dev.rowMarketplaceCache": "マーケットキャッシュ",
+"settings.dev.marketplaceSummaryShort": "公式 {official} · パートナー {partners}",
+"settings.dev.catalogSummaryWithHidden": "{models} モデル · {exps} 実験 · {flags} フラグ（未公開 {hidden}）",
+"settings.dev.hiddenFlagsTitle": "未公開ロールアウト機能",
+"settings.dev.hiddenFlagSearchPlaceholder": "未公開機能の名称または ID を検索…",
+"settings.dev.mendelDisabledState": "無効",
+"settings.dev.mendelEnabledState": "有効",
+"settings.dev.catUpdater": "更新包",
+"settings.dev.catBuiltin": "内蔵包",
+"settings.dev.catMarketplace": "ストア",
+"settings.dev.catMendel": "未公開",
+"settings.dev.proxyObserveLabel": "クラウド通信・プロンプト傍受",
+"settings.dev.proxyObserveDesc": "各モデルへ送信される実際のシステムプロンプト、ツール一覧、動的実験を受動記録します",
+"settings.dev.proxyBlockTelLabel": "クラウドテレメトリ送信を遮断",
+"settings.dev.proxyBlockTelDesc": "イベント統計、軌跡解析、pprof プロファイル送信をローカルで遮断します",
+"settings.dev.proxyTrafficTitle": "CloudCode プロキシ透視",
+"settings.dev.clearTrafficBtn": "クリア",
+"settings.dev.blockedTelemetryRow": "遮断したテレメトリ数",
+"settings.dev.promptSummaryMeta": "{chars} 文字 · {tools} ツール",
 });
 return { I18N_MESSAGES_JA_JP };
 })();
@@ -11751,6 +12559,172 @@ const I18N_MESSAGES_KO_KR = Object.freeze({
 "settings.oth.promptCacheFamilyDefault": "{family} 패밀리 기본값",
 "settings.oth.promptCacheFamilyOther": "기타 모델 기본값",
 "settings.oth.promptCacheEstimateHint": "유휴 메인 세션만 추적합니다(서브에이전트·스웜·사이드 질문 제외). 마지막 유효 모델 호출 시각 기준 로컬 추정치이며 업스트림 SLA가 아닙니다.",
+"settings.subTab.developer": "개발자",
+"settings.gen.deepDevTapHint": "{count}번 더 탭하면 심층 개발자 도구가 열립니다",
+"settings.gen.deepDevUnlocked": "심층 개발자 도구가 열렸습니다",
+"settings.gen.deepDevAlreadyOpen": "심층 개발자 도구가 이미 열려 있습니다",
+"settings.dev.radarTitle": "호스트 핫 업데이트 레이더",
+"settings.dev.scanNowBtn": "지금 스캔",
+"settings.dev.scanning": "스캔 중…",
+"settings.dev.resetBaselineBtn": "기준선 재설정",
+"settings.dev.clearReportsBtn": "기록 지우기",
+"settings.dev.lastChecked": "마지막 확인: {time}",
+"settings.dev.neverChecked": "아직 스캔하지 않음",
+"settings.dev.baselineAt": "비교 기준: {time}",
+"settings.dev.statBundle": "호스트 번들",
+"settings.dev.statModels": "클라우드 모델",
+"settings.dev.bundleMissing": "로컬 호스트 미감지",
+"settings.dev.flagsCount": "내장 플래그 {count}개",
+"settings.dev.modelsMeta": "모델 {total}개 · 플레이스홀더 {placeholders}개",
+"settings.dev.experimentsMeta": "업스트림 {total} · 차단 {ignored} · 재정의 {overrides}",
+"settings.dev.emptyReports": "현재 호스트 및 클라우드 상태가 기준 스냅샷과 일치합니다.",
+"settings.dev.triggerAuto": "자동 점검",
+"settings.dev.triggerManual": "수동 스캔",
+"settings.dev.truncatedHint": "추가 {count}건의 세부 변경이 접혀 있습니다(내보내기로 전체 확인)",
+"settings.dev.catModel": "모델 목록",
+"settings.dev.catExperiment": "실험 매개변수",
+"settings.dev.catIgnore": "차단 목록",
+"settings.dev.catBundle": "호스트 번들",
+"settings.dev.catFlag": "내장 플래그",
+"settings.dev.catUi": "UI 토폴로지",
+"settings.dev.changeAdded": "추가",
+"settings.dev.changeRemoved": "제거",
+"settings.dev.changeChanged": "변경",
+"settings.dev.expTitle": "CloudCode 실험 매개변수 탐색 및 재정의",
+"settings.dev.searchPlaceholder": "실험 키, 차단 플래그 또는 값 검색…",
+"settings.dev.clearAllConfirmBtn": "초기화 확인",
+"settings.dev.ignoreSectionTitle": "클라우드 기본 차단 항목 (ignoreExperiments)",
+"settings.dev.badgeDeleted": "제거 표시됨",
+"settings.dev.deleteKeyBtn": "키 제거",
+"settings.dev.restoreBtn": "기본값 복원",
+"settings.dev.saveOverrideBtn": "저장 및 적용",
+"settings.dev.cancelBtn": "취소",
+"settings.dev.customKeyPlaceholder": "실험 키 입력 (예: CASCADE_USE_EXPERIMENT_CHECKPOINTER)",
+"settings.dev.customValuePlaceholder": "재정의 값 입력 (JSON 구문 자동 검증)",
+"settings.dev.noExperiments": "현재 필터와 일치하는 실험 항목이 없습니다. 지금 스캔을 클릭하거나 사용자 지정 재정의를 추가하세요.",
+"settings.dev.errInvalidJson": "JSON 형식이 올바르지 않습니다",
+"settings.dev.errInvalidKey": "유효한 실험 키 이름을 입력하세요",
+"settings.dev.reportDocTitle": "Antigravity 핫 업데이트 및 실험 매개변수 보고서",
+"settings.dev.flagSearchPlaceholder": "내장 플래그 이름 또는 기본값 검색…",
+"settings.dev.showMoreFlags": "나머지 {count}개 더 보기",
+"settings.dev.tlTimeJustNow": "just now",
+"settings.dev.tlTimeMinAgo": "{n}m ago",
+"settings.dev.tlTimeHourAgo": "{n}h ago",
+"settings.dev.tlTimeDayAgo": "{n}d ago",
+"settings.dev.tlEventCheckTitle": "Latest background comparison matched baseline",
+"settings.dev.tlEventCheckDesc": "Verified {models} CloudCode models, {exps} experiments, and {flags} host flags with zero silent drift",
+"settings.dev.tlEventNewModelsTitle": "Currently badged [New] CloudCode models ({count})",
+"settings.dev.tlEventBaselineTitle": "Monitoring baseline established",
+"settings.dev.tlEventBaselineDesc": "Locked initial host bundle checksums and CloudCode catalog snapshot for rolling comparison",
+"settings.dev.tlEventDesktopUpdateTitle": "Antigravity Desktop binary last updated on disk",
+"settings.dev.tlEventDesktopUpdateDesc": "Local language_server binary modification time ({size}, main bundle CRC32 {hash})",
+"settings.dev.tlEventIdeUpdateTitle": "Antigravity IDE extension last updated on disk",
+"settings.dev.tlEventIdeUpdateDesc": "Local jetskiAgent/main.js modification time ({size}, SHA256 {hash})",
+"settings.dev.expCheckpointerTitle": "Auto-Compaction & Checkpointer Threshold",
+"settings.dev.expCheckpointerDesc": "Controls the token threshold (max_token_limit) before conversations auto-compact; raise to preserve detail longer or turn off auto-compaction",
+"settings.dev.expClaudeCkptTitle": "Claude 1M Dedicated Compaction Limit",
+"settings.dev.expClaudeCkptDesc": "Auto-compaction threshold specific to 1M-window Claude models (840K upstream default)",
+"settings.dev.expRetryCapTitle": "Auto-Retry on Model Capacity Exhausted",
+"settings.dev.expRetryCapDesc": "Automatically backs off and retries when CloudCode reports model capacity exhaustion during peak load",
+"settings.dev.expCmdAssessorTitle": "Skip Pre-Command Risk Assessor",
+"settings.dev.expCmdAssessorDesc": "When true, skips the extra risk-assessment LLM call before terminal commands for snappier execution",
+"settings.dev.expMonitorsTitle": "Experimental Background Monitors",
+"settings.dev.expMonitorsDesc": "Enables experimental background task monitoring hooks inside agent sessions",
+"settings.dev.expEphemeralTitle": "Per-Turn Ephemeral System Reminders",
+"settings.dev.expEphemeralDesc": "Controls injected per-turn heuristic reminders (planning mode, background tasks); keeping off saves tokens",
+"settings.dev.expGuidelinesTitle": "Cloud-Injected System Prompt Guidelines",
+"settings.dev.expGuidelinesDesc": "Dynamic Go-template prompt rules (including the 150-line efficient_code_reading cap); clearing lifts that extra restriction",
+"settings.dev.expTaskSuffixTitle": "Async Background Task Turn-End Suffix",
+"settings.dev.expTaskSuffixDesc": "Mandatory turn-ending instruction appended whenever a command backgrounds; clearing removes the rigid prompt suffix",
+"settings.dev.expPlanExecTitle": "Orchestrator Execution Worker Model",
+"settings.dev.expPlanExecDesc": "Specifies which Worker model enum executes tasks planned by Orchestrator models",
+"settings.dev.optCompactOff": "Disable Auto-Compact",
+"settings.dev.optSkipOn": "Skip Assessor (Faster)",
+"settings.dev.optSkipOff": "Enable Assessor",
+"settings.dev.optEnable": "Enabled",
+"settings.dev.optDisable": "Disabled",
+"settings.dev.optQuiet": "Quiet (Save Tokens)",
+"settings.dev.optVerbose": "Enable Reminders",
+"settings.dev.optUnlockReadLimit": "Clear 150-Line Cap",
+"settings.dev.optClearSuffix": "Clear Forced Suffix",
+"settings.dev.flagStepMaxTokens": "Max Output Tokens per Step",
+"settings.dev.flagToolMaxBytes": "Tool Output Truncation Limit",
+"settings.dev.flagRulesBudget": "User Rules Token Budget",
+"settings.dev.flagCustomBudget": "Customizations Token Budget",
+"settings.dev.flagCkptVariant": "Default Checkpoint Variant",
+"settings.dev.flagAutoPerm": "Auto-Mode Permission Preset",
+"settings.dev.flagNativeSwarm": "Native Multi-Agent Swarm (/swarm)",
+"settings.dev.flagBuiltinBrowser": "Built-in Browser Subagent v2",
+"settings.dev.flagImageSubagent": "Image Generator Subagent",
+"settings.dev.flagSubagentInherit": "Subagent Model Inheritance Config",
+"settings.dev.flagOrchestrators": "Allowed Orchestrator Model Roles",
+"settings.dev.flagSurveyRate": "Feedback Survey Sampling Rate",
+"settings.dev.tabExperiments": "Experiments",
+"settings.dev.tabChanges": "Changes",
+"settings.dev.tabInternals": "Internals",
+"settings.dev.commonPanelTitle": "Common Options",
+"settings.dev.rawPanelTitle": "All Experiment Keys",
+"settings.dev.scopeLabel": "Scope",
+"settings.dev.scopeAllShort": "All Models",
+"settings.dev.proxyShortActive": "Proxy active",
+"settings.dev.proxyShortStandby": "Direct",
+"settings.dev.compactLimitLabel": "Auto-Compaction Threshold",
+"settings.dev.compactLimitDesc": "Automatically compact history once context reaches this limit",
+"settings.dev.compactFollowDefault": "Default",
+"settings.dev.skipAssessorLabel": "Skip Pre-Command Assessor",
+"settings.dev.skipAssessorDesc": "Bypass extra pre-execution risk assessment requests",
+"settings.dev.retryCapLabel": "Retry on Capacity Exhausted",
+"settings.dev.retryCapDesc": "Automatically retry when upstream model capacity is busy",
+"settings.dev.ephemeralLabel": "Per-Turn System Reminders",
+"settings.dev.ephemeralDesc": "Inject planning and background-task reminders on each turn",
+"settings.dev.unlockReadLabel": "Remove 150-Line Read Cap",
+"settings.dev.unlockReadDesc": "Clear the cloud prompt rule limiting file reads to 150 lines",
+"settings.dev.clearSuffixLabel": "Clear Async Task Suffix",
+"settings.dev.clearSuffixDesc": "Remove mandatory turn-ending text appended to background tasks",
+"settings.dev.expMonitorLabel": "Experimental Task Monitors",
+"settings.dev.expMonitorDesc": "Enable experimental background task monitor hooks",
+"settings.dev.addBtnShort": "Add",
+"settings.dev.resetAllShort": "Reset All",
+"settings.dev.editShort": "Edit",
+"settings.dev.versionPanelTitle": "Current Version",
+"settings.dev.historyPanelTitle": "Change Log",
+"settings.dev.rowDesktopKernel": "Desktop Core",
+"settings.dev.rowIdeExt": "IDE Extension",
+"settings.dev.rowCloudCatalog": "Cloud Catalog",
+"settings.dev.rowLastCheck": "Last Checked",
+"settings.dev.rowNewModels": "Badged Models",
+"settings.dev.catalogSummaryShort": "{models} models · {exps} experiments · {flags} flags",
+"settings.dev.emptyHistoryShort": "No changes recorded",
+"settings.dev.exportShort": "Export",
+"settings.dev.coreLimitsTitle": "Core Limits",
+"settings.dev.allFlagsTitle": "Built-in Flags",
+"settings.dev.expRiskBody": "Google은 Antigravity App / IDE에서 CloudCode 실험 매개변수를 가로채거나 수정하는 행위를 공식 승인하지 않았습니다. 임의 수정 시 Antigravity 또는 GCP 서비스가 비활성화되거나 계정이 정지될 수 있으며, 활성화 시 모든 위험은 본인이 부담합니다. 무엇을 하는지 정확히 알고 진행하세요!",
+"settings.dev.copyBtn": "복사",
+"settings.dev.expandBtn": "펼치기",
+"settings.dev.collapseBtn": "접기",
+"settings.dev.rowPendingUpdate": "대기 중인 업데이트",
+"settings.dev.noPendingUpdate": "없음",
+"settings.dev.rowBuiltinDrops": "내장 스킬 및 플러그인",
+"settings.dev.builtinSummaryShort": "{items}개 번들 · {files}개 파일",
+"settings.dev.rowMarketplaceCache": "마켓플레이스 캐시",
+"settings.dev.marketplaceSummaryShort": "공식 {official} · 파트너 {partners}",
+"settings.dev.catalogSummaryWithHidden": "{models}개 모델 · {exps}개 실험 · {flags}개 플래그 (비공개 {hidden})",
+"settings.dev.hiddenFlagsTitle": "비공개 롤아웃 기능",
+"settings.dev.hiddenFlagSearchPlaceholder": "비공개 롤아웃 기능 이름 또는 ID 검색…",
+"settings.dev.mendelDisabledState": "비활성",
+"settings.dev.mendelEnabledState": "활성",
+"settings.dev.catUpdater": "업데이터",
+"settings.dev.catBuiltin": "내장 번들",
+"settings.dev.catMarketplace": "마켓",
+"settings.dev.catMendel": "롤아웃",
+"settings.dev.proxyObserveLabel": "클라우드 요청 및 프롬프트 스니퍼",
+"settings.dev.proxyObserveDesc": "모델별 실제 시스템 프롬프트, 도구 목록, 동적 실험을 수동 기록합니다",
+"settings.dev.proxyBlockTelLabel": "클라우드 원격 측정 업로드 차단",
+"settings.dev.proxyBlockTelDesc": "이벤트 분석, 궤적 통계 및 pprof 성능 프로파일 업로드를 로컬에서 차단합니다",
+"settings.dev.proxyTrafficTitle": "CloudCode 프록시 인스펙터",
+"settings.dev.clearTrafficBtn": "비우기",
+"settings.dev.blockedTelemetryRow": "차단된 원격 측정 요청",
+"settings.dev.promptSummaryMeta": "{chars}자 · 도구 {tools}개",
 });
 return { I18N_MESSAGES_KO_KR };
 })();
@@ -13333,6 +14307,172 @@ const I18N_MESSAGES_DE_DE = Object.freeze({
 "settings.oth.promptCacheFamilyDefault": "{family}-Familienstandard",
 "settings.oth.promptCacheFamilyOther": "Standard übrige Modelle",
 "settings.oth.promptCacheEstimateHint": "Verfolgt nur inaktive Hauptsitzungen (ohne Subagenten, Swarm-Worker und Nebenfragen). Lokale Schätzung ab dem letzten gültigen Modellaufruf, kein Upstream-SLA.",
+"settings.subTab.developer": "Entwickler",
+"settings.gen.deepDevTapHint": "Noch {count}-mal tippen, um tiefe Entwickleroptionen zu öffnen",
+"settings.gen.deepDevUnlocked": "Tiefe Entwickleroptionen freigeschaltet",
+"settings.gen.deepDevAlreadyOpen": "Tiefe Entwickleroptionen sind bereits geöffnet",
+"settings.dev.radarTitle": "Host-Hot-Update-Radar",
+"settings.dev.scanNowBtn": "Jetzt prüfen",
+"settings.dev.scanning": "Prüfe…",
+"settings.dev.resetBaselineBtn": "Basis zurücksetzen",
+"settings.dev.clearReportsBtn": "Verlauf leeren",
+"settings.dev.lastChecked": "Zuletzt geprüft: {time}",
+"settings.dev.neverChecked": "Noch nicht geprüft",
+"settings.dev.baselineAt": "Referenzbasis: {time}",
+"settings.dev.statBundle": "Host-Bundle",
+"settings.dev.statModels": "CloudCode-Modelle",
+"settings.dev.bundleMissing": "Host nicht gefunden",
+"settings.dev.flagsCount": "{count} eingebettete Flags",
+"settings.dev.modelsMeta": "{total} Modelle · {placeholders} Platzhalter",
+"settings.dev.experimentsMeta": "{total} Upstream · {ignored} blockiert · {overrides} überschrieben",
+"settings.dev.emptyReports": "Aktueller Host- und CloudCode-Zustand entspricht der Referenzbasis.",
+"settings.dev.triggerAuto": "Auto-Check",
+"settings.dev.triggerManual": "Manueller Scan",
+"settings.dev.truncatedHint": "{count} weitere Detailänderungen ausgeblendet; Export zeigt den vollen Bericht",
+"settings.dev.catModel": "Modellkatalog",
+"settings.dev.catExperiment": "Experiment",
+"settings.dev.catIgnore": "Blockierliste",
+"settings.dev.catBundle": "Host-Bundle",
+"settings.dev.catFlag": "Eingebettetes Flag",
+"settings.dev.catUi": "UI-Topologie",
+"settings.dev.changeAdded": "Neu",
+"settings.dev.changeRemoved": "Entfernt",
+"settings.dev.changeChanged": "Geändert",
+"settings.dev.expTitle": "CloudCode-Experimente & Überschreibungen",
+"settings.dev.searchPlaceholder": "Experiment-Schlüssel, Flags oder Werte suchen…",
+"settings.dev.clearAllConfirmBtn": "Löschen bestätigen",
+"settings.dev.ignoreSectionTitle": "Cloud-blockierte Flags (ignoreExperiments)",
+"settings.dev.badgeDeleted": "Entfernt",
+"settings.dev.deleteKeyBtn": "Schlüssel löschen",
+"settings.dev.restoreBtn": "Standard",
+"settings.dev.saveOverrideBtn": "Speichern & anwenden",
+"settings.dev.cancelBtn": "Abbrechen",
+"settings.dev.customKeyPlaceholder": "Experiment-Schlüssel, z. B. CASCADE_USE_EXPERIMENT_CHECKPOINTER",
+"settings.dev.customValuePlaceholder": "Wert eingeben (JSON wird automatisch geprüft)",
+"settings.dev.noExperiments": "Keine Experimente für diesen Filter gefunden.",
+"settings.dev.errInvalidJson": "Ungültige JSON-Syntax",
+"settings.dev.errInvalidKey": "Bitte gültigen Experiment-Schlüssel eingeben",
+"settings.dev.reportDocTitle": "Antigravity Hot-Update- & CloudCode-Experimentbericht",
+"settings.dev.flagSearchPlaceholder": "Eingebettete Flags oder Standardwerte suchen…",
+"settings.dev.showMoreFlags": "{count} weitere Flags anzeigen",
+"settings.dev.tlTimeJustNow": "just now",
+"settings.dev.tlTimeMinAgo": "{n}m ago",
+"settings.dev.tlTimeHourAgo": "{n}h ago",
+"settings.dev.tlTimeDayAgo": "{n}d ago",
+"settings.dev.tlEventCheckTitle": "Latest background comparison matched baseline",
+"settings.dev.tlEventCheckDesc": "Verified {models} CloudCode models, {exps} experiments, and {flags} host flags with zero silent drift",
+"settings.dev.tlEventNewModelsTitle": "Currently badged [New] CloudCode models ({count})",
+"settings.dev.tlEventBaselineTitle": "Monitoring baseline established",
+"settings.dev.tlEventBaselineDesc": "Locked initial host bundle checksums and CloudCode catalog snapshot for rolling comparison",
+"settings.dev.tlEventDesktopUpdateTitle": "Antigravity Desktop binary last updated on disk",
+"settings.dev.tlEventDesktopUpdateDesc": "Local language_server binary modification time ({size}, main bundle CRC32 {hash})",
+"settings.dev.tlEventIdeUpdateTitle": "Antigravity IDE extension last updated on disk",
+"settings.dev.tlEventIdeUpdateDesc": "Local jetskiAgent/main.js modification time ({size}, SHA256 {hash})",
+"settings.dev.expCheckpointerTitle": "Auto-Compaction & Checkpointer Threshold",
+"settings.dev.expCheckpointerDesc": "Controls the token threshold (max_token_limit) before conversations auto-compact; raise to preserve detail longer or turn off auto-compaction",
+"settings.dev.expClaudeCkptTitle": "Claude 1M Dedicated Compaction Limit",
+"settings.dev.expClaudeCkptDesc": "Auto-compaction threshold specific to 1M-window Claude models (840K upstream default)",
+"settings.dev.expRetryCapTitle": "Auto-Retry on Model Capacity Exhausted",
+"settings.dev.expRetryCapDesc": "Automatically backs off and retries when CloudCode reports model capacity exhaustion during peak load",
+"settings.dev.expCmdAssessorTitle": "Skip Pre-Command Risk Assessor",
+"settings.dev.expCmdAssessorDesc": "When true, skips the extra risk-assessment LLM call before terminal commands for snappier execution",
+"settings.dev.expMonitorsTitle": "Experimental Background Monitors",
+"settings.dev.expMonitorsDesc": "Enables experimental background task monitoring hooks inside agent sessions",
+"settings.dev.expEphemeralTitle": "Per-Turn Ephemeral System Reminders",
+"settings.dev.expEphemeralDesc": "Controls injected per-turn heuristic reminders (planning mode, background tasks); keeping off saves tokens",
+"settings.dev.expGuidelinesTitle": "Cloud-Injected System Prompt Guidelines",
+"settings.dev.expGuidelinesDesc": "Dynamic Go-template prompt rules (including the 150-line efficient_code_reading cap); clearing lifts that extra restriction",
+"settings.dev.expTaskSuffixTitle": "Async Background Task Turn-End Suffix",
+"settings.dev.expTaskSuffixDesc": "Mandatory turn-ending instruction appended whenever a command backgrounds; clearing removes the rigid prompt suffix",
+"settings.dev.expPlanExecTitle": "Orchestrator Execution Worker Model",
+"settings.dev.expPlanExecDesc": "Specifies which Worker model enum executes tasks planned by Orchestrator models",
+"settings.dev.optCompactOff": "Disable Auto-Compact",
+"settings.dev.optSkipOn": "Skip Assessor (Faster)",
+"settings.dev.optSkipOff": "Enable Assessor",
+"settings.dev.optEnable": "Enabled",
+"settings.dev.optDisable": "Disabled",
+"settings.dev.optQuiet": "Quiet (Save Tokens)",
+"settings.dev.optVerbose": "Enable Reminders",
+"settings.dev.optUnlockReadLimit": "Clear 150-Line Cap",
+"settings.dev.optClearSuffix": "Clear Forced Suffix",
+"settings.dev.flagStepMaxTokens": "Max Output Tokens per Step",
+"settings.dev.flagToolMaxBytes": "Tool Output Truncation Limit",
+"settings.dev.flagRulesBudget": "User Rules Token Budget",
+"settings.dev.flagCustomBudget": "Customizations Token Budget",
+"settings.dev.flagCkptVariant": "Default Checkpoint Variant",
+"settings.dev.flagAutoPerm": "Auto-Mode Permission Preset",
+"settings.dev.flagNativeSwarm": "Native Multi-Agent Swarm (/swarm)",
+"settings.dev.flagBuiltinBrowser": "Built-in Browser Subagent v2",
+"settings.dev.flagImageSubagent": "Image Generator Subagent",
+"settings.dev.flagSubagentInherit": "Subagent Model Inheritance Config",
+"settings.dev.flagOrchestrators": "Allowed Orchestrator Model Roles",
+"settings.dev.flagSurveyRate": "Feedback Survey Sampling Rate",
+"settings.dev.tabExperiments": "Experiments",
+"settings.dev.tabChanges": "Changes",
+"settings.dev.tabInternals": "Internals",
+"settings.dev.commonPanelTitle": "Common Options",
+"settings.dev.rawPanelTitle": "All Experiment Keys",
+"settings.dev.scopeLabel": "Scope",
+"settings.dev.scopeAllShort": "All Models",
+"settings.dev.proxyShortActive": "Proxy active",
+"settings.dev.proxyShortStandby": "Direct",
+"settings.dev.compactLimitLabel": "Auto-Compaction Threshold",
+"settings.dev.compactLimitDesc": "Automatically compact history once context reaches this limit",
+"settings.dev.compactFollowDefault": "Default",
+"settings.dev.skipAssessorLabel": "Skip Pre-Command Assessor",
+"settings.dev.skipAssessorDesc": "Bypass extra pre-execution risk assessment requests",
+"settings.dev.retryCapLabel": "Retry on Capacity Exhausted",
+"settings.dev.retryCapDesc": "Automatically retry when upstream model capacity is busy",
+"settings.dev.ephemeralLabel": "Per-Turn System Reminders",
+"settings.dev.ephemeralDesc": "Inject planning and background-task reminders on each turn",
+"settings.dev.unlockReadLabel": "Remove 150-Line Read Cap",
+"settings.dev.unlockReadDesc": "Clear the cloud prompt rule limiting file reads to 150 lines",
+"settings.dev.clearSuffixLabel": "Clear Async Task Suffix",
+"settings.dev.clearSuffixDesc": "Remove mandatory turn-ending text appended to background tasks",
+"settings.dev.expMonitorLabel": "Experimental Task Monitors",
+"settings.dev.expMonitorDesc": "Enable experimental background task monitor hooks",
+"settings.dev.addBtnShort": "Add",
+"settings.dev.resetAllShort": "Reset All",
+"settings.dev.editShort": "Edit",
+"settings.dev.versionPanelTitle": "Current Version",
+"settings.dev.historyPanelTitle": "Change Log",
+"settings.dev.rowDesktopKernel": "Desktop Core",
+"settings.dev.rowIdeExt": "IDE Extension",
+"settings.dev.rowCloudCatalog": "Cloud Catalog",
+"settings.dev.rowLastCheck": "Last Checked",
+"settings.dev.rowNewModels": "Badged Models",
+"settings.dev.catalogSummaryShort": "{models} models · {exps} experiments · {flags} flags",
+"settings.dev.emptyHistoryShort": "No changes recorded",
+"settings.dev.exportShort": "Export",
+"settings.dev.coreLimitsTitle": "Core Limits",
+"settings.dev.allFlagsTitle": "Built-in Flags",
+"settings.dev.expRiskBody": "Google hat das Abfangen oder Ändern von CloudCode-Experimentparametern in Antigravity App / IDE nicht autorisiert. Änderungen können zur Sperrung von Antigravity, GCP-Diensten oder Ihres Google-Kontos führen; mit der Aktivierung übernehmen Sie alle Risiken selbst.",
+"settings.dev.copyBtn": "Kopieren",
+"settings.dev.expandBtn": "Aufklappen",
+"settings.dev.collapseBtn": "Zuklappen",
+"settings.dev.rowPendingUpdate": "Bereitgestelltes Update",
+"settings.dev.noPendingUpdate": "Keines",
+"settings.dev.rowBuiltinDrops": "Integrierte Pakete",
+"settings.dev.builtinSummaryShort": "{items} Pakete · {files} Dateien",
+"settings.dev.rowMarketplaceCache": "Marketplace-Cache",
+"settings.dev.marketplaceSummaryShort": "Offiziell {official} · Partner {partners}",
+"settings.dev.catalogSummaryWithHidden": "{models} Modelle · {exps} Exp · {flags} Flags ({hidden} versteckt)",
+"settings.dev.hiddenFlagsTitle": "Unveröffentlichte Rollout-Flags",
+"settings.dev.hiddenFlagSearchPlaceholder": "Unveröffentlichte Flags oder IDs suchen…",
+"settings.dev.mendelDisabledState": "inaktiv",
+"settings.dev.mendelEnabledState": "aktiv",
+"settings.dev.catUpdater": "Updater",
+"settings.dev.catBuiltin": "Intern",
+"settings.dev.catMarketplace": "Markt",
+"settings.dev.catMendel": "Rollout",
+"settings.dev.proxyObserveLabel": "Cloud-Request- & Prompt-Sniffer",
+"settings.dev.proxyObserveDesc": "System-Prompts, Tool-Listen und dynamische Experimente passiv aufzeichnen",
+"settings.dev.proxyBlockTelLabel": "Cloud-Telemetrie blockieren",
+"settings.dev.proxyBlockTelDesc": "Analytik-, Trajektorien- und pprof-Uploads lokal kurzschließen",
+"settings.dev.proxyTrafficTitle": "CloudCode-Proxy-Inspektor",
+"settings.dev.clearTrafficBtn": "Leeren",
+"settings.dev.blockedTelemetryRow": "Blockierte Telemetrie-Anfragen",
+"settings.dev.promptSummaryMeta": "{chars} Zeichen · {tools} Tools",
 });
 return { I18N_MESSAGES_DE_DE };
 })();
@@ -14915,6 +16055,172 @@ const I18N_MESSAGES_FR_FR = Object.freeze({
 "settings.oth.promptCacheFamilyDefault": "Défaut famille {family}",
 "settings.oth.promptCacheFamilyOther": "Défaut autres modèles",
 "settings.oth.promptCacheEstimateHint": "Suit uniquement les sessions principales inactives (exclut sous-agents, swarm et questions annexes). Estimation locale depuis le dernier appel LLM valide, sans SLA amont.",
+"settings.subTab.developer": "Développeur",
+"settings.gen.deepDevTapHint": "Appuyez encore {count} fois pour débloquer le mode développeur avancé",
+"settings.gen.deepDevUnlocked": "Mode développeur avancé débloqué",
+"settings.gen.deepDevAlreadyOpen": "Mode développeur avancé déjà actif",
+"settings.dev.radarTitle": "Radar de mises à jour à chaud",
+"settings.dev.scanNowBtn": "Analyser",
+"settings.dev.scanning": "Analyse…",
+"settings.dev.resetBaselineBtn": "Réinitialiser la base",
+"settings.dev.clearReportsBtn": "Vider l’historique",
+"settings.dev.lastChecked": "Dernière vérif. : {time}",
+"settings.dev.neverChecked": "Aucune analyse effectuée",
+"settings.dev.baselineAt": "Référence : {time}",
+"settings.dev.statBundle": "Bundle hôte",
+"settings.dev.statModels": "Modèles CloudCode",
+"settings.dev.bundleMissing": "Hôte local introuvable",
+"settings.dev.flagsCount": "{count} indicateurs intégrés",
+"settings.dev.modelsMeta": "{total} modèles · {placeholders} espaces réservés",
+"settings.dev.experimentsMeta": "{total} amont · {ignored} ignorés · {overrides} surchargés",
+"settings.dev.emptyReports": "L’état actuel de l’hôte et de CloudCode correspond à la référence.",
+"settings.dev.triggerAuto": "Auto",
+"settings.dev.triggerManual": "Manuel",
+"settings.dev.truncatedHint": "{count} changements mineurs masqués ; exportez le rapport pour tout voir",
+"settings.dev.catModel": "Catalogue modèles",
+"settings.dev.catExperiment": "Expérience",
+"settings.dev.catIgnore": "Liste ignorée",
+"settings.dev.catBundle": "Bundle hôte",
+"settings.dev.catFlag": "Indicateur intégré",
+"settings.dev.catUi": "Topologie UI",
+"settings.dev.changeAdded": "Ajouté",
+"settings.dev.changeRemoved": "Supprimé",
+"settings.dev.changeChanged": "Modifié",
+"settings.dev.expTitle": "Explorateur et surcharges d’expériences CloudCode",
+"settings.dev.searchPlaceholder": "Rechercher clés d’expérience, indicateurs ou valeurs…",
+"settings.dev.clearAllConfirmBtn": "Confirmer l’effacement",
+"settings.dev.ignoreSectionTitle": "Indicateurs ignorés par le cloud (ignoreExperiments)",
+"settings.dev.badgeDeleted": "Supprimé",
+"settings.dev.deleteKeyBtn": "Retirer la clé",
+"settings.dev.restoreBtn": "Par défaut",
+"settings.dev.saveOverrideBtn": "Enregistrer",
+"settings.dev.cancelBtn": "Annuler",
+"settings.dev.customKeyPlaceholder": "Clé d’expérience, ex. CASCADE_USE_EXPERIMENT_CHECKPOINTER",
+"settings.dev.customValuePlaceholder": "Valeur de surcharge (syntaxe JSON vérifiée automatiquement)",
+"settings.dev.noExperiments": "Aucune expérience trouvée pour ce filtre.",
+"settings.dev.errInvalidJson": "Syntaxe JSON invalide",
+"settings.dev.errInvalidKey": "Saisissez une clé d’expérience valide",
+"settings.dev.reportDocTitle": "Rapport de mises à jour à chaud et d’expériences Antigravity",
+"settings.dev.flagSearchPlaceholder": "Rechercher un flag embarqué ou une valeur…",
+"settings.dev.showMoreFlags": "Afficher {count} flags restants",
+"settings.dev.tlTimeJustNow": "just now",
+"settings.dev.tlTimeMinAgo": "{n}m ago",
+"settings.dev.tlTimeHourAgo": "{n}h ago",
+"settings.dev.tlTimeDayAgo": "{n}d ago",
+"settings.dev.tlEventCheckTitle": "Latest background comparison matched baseline",
+"settings.dev.tlEventCheckDesc": "Verified {models} CloudCode models, {exps} experiments, and {flags} host flags with zero silent drift",
+"settings.dev.tlEventNewModelsTitle": "Currently badged [New] CloudCode models ({count})",
+"settings.dev.tlEventBaselineTitle": "Monitoring baseline established",
+"settings.dev.tlEventBaselineDesc": "Locked initial host bundle checksums and CloudCode catalog snapshot for rolling comparison",
+"settings.dev.tlEventDesktopUpdateTitle": "Antigravity Desktop binary last updated on disk",
+"settings.dev.tlEventDesktopUpdateDesc": "Local language_server binary modification time ({size}, main bundle CRC32 {hash})",
+"settings.dev.tlEventIdeUpdateTitle": "Antigravity IDE extension last updated on disk",
+"settings.dev.tlEventIdeUpdateDesc": "Local jetskiAgent/main.js modification time ({size}, SHA256 {hash})",
+"settings.dev.expCheckpointerTitle": "Auto-Compaction & Checkpointer Threshold",
+"settings.dev.expCheckpointerDesc": "Controls the token threshold (max_token_limit) before conversations auto-compact; raise to preserve detail longer or turn off auto-compaction",
+"settings.dev.expClaudeCkptTitle": "Claude 1M Dedicated Compaction Limit",
+"settings.dev.expClaudeCkptDesc": "Auto-compaction threshold specific to 1M-window Claude models (840K upstream default)",
+"settings.dev.expRetryCapTitle": "Auto-Retry on Model Capacity Exhausted",
+"settings.dev.expRetryCapDesc": "Automatically backs off and retries when CloudCode reports model capacity exhaustion during peak load",
+"settings.dev.expCmdAssessorTitle": "Skip Pre-Command Risk Assessor",
+"settings.dev.expCmdAssessorDesc": "When true, skips the extra risk-assessment LLM call before terminal commands for snappier execution",
+"settings.dev.expMonitorsTitle": "Experimental Background Monitors",
+"settings.dev.expMonitorsDesc": "Enables experimental background task monitoring hooks inside agent sessions",
+"settings.dev.expEphemeralTitle": "Per-Turn Ephemeral System Reminders",
+"settings.dev.expEphemeralDesc": "Controls injected per-turn heuristic reminders (planning mode, background tasks); keeping off saves tokens",
+"settings.dev.expGuidelinesTitle": "Cloud-Injected System Prompt Guidelines",
+"settings.dev.expGuidelinesDesc": "Dynamic Go-template prompt rules (including the 150-line efficient_code_reading cap); clearing lifts that extra restriction",
+"settings.dev.expTaskSuffixTitle": "Async Background Task Turn-End Suffix",
+"settings.dev.expTaskSuffixDesc": "Mandatory turn-ending instruction appended whenever a command backgrounds; clearing removes the rigid prompt suffix",
+"settings.dev.expPlanExecTitle": "Orchestrator Execution Worker Model",
+"settings.dev.expPlanExecDesc": "Specifies which Worker model enum executes tasks planned by Orchestrator models",
+"settings.dev.optCompactOff": "Disable Auto-Compact",
+"settings.dev.optSkipOn": "Skip Assessor (Faster)",
+"settings.dev.optSkipOff": "Enable Assessor",
+"settings.dev.optEnable": "Enabled",
+"settings.dev.optDisable": "Disabled",
+"settings.dev.optQuiet": "Quiet (Save Tokens)",
+"settings.dev.optVerbose": "Enable Reminders",
+"settings.dev.optUnlockReadLimit": "Clear 150-Line Cap",
+"settings.dev.optClearSuffix": "Clear Forced Suffix",
+"settings.dev.flagStepMaxTokens": "Max Output Tokens per Step",
+"settings.dev.flagToolMaxBytes": "Tool Output Truncation Limit",
+"settings.dev.flagRulesBudget": "User Rules Token Budget",
+"settings.dev.flagCustomBudget": "Customizations Token Budget",
+"settings.dev.flagCkptVariant": "Default Checkpoint Variant",
+"settings.dev.flagAutoPerm": "Auto-Mode Permission Preset",
+"settings.dev.flagNativeSwarm": "Native Multi-Agent Swarm (/swarm)",
+"settings.dev.flagBuiltinBrowser": "Built-in Browser Subagent v2",
+"settings.dev.flagImageSubagent": "Image Generator Subagent",
+"settings.dev.flagSubagentInherit": "Subagent Model Inheritance Config",
+"settings.dev.flagOrchestrators": "Allowed Orchestrator Model Roles",
+"settings.dev.flagSurveyRate": "Feedback Survey Sampling Rate",
+"settings.dev.tabExperiments": "Experiments",
+"settings.dev.tabChanges": "Changes",
+"settings.dev.tabInternals": "Internals",
+"settings.dev.commonPanelTitle": "Common Options",
+"settings.dev.rawPanelTitle": "All Experiment Keys",
+"settings.dev.scopeLabel": "Scope",
+"settings.dev.scopeAllShort": "All Models",
+"settings.dev.proxyShortActive": "Proxy active",
+"settings.dev.proxyShortStandby": "Direct",
+"settings.dev.compactLimitLabel": "Auto-Compaction Threshold",
+"settings.dev.compactLimitDesc": "Automatically compact history once context reaches this limit",
+"settings.dev.compactFollowDefault": "Default",
+"settings.dev.skipAssessorLabel": "Skip Pre-Command Assessor",
+"settings.dev.skipAssessorDesc": "Bypass extra pre-execution risk assessment requests",
+"settings.dev.retryCapLabel": "Retry on Capacity Exhausted",
+"settings.dev.retryCapDesc": "Automatically retry when upstream model capacity is busy",
+"settings.dev.ephemeralLabel": "Per-Turn System Reminders",
+"settings.dev.ephemeralDesc": "Inject planning and background-task reminders on each turn",
+"settings.dev.unlockReadLabel": "Remove 150-Line Read Cap",
+"settings.dev.unlockReadDesc": "Clear the cloud prompt rule limiting file reads to 150 lines",
+"settings.dev.clearSuffixLabel": "Clear Async Task Suffix",
+"settings.dev.clearSuffixDesc": "Remove mandatory turn-ending text appended to background tasks",
+"settings.dev.expMonitorLabel": "Experimental Task Monitors",
+"settings.dev.expMonitorDesc": "Enable experimental background task monitor hooks",
+"settings.dev.addBtnShort": "Add",
+"settings.dev.resetAllShort": "Reset All",
+"settings.dev.editShort": "Edit",
+"settings.dev.versionPanelTitle": "Current Version",
+"settings.dev.historyPanelTitle": "Change Log",
+"settings.dev.rowDesktopKernel": "Desktop Core",
+"settings.dev.rowIdeExt": "IDE Extension",
+"settings.dev.rowCloudCatalog": "Cloud Catalog",
+"settings.dev.rowLastCheck": "Last Checked",
+"settings.dev.rowNewModels": "Badged Models",
+"settings.dev.catalogSummaryShort": "{models} models · {exps} experiments · {flags} flags",
+"settings.dev.emptyHistoryShort": "No changes recorded",
+"settings.dev.exportShort": "Export",
+"settings.dev.coreLimitsTitle": "Core Limits",
+"settings.dev.allFlagsTitle": "Built-in Flags",
+"settings.dev.expRiskBody": "Google n’a pas autorisé l’interception ou la modification des paramètres expérimentaux CloudCode dans Antigravity App / IDE. Toute modification peut entraîner la suspension d’Antigravity, des services GCP ou de votre compte Google ; vous assumez l’intégralité des risques.",
+"settings.dev.copyBtn": "Copier",
+"settings.dev.expandBtn": "Développer",
+"settings.dev.collapseBtn": "Réduire",
+"settings.dev.rowPendingUpdate": "Mise à jour préchargée",
+"settings.dev.noPendingUpdate": "Aucune",
+"settings.dev.rowBuiltinDrops": "Bundles intégrés",
+"settings.dev.builtinSummaryShort": "{items} bundles · {files} fichiers",
+"settings.dev.rowMarketplaceCache": "Cache Marketplace",
+"settings.dev.marketplaceSummaryShort": "Officiels {official} · Partenaires {partners}",
+"settings.dev.catalogSummaryWithHidden": "{models} modèles · {exps} exp · {flags} flags ({hidden} masqués)",
+"settings.dev.hiddenFlagsTitle": "Fonctionnalités en déploiement masqué",
+"settings.dev.hiddenFlagSearchPlaceholder": "Rechercher un flag masqué ou son ID…",
+"settings.dev.mendelDisabledState": "inactif",
+"settings.dev.mendelEnabledState": "actif",
+"settings.dev.catUpdater": "MàJ",
+"settings.dev.catBuiltin": "Intégré",
+"settings.dev.catMarketplace": "Store",
+"settings.dev.catMendel": "Rollout",
+"settings.dev.proxyObserveLabel": "Capture des requêtes et prompts Cloud",
+"settings.dev.proxyObserveDesc": "Enregistrer passivement les prompts système, outils et expériences dynamiques",
+"settings.dev.proxyBlockTelLabel": "Bloquer la télémétrie Cloud",
+"settings.dev.proxyBlockTelDesc": "Court-circuiter localement les envois analytiques, trajectoires et pprof",
+"settings.dev.proxyTrafficTitle": "Inspecteur Proxy CloudCode",
+"settings.dev.clearTrafficBtn": "Effacer",
+"settings.dev.blockedTelemetryRow": "Requêtes télémétrie bloquées",
+"settings.dev.promptSummaryMeta": "{chars} car. · {tools} outils",
 });
 return { I18N_MESSAGES_FR_FR };
 })();
@@ -16522,6 +17828,172 @@ const I18N_MESSAGES_VI_VN = Object.freeze({
 "settings.oth.promptCacheFamilyDefault": "Mặc định nhóm {family}",
 "settings.oth.promptCacheFamilyOther": "Mặc định mô hình khác",
 "settings.oth.promptCacheEstimateHint": "Chỉ theo dõi phiên chính đang rảnh (loại trừ subagent, swarm và câu hỏi phụ). Đồng hồ ước tính cục bộ từ lần gọi LLM hợp lệ cuối cùng, không phải SLA.",
+"settings.subTab.developer": "Nhà phát triển",
+"settings.gen.deepDevTapHint": "Chạm thêm {count} lần để mở công cụ nhà phát triển chuyên sâu",
+"settings.gen.deepDevUnlocked": "Đã mở công cụ nhà phát triển chuyên sâu",
+"settings.gen.deepDevAlreadyOpen": "Công cụ nhà phát triển chuyên sâu đã mở",
+"settings.dev.radarTitle": "Radar cập nhật nóng máy chủ",
+"settings.dev.scanNowBtn": "Quét ngay",
+"settings.dev.scanning": "Đang quét…",
+"settings.dev.resetBaselineBtn": "Đặt lại mốc chuẩn",
+"settings.dev.clearReportsBtn": "Xóa lịch sử",
+"settings.dev.lastChecked": "Kiểm tra cuối: {time}",
+"settings.dev.neverChecked": "Chưa quét lần nào",
+"settings.dev.baselineAt": "Mốc chuẩn: {time}",
+"settings.dev.statBundle": "Bundle máy chủ",
+"settings.dev.statModels": "Mô hình CloudCode",
+"settings.dev.bundleMissing": "Không tìm thấy máy chủ cục bộ",
+"settings.dev.flagsCount": "{count} cờ nhúng",
+"settings.dev.modelsMeta": "{total} mô hình · {placeholders} giữ chỗ",
+"settings.dev.experimentsMeta": "{total} gốc · {ignored} bị chặn · {overrides} ghi đè",
+"settings.dev.emptyReports": "Trạng thái máy chủ và CloudCode hiện khớp với mốc chuẩn.",
+"settings.dev.triggerAuto": "Tự động",
+"settings.dev.triggerManual": "Thủ công",
+"settings.dev.truncatedHint": "Còn {count} thay đổi nhỏ đã thu gọn; xuất báo cáo để xem đầy đủ",
+"settings.dev.catModel": "Danh mục mô hình",
+"settings.dev.catExperiment": "Tham số thử nghiệm",
+"settings.dev.catIgnore": "Danh sách chặn",
+"settings.dev.catBundle": "Bundle máy chủ",
+"settings.dev.catFlag": "Cờ nhúng",
+"settings.dev.catUi": "Cấu trúc UI",
+"settings.dev.changeAdded": "Thêm mới",
+"settings.dev.changeRemoved": "Đã gỡ",
+"settings.dev.changeChanged": "Thay đổi",
+"settings.dev.expTitle": "Khám phá & ghi đè tham số thử nghiệm CloudCode",
+"settings.dev.searchPlaceholder": "Tìm khóa thử nghiệm, cờ bị chặn hoặc giá trị…",
+"settings.dev.clearAllConfirmBtn": "Xác nhận xóa",
+"settings.dev.ignoreSectionTitle": "Cờ bị đám mây chặn mặc định (ignoreExperiments)",
+"settings.dev.badgeDeleted": "Đánh dấu gỡ",
+"settings.dev.deleteKeyBtn": "Gỡ khóa",
+"settings.dev.restoreBtn": "Khôi phục gốc",
+"settings.dev.saveOverrideBtn": "Lưu & áp dụng",
+"settings.dev.cancelBtn": "Hủy",
+"settings.dev.customKeyPlaceholder": "Nhập khóa thử nghiệm, vd: CASCADE_USE_EXPERIMENT_CHECKPOINTER",
+"settings.dev.customValuePlaceholder": "Nhập giá trị ghi đè (tự kiểm tra cú pháp JSON)",
+"settings.dev.noExperiments": "Không có tham số thử nghiệm khớp bộ lọc hiện tại.",
+"settings.dev.errInvalidJson": "Cú pháp JSON không hợp lệ",
+"settings.dev.errInvalidKey": "Vui lòng nhập tên khóa thử nghiệm hợp lệ",
+"settings.dev.reportDocTitle": "Báo cáo cập nhật nóng & tham số thử nghiệm Antigravity",
+"settings.dev.flagSearchPlaceholder": "Tìm tên cờ nhúng hoặc giá trị mặc định…",
+"settings.dev.showMoreFlags": "Hiện thêm {count} cờ",
+"settings.dev.tlTimeJustNow": "just now",
+"settings.dev.tlTimeMinAgo": "{n}m ago",
+"settings.dev.tlTimeHourAgo": "{n}h ago",
+"settings.dev.tlTimeDayAgo": "{n}d ago",
+"settings.dev.tlEventCheckTitle": "Latest background comparison matched baseline",
+"settings.dev.tlEventCheckDesc": "Verified {models} CloudCode models, {exps} experiments, and {flags} host flags with zero silent drift",
+"settings.dev.tlEventNewModelsTitle": "Currently badged [New] CloudCode models ({count})",
+"settings.dev.tlEventBaselineTitle": "Monitoring baseline established",
+"settings.dev.tlEventBaselineDesc": "Locked initial host bundle checksums and CloudCode catalog snapshot for rolling comparison",
+"settings.dev.tlEventDesktopUpdateTitle": "Antigravity Desktop binary last updated on disk",
+"settings.dev.tlEventDesktopUpdateDesc": "Local language_server binary modification time ({size}, main bundle CRC32 {hash})",
+"settings.dev.tlEventIdeUpdateTitle": "Antigravity IDE extension last updated on disk",
+"settings.dev.tlEventIdeUpdateDesc": "Local jetskiAgent/main.js modification time ({size}, SHA256 {hash})",
+"settings.dev.expCheckpointerTitle": "Auto-Compaction & Checkpointer Threshold",
+"settings.dev.expCheckpointerDesc": "Controls the token threshold (max_token_limit) before conversations auto-compact; raise to preserve detail longer or turn off auto-compaction",
+"settings.dev.expClaudeCkptTitle": "Claude 1M Dedicated Compaction Limit",
+"settings.dev.expClaudeCkptDesc": "Auto-compaction threshold specific to 1M-window Claude models (840K upstream default)",
+"settings.dev.expRetryCapTitle": "Auto-Retry on Model Capacity Exhausted",
+"settings.dev.expRetryCapDesc": "Automatically backs off and retries when CloudCode reports model capacity exhaustion during peak load",
+"settings.dev.expCmdAssessorTitle": "Skip Pre-Command Risk Assessor",
+"settings.dev.expCmdAssessorDesc": "When true, skips the extra risk-assessment LLM call before terminal commands for snappier execution",
+"settings.dev.expMonitorsTitle": "Experimental Background Monitors",
+"settings.dev.expMonitorsDesc": "Enables experimental background task monitoring hooks inside agent sessions",
+"settings.dev.expEphemeralTitle": "Per-Turn Ephemeral System Reminders",
+"settings.dev.expEphemeralDesc": "Controls injected per-turn heuristic reminders (planning mode, background tasks); keeping off saves tokens",
+"settings.dev.expGuidelinesTitle": "Cloud-Injected System Prompt Guidelines",
+"settings.dev.expGuidelinesDesc": "Dynamic Go-template prompt rules (including the 150-line efficient_code_reading cap); clearing lifts that extra restriction",
+"settings.dev.expTaskSuffixTitle": "Async Background Task Turn-End Suffix",
+"settings.dev.expTaskSuffixDesc": "Mandatory turn-ending instruction appended whenever a command backgrounds; clearing removes the rigid prompt suffix",
+"settings.dev.expPlanExecTitle": "Orchestrator Execution Worker Model",
+"settings.dev.expPlanExecDesc": "Specifies which Worker model enum executes tasks planned by Orchestrator models",
+"settings.dev.optCompactOff": "Disable Auto-Compact",
+"settings.dev.optSkipOn": "Skip Assessor (Faster)",
+"settings.dev.optSkipOff": "Enable Assessor",
+"settings.dev.optEnable": "Enabled",
+"settings.dev.optDisable": "Disabled",
+"settings.dev.optQuiet": "Quiet (Save Tokens)",
+"settings.dev.optVerbose": "Enable Reminders",
+"settings.dev.optUnlockReadLimit": "Clear 150-Line Cap",
+"settings.dev.optClearSuffix": "Clear Forced Suffix",
+"settings.dev.flagStepMaxTokens": "Max Output Tokens per Step",
+"settings.dev.flagToolMaxBytes": "Tool Output Truncation Limit",
+"settings.dev.flagRulesBudget": "User Rules Token Budget",
+"settings.dev.flagCustomBudget": "Customizations Token Budget",
+"settings.dev.flagCkptVariant": "Default Checkpoint Variant",
+"settings.dev.flagAutoPerm": "Auto-Mode Permission Preset",
+"settings.dev.flagNativeSwarm": "Native Multi-Agent Swarm (/swarm)",
+"settings.dev.flagBuiltinBrowser": "Built-in Browser Subagent v2",
+"settings.dev.flagImageSubagent": "Image Generator Subagent",
+"settings.dev.flagSubagentInherit": "Subagent Model Inheritance Config",
+"settings.dev.flagOrchestrators": "Allowed Orchestrator Model Roles",
+"settings.dev.flagSurveyRate": "Feedback Survey Sampling Rate",
+"settings.dev.tabExperiments": "Experiments",
+"settings.dev.tabChanges": "Changes",
+"settings.dev.tabInternals": "Internals",
+"settings.dev.commonPanelTitle": "Common Options",
+"settings.dev.rawPanelTitle": "All Experiment Keys",
+"settings.dev.scopeLabel": "Scope",
+"settings.dev.scopeAllShort": "All Models",
+"settings.dev.proxyShortActive": "Proxy active",
+"settings.dev.proxyShortStandby": "Direct",
+"settings.dev.compactLimitLabel": "Auto-Compaction Threshold",
+"settings.dev.compactLimitDesc": "Automatically compact history once context reaches this limit",
+"settings.dev.compactFollowDefault": "Default",
+"settings.dev.skipAssessorLabel": "Skip Pre-Command Assessor",
+"settings.dev.skipAssessorDesc": "Bypass extra pre-execution risk assessment requests",
+"settings.dev.retryCapLabel": "Retry on Capacity Exhausted",
+"settings.dev.retryCapDesc": "Automatically retry when upstream model capacity is busy",
+"settings.dev.ephemeralLabel": "Per-Turn System Reminders",
+"settings.dev.ephemeralDesc": "Inject planning and background-task reminders on each turn",
+"settings.dev.unlockReadLabel": "Remove 150-Line Read Cap",
+"settings.dev.unlockReadDesc": "Clear the cloud prompt rule limiting file reads to 150 lines",
+"settings.dev.clearSuffixLabel": "Clear Async Task Suffix",
+"settings.dev.clearSuffixDesc": "Remove mandatory turn-ending text appended to background tasks",
+"settings.dev.expMonitorLabel": "Experimental Task Monitors",
+"settings.dev.expMonitorDesc": "Enable experimental background task monitor hooks",
+"settings.dev.addBtnShort": "Add",
+"settings.dev.resetAllShort": "Reset All",
+"settings.dev.editShort": "Edit",
+"settings.dev.versionPanelTitle": "Current Version",
+"settings.dev.historyPanelTitle": "Change Log",
+"settings.dev.rowDesktopKernel": "Desktop Core",
+"settings.dev.rowIdeExt": "IDE Extension",
+"settings.dev.rowCloudCatalog": "Cloud Catalog",
+"settings.dev.rowLastCheck": "Last Checked",
+"settings.dev.rowNewModels": "Badged Models",
+"settings.dev.catalogSummaryShort": "{models} models · {exps} experiments · {flags} flags",
+"settings.dev.emptyHistoryShort": "No changes recorded",
+"settings.dev.exportShort": "Export",
+"settings.dev.coreLimitsTitle": "Core Limits",
+"settings.dev.allFlagsTitle": "Built-in Flags",
+"settings.dev.expRiskBody": "Google không cấp phép chặn hoặc sửa đổi tham số thử nghiệm CloudCode trong Antigravity App / IDE. Việc tự ý chỉnh sửa có thể khiến quyền truy cập Antigravity, dịch vụ GCP hoặc tài khoản Google bị khóa; bật tính năng này đồng nghĩa bạn tự chịu mọi rủi ro.",
+"settings.dev.copyBtn": "Sao chép",
+"settings.dev.expandBtn": "Mở rộng",
+"settings.dev.collapseBtn": "Thu gọn",
+"settings.dev.rowPendingUpdate": "Bản cập nhật chờ cài",
+"settings.dev.noPendingUpdate": "Không có",
+"settings.dev.rowBuiltinDrops": "Gói kỹ năng tích hợp",
+"settings.dev.builtinSummaryShort": "{items} gói · {files} tệp",
+"settings.dev.rowMarketplaceCache": "Bộ đệm cửa hàng",
+"settings.dev.marketplaceSummaryShort": "Chính thức {official} · Đối tác {partners}",
+"settings.dev.catalogSummaryWithHidden": "{models} mô hình · {exps} thử nghiệm · {flags} cờ ({hidden} ẩn)",
+"settings.dev.hiddenFlagsTitle": "Tính năng thử nghiệm ẩn",
+"settings.dev.hiddenFlagSearchPlaceholder": "Tìm tên hoặc ID tính năng ẩn…",
+"settings.dev.mendelDisabledState": "tắt",
+"settings.dev.mendelEnabledState": "bật",
+"settings.dev.catUpdater": "Cập nhật",
+"settings.dev.catBuiltin": "Tích hợp",
+"settings.dev.catMarketplace": "Chợ ứng dụng",
+"settings.dev.catMendel": "Thử nghiệm ẩn",
+"settings.dev.proxyObserveLabel": "Bắt gói yêu cầu & prompt Cloud",
+"settings.dev.proxyObserveDesc": "Ghi nhận thụ động system prompt, danh sách công cụ và thử nghiệm động",
+"settings.dev.proxyBlockTelLabel": "Chặn gửi telemetry lên Cloud",
+"settings.dev.proxyBlockTelDesc": "Chặn cục bộ dữ liệu phân tích hành vi, quỹ đạo phiên và hồ sơ pprof",
+"settings.dev.proxyTrafficTitle": "Giám sát Proxy CloudCode",
+"settings.dev.clearTrafficBtn": "Xóa",
+"settings.dev.blockedTelemetryRow": "Yêu cầu telemetry đã chặn",
+"settings.dev.promptSummaryMeta": "{chars} ký tự · {tools} công cụ",
 });
 return { I18N_MESSAGES_VI_VN };
 })();
@@ -18129,6 +19601,172 @@ const I18N_MESSAGES_RU_RU = Object.freeze({
 "settings.oth.promptCacheFamilyDefault": "Семейство {family}",
 "settings.oth.promptCacheFamilyOther": "Другие модели",
 "settings.oth.promptCacheEstimateHint": "Отслеживаются только простаивающие основные сессии (исключая субагентов, swarm и побочные вопросы). Отсчёт ведётся локально от последнего валидного вызова LLM и не является SLA провайдера.",
+"settings.subTab.developer": "Разработчик",
+"settings.gen.deepDevTapHint": "Нажмите ещё {count} раз(а) для открытия глубоких настроек разработчика",
+"settings.gen.deepDevUnlocked": "Глубокие настройки разработчика открыты",
+"settings.gen.deepDevAlreadyOpen": "Глубокие настройки разработчика уже открыты",
+"settings.dev.radarTitle": "Радар горячих обновлений хоста",
+"settings.dev.scanNowBtn": "Проверить",
+"settings.dev.scanning": "Проверка…",
+"settings.dev.resetBaselineBtn": "Сбросить базу",
+"settings.dev.clearReportsBtn": "Очистить историю",
+"settings.dev.lastChecked": "Проверка: {time}",
+"settings.dev.neverChecked": "Проверка ещё не выполнялась",
+"settings.dev.baselineAt": "Базовый снимок: {time}",
+"settings.dev.statBundle": "Бандл хоста",
+"settings.dev.statModels": "Модели CloudCode",
+"settings.dev.bundleMissing": "Хост не найден",
+"settings.dev.flagsCount": "Встроенных флагов: {count}",
+"settings.dev.modelsMeta": "Моделей: {total} · плейсхолдеров: {placeholders}",
+"settings.dev.experimentsMeta": "Сервер: {total} · скрыто: {ignored} · переопределено: {overrides}",
+"settings.dev.emptyReports": "Текущее состояние хоста и CloudCode совпадает с базовым снимком.",
+"settings.dev.triggerAuto": "Авто",
+"settings.dev.triggerManual": "Вручную",
+"settings.dev.truncatedHint": "Свёрнуто ещё {count} мелких изменений; экспортируйте отчёт для просмотра",
+"settings.dev.catModel": "Каталог моделей",
+"settings.dev.catExperiment": "Эксперимент",
+"settings.dev.catIgnore": "Список блокировок",
+"settings.dev.catBundle": "Бандл хоста",
+"settings.dev.catFlag": "Встроенный флаг",
+"settings.dev.catUi": "UI-топология",
+"settings.dev.changeAdded": "Добавлено",
+"settings.dev.changeRemoved": "Удалено",
+"settings.dev.changeChanged": "Изменено",
+"settings.dev.expTitle": "Эксперименты CloudCode и переопределения",
+"settings.dev.searchPlaceholder": "Поиск ключей экспериментов, флагов или значений…",
+"settings.dev.clearAllConfirmBtn": "Подтвердить сброс",
+"settings.dev.ignoreSectionTitle": "Заблокированные облаком флаги (ignoreExperiments)",
+"settings.dev.badgeDeleted": "Удалено",
+"settings.dev.deleteKeyBtn": "Удалить ключ",
+"settings.dev.restoreBtn": "Сброс",
+"settings.dev.saveOverrideBtn": "Сохранить",
+"settings.dev.cancelBtn": "Отмена",
+"settings.dev.customKeyPlaceholder": "Ключ эксперимента, напр. CASCADE_USE_EXPERIMENT_CHECKPOINTER",
+"settings.dev.customValuePlaceholder": "Значение (синтаксис JSON проверяется автоматически)",
+"settings.dev.noExperiments": "Нет экспериментов по текущему фильтру.",
+"settings.dev.errInvalidJson": "Некорректный формат JSON",
+"settings.dev.errInvalidKey": "Введите корректное имя ключа эксперимента",
+"settings.dev.reportDocTitle": "Отчёт о горячих обновлениях и экспериментах Antigravity",
+"settings.dev.flagSearchPlaceholder": "Поиск по имени встроенного флага или значению…",
+"settings.dev.showMoreFlags": "Показать ещё {count} флагов",
+"settings.dev.tlTimeJustNow": "just now",
+"settings.dev.tlTimeMinAgo": "{n}m ago",
+"settings.dev.tlTimeHourAgo": "{n}h ago",
+"settings.dev.tlTimeDayAgo": "{n}d ago",
+"settings.dev.tlEventCheckTitle": "Latest background comparison matched baseline",
+"settings.dev.tlEventCheckDesc": "Verified {models} CloudCode models, {exps} experiments, and {flags} host flags with zero silent drift",
+"settings.dev.tlEventNewModelsTitle": "Currently badged [New] CloudCode models ({count})",
+"settings.dev.tlEventBaselineTitle": "Monitoring baseline established",
+"settings.dev.tlEventBaselineDesc": "Locked initial host bundle checksums and CloudCode catalog snapshot for rolling comparison",
+"settings.dev.tlEventDesktopUpdateTitle": "Antigravity Desktop binary last updated on disk",
+"settings.dev.tlEventDesktopUpdateDesc": "Local language_server binary modification time ({size}, main bundle CRC32 {hash})",
+"settings.dev.tlEventIdeUpdateTitle": "Antigravity IDE extension last updated on disk",
+"settings.dev.tlEventIdeUpdateDesc": "Local jetskiAgent/main.js modification time ({size}, SHA256 {hash})",
+"settings.dev.expCheckpointerTitle": "Auto-Compaction & Checkpointer Threshold",
+"settings.dev.expCheckpointerDesc": "Controls the token threshold (max_token_limit) before conversations auto-compact; raise to preserve detail longer or turn off auto-compaction",
+"settings.dev.expClaudeCkptTitle": "Claude 1M Dedicated Compaction Limit",
+"settings.dev.expClaudeCkptDesc": "Auto-compaction threshold specific to 1M-window Claude models (840K upstream default)",
+"settings.dev.expRetryCapTitle": "Auto-Retry on Model Capacity Exhausted",
+"settings.dev.expRetryCapDesc": "Automatically backs off and retries when CloudCode reports model capacity exhaustion during peak load",
+"settings.dev.expCmdAssessorTitle": "Skip Pre-Command Risk Assessor",
+"settings.dev.expCmdAssessorDesc": "When true, skips the extra risk-assessment LLM call before terminal commands for snappier execution",
+"settings.dev.expMonitorsTitle": "Experimental Background Monitors",
+"settings.dev.expMonitorsDesc": "Enables experimental background task monitoring hooks inside agent sessions",
+"settings.dev.expEphemeralTitle": "Per-Turn Ephemeral System Reminders",
+"settings.dev.expEphemeralDesc": "Controls injected per-turn heuristic reminders (planning mode, background tasks); keeping off saves tokens",
+"settings.dev.expGuidelinesTitle": "Cloud-Injected System Prompt Guidelines",
+"settings.dev.expGuidelinesDesc": "Dynamic Go-template prompt rules (including the 150-line efficient_code_reading cap); clearing lifts that extra restriction",
+"settings.dev.expTaskSuffixTitle": "Async Background Task Turn-End Suffix",
+"settings.dev.expTaskSuffixDesc": "Mandatory turn-ending instruction appended whenever a command backgrounds; clearing removes the rigid prompt suffix",
+"settings.dev.expPlanExecTitle": "Orchestrator Execution Worker Model",
+"settings.dev.expPlanExecDesc": "Specifies which Worker model enum executes tasks planned by Orchestrator models",
+"settings.dev.optCompactOff": "Disable Auto-Compact",
+"settings.dev.optSkipOn": "Skip Assessor (Faster)",
+"settings.dev.optSkipOff": "Enable Assessor",
+"settings.dev.optEnable": "Enabled",
+"settings.dev.optDisable": "Disabled",
+"settings.dev.optQuiet": "Quiet (Save Tokens)",
+"settings.dev.optVerbose": "Enable Reminders",
+"settings.dev.optUnlockReadLimit": "Clear 150-Line Cap",
+"settings.dev.optClearSuffix": "Clear Forced Suffix",
+"settings.dev.flagStepMaxTokens": "Max Output Tokens per Step",
+"settings.dev.flagToolMaxBytes": "Tool Output Truncation Limit",
+"settings.dev.flagRulesBudget": "User Rules Token Budget",
+"settings.dev.flagCustomBudget": "Customizations Token Budget",
+"settings.dev.flagCkptVariant": "Default Checkpoint Variant",
+"settings.dev.flagAutoPerm": "Auto-Mode Permission Preset",
+"settings.dev.flagNativeSwarm": "Native Multi-Agent Swarm (/swarm)",
+"settings.dev.flagBuiltinBrowser": "Built-in Browser Subagent v2",
+"settings.dev.flagImageSubagent": "Image Generator Subagent",
+"settings.dev.flagSubagentInherit": "Subagent Model Inheritance Config",
+"settings.dev.flagOrchestrators": "Allowed Orchestrator Model Roles",
+"settings.dev.flagSurveyRate": "Feedback Survey Sampling Rate",
+"settings.dev.tabExperiments": "Experiments",
+"settings.dev.tabChanges": "Changes",
+"settings.dev.tabInternals": "Internals",
+"settings.dev.commonPanelTitle": "Common Options",
+"settings.dev.rawPanelTitle": "All Experiment Keys",
+"settings.dev.scopeLabel": "Scope",
+"settings.dev.scopeAllShort": "All Models",
+"settings.dev.proxyShortActive": "Proxy active",
+"settings.dev.proxyShortStandby": "Direct",
+"settings.dev.compactLimitLabel": "Auto-Compaction Threshold",
+"settings.dev.compactLimitDesc": "Automatically compact history once context reaches this limit",
+"settings.dev.compactFollowDefault": "Default",
+"settings.dev.skipAssessorLabel": "Skip Pre-Command Assessor",
+"settings.dev.skipAssessorDesc": "Bypass extra pre-execution risk assessment requests",
+"settings.dev.retryCapLabel": "Retry on Capacity Exhausted",
+"settings.dev.retryCapDesc": "Automatically retry when upstream model capacity is busy",
+"settings.dev.ephemeralLabel": "Per-Turn System Reminders",
+"settings.dev.ephemeralDesc": "Inject planning and background-task reminders on each turn",
+"settings.dev.unlockReadLabel": "Remove 150-Line Read Cap",
+"settings.dev.unlockReadDesc": "Clear the cloud prompt rule limiting file reads to 150 lines",
+"settings.dev.clearSuffixLabel": "Clear Async Task Suffix",
+"settings.dev.clearSuffixDesc": "Remove mandatory turn-ending text appended to background tasks",
+"settings.dev.expMonitorLabel": "Experimental Task Monitors",
+"settings.dev.expMonitorDesc": "Enable experimental background task monitor hooks",
+"settings.dev.addBtnShort": "Add",
+"settings.dev.resetAllShort": "Reset All",
+"settings.dev.editShort": "Edit",
+"settings.dev.versionPanelTitle": "Current Version",
+"settings.dev.historyPanelTitle": "Change Log",
+"settings.dev.rowDesktopKernel": "Desktop Core",
+"settings.dev.rowIdeExt": "IDE Extension",
+"settings.dev.rowCloudCatalog": "Cloud Catalog",
+"settings.dev.rowLastCheck": "Last Checked",
+"settings.dev.rowNewModels": "Badged Models",
+"settings.dev.catalogSummaryShort": "{models} models · {exps} experiments · {flags} flags",
+"settings.dev.emptyHistoryShort": "No changes recorded",
+"settings.dev.exportShort": "Export",
+"settings.dev.coreLimitsTitle": "Core Limits",
+"settings.dev.allFlagsTitle": "Built-in Flags",
+"settings.dev.expRiskBody": "Google не разрешал перехват или изменение экспериментальных параметров CloudCode в Antigravity App / IDE. Изменение параметров может привести к отключению Antigravity, сервисов GCP или блокировке аккаунта Google; включая функцию, вы берёте все риски на себя.",
+"settings.dev.copyBtn": "Копировать",
+"settings.dev.expandBtn": "Развернуть",
+"settings.dev.collapseBtn": "Свернуть",
+"settings.dev.rowPendingUpdate": "Готовое обновление",
+"settings.dev.noPendingUpdate": "Нет",
+"settings.dev.rowBuiltinDrops": "Встроенные пакеты",
+"settings.dev.builtinSummaryShort": "{items} пакетов · {files} файлов",
+"settings.dev.rowMarketplaceCache": "Кэш маркетплейса",
+"settings.dev.marketplaceSummaryShort": "Офиц. {official} · Партнёры {partners}",
+"settings.dev.catalogSummaryWithHidden": "{models} моделей · {exps} эксп. · {flags} флагов ({hidden} скрыто)",
+"settings.dev.hiddenFlagsTitle": "Скрытые функции в раскатке",
+"settings.dev.hiddenFlagSearchPlaceholder": "Поиск скрытых флагов по названию или ID…",
+"settings.dev.mendelDisabledState": "выкл",
+"settings.dev.mendelEnabledState": "вкл",
+"settings.dev.catUpdater": "Апдейтер",
+"settings.dev.catBuiltin": "Встроен.",
+"settings.dev.catMarketplace": "Маркет",
+"settings.dev.catMendel": "Раскатка",
+"settings.dev.proxyObserveLabel": "Сниффер запросов и промптов Cloud",
+"settings.dev.proxyObserveDesc": "Пассивно записывать системные промпты, инструменты и динамические флаги",
+"settings.dev.proxyBlockTelLabel": "Блокировать отправку телеметрии",
+"settings.dev.proxyBlockTelDesc": "Локально перехватывать аналитику, статистику траекторий и pprof-профили",
+"settings.dev.proxyTrafficTitle": "Инспектор прокси CloudCode",
+"settings.dev.clearTrafficBtn": "Очистить",
+"settings.dev.blockedTelemetryRow": "Заблокировано запросов телеметрии",
+"settings.dev.promptSummaryMeta": "{chars} симв. · {tools} инстр.",
 });
 return { I18N_MESSAGES_RU_RU };
 })();
@@ -19736,6 +21374,172 @@ const I18N_MESSAGES_IT_IT = Object.freeze({
 "settings.oth.promptCacheFamilyDefault": "Predefinito famiglia {family}",
 "settings.oth.promptCacheFamilyOther": "Predefinito altri modelli",
 "settings.oth.promptCacheEstimateHint": "Monitora solo sessioni principali inattive (esclusi subagent, swarm e domande laterali). Il timer è una stima locale dall’ultima chiamata LLM valida, non uno SLA upstream.",
+"settings.subTab.developer": "Sviluppatore",
+"settings.gen.deepDevTapHint": "Tocca altre {count} volte per sbloccare gli strumenti sviluppatore avanzati",
+"settings.gen.deepDevUnlocked": "Strumenti sviluppatore avanzati sbloccati",
+"settings.gen.deepDevAlreadyOpen": "Strumenti sviluppatore avanzati già attivi",
+"settings.dev.radarTitle": "Radar hot-update host",
+"settings.dev.scanNowBtn": "Scansiona ora",
+"settings.dev.scanning": "Scansione…",
+"settings.dev.resetBaselineBtn": "Reimposta base",
+"settings.dev.clearReportsBtn": "Svuota cronologia",
+"settings.dev.lastChecked": "Ultimo controllo: {time}",
+"settings.dev.neverChecked": "Mai scansionato",
+"settings.dev.baselineAt": "Base: {time}",
+"settings.dev.statBundle": "Bundle host",
+"settings.dev.statModels": "Modelli CloudCode",
+"settings.dev.bundleMissing": "Host locale non trovato",
+"settings.dev.flagsCount": "{count} flag integrati",
+"settings.dev.modelsMeta": "{total} modelli · {placeholders} segnaposto",
+"settings.dev.experimentsMeta": "{total} upstream · {ignored} ignorati · {overrides} sovrascritti",
+"settings.dev.emptyReports": "Lo stato attuale di host e CloudCode coincide con lo snapshot di riferimento.",
+"settings.dev.triggerAuto": "Auto",
+"settings.dev.triggerManual": "Manuale",
+"settings.dev.truncatedHint": "Altre {count} modifiche minori compresse; esporta il report per i dettagli completi",
+"settings.dev.catModel": "Catalogo modelli",
+"settings.dev.catExperiment": "Esperimento",
+"settings.dev.catIgnore": "Lista ignorati",
+"settings.dev.catBundle": "Bundle host",
+"settings.dev.catFlag": "Flag integrato",
+"settings.dev.catUi": "Topologia UI",
+"settings.dev.changeAdded": "Aggiunto",
+"settings.dev.changeRemoved": "Rimosso",
+"settings.dev.changeChanged": "Modificato",
+"settings.dev.expTitle": "Esplorazione e override esperimenti CloudCode",
+"settings.dev.searchPlaceholder": "Cerca chiavi esperimento, flag ignorati o valori…",
+"settings.dev.clearAllConfirmBtn": "Conferma cancellazione",
+"settings.dev.ignoreSectionTitle": "Flag ignorati dal cloud (ignoreExperiments)",
+"settings.dev.badgeDeleted": "Rimosso",
+"settings.dev.deleteKeyBtn": "Rimuovi chiave",
+"settings.dev.restoreBtn": "Ripristina",
+"settings.dev.saveOverrideBtn": "Salva e applica",
+"settings.dev.cancelBtn": "Annulla",
+"settings.dev.customKeyPlaceholder": "Chiave esperimento, es. CASCADE_USE_EXPERIMENT_CHECKPOINTER",
+"settings.dev.customValuePlaceholder": "Valore override (sintassi JSON verificata automaticamente)",
+"settings.dev.noExperiments": "Nessun esperimento trovato con il filtro attuale.",
+"settings.dev.errInvalidJson": "Sintassi JSON non valida",
+"settings.dev.errInvalidKey": "Inserisci una chiave esperimento valida",
+"settings.dev.reportDocTitle": "Report hot-update ed esperimenti CloudCode di Antigravity",
+"settings.dev.flagSearchPlaceholder": "Cerca nome flag incorporato o valore…",
+"settings.dev.showMoreFlags": "Mostra altri {count} flag",
+"settings.dev.tlTimeJustNow": "just now",
+"settings.dev.tlTimeMinAgo": "{n}m ago",
+"settings.dev.tlTimeHourAgo": "{n}h ago",
+"settings.dev.tlTimeDayAgo": "{n}d ago",
+"settings.dev.tlEventCheckTitle": "Latest background comparison matched baseline",
+"settings.dev.tlEventCheckDesc": "Verified {models} CloudCode models, {exps} experiments, and {flags} host flags with zero silent drift",
+"settings.dev.tlEventNewModelsTitle": "Currently badged [New] CloudCode models ({count})",
+"settings.dev.tlEventBaselineTitle": "Monitoring baseline established",
+"settings.dev.tlEventBaselineDesc": "Locked initial host bundle checksums and CloudCode catalog snapshot for rolling comparison",
+"settings.dev.tlEventDesktopUpdateTitle": "Antigravity Desktop binary last updated on disk",
+"settings.dev.tlEventDesktopUpdateDesc": "Local language_server binary modification time ({size}, main bundle CRC32 {hash})",
+"settings.dev.tlEventIdeUpdateTitle": "Antigravity IDE extension last updated on disk",
+"settings.dev.tlEventIdeUpdateDesc": "Local jetskiAgent/main.js modification time ({size}, SHA256 {hash})",
+"settings.dev.expCheckpointerTitle": "Auto-Compaction & Checkpointer Threshold",
+"settings.dev.expCheckpointerDesc": "Controls the token threshold (max_token_limit) before conversations auto-compact; raise to preserve detail longer or turn off auto-compaction",
+"settings.dev.expClaudeCkptTitle": "Claude 1M Dedicated Compaction Limit",
+"settings.dev.expClaudeCkptDesc": "Auto-compaction threshold specific to 1M-window Claude models (840K upstream default)",
+"settings.dev.expRetryCapTitle": "Auto-Retry on Model Capacity Exhausted",
+"settings.dev.expRetryCapDesc": "Automatically backs off and retries when CloudCode reports model capacity exhaustion during peak load",
+"settings.dev.expCmdAssessorTitle": "Skip Pre-Command Risk Assessor",
+"settings.dev.expCmdAssessorDesc": "When true, skips the extra risk-assessment LLM call before terminal commands for snappier execution",
+"settings.dev.expMonitorsTitle": "Experimental Background Monitors",
+"settings.dev.expMonitorsDesc": "Enables experimental background task monitoring hooks inside agent sessions",
+"settings.dev.expEphemeralTitle": "Per-Turn Ephemeral System Reminders",
+"settings.dev.expEphemeralDesc": "Controls injected per-turn heuristic reminders (planning mode, background tasks); keeping off saves tokens",
+"settings.dev.expGuidelinesTitle": "Cloud-Injected System Prompt Guidelines",
+"settings.dev.expGuidelinesDesc": "Dynamic Go-template prompt rules (including the 150-line efficient_code_reading cap); clearing lifts that extra restriction",
+"settings.dev.expTaskSuffixTitle": "Async Background Task Turn-End Suffix",
+"settings.dev.expTaskSuffixDesc": "Mandatory turn-ending instruction appended whenever a command backgrounds; clearing removes the rigid prompt suffix",
+"settings.dev.expPlanExecTitle": "Orchestrator Execution Worker Model",
+"settings.dev.expPlanExecDesc": "Specifies which Worker model enum executes tasks planned by Orchestrator models",
+"settings.dev.optCompactOff": "Disable Auto-Compact",
+"settings.dev.optSkipOn": "Skip Assessor (Faster)",
+"settings.dev.optSkipOff": "Enable Assessor",
+"settings.dev.optEnable": "Enabled",
+"settings.dev.optDisable": "Disabled",
+"settings.dev.optQuiet": "Quiet (Save Tokens)",
+"settings.dev.optVerbose": "Enable Reminders",
+"settings.dev.optUnlockReadLimit": "Clear 150-Line Cap",
+"settings.dev.optClearSuffix": "Clear Forced Suffix",
+"settings.dev.flagStepMaxTokens": "Max Output Tokens per Step",
+"settings.dev.flagToolMaxBytes": "Tool Output Truncation Limit",
+"settings.dev.flagRulesBudget": "User Rules Token Budget",
+"settings.dev.flagCustomBudget": "Customizations Token Budget",
+"settings.dev.flagCkptVariant": "Default Checkpoint Variant",
+"settings.dev.flagAutoPerm": "Auto-Mode Permission Preset",
+"settings.dev.flagNativeSwarm": "Native Multi-Agent Swarm (/swarm)",
+"settings.dev.flagBuiltinBrowser": "Built-in Browser Subagent v2",
+"settings.dev.flagImageSubagent": "Image Generator Subagent",
+"settings.dev.flagSubagentInherit": "Subagent Model Inheritance Config",
+"settings.dev.flagOrchestrators": "Allowed Orchestrator Model Roles",
+"settings.dev.flagSurveyRate": "Feedback Survey Sampling Rate",
+"settings.dev.tabExperiments": "Experiments",
+"settings.dev.tabChanges": "Changes",
+"settings.dev.tabInternals": "Internals",
+"settings.dev.commonPanelTitle": "Common Options",
+"settings.dev.rawPanelTitle": "All Experiment Keys",
+"settings.dev.scopeLabel": "Scope",
+"settings.dev.scopeAllShort": "All Models",
+"settings.dev.proxyShortActive": "Proxy active",
+"settings.dev.proxyShortStandby": "Direct",
+"settings.dev.compactLimitLabel": "Auto-Compaction Threshold",
+"settings.dev.compactLimitDesc": "Automatically compact history once context reaches this limit",
+"settings.dev.compactFollowDefault": "Default",
+"settings.dev.skipAssessorLabel": "Skip Pre-Command Assessor",
+"settings.dev.skipAssessorDesc": "Bypass extra pre-execution risk assessment requests",
+"settings.dev.retryCapLabel": "Retry on Capacity Exhausted",
+"settings.dev.retryCapDesc": "Automatically retry when upstream model capacity is busy",
+"settings.dev.ephemeralLabel": "Per-Turn System Reminders",
+"settings.dev.ephemeralDesc": "Inject planning and background-task reminders on each turn",
+"settings.dev.unlockReadLabel": "Remove 150-Line Read Cap",
+"settings.dev.unlockReadDesc": "Clear the cloud prompt rule limiting file reads to 150 lines",
+"settings.dev.clearSuffixLabel": "Clear Async Task Suffix",
+"settings.dev.clearSuffixDesc": "Remove mandatory turn-ending text appended to background tasks",
+"settings.dev.expMonitorLabel": "Experimental Task Monitors",
+"settings.dev.expMonitorDesc": "Enable experimental background task monitor hooks",
+"settings.dev.addBtnShort": "Add",
+"settings.dev.resetAllShort": "Reset All",
+"settings.dev.editShort": "Edit",
+"settings.dev.versionPanelTitle": "Current Version",
+"settings.dev.historyPanelTitle": "Change Log",
+"settings.dev.rowDesktopKernel": "Desktop Core",
+"settings.dev.rowIdeExt": "IDE Extension",
+"settings.dev.rowCloudCatalog": "Cloud Catalog",
+"settings.dev.rowLastCheck": "Last Checked",
+"settings.dev.rowNewModels": "Badged Models",
+"settings.dev.catalogSummaryShort": "{models} models · {exps} experiments · {flags} flags",
+"settings.dev.emptyHistoryShort": "No changes recorded",
+"settings.dev.exportShort": "Export",
+"settings.dev.coreLimitsTitle": "Core Limits",
+"settings.dev.allFlagsTitle": "Built-in Flags",
+"settings.dev.expRiskBody": "Google non ha autorizzato l’intercettazione o la modifica dei parametri sperimentali CloudCode in Antigravity App / IDE. Le modifiche possono causare la disattivazione o il blocco di Antigravity, dei servizi GCP o dell’account Google; attivando questa funzione ti assumi ogni rischio.",
+"settings.dev.copyBtn": "Copia",
+"settings.dev.expandBtn": "Espandi",
+"settings.dev.collapseBtn": "Comprimi",
+"settings.dev.rowPendingUpdate": "Aggiornamento pronto",
+"settings.dev.noPendingUpdate": "Nessuno",
+"settings.dev.rowBuiltinDrops": "Pacchetti integrati",
+"settings.dev.builtinSummaryShort": "{items} pacchetti · {files} file",
+"settings.dev.rowMarketplaceCache": "Cache Marketplace",
+"settings.dev.marketplaceSummaryShort": "Ufficiali {official} · Partner {partners}",
+"settings.dev.catalogSummaryWithHidden": "{models} modelli · {exps} esp · {flags} flag ({hidden} nascosti)",
+"settings.dev.hiddenFlagsTitle": "Funzioni rollout non pubblicate",
+"settings.dev.hiddenFlagSearchPlaceholder": "Cerca nome o ID funzione non pubblicata…",
+"settings.dev.mendelDisabledState": "disattivo",
+"settings.dev.mendelEnabledState": "attivo",
+"settings.dev.catUpdater": "Updater",
+"settings.dev.catBuiltin": "Integrato",
+"settings.dev.catMarketplace": "Market",
+"settings.dev.catMendel": "Rollout",
+"settings.dev.proxyObserveLabel": "Sniffer richieste e prompt Cloud",
+"settings.dev.proxyObserveDesc": "Registra passivamente system prompt, strumenti ed esperimenti dinamici",
+"settings.dev.proxyBlockTelLabel": "Blocca invio telemetria Cloud",
+"settings.dev.proxyBlockTelDesc": "Intercetta localmente analisi eventi, traiettorie e profili pprof",
+"settings.dev.proxyTrafficTitle": "Ispettore Proxy CloudCode",
+"settings.dev.clearTrafficBtn": "Svuota",
+"settings.dev.blockedTelemetryRow": "Richieste telemetria bloccate",
+"settings.dev.promptSummaryMeta": "{chars} car. · {tools} strumenti",
 });
 return { I18N_MESSAGES_IT_IT };
 })();
@@ -27325,6 +29129,43 @@ businessResult: true,
 return { requestNetworkProxyStatus, postNetworkProxyTest };
 })();
 
+// --- src/api/developerRadarApi.js ---
+const { requestDeveloperRadarStatus, postDeveloperRadarAction } = (() => {
+function requestDeveloperRadarStatus({refresh = false,deep = false} ={},context){
+const query =[];
+if(refresh)query.push('refresh=1');
+if(deep)query.push('deep=1');
+const url = query.length > 0 ? `/api/developer-radar?${query.join('&')}` : '/api/developer-radar';
+return callSidecarApiWithCompatibility(url,{
+method: 'GET',
+compatibilityBody:{
+__developerRadarAction: 'get',
+payload:{refresh: Boolean(refresh),deep: Boolean(deep)},
+},
+context,
+businessResult: true,
+});
+}
+function postDeveloperRadarAction(action,payload ={},context){
+const cleanAction = String(action || '').trim();
+const body ={
+action: cleanAction,
+...(payload && typeof payload === 'object' ? payload :{}),
+};
+return callSidecarApiWithCompatibility('/api/developer-radar',{
+method: 'POST',
+body,
+compatibilityBody:{
+__developerRadarAction: cleanAction,
+payload: body,
+},
+context,
+businessResult: true,
+});
+}
+return { requestDeveloperRadarStatus, postDeveloperRadarAction };
+})();
+
 // --- src/api/exportApi.js ---
 const { requestLocalFileExport, requestExportReveal } = (() => {
 function requestLocalFileExport(payload,context){
@@ -27349,7 +29190,7 @@ return { requestLocalFileExport, requestExportReveal };
 })();
 
 // --- src/store/uiStore.js ---
-const { getViewTabs, uiStore, showUiToast, dismissUiToast, setPluginUpdateNotice, clearPluginUpdateNotice, consumeSettingsFocusTarget, navigateToPluginUpdateFailure, getVisibleMonitorView } = (() => {
+const { getViewTabs, DEEP_DEVELOPER_UNLOCK_TAPS, uiStore, showUiToast, dismissUiToast, setPluginUpdateNotice, clearPluginUpdateNotice, consumeSettingsFocusTarget, navigateToPluginUpdateFailure, getVisibleMonitorView, unlockDeepDeveloperMode, lockDeepDeveloperMode } = (() => {
 function getViewTabs(){
 return[
 {value: 'overview',label: t('nav.overview'),icon: 'pulse'},
@@ -27358,12 +29199,14 @@ return[
 {value: 'settings',label: t('nav.settings'),icon: 'sliders'},
 ];
 }
+const DEEP_DEVELOPER_UNLOCK_TAPS = 7;
 const uiStore = createReactiveStore({
 activeView: 'overview',
 monitorVisible: true,
 stepsSubTab: 'steps',
 settingsSubTab: 'general',
 settingsStructureTab: 'mount',
+deepDeveloperUnlocked: false,
 selectedAgentScope: 'all',
 ctxInspectorAgentId: 'main',
 toast: null,
@@ -27449,7 +29292,24 @@ return settingsFocusSeq;
 function getVisibleMonitorView(state = uiStore.getState()){
 return state.monitorVisible ? state.activeView : null;
 }
-return { getViewTabs, uiStore, showUiToast, dismissUiToast, setPluginUpdateNotice, clearPluginUpdateNotice, consumeSettingsFocusTarget, navigateToPluginUpdateFailure, getVisibleMonitorView };
+function unlockDeepDeveloperMode({navigate = true} ={}){
+const patch ={deepDeveloperUnlocked: true};
+if(navigate){
+patch.activeView = 'settings';
+patch.settingsSubTab = 'developer';
+}
+uiStore.setState(patch,{sync: true});
+}
+function lockDeepDeveloperMode({fallbackSubTab = 'general'} ={}){
+const cur = uiStore.getState();
+if(!cur.deepDeveloperUnlocked && cur.settingsSubTab !== 'developer')return;
+const patch ={deepDeveloperUnlocked: false};
+if(cur.settingsSubTab === 'developer'){
+patch.settingsSubTab = fallbackSubTab;
+}
+uiStore.setState(patch,{sync: true});
+}
+return { getViewTabs, DEEP_DEVELOPER_UNLOCK_TAPS, uiStore, showUiToast, dismissUiToast, setPluginUpdateNotice, clearPluginUpdateNotice, consumeSettingsFocusTarget, navigateToPluginUpdateFailure, getVisibleMonitorView, unlockDeepDeveloperMode, lockDeepDeveloperMode };
 })();
 
 // --- src/core/fileExportClient.js ---
@@ -28187,7 +30047,15 @@ Boolean(pSet?.riskyFeaturesEnabled)!== Boolean(nSet?.riskyFeaturesEnabled)
 ){
 return false;
 }
-if(Boolean(pSet?.contextWindowRiskAccepted)!== Boolean(nSet?.contextWindowRiskAccepted)){
+if(
+Boolean(pSet?.contextWindowRiskAccepted)!== Boolean(nSet?.contextWindowRiskAccepted)||
+Boolean(pSet?.developerExperimentRiskAccepted)!==
+Boolean(nSet?.developerExperimentRiskAccepted)||
+Boolean(pSet?.developerProxyObserveEnabled)!==
+Boolean(nSet?.developerProxyObserveEnabled)||
+Boolean(pSet?.developerProxyBlockTelemetry)!==
+Boolean(nSet?.developerProxyBlockTelemetry)
+){
 return false;
 }
 if(
@@ -28199,8 +30067,23 @@ return false;
 if(
 (prev.cloudCodeProxy?.state || 'disabled')!==(next.cloudCodeProxy?.state || 'disabled')||
 Number(prev.cloudCodeProxy?.ruleCount || 0)!== Number(next.cloudCodeProxy?.ruleCount || 0)||
+Number(prev.cloudCodeProxy?.overrideCount || 0)!==
+Number(next.cloudCodeProxy?.overrideCount || 0)||
 String(prev.cloudCodeProxy?.error || '')!== String(next.cloudCodeProxy?.error || '')||
 Number(prev.cloudCodeProxy?.syncedAtMs || 0)!== Number(next.cloudCodeProxy?.syncedAtMs || 0)
+){
+return false;
+}
+if(
+Boolean(prev.developerRadar?.enabled)!== Boolean(next.developerRadar?.enabled)||
+Number(prev.developerRadar?.unreadCount || 0)!==
+Number(next.developerRadar?.unreadCount || 0)||
+Number(prev.developerRadar?.lastCheckedAtMs || 0)!==
+Number(next.developerRadar?.lastCheckedAtMs || 0)||
+Number(prev.developerRadar?.lastChangeAtMs || 0)!==
+Number(next.developerRadar?.lastChangeAtMs || 0)||
+Number(prev.developerRadar?.overrideCount || 0)!==
+Number(next.developerRadar?.overrideCount || 0)
 ){
 return false;
 }
@@ -28220,6 +30103,8 @@ return false;
 }
 if(
 JSON.stringify(pSet?.modelContextWindows)!== JSON.stringify(nSet?.modelContextWindows)||
+JSON.stringify(pSet?.developerExperimentOverrides)!==
+JSON.stringify(nSet?.developerExperimentOverrides)||
 JSON.stringify(prev.contextWindowModels)!== JSON.stringify(next.contextWindowModels)
 ){
 return false;
@@ -29125,6 +31010,8 @@ pr?.subagentCount !== nr?.subagentCount ||
 (pr?.swarmCount || 0)!==(nr?.swarmCount || 0)||
 pr?.runningSubagentCount !== nr?.runningSubagentCount ||
 (pr?.runningSwarmCount || 0)!==(nr?.runningSwarmCount || 0)||
+pr?.latestTokPerSec !== nr?.latestTokPerSec ||
+pr?.contextUsedPct !== nr?.contextUsedPct ||
 pr?.mainActivity?.signature !== nr?.mainActivity?.signature ||
 pr?.mainActivity?.startedAtMs !== nr?.mainActivity?.startedAtMs ||
 getTaskStepsSignature(pr?.mainActivity?.taskSteps)!==
@@ -29143,6 +31030,7 @@ pSubs[j]?.agentKind !== nSubs[j]?.agentKind ||
 pSubs[j]?.role !== nSubs[j]?.role ||
 pSubs[j]?.isRunning !== nSubs[j]?.isRunning ||
 pSubs[j]?.stepCount !== nSubs[j]?.stepCount ||
+pSubs[j]?.contextUsedPct !== nSubs[j]?.contextUsedPct ||
 pSubs[j]?.liveActivity?.signature !== nSubs[j]?.liveActivity?.signature ||
 pSubs[j]?.liveActivity?.startedAtMs !== nSubs[j]?.liveActivity?.startedAtMs ||
 getTaskStepsSignature(pSubs[j]?.liveActivity?.taskSteps)!==
@@ -30314,14 +32202,19 @@ const TELEMETRY_RECOMPUTE_SETTING_KEYS = new Set([
 'networkProxyUrl',
 'networkProxyBypass',
 'contextWindowRiskAccepted',
+'developerExperimentRiskAccepted',
+'developerProxyObserveEnabled',
+'developerProxyBlockTelemetry',
 'contextWindowMainEnabled',
 'contextWindowSwarmEnabled',
+'developerExperimentOverrides',
 ]);
 const IMMEDIATE_BARRIER_SETTING_KEYS = new Set([
 'developerModeEnabled',
 'riskyFeaturesEnabled',
 'accountSwitchRiskAccepted',
 'contextWindowRiskAccepted',
+'developerExperimentRiskAccepted',
 ]);
 function areSettingValuesEqual(a,b){
 if(Object.is(a,b))return true;
@@ -30591,6 +32484,7 @@ safePatch.accountSwitchRiskAccepted = false;
 safePatch.accountAutoSwitchThreshold = 0;
 safePatch.contextWindowRiskAccepted = false;
 safePatch.contextWindowSwarmEnabled = false;
+safePatch.developerExperimentRiskAccepted = false;
 }
 }
 if(Object.prototype.hasOwnProperty.call(safePatch,'networkProxyMode')){
@@ -30615,6 +32509,7 @@ safePatch.accountSwitchRiskAccepted = false;
 safePatch.accountAutoSwitchThreshold = 0;
 safePatch.contextWindowRiskAccepted = false;
 safePatch.contextWindowSwarmEnabled = false;
+safePatch.developerExperimentRiskAccepted = false;
 }
 }
 if(Object.prototype.hasOwnProperty.call(safePatch,'accountSwitchRiskAccepted')){
@@ -30773,6 +32668,15 @@ safePatch.popoverWidth = normalizePopoverWidth(safePatch.popoverWidth);
 if(Object.prototype.hasOwnProperty.call(safePatch,'contextWindowRiskAccepted')){
 safePatch.contextWindowRiskAccepted = Boolean(safePatch.contextWindowRiskAccepted);
 }
+if(Object.prototype.hasOwnProperty.call(safePatch,'developerExperimentRiskAccepted')){
+safePatch.developerExperimentRiskAccepted = Boolean(safePatch.developerExperimentRiskAccepted);
+}
+if(Object.prototype.hasOwnProperty.call(safePatch,'developerProxyObserveEnabled')){
+safePatch.developerProxyObserveEnabled = Boolean(safePatch.developerProxyObserveEnabled);
+}
+if(Object.prototype.hasOwnProperty.call(safePatch,'developerProxyBlockTelemetry')){
+safePatch.developerProxyBlockTelemetry = Boolean(safePatch.developerProxyBlockTelemetry);
+}
 if(Object.prototype.hasOwnProperty.call(safePatch,'contextWindowMainEnabled')){
 safePatch.contextWindowMainEnabled = Boolean(safePatch.contextWindowMainEnabled);
 }
@@ -30808,6 +32712,11 @@ safePatch.windowMountMode = safePatch.enableWindowOverlay ? 'dual' : 'sidebar';
 }
 if(Object.prototype.hasOwnProperty.call(safePatch,'vsCodeMountMode')){
 safePatch.vsCodeMountMode = normalizeVsCodeMountMode(safePatch.vsCodeMountMode);
+}
+if(Object.prototype.hasOwnProperty.call(safePatch,'developerExperimentOverrides')){
+safePatch.developerExperimentOverrides = normalizeDeveloperExperimentOverrides(
+safePatch.developerExperimentOverrides
+);
 }
 const patchKeys = Object.keys(safePatch);
 if(patchKeys.length === 0){
@@ -47383,6 +49292,60 @@ return { resolveQuotaWindowBounds, buildQuotaWindowSeries, AccountQuotaTrendCard
 
 // --- src/components/widgets/LiveActivityWidget.js ---
 const { buildFallbackRunningConversations, LiveActivityWidget } = (() => {
+const LIVE_CTX_RING_RADIUS = 5.1;
+const LIVE_CTX_RING_CIRCUMFERENCE = +(2 * Math.PI * LIVE_CTX_RING_RADIUS).toFixed(2);
+function resolveAgentContextUsedPct(agentObj){
+const ctx = agentObj?.context;
+if(!ctx || typeof ctx !== 'object')return undefined;
+if(ctx.compactionUsedPct != null && Number.isFinite(Number(ctx.compactionUsedPct))){
+return Number(ctx.compactionUsedPct);
+}
+const lim = Number(ctx.compactionLimitTokens || ctx.limitTokens || 0);
+const tot = Number(ctx.totalTokens || 0);
+return lim > 0 ? Math.min(100,+((tot / lim)* 100).toFixed(1)): undefined;
+}
+function createLiveMiniContextRing(){
+const ringSvg = document.createElementNS(SVG_NS,'svg');
+ringSvg.setAttribute('viewBox','0 0 14 14');
+ringSvg.setAttribute('class','live-ctx-ring-svg');
+ringSvg.setAttribute('aria-hidden','true');
+const trackEl = document.createElementNS(SVG_NS,'circle');
+trackEl.setAttribute('cx','7');
+trackEl.setAttribute('cy','7');
+trackEl.setAttribute('r',String(LIVE_CTX_RING_RADIUS));
+trackEl.setAttribute('class','live-ctx-ring-track');
+const fillEl = document.createElementNS(SVG_NS,'circle');
+fillEl.setAttribute('cx','7');
+fillEl.setAttribute('cy','7');
+fillEl.setAttribute('r',String(LIVE_CTX_RING_RADIUS));
+fillEl.setAttribute('class','live-ctx-ring-fill is-empty');
+fillEl.setAttribute('stroke-dasharray',String(LIVE_CTX_RING_CIRCUMFERENCE));
+fillEl.setAttribute('stroke-dashoffset',String(LIVE_CTX_RING_CIRCUMFERENCE));
+ringSvg.appendChild(trackEl);
+ringSvg.appendChild(fillEl);
+const wrapEl = h('span',{className: 'live-ctx-ring-wrap'},[ringSvg]);
+return{wrapEl,ringSvg,fillEl};
+}
+function patchLiveMiniContextRing(ringRefs,rawPct,settings = null){
+if(!ringRefs?.fillEl || !ringRefs?.wrapEl)return;
+const hasPct = rawPct != null && Number.isFinite(Number(rawPct));
+const clamped = hasPct ? Math.max(0,Math.min(100,Number(rawPct))): 0;
+const dashOffset = +(LIVE_CTX_RING_CIRCUMFERENCE *(1 - clamped / 100)).toFixed(2);
+const stage = hasPct ? resolveMetricStageStyle('context',clamped,settings): null;
+const toneCls = stage?.toneClass || '';
+patchAttr(ringRefs.fillEl,'stroke-dashoffset',String(dashOffset));
+patchAttr(
+ringRefs.fillEl,
+'class',
+`live-ctx-ring-fill${!hasPct || clamped <= 0 ? ' is-empty' : ''}${toneCls ? ` ${toneCls}` : ''}`
+);
+applyStageColorVars(ringRefs.fillEl,stage?.customHex || '');
+patchAttr(
+ringRefs.wrapEl,
+'title',
+`${t('ovMetric.context_usage')} ${Math.round(clamped)}%`
+);
+}
 function buildFallbackRunningConversations(
 data,
 {agents =[],aggregated = null,latestTokPerSec = undefined,contextUsedPct = undefined} ={}
@@ -47393,6 +49356,11 @@ return data.runningConversations;
 }
 const activeConv = data.activeConversation ||{};
 if(!activeConv.isRunning && !aggregated?.isRunning)return[];
+const mainAgent =(agents ||[]).find((a)=> a.isMain)|| null;
+const resolvedMainCtxPct =
+resolveAgentContextUsedPct(mainAgent)??
+resolveAgentContextUsedPct(activeConv)??
+contextUsedPct;
 const childAgents =(agents ||[]).filter((a)=> !a.isMain);
 const swarmChildren = childAgents.filter((a)=> a.agentKind === 'swarm_worker');
 return[
@@ -47411,10 +49379,11 @@ swarmCount: swarmChildren.length,
 runningSubagentCount: childAgents.filter((a)=> a.isRunning).length,
 runningSwarmCount: swarmChildren.filter((a)=> a.isRunning).length,
 ...(latestTokPerSec !== undefined ?{latestTokPerSec} :{}),
-...(contextUsedPct !== undefined ?{contextUsedPct} :{}),
+...(resolvedMainCtxPct !== undefined ?{contextUsedPct: resolvedMainCtxPct} :{}),
 subagents: childAgents.map((s,idx)=>{
 const isSwarmW = s.agentKind === 'swarm_worker';
 const isKilled = Boolean(s.swarmState === 'killed');
+const subCtxPct = resolveAgentContextUsedPct(s);
 return{
 cascadeId: s.cascadeId || s.agentId,
 index: s.index || idx + 1,
@@ -47433,6 +49402,7 @@ s.role ||
 `${isSwarmW ? t('fmt.swarmAgent'): t('fmt.subAgent')} #${s.agentOrdinal || idx + 1}`,
 isRunning: Boolean(s.isRunning),
 stepCount: Number(s.stepCount || 0),
+...(subCtxPct !== undefined ?{contextUsedPct: subCtxPct} :{}),
 lastModifiedMs: s.lastModifiedMs || 0,
 liveActivity: s.liveActivity ||{
 phase: s.isRunning ? 'thinking' : isSwarmW && !isKilled ? 'waiting' : 'done',
@@ -47658,6 +49628,7 @@ metricsEl,
 subToggleBtn,
 ])
 : null;
+const mainCtxRing = createLiveMiniContextRing();
 const mainBadge = h('span',{
 className: 'agent-badge badge-main',
 hidden: true,
@@ -47679,6 +49650,7 @@ hidden: true,
 text: '',
 });
 const mainRowEl = h('div',{className: 'live-task-main-row'},[
+mainCtxRing.wrapEl,
 mainBadge,
 mainPhase,
 mainProgress,
@@ -47743,6 +49715,7 @@ subToggleBtn,
 subToggleLabel,
 subToggleChevron,
 elapsedEl,
+mainCtxRing,
 mainBadge,
 mainPhase,
 mainProgress,
@@ -47771,6 +49744,7 @@ refs:{rowEl,dotEl,titleEl},
 };
 }
 function createLiveSubRow(){
+const subCtxRing = createLiveMiniContextRing();
 const subBadge = h('span',{
 className: 'agent-badge badge-sub-1',
 text: t('fmt.subBadge',{index: 1}),
@@ -47779,13 +49753,14 @@ const subRole = h('span',{className: 'live-sub-role',text: t('fmt.subAgent')});
 const subSummary = h('span',{className: 'live-sub-summary',text: ''});
 const subElapsed = h('span',{className: 'live-sub-elapsed text-mono',text: '0s'});
 const rowEl = h('div',{className: 'live-sub-row'},[
-h('div',{className: 'live-sub-left'},[subBadge,subRole,subSummary]),
+h('div',{className: 'live-sub-left'},[subCtxRing.wrapEl,subBadge,subRole,subSummary]),
 subElapsed,
 ]);
 return{
 el: rowEl,
 refs:{
 rowEl,
+subCtxRing,
 subBadge,
 subRole,
 subSummary,
@@ -47793,8 +49768,9 @@ subElapsed,
 },
 };
 }
-function update({data = null,items = null,hostRouteConversationId = ''} ={}){
-latestUpdateArgs ={data,items,hostRouteConversationId};
+function update({data = null,items = null,hostRouteConversationId = '',settings = null} ={}){
+latestUpdateArgs ={data,items,hostRouteConversationId,settings};
+const effSettings = settings || data?.settings || null;
 if(!data && !Array.isArray(items)){
 patchAttr(liveActivityBar,'hidden',true);
 stopLiveTicker();
@@ -47846,7 +49822,10 @@ showMainAction: true,
 showTaskSteps: true,
 showSubagents: true,
 }
-: resolveEffectiveModuleConfigs(widgetMode,data?.settings).live_tasks;
+: resolveEffectiveModuleConfigs(widgetMode,effSettings).live_tasks;
+const stageSig = effSettings?.metricStageRules
+? JSON.stringify(effSettings.metricStageRules.context || '')
+: '';
 const liveCfgSig = `${liveCfg.showTitle !== false}:${liveCfg.showTimer !== false}:${liveCfg.showMainAction !== false}:${liveCfg.showTaskSteps !== false}:${liveCfg.showSubagents !== false}`;
 const locale = getEffectiveLocale();
 const hostRouteLower = showSessionExtras
@@ -47881,10 +49860,10 @@ const isStepsExp = Boolean(manualStepsExpandMap.get(item.cascadeId));
 const subSig =(item.subagents ||[])
 .map(
 (s)=>
-`${s.cascadeId}:${s.isRunning}:${s.swarmState || ''}:${s.stepCount}:${s.liveActivity?.signature || ''}:${s.liveActivity?.startedAtMs || 0}`
+`${s.cascadeId}:${s.isRunning}:${s.swarmState || ''}:${s.stepCount}:${s.contextUsedPct ?? ''}:${s.liveActivity?.signature || ''}:${s.liveActivity?.startedAtMs || 0}`
 )
 .join('|');
-return `${locale}:${liveCfgSig}:${item.cascadeId}:${item.title}:${isHere}:${item.isMainRunning}:${item.subagentCount}:${item.swarmCount || 0}:${item.runningSubagentCount}:${isExp}:${isStepsExp}:${stepsSig}:${item.latestTokPerSec ?? ''}:${item.contextUsedPct ?? ''}:${item.mainActivity?.signature || ''}:${item.mainActivity?.startedAtMs || 0}:${subSig}`;
+return `${locale}:${liveCfgSig}:${stageSig}:${item.cascadeId}:${item.title}:${isHere}:${item.isMainRunning}:${item.subagentCount}:${item.swarmCount || 0}:${item.runningSubagentCount}:${isExp}:${isStepsExp}:${stepsSig}:${item.latestTokPerSec ?? ''}:${item.contextUsedPct ?? ''}:${item.mainActivity?.signature || ''}:${item.mainActivity?.startedAtMs || 0}:${subSig}`;
 },
 createRow: createLiveTaskCard,
 updateRow:(refs,item)=>{
@@ -48104,6 +50083,7 @@ mainTimerKey,
 act.startedAtMs,
 refs.elapsedEl
 );
+patchLiveMiniContextRing(refs.mainCtxRing,item.contextUsedPct,effSettings);
 patchText(refs.mainPhase,mainLabel);
 const progText = act.stepProgress
 ? String(act.stepProgress).replace(/^\[|\]$/g,'').trim()
@@ -48230,9 +50210,10 @@ Number(a?.index || 0)- Number(b?.index || 0)
 patchKeyedList(refs.subListEl,subItems,{
 keyFn:(sub)=> sub.cascadeId,
 sigFn:(sub)=>
-`${locale}:${sub.cascadeId}:${sub.agentKind || ''}:${sub.swarmState || ''}:${sub.role}:${sub.isRunning}:${sub.stepCount}:${sub.liveActivity?.signature || ''}:${sub.isRunning ? activityTimersMap.has(`sub:${sub.cascadeId}`): true}`,
+`${locale}:${stageSig}:${sub.cascadeId}:${sub.agentKind || ''}:${sub.swarmState || ''}:${sub.role}:${sub.isRunning}:${sub.stepCount}:${sub.contextUsedPct ?? ''}:${sub.liveActivity?.signature || ''}:${sub.isRunning ? activityTimersMap.has(`sub:${sub.cascadeId}`): true}`,
 createRow: createLiveSubRow,
 updateRow:(subRefs,sub)=>{
+patchLiveMiniContextRing(subRefs.subCtxRing,sub.contextUsedPct,effSettings);
 const subAct = sub.liveActivity ||{
 phase: sub.isRunning ? 'thinking' : 'done',
 actionKey: sub.isRunning ? 'thinking' : 'done',
@@ -48286,21 +50267,17 @@ const idleFallbackKey = isKilledSub
 : 'live.done';
 const subLabel = sub.isRunning
 ? formatLiveActivityLabel(subAct,'live.running')
-: formatLiveActivityLabel(subAct,idleFallbackKey);
+: t(idleFallbackKey);
 const subDetail = formatLiveActivityDetail(subAct);
 const subProgClean = subAct.stepProgress
 ? String(subAct.stepProgress).replace(/^\[|\]$/g,'').trim()
 : '';
 const subProg = subProgClean ? ` ${subProgClean}` : '';
-const summaryStr = showSessionExtras
-? sub.isRunning
+const summaryStr = sub.isRunning
+? showSessionExtras
 ? `${subLabel}${subProg}${subDetail ? ` · ${subDetail}` : ''}`
-: isKilledSub
-? t('live.killedWithSteps',{steps: sub.stepCount || 0})
-: isWaitingSub
-? t('live.waitingWithSteps',{steps: sub.stepCount || 0})
-: t('live.doneWithSteps',{steps: sub.stepCount || 0})
-:[`${subLabel}${subProg}`.trim(),subDetail].filter(Boolean).join(' ');
+:[`${subLabel}${subProg}`.trim(),subDetail].filter(Boolean).join(' ')
+: subLabel;
 patchAttr(subRefs.subSummary,'hidden',!summaryStr);
 patchText(subRefs.subSummary,summaryStr);
 if(interactive && !showSessionExtras){
@@ -55933,6 +57910,7 @@ shortLabel: `${t('fmt.subAgent')} #1`,
 role: subRole,
 isRunning: false,
 stepCount: 8,
+contextUsedPct: 41.2,
 lastModifiedMs: anchorMinMs - 42_000,
 liveActivity:{
 phase: 'done',
@@ -61991,6 +63969,7 @@ const { SettingsGeneralTab } = (() => {
 const normalizeClientDisplayCurrency = normalizeDisplayCurrency;
 const normalizeClientUpdateMode = normalizePluginUpdateMode;
 const FX_AUTO_REFRESH_TTL_MS = 24 * 60 * 60 * 1000;
+const DEEP_DEV_TAP_RESET_MS = 1800;
 function getLanguageOptions(){
 return[
 {value: 'auto',label: t('settings.gen.langAuto')},
@@ -62125,6 +64104,9 @@ let fxAutoSyncAttemptedAt = 0;
 let appearanceSaveSeq = 0;
 let activeCloudErrorSig = '';
 let dismissedCloudErrorSig = '';
+let versionTapCount = 0;
+let lastVersionTapAtMs = 0;
+let versionTapResetTimer = null;
 const appearanceStatusText = h('span',{
 className: 'text-muted settings-feedback-text',
 text: '',
@@ -62525,6 +64507,69 @@ hidden: true,
 },
 [createSvgIcon('warning',{size: 13}),updateAlertText,updateAlertCloseBtn]
 );
+function clearVersionTapSequence(){
+versionTapCount = 0;
+lastVersionTapAtMs = 0;
+if(versionTapResetTimer){
+clearTimeout(versionTapResetTimer);
+versionTapResetTimer = null;
+}
+}
+function handleVersionCellTap(){
+const devModeOn = Boolean(
+latestSettings?.developerModeEnabled === true ||
+telemetryStore.getState().telemetry?.settings?.developerModeEnabled === true
+);
+if(!devModeOn){
+clearVersionTapSequence();
+return;
+}
+const now = Date.now();
+if(!lastVersionTapAtMs || now - lastVersionTapAtMs > DEEP_DEV_TAP_RESET_MS){
+versionTapCount = 0;
+}
+lastVersionTapAtMs = now;
+versionTapCount += 1;
+if(versionTapResetTimer){
+clearTimeout(versionTapResetTimer);
+}
+versionTapResetTimer = setTimeout(()=>{
+versionTapResetTimer = null;
+versionTapCount = 0;
+lastVersionTapAtMs = 0;
+},DEEP_DEV_TAP_RESET_MS);
+if(uiStore.getState().deepDeveloperUnlocked === true){
+if(versionTapCount >= DEEP_DEVELOPER_UNLOCK_TAPS){
+clearVersionTapSequence();
+unlockDeepDeveloperMode({navigate: true});
+} else if(versionTapCount >= 4){
+showCloudFeedback(t('settings.gen.deepDevAlreadyOpen'),1600);
+}
+return;
+}
+if(versionTapCount < 4)return;
+if(versionTapCount < DEEP_DEVELOPER_UNLOCK_TAPS){
+const remaining = DEEP_DEVELOPER_UNLOCK_TAPS - versionTapCount;
+showCloudFeedback(t('settings.gen.deepDevTapHint',{count: remaining}),1600);
+return;
+}
+clearVersionTapSequence();
+showCloudFeedback(t('settings.gen.deepDevUnlocked'),2200);
+unlockDeepDeveloperMode({navigate: true});
+}
+const versionCellEl = h(
+'div',
+{
+className: 'matrix-cell',
+onMouseDown:(e)=>{
+if(Number(e?.detail || 0)> 1 && typeof e?.preventDefault === 'function'){
+e.preventDefault();
+}
+},
+onClick: handleVersionCellTap,
+},
+[versionCellLabelEl,versionVal,versionSub]
+);
 const cloudPanel = Panel({
 title:[createSvgIcon('bolt',{size: 13}),updateTitleEl],
 actions: cloudStatusMsg,
@@ -62536,7 +64581,7 @@ pricingCellLabelEl,
 pricingCountVal,
 pricingSyncSub,
 ]),
-h('div',{className: 'matrix-cell'},[versionCellLabelEl,versionVal,versionSub]),
+versionCellEl,
 ]),
 updateAlertBox,
 h('div',{className: 'cloud-actions-row'},[syncPricingBtn,updatePluginBtn]),
@@ -62729,6 +64774,7 @@ const unsubPluginUpdateNotice = uiStore.subscribe(
 onCleanup(()=>{
 disposed = true;
 appearanceSaveSeq += 1;
+clearVersionTapSequence();
 unsubPluginUpdateNotice();
 languageSwitch.destroy();
 currencySelect.destroy();
@@ -62749,6 +64795,7 @@ presetBar,
 autoUpdateSelect,
 syncPricingBtn,
 updatePluginBtn,
+versionCellEl,
 cloudPanel,
 updateAlertBox,
 hostI18nCard,
@@ -69972,6 +72019,3733 @@ state.supported === null ||(state.draftRiskAccepted && state.riskLockedFromServe
 return { SettingsAccountTab };
 })();
 
+// --- src/features/settings/developerRadarReport.js ---
+const { formatRadarTimestamp, formatRadarShortTime, formatBundleBytes, formatCompactTokenCap, formatExperimentPrettyValue, summarizeExperimentCompactValue, parseEmbeddedFlagDescriptor, computeBundleVisualLayers, computeModelLineupDistribution, getRadarCategoryLabel, getRadarChangeTypeLabel, summarizeBundleTileText, buildDeveloperRadarJsonReport, buildDeveloperRadarMarkdownReport } = (() => {
+function formatRadarTimestamp(ms){
+const num = Number(ms || 0);
+if(!Number.isFinite(num)|| num <= 0)return '—';
+try{
+const d = new Date(num);
+const pad =(v)=> String(v).padStart(2,'0');
+return `${d.getFullYear()}-${pad(d.getMonth()+ 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+} catch{
+return '—';
+}
+}
+function formatRadarShortTime(ms){
+const num = Number(ms || 0);
+if(!Number.isFinite(num)|| num <= 0)return '—';
+try{
+const d = new Date(num);
+const pad =(v)=> String(v).padStart(2,'0');
+return `${pad(d.getMonth()+ 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+} catch{
+return '—';
+}
+}
+function formatBundleBytes(bytes){
+const num = Number(bytes || 0);
+if(!Number.isFinite(num)|| num <= 0)return '0 B';
+if(num >= 1024 * 1024){
+return `${(num /(1024 * 1024)).toFixed(num >= 10 * 1024 * 1024 ? 1 : 2)} MB`;
+}
+if(num >= 1024){
+return `${(num / 1024).toFixed(num >= 100 * 1024 ? 0 : 1)} KB`;
+}
+return `${Math.round(num)} B`;
+}
+function formatCompactTokenCap(tokens){
+const num = Number(tokens || 0);
+if(!Number.isFinite(num)|| num <= 0)return '';
+if(num >= 1_000_000){
+const m = num >= 1048576 && num % 1048576 === 0 ? num / 1048576 : num / 1_000_000;
+return `${Number(m.toFixed(1))}M`;
+}
+if(num >= 1000){
+const k = num % 1024 === 0 ? num / 1024 : Math.round(num / 1000);
+return `${Math.round(k)}K`;
+}
+return String(Math.round(num));
+}
+function formatExperimentPrettyValue(valueType,rawValue){
+const text = String(rawValue ?? '');
+if(
+valueType === 'json' ||
+(text.startsWith('{')&& text.endsWith('}'))||
+(text.startsWith('[')&& text.endsWith(']'))
+){
+try{
+return JSON.stringify(JSON.parse(text),null,2);
+} catch{
+return text;
+}
+}
+return text;
+}
+function summarizeExperimentCompactValue(valueType,rawValue){
+const text = String(rawValue ?? '').trim();
+if(!text){
+return{preview: '""',isStructured: false,needsDrawer: false};
+}
+if(valueType === 'bool'){
+return{
+preview: text === 'true' ? 'true' : 'false',
+isStructured: false,
+needsDrawer: false,
+};
+}
+if(valueType === 'int' || valueType === 'double'){
+return{preview: text,isStructured: false,needsDrawer: false};
+}
+if(
+valueType === 'json' ||
+(text.startsWith('{')&& text.endsWith('}'))||
+(text.startsWith('[')&& text.endsWith(']'))
+){
+try{
+const parsed = JSON.parse(text);
+if(Array.isArray(parsed)){
+const sample = parsed
+.slice(0,3)
+.map((it)=>(typeof it === 'object' && it ? '{…}' : JSON.stringify(it)))
+.join(', ');
+return{
+preview: `[${sample}${parsed.length > 3 ? ', …' : ''}] (${parsed.length})`,
+isStructured: true,
+needsDrawer: text.length > 48 || parsed.length > 2,
+};
+}
+if(parsed && typeof parsed === 'object'){
+const entries = Object.entries(parsed);
+const parts = entries.slice(0,2).map(([k,v])=>{
+const vStr =
+v && typeof v === 'object'
+? Array.isArray(v)
+? `[${v.length}]`
+: '{…}'
+: JSON.stringify(v);
+return `${k}: ${String(vStr).slice(0,28)}`;
+});
+return{
+preview: `{ ${parts.join(', ')}${entries.length > 2 ? `, +${entries.length - 2}` : ''} }`,
+isStructured: true,
+needsDrawer: true,
+};
+}
+} catch{
+
+}
+}
+const singleLine = text.replace(/\s+/g,' ');
+return{
+preview: singleLine.length > 72 ? `${singleLine.slice(0,72)}…` : singleLine,
+isStructured: false,
+needsDrawer: text.length > 72 || text.includes('\n'),
+};
+}
+function parseEmbeddedFlagDescriptor(flagKey,rawDescriptor){
+const raw = String(rawDescriptor ?? '').trim();
+if(!raw){
+return{
+key: flagKey,
+kind: 'text',
+badgeText: 'HASH',
+displayValue: '—',
+hash: '',
+isBoolTrue: false,
+};
+}
+if(raw.startsWith('bool:')){
+const isTrue = raw.slice(5)=== 'true';
+return{
+key: flagKey,
+kind: 'bool',
+badgeText: 'BOOL',
+displayValue: isTrue ? 'true' : 'false',
+hash: '',
+isBoolTrue: isTrue,
+};
+}
+if(raw.startsWith('num:')){
+return{
+key: flagKey,
+kind: 'num',
+badgeText: 'NUM',
+displayValue: raw.slice(4),
+hash: '',
+isBoolTrue: false,
+};
+}
+if(raw === 'null'){
+return{
+key: flagKey,
+kind: 'text',
+badgeText: 'NULL',
+displayValue: 'null',
+hash: '',
+isBoolTrue: false,
+};
+}
+const arrMatch = /^arr\[(\d+)\]#([0-9a-f]{6,16})$/i.exec(raw);
+if(arrMatch){
+return{
+key: flagKey,
+kind: 'json',
+badgeText: `ARRAY(${arrMatch[1]})`,
+displayValue: `#${arrMatch[2].slice(0,8)}`,
+hash: arrMatch[2],
+isBoolTrue: false,
+};
+}
+const objMatch = /^obj\{(\d+)\}#([0-9a-f]{6,16})(?::(.*))?$/i.exec(raw);
+if(objMatch){
+return{
+key: flagKey,
+kind: 'json',
+badgeText: `OBJECT(${objMatch[1]})`,
+displayValue: objMatch[3]? `{ ${objMatch[3]} }` : `#${objMatch[2].slice(0,8)}`,
+hash: objMatch[2],
+isBoolTrue: false,
+};
+}
+const longStrMatch = /^str\((\d+)\)#([0-9a-f]{6,16}):(.*)$/i.exec(raw);
+if(longStrMatch){
+const preview = longStrMatch[3].trim();
+const looksJson = preview.startsWith('{')|| preview.startsWith('[');
+return{
+key: flagKey,
+kind: looksJson ? 'json' : 'text',
+badgeText: looksJson ? `JSON(${longStrMatch[1]}B)` : `STR(${longStrMatch[1]}B)`,
+displayValue: preview ? `${preview}…` : `#${longStrMatch[2].slice(0,8)}`,
+hash: longStrMatch[2],
+isBoolTrue: false,
+};
+}
+if(raw.startsWith('str:')){
+const val = raw.slice(4);
+const trimmed = val.trim();
+const looksJson =
+(trimmed.startsWith('{')&& trimmed.endsWith('}'))||
+(trimmed.startsWith('[')&& trimmed.endsWith(']'));
+return{
+key: flagKey,
+kind: looksJson ? 'json' : 'text',
+badgeText: looksJson ? 'JSON' : 'STR',
+displayValue: val || '""',
+hash: '',
+isBoolTrue: false,
+};
+}
+return{
+key: flagKey,
+kind: 'text',
+badgeText: 'DIGEST',
+displayValue: `#${raw.slice(0,12)}`,
+hash: raw,
+isBoolTrue: false,
+};
+}
+function computeBundleVisualLayers(snapshot){
+const bundles = snapshot?.bundles ||{};
+const defs =[
+{key: 'ls:main.js',shortLabel: 'Desktop main.js',tone: 'primary'},
+{key: 'ide:jetskiAgent/main.js',shortLabel: 'IDE main.js',tone: 'info'},
+{key: 'ls:page_agent_bundle.js',shortLabel: 'Agent Bundle',tone: 'violet'},
+{key: 'ls:page_facade_bundle.js',shortLabel: 'Facade Bundle',tone: 'ok'},
+{key: 'ls:index.html',shortLabel: 'Workbench HTML',tone: 'warn'},
+];
+const items =[];
+let totalBytes = 0;
+for(const def of defs){
+const entry = bundles[def.key];
+if(!entry)continue;
+const rawBytes = Number(entry.uncompSize || entry.size || 0);
+const compBytes = Number(entry.compSize || 0);
+const checksum = String(entry.crc32 || entry.sha256 || '').slice(0,8);
+const checksumKind = entry.crc32 ? 'CRC32' : 'SHA256';
+if(rawBytes <= 0)continue;
+totalBytes += rawBytes;
+items.push({
+key: def.key,
+shortLabel: def.shortLabel,
+tone: def.tone,
+rawBytes,
+compBytes,
+checksum,
+checksumKind,
+compressionRatioPct:
+compBytes > 0 && rawBytes > compBytes
+? Math.round((1 - compBytes / rawBytes)* 100)
+: 0,
+pct: 0,
+});
+}
+for(const it of items){
+it.pct = totalBytes > 0 ? Math.max(2.5,(it.rawBytes / totalBytes)* 100): 0;
+}
+const pctSum = items.reduce((acc,it)=> acc + it.pct,0);
+if(pctSum > 0){
+for(const it of items){
+it.pct = Number(((it.pct / pctSum)* 100).toFixed(2));
+}
+}
+const lsBinBytes = Number(bundles['desktop:language_server']?.size || 0);
+const primaryChecksum =
+items[0]?.checksum || String(bundles['ls:main.js']?.crc32 || '').slice(0,8)|| '';
+return{
+items,
+totalBytes,
+lsBinBytes,
+primaryChecksum,
+};
+}
+function computeModelLineupDistribution(snapshot,explorer){
+const models = Array.isArray(explorer?.models)? explorer.models :[];
+const total = models.length || Number(snapshot?.modelStats?.total || 0);
+const placeholders = models.length
+? models.filter((m)=> m.isPlaceholder || /^MODEL_PLACEHOLDER_/i.test(m.modelEnum || m.modelKey)).length
+: Number(snapshot?.modelStats?.placeholders || 0);
+const badged = models.length
+? models.filter((m)=> !m.isPlaceholder && Boolean(m.tagTitle)).length
+: Array.isArray(snapshot?.modelStats?.badgedModels)
+? snapshot.modelStats.badgedModels.length
+: 0;
+const formal = Math.max(0,total - placeholders);
+const standardFormal = Math.max(0,formal - badged);
+const toPct =(n)=>(total > 0 ? Number(((n / total)* 100).toFixed(2)): 0);
+return{
+total,
+formal,
+standardFormal,
+badged,
+placeholders,
+standardPct: toPct(standardFormal),
+badgedPct: toPct(badged),
+placeholderPct: toPct(placeholders),
+};
+}
+function getRadarCategoryLabel(category){
+if(category === 'model')return t('settings.dev.catModel');
+if(category === 'experiment')return t('settings.dev.catExperiment');
+if(category === 'ignore')return t('settings.dev.catIgnore');
+if(category === 'bundle')return t('settings.dev.catBundle');
+if(category === 'flag')return t('settings.dev.catFlag');
+if(category === 'mendel')return t('settings.dev.catMendel');
+if(category === 'updater')return t('settings.dev.catUpdater');
+if(category === 'builtin')return t('settings.dev.catBuiltin');
+if(category === 'marketplace')return t('settings.dev.catMarketplace');
+if(category === 'ui')return t('settings.dev.catUi');
+return String(category || '');
+}
+function getRadarChangeTypeLabel(changeType){
+if(changeType === 'added')return t('settings.dev.changeAdded');
+if(changeType === 'removed')return t('settings.dev.changeRemoved');
+return t('settings.dev.changeChanged');
+}
+function summarizeBundleTileText(snapshot){
+const bundles = snapshot?.bundles ||{};
+const lsMain = bundles['ls:main.js'];
+const ideMain = bundles['ide:jetskiAgent/main.js'];
+const parts =[];
+if(lsMain){
+const mb =(Number(lsMain.uncompSize || 0)/(1024 * 1024)).toFixed(2);
+parts.push(`Desktop ${lsMain.crc32 || ''} (${mb} MB)`);
+}
+if(ideMain){
+const mb =(Number(ideMain.size || 0)/(1024 * 1024)).toFixed(2);
+parts.push(`IDE ${String(ideMain.sha256 || '').slice(0,8)} (${mb} MB)`);
+}
+return parts.length > 0 ? parts.join(' · '): t('settings.dev.bundleMissing');
+}
+function buildDeveloperRadarJsonReport(radarData){
+const payload ={
+schema: 'antigravity-usage-monitor.developer-radar-report',
+exportedAt: new Date().toISOString(),
+baselineCapturedAt: radarData?.baselineCapturedAtMs
+? new Date(radarData.baselineCapturedAtMs).toISOString()
+: null,
+lastCheckedAt: radarData?.lastCheckedAtMs
+? new Date(radarData.lastCheckedAtMs).toISOString()
+: null,
+snapshot: radarData?.snapshot || null,
+reports: Array.isArray(radarData?.reports)? radarData.reports :[],
+explorer:{
+overrideCount: Number(radarData?.explorer?.overrideCount || 0),
+totals: radarData?.explorer?.totals || null,
+savedOverrides: radarData?.explorer?.savedOverrides ||{},
+models: Array.isArray(radarData?.explorer?.models)? radarData.explorer.models :[],
+},
+};
+return `${JSON.stringify(payload,null,2)}\n`;
+}
+function buildDeveloperRadarMarkdownReport(radarData){
+const lines =[];
+lines.push(`# ${t('settings.dev.reportDocTitle')}`);
+lines.push('');
+lines.push(`- Exported: \`${formatRadarTimestamp(Date.now())}\``);
+lines.push(`- ${t('settings.dev.lastChecked',{time: formatRadarTimestamp(radarData?.lastCheckedAtMs)})}`);
+lines.push(`- ${t('settings.dev.baselineAt',{time: formatRadarTimestamp(radarData?.baselineCapturedAtMs)})}`);
+lines.push('');
+const snap = radarData?.snapshot;
+if(snap){
+lines.push(`## ${t('settings.dev.statBundle')}`);
+lines.push(`- Bundle: \`${summarizeBundleTileText(snap)}\``);
+const flagKeys = Array.isArray(snap.embeddedFlagKeys)? snap.embeddedFlagKeys :[];
+const hiddenKeys = Array.isArray(snap.hiddenMendelKeys)? snap.hiddenMendelKeys :[];
+lines.push(
+`- ${t('settings.dev.flagsCount',{count: flagKeys.length})}${flagKeys.length > 0 ? `: ${flagKeys.map((k)=> `\`${k}\``).join(', ')}` : ''}`
+);
+if(hiddenKeys.length > 0){
+lines.push(
+`- ${t('settings.dev.hiddenFlagsTitle')} (${hiddenKeys.length}): ${hiddenKeys.map((k)=> `\`${k}\``).join(', ')}`
+);
+}
+if(snap.silentDrops?.pendingUpdate?.fileName){
+lines.push(
+`- ${t('settings.dev.rowPendingUpdate')}: \`${snap.silentDrops.pendingUpdate.fileName}\` (${formatBundleBytes(snap.silentDrops.pendingUpdate.size)})`
+);
+}
+if(snap.silentDrops?.builtin){
+lines.push(
+`- ${t('settings.dev.rowBuiltinDrops')}: ${t('settings.dev.builtinSummaryShort',{
+items: snap.silentDrops.builtin.itemCount || 0,
+files: snap.silentDrops.builtin.fileCount || 0,
+})}`
+);
+}
+if(snap.silentDrops?.marketplace){
+lines.push(
+`- ${t('settings.dev.rowMarketplaceCache')}: ${t('settings.dev.marketplaceSummaryShort',{
+official: snap.silentDrops.marketplace.officialCount || 0,
+partners: snap.silentDrops.marketplace.partnersCount || 0,
+})}`
+);
+}
+lines.push(
+`- ${t('settings.dev.modelsMeta',{total: snap?.modelStats?.total || 0,placeholders: snap?.modelStats?.placeholders || 0})}`
+);
+lines.push('');
+}
+const explorer = radarData?.explorer;
+if(explorer){
+lines.push(`## ${t('settings.dev.expTitle')}`);
+lines.push(
+`- ${t('settings.dev.experimentsMeta',{
+total: explorer?.totals?.experimentCount || 0,
+ignored: explorer?.totals?.ignoredCount || 0,
+overrides: explorer?.overrideCount || 0,
+})}`
+);
+const saved = explorer.savedOverrides ||{};
+const savedTargets = Object.keys(saved);
+if(savedTargets.length > 0){
+lines.push('');
+lines.push('```json');
+lines.push(JSON.stringify(saved,null,2));
+lines.push('```');
+}
+lines.push('');
+}
+const reports = Array.isArray(radarData?.reports)? radarData.reports :[];
+lines.push(`## ${t('settings.dev.radarTitle')} (${reports.length})`);
+if(reports.length === 0){
+lines.push('');
+lines.push(t('settings.dev.emptyReports'));
+} else{
+for(const rep of reports){
+const trig =
+rep.trigger === 'auto' ? t('settings.dev.triggerAuto'): t('settings.dev.triggerManual');
+lines.push('');
+lines.push(`### ${formatRadarTimestamp(rep.detectedAtMs)} (${trig} · ${rep.totalCount})`);
+for(const ch of Array.isArray(rep.changes)? rep.changes :[]){
+const cat = getRadarCategoryLabel(ch.category);
+const kind = getRadarChangeTypeLabel(ch.changeType);
+const head = `[${cat} · ${kind}] **${ch.label || ch.target}** (\`${ch.key}\`)`;
+if(ch.changeType === 'added'){
+lines.push(`- ${head}: \`${ch.after}\``);
+} else if(ch.changeType === 'removed'){
+lines.push(`- ${head}: ~~\`${ch.before}\`~~`);
+} else{
+lines.push(`- ${head}: \`${ch.before}\` -> \`${ch.after}\``);
+}
+}
+if(Number(rep.truncatedCount || 0)> 0){
+lines.push(`- _${t('settings.dev.truncatedHint',{count: rep.truncatedCount})}_`);
+}
+}
+}
+lines.push('');
+return lines.join('\n');
+}
+return { formatRadarTimestamp, formatRadarShortTime, formatBundleBytes, formatCompactTokenCap, formatExperimentPrettyValue, summarizeExperimentCompactValue, parseEmbeddedFlagDescriptor, computeBundleVisualLayers, computeModelLineupDistribution, getRadarCategoryLabel, getRadarChangeTypeLabel, summarizeBundleTileText, buildDeveloperRadarJsonReport, buildDeveloperRadarMarkdownReport };
+})();
+
+// --- src/features/settings/developerFlagLabels.js ---
+const { HOST_BUILTIN_FLAG_LABELS, getBuiltinHostFlagLabel } = (() => {
+const HOST_BUILTIN_FLAG_LABELS = Object.freeze({
+'agy-featured-plugins':['推荐插件卡片配置','推薦外掛卡片設定','Featured Plugin Cards'],
+'agy-onboarding-personas':['新手引导角色预设配置','新手引導角色預設設定','Onboarding Persona Presets'],
+'agy-plugin-marketplaces':['插件市场目录源地址','外掛市集目錄來源位址','Plugin Marketplace Catalog URLs'],
+'agy-plugin-shelves':['插件市场分类货架配置','外掛市集分類貨架設定','Plugin Marketplace Shelves'],
+'auto-command-config':['终端命令自动放行白名单','終端機命令自動放行白名單','Auto-Approved Command Allowlist'],
+'auto-mode-permission-preset':['自动模式默认权限档位','自動模式預設權限檔位','Auto-Mode Permission Preset'],
+'background-task-idle-nudge-seconds':['后台任务空闲提醒秒数','背景任務閒置提醒秒數','Background Task Idle Nudge Delay (s)'],
+'battle-mode-max-turns':['模型对战模式最大轮数','模型對戰模式最大輪數','Battle Mode Max Turns'],
+'battle-winner-survey-percent':['模型对战结果问卷抽样率','模型對戰結果問卷抽樣率','Battle Winner Survey Rate (%)'],
+'best-of-nudge-dismiss-cooldown-days':['多方案择优推荐关闭冷却天数','多方案擇優推薦關閉冷卻天數','Best-of-N Nudge Cooldown (Days)'],
+'best-of-nudge-length-threshold':['多方案择优推荐触发字数阈值','多方案擇優推薦觸發字數閾值','Best-of-N Nudge Length Threshold'],
+'cascade-conversation-history-config':['历史对话记忆检索配置','歷史對話記憶檢索設定','Conversation History Retrieval Config'],
+'cascade-knowledge-config':['知识库自动提炼配置','知識庫自動提煉設定','Knowledge Extraction Config'],
+'checkpoint-variant':['默认上下文压缩策略变体','預設上下文壓縮策略變體','Default Checkpoint Variant'],
+'consolidate-permission-presets':['合并简化权限预设档位','合併簡化權限預設檔位','Consolidate Permission Presets'],
+'context-engine-config':['上下文检索引擎配置','上下文檢索引擎設定','Context Engine Config'],
+'customization-token-budget':['扩展配置总 Token 预算','擴充設定總 Token 預算','Customizations Token Budget'],
+default_subagent_interaction_timeout_seconds:['子代理交互默认超时秒数','子代理互動預設逾時秒數','Subagent Interaction Timeout (s)'],
+'deprecate-workflows':['弃用旧版 Workflows 工作流','棄用舊版 Workflows 工作流程','Deprecate Legacy Workflows'],
+'disable-prompt_section-work_efficiently':['停用内置高效工作提示词段落','停用內建高效工作提示詞段落','Disable Work-Efficiently Prompt Section'],
+'disable-stained-loas2-creds':['拦截受污染 LOAS2 凭证','攔截受污染 LOAS2 憑證','Reject Stained LOAS2 Credentials'],
+'enable-agent-plugins-spec':['启用 Agent 插件规范支持','啟用 Agent 外掛規範支援','Agent Plugins Specification'],
+'enable-agy-hub-cua-ax-diff':['桌面操控代理无障碍树差异比对','桌面操控代理無障礙樹差異比對','Hub CUA Accessibility Tree Diff'],
+'enable-agy-hub-cua-bg-input':['桌面操控代理后台输入注入','桌面操控代理背景輸入注入','Hub CUA Background Input'],
+'enable-agy-hub-cua-bg-passthrough':['桌面操控代理后台事件透传','桌面操控代理背景事件透傳','Hub CUA Background Passthrough'],
+'enable-agy-hub-cua-script-mode':['桌面操控代理脚本执行模式','桌面操控代理指令碼執行模式','Hub CUA Script Mode'],
+'enable-agy-hub-cua-tray':['桌面操控代理系统托盘入口','桌面操控代理系統匣入口','Hub CUA System Tray'],
+'enable-audio-transcription':['启用语音转文字输入','啟用語音轉文字輸入','Audio Transcription'],
+'enable-authenticated-ui-bootstrap':['启用鉴权态界面引导初始化','啟用驗證態介面引導初始化','Authenticated UI Bootstrap'],
+'enable-aux-pane-redesign':['启用新版辅助侧栏界面','啟用新版輔助側欄介面','Redesigned Auxiliary Pane'],
+'enable-aux-pane-redesign-extension':['启用扩展端新版辅助侧栏','啟用擴充端新版輔助側欄','Redesigned Auxiliary Pane (Extension)'],
+'enable-base-ui-tooltips':['启用基础界面悬浮提示','啟用基礎介面懸浮提示','Base UI Tooltips'],
+'enable-battle-mode-custom-agents':['对战模式支持自定义代理','對戰模式支援自訂代理','Custom Agents in Battle Mode'],
+'enable-browser-element-picker':['启用内置浏览器元素拾取器','啟用內建瀏覽器元素選取器','Browser Element Picker'],
+'enable-browser-subagent-auto-invoke':['允许自动唤起浏览器子代理','允許自動喚起瀏覽器子代理','Auto-Invoke Browser Subagent'],
+'enable-browser-subagent-v2':['内置浏览器子代理 v2','內建瀏覽器子代理 v2','Built-in Browser Subagent v2'],
+'enable-browser-subagent-webview':['浏览器子代理内嵌 Webview','瀏覽器子代理內嵌 Webview','Browser Subagent Webview'],
+'enable-browser-subagent-webview-script':['浏览器子代理 Webview 脚本注入','瀏覽器子代理 Webview 指令碼注入','Browser Subagent Webview Scripting'],
+'enable-browser-subagent-webview-ux':['浏览器子代理 Webview 交互增强','瀏覽器子代理 Webview 互動增強','Browser Subagent Webview UX'],
+'enable-citc-workspace-hygiene-rule':['启用 CitC 工作区整洁检查规则','啟用 CitC 工作區整潔檢查規則','CitC Workspace Hygiene Rule'],
+'enable-compact-slash-command':['启用 /compact 手动压缩命令','啟用 /compact 手動壓縮命令','/compact Slash Command'],
+'enable-context-menu-system':['启用统一右键菜单系统','啟用統一右鍵選單系統','Unified Context Menu System'],
+'enable-conversation-forking':['启用会话分支派生（Fork）','啟用工作階段分支派生（Fork）','Conversation Forking'],
+'enable-conversation-navigator':['启用对话目录导航栏','啟用對話目錄導覽列','Conversation Navigator'],
+'enable-conversation-navigator-chapter-titles':['对话导航栏自动生成章节标题','對話導覽列自動產生章節標題','Conversation Navigator Chapter Titles'],
+'enable-conversation-only-revert':['允许仅回退对话不回滚代码','允許僅回退對話不回滾程式碼','Conversation-Only Revert'],
+'enable-conversation-search-v2':['启用新版会话全文搜索 v2','啟用新版工作階段全文搜尋 v2','Conversation Search v2'],
+'enable-conversation-selection-quoting':['启用选中对话划词引用回复','啟用選取對話劃詞引用回覆','Conversation Selection Quoting'],
+'enable-custom-window-controls':['启用自绘窗口控制按钮','啟用自繪視窗控制按鈕','Custom Window Controls'],
+'enable-customization-kind-agent':['启用自定义子代理（Agents）扩展','啟用自訂子代理（Agents）擴充','Custom Agents Support'],
+'enable-customization-kind-hooks':['启用生命周期钩子（Hooks）扩展','啟用生命週期掛鉤（Hooks）擴充','Lifecycle Hooks Support'],
+'enable-customization-kind-mcp':['启用 MCP 服务扩展','啟用 MCP 服務擴充','MCP Servers Support'],
+'enable-customization-kind-plugin':['启用插件包（Plugins）扩展','啟用外掛包（Plugins）擴充','Plugins Customization Kind'],
+'enable-customization-kind-rule':['启用规则文件（Rules）扩展','啟用規則檔案（Rules）擴充','Rules Customization Kind'],
+'enable-customization-kind-skill':['启用技能包（Skills）扩展','啟用技能包（Skills）擴充','Skills Customization Kind'],
+'enable-customization-kind-workflow':['启用工作流（Workflows）扩展','啟用工作流程（Workflows）擴充','Workflows Customization Kind'],
+'enable-customization-load-error-notice':['启用扩展配置加载报错提醒','啟用擴充設定載入報錯提醒','Customization Load Error Notice'],
+'enable-feature-manager-keybindings':['启用功能管理器快捷键绑定','啟用功能管理員快速鍵綁定','Feature Manager Keybindings'],
+'enable-fig-vcs-ui':['启用 Fig 版本控制界面','啟用 Fig 版本控制介面','Fig VCS UI'],
+'enable-file-viewer-keyboard-navigation':['启用文件预览器键盘导航','啟用檔案預覽器鍵盤導覽','File Viewer Keyboard Navigation'],
+'enable-fork-at-historical-step':['允许从历史步骤分叉新会话','允許從歷史步驟分叉新工作階段','Fork at Historical Step'],
+'enable-fork-in-new-worktree':['允许在独立 Git Worktree 中分叉会话','允許在獨立 Git Worktree 中分叉工作階段','Fork in New Git Worktree'],
+'enable-fork-provenance':['记录分叉会话来源溯源信息','記錄分叉工作階段來源溯源資訊','Conversation Fork Provenance'],
+'enable-fork-with-subagents':['分叉会话时一并携带子代理状态','分叉工作階段時一併攜帶子代理狀態','Fork Conversation with Subagents'],
+'enable-git-vcs-ui':['启用内置 Git 版本控制界面','啟用內建 Git 版本控制介面','Git VCS UI'],
+'enable-github-decorator':['启用 GitHub 链接装饰卡片','啟用 GitHub 連結裝飾卡片','GitHub Link Decorator'],
+'enable-gob-cog-vcs-ui':['启用 GoB Cog 版本控制界面','啟用 GoB Cog 版本控制介面','GoB Cog VCS UI'],
+'enable-gob-repo-vcs-ui':['启用 GoB Repo 版本控制界面','啟用 GoB Repo 版本控制介面','GoB Repo VCS UI'],
+'enable-holiday-frost':['启用节日冰雪视觉彩蛋','啟用節日冰雪視覺彩蛋','Holiday Frost Visual Theme'],
+'enable-hook-status':['显示生命周期钩子运行状态','顯示生命週期掛鉤執行狀態','Hook Execution Status Indicator'],
+'enable-hub-builtin-browser':['启用工作台内置浏览器面板','啟用工作台內建瀏覽器面板','Workbench Built-in Browser'],
+'enable-image-generator-subagent':['启用图像生成子代理','啟用圖像產生子代理','Image Generator Subagent'],
+'enable-inline-personal-whisper':['启用行内个性化轻量建议','啟用行內個人化輕量建議','Inline Personal Whisper Hints'],
+'enable-jetbox-terminal-v2':['启用 Jetbox 终端引擎 v2','啟用 Jetbox 終端機引擎 v2','Jetbox Terminal v2'],
+'enable-keybinding-customization':['允许自定义全局快捷键','允許自訂全域快速鍵','Custom Keybindings'],
+'enable-list-plugin-accounts-tool':['启用插件账号查询工具（list_plugin_accounts）','啟用外掛帳號查詢工具（list_plugin_accounts）','list_plugin_accounts Tool'],
+'enable-marketplace-search-tool':['启用插件市场检索工具（search_marketplace）','啟用外掛市集檢索工具（search_marketplace）','search_marketplace Tool'],
+'enable-mcp-apps':['启用 MCP 交互式界面应用（MCP Apps）','啟用 MCP 互動式介面應用（MCP Apps）','Interactive MCP Apps'],
+'enable-mcp-non-blocking-turn-load':['启用 MCP 非阻塞异步回合加载','啟用 MCP 非阻塞非同步回合載入','Non-Blocking MCP Turn Load'],
+'enable-mcp-plugin-auth':['启用 MCP 插件统一账号鉴权','啟用 MCP 外掛統一帳號驗證','MCP Plugin Authentication'],
+'enable-model-capacity-exhausted-retries':['启用模型算力耗尽自动重试','啟用模型算力耗盡自動重試','Model Capacity Exhausted Retries'],
+'enable-model-selector-upgrade-prompts':['模型选择器显示套餐升级提示','模型選擇器顯示方案升級提示','Model Selector Upgrade Prompts'],
+'enable-native-swarm':['启用原生多代理蜂群（/swarm）','啟用原生多代理蜂群（/swarm）','Native Multi-Agent Swarm (/swarm)'],
+'enable-new-themes':['启用新版主题配色库','啟用新版主題配色庫','New Color Themes'],
+'enable-notebook-rendering':['启用 Jupyter Notebook 渲染支持','啟用 Jupyter Notebook 渲染支援','Jupyter Notebook Rendering'],
+'enable-notifications-settings':['启用桌面通知偏好设置','啟用桌面通知偏好設定','Notification Preferences'],
+'enable-orchestrator-model-selection':['允许手动选择主控编排模型','允許手動選擇主控編排模型','Orchestrator Model Selection'],
+'enable-pane-selection-actions':['启用窗格划词快捷操作条','啟用窗格劃詞快捷操作列','Pane Text Selection Actions'],
+'enable-pdf-viewer':['启用内置 PDF 阅读器','啟用內建 PDF 閱讀器','Built-in PDF Viewer'],
+'enable-permissions-selector':['启用输入框权限档位切换器','啟用輸入框權限檔位切換器','Composer Permissions Selector'],
+'enable-persistent-terminals':['启用跨会话持久化终端','啟用跨工作階段持久化終端機','Persistent Terminals'],
+'enable-plugin-auth':['启用插件 OAuth 账号连接','啟用外掛 OAuth 帳號連線','Plugin OAuth Account Connection'],
+'enable-plugin-card-auto-resume':['插件安装卡片完成后自动续跑对话','外掛安裝卡片完成後自動續跑對話','Auto-Resume After Plugin Card Action'],
+'enable-plugin-context-providers':['启用插件上下文数据提供器','啟用外掛上下文資料提供器','Plugin Context Providers'],
+'enable-plugin-sidebar-section':['侧边栏显示已安装插件分区','側邊欄顯示已安裝外掛分區','Sidebar Plugins Section'],
+'enable-plugins':['启用插件系统总开关','啟用外掛系統總開關','Plugins System Master Switch'],
+'enable-product-api-skill':['注入 Antigravity 产品能力内置技能','注入 Antigravity 產品能力內建技能','Built-in Product API Skill'],
+'enable-project-4k':['启用知识工作精简模式（Project 4K）','啟用知識工作精簡模式（Project 4K）','Knowledge Work Mode (Project 4K)'],
+'enable-pseudo-project':['启用无目录虚拟项目工作区','啟用無目錄虛擬專案工作區','Folderless Pseudo-Project Workspace'],
+'enable-pty':['启用原生伪终端（PTY）进程支持','啟用原生偽終端機（PTY）處理序支援','Native PTY Terminal Support'],
+'enable-reconcile-summaries':['自动对账修正历史会话摘要','自動對帳修正歷史工作階段摘要','Reconcile Conversation Summaries'],
+'enable-remote-agent-model-fallback':['启用远程代理模型不可用自动回退','啟用遠端代理模型不可用自動回退','Remote Agent Model Fallback'],
+'enable-remote-conversation-live-browser':['远程会话支持实时浏览器画面同步','遠端工作階段支援即時瀏覽器畫面同步','Remote Conversation Live Browser'],
+'enable-remote-conversation-sidecars':['远程会话支持挂载本地 Sidecar 面板','遠端工作階段支援掛載本機 Sidecar 面板','Remote Conversation Sidecars'],
+'enable-remote-conversation-terminal':['远程会话支持交互式终端','遠端工作階段支援互動式終端機','Remote Conversation Terminal'],
+'enable-remote-preview-wake':['远程预览端口访问自动唤醒','遠端預覽連接埠存取自動喚醒','Remote Preview Auto-Wake'],
+'enable-remote-skill-upload':['允许向远程环境同步上传本地技能包','允許向遠端環境同步上傳本機技能包','Remote Skill Upload'],
+'enable-remote-swarm-pill':['远程会话显示蜂群状态胶囊','遠端工作階段顯示蜂群狀態膠囊','Remote Swarm Status Pill'],
+'enable-remote-terminal-predictive-echo':['远程终端启用本地预测输入回显','遠端終端機啟用本機預測輸入回顯','Remote Terminal Predictive Echo'],
+'enable-resume-conversations-from-restart':['客户端重启后自动恢复中断会话','用戶端重啟後自動恢復中斷工作階段','Resume Conversations After Restart'],
+'enable-ripgrep-path-search':['启用 ripgrep 高速文件路径检索','啟用 ripgrep 高速檔案路徑檢索','Ripgrep Fast Path Search'],
+'enable-role-onboarding':['启用首次启动角色化引导流程','啟用首次啟動角色化引導流程','Role-Based Onboarding Flow'],
+'enable-run-workflow-tool':['启用动态代码编排工具（run_workflow）','啟用動態程式碼編排工具（run_workflow）','run_workflow Orchestration Tool'],
+'enable-scoped-csrf-tokens':['启用细粒度作用域 CSRF 令牌校验','啟用細粒度作用域 CSRF 權杖校驗','Scoped CSRF Tokens'],
+'enable-send-message-top-level-wake':['子代理发消息自动唤醒顶层主会话','子代理發訊息自動喚醒頂層主工作階段','Top-Level Session Wake on Agent Message'],
+'enable-settings-error-card':['设置页显示配置文件解析错误卡片','設定頁顯示設定檔解析錯誤卡片','Settings Parse Error Card'],
+'enable-settings-search':['启用设置项关键字搜索','啟用設定項關鍵字搜尋','Settings Search'],
+'enable-side-question-rework':['启用新版旁路追问交互（Side Question）','啟用新版旁路追問互動（Side Question）','Reworked Side-Question UX'],
+'enable-sidebar-redesign':['启用新版左侧会话边栏布局','啟用新版左側工作階段邊欄版面','Redesigned Left Sidebar'],
+'enable-sidecar-pill-auto-open':['允许通过聊天胶囊快捷打开插件侧栏','允許透過聊天膠囊快捷開啟外掛側欄','Sidecar Pill Auto-Open'],
+'enable-sidecar-sdk':['启用插件 Sidecar SDK 接口','啟用外掛 Sidecar SDK 介面','Sidecar SDK API'],
+'enable-sidecars':['启用后台 Sidecar 进程支持','啟用背景 Sidecar 處理序支援','Background Sidecar Processes'],
+'enable-split-view':['启用工作台多窗格分屏视图','啟用工作台多窗格分割畫面視圖','Split-Pane View'],
+'enable-ssh-remote':['启用 SSH 远程主机连接支持','啟用 SSH 遠端主機連線支援','SSH Remote Host Support'],
+'enable-subagent-hub':['启用子代理管理中心面板','啟用子代理管理中心面板','Subagent Hub Panel'],
+'enable-subagent-user-messaging':['允许用户直接向子代理发送消息','允許使用者直接向子代理傳送訊息','Direct User-to-Subagent Messaging'],
+'enable-swarm-graph-tab':['启用蜂群拓扑关系图页签','啟用蜂群拓撲關係圖分頁','Swarm Topology Graph Tab'],
+'enable-swarm-monitor':['启用蜂群防卡死巡检监控员','啟用蜂群防卡死巡檢監控員','Swarm Stall Monitor Worker'],
+'enable-swarm-overview':['启用蜂群全局进度总览页签','啟用蜂群全域進度總覽分頁','Swarm Overview Tab'],
+'enable-timeout-notification':['启用请求超时桌面提醒','啟用請求逾時桌面提醒','Timeout Desktop Notification'],
+'enable-ui-sidecars':['启用可视化 UI 插件侧栏面板','啟用視覺化 UI 外掛側欄面板','Visual UI Sidecar Panels'],
+'enable-update-focus-tool':['启用实时状态摘要工具（update_focus）','啟用即時狀態摘要工具（update_focus）','update_focus Status Tool'],
+'enable-update-steps-tool':['启用步骤进度清单工具（update_steps）','啟用步驟進度清單工具（update_steps）','update_steps Checklist Tool'],
+'enable-user-message-bubbles':['启用用户消息气泡样式渲染','啟用使用者訊息氣泡樣式渲染','User Message Bubble Styling'],
+'enable-voice-relay':['启用语音实时中继通道','啟用語音即時中繼通道','Voice Relay Channel'],
+'enable-vscode-injection-removal':['移除旧版 VS Code 残留注入脚本','移除舊版 VS Code 殘留注入指令碼','Remove Legacy VS Code Injection'],
+'enroll-new-users-in-auto-mode':['新用户默认开启自动执行模式','新使用者預設開啟自動執行模式','Default New Users to Auto Mode'],
+'freeze-customization-prompt-idle-ttl-seconds':['扩展提示词空闲冻结缓存时长（秒）','擴充提示詞閒置凍結快取時長（秒）','Frozen Customization Prompt Idle TTL (s)'],
+'freeze-customization-prompt-max-age-seconds':['扩展提示词最大冻结存活时长（秒）','擴充提示詞最大凍結存活時長（秒）','Frozen Customization Prompt Max Age (s)'],
+'generic-system-prompt':['使用通用精简基础系统提示词','使用通用精簡基礎系統提示詞','Generic Base System Prompt'],
+'gzip-request-min-bytes':['请求体启用 Gzip 压缩最小字节数','請求體啟用 Gzip 壓縮最小位元組數','Gzip Request Min Threshold (Bytes)'],
+'hats-survey-cooldown-days':['满意度问卷关闭冷却天数','滿意度問卷關閉冷卻天數','Feedback Survey Cooldown (Days)'],
+'hats-survey-min-delay-minutes':['启动后弹出问卷最小延迟分钟数','啟動後彈出問卷最小延遲分鐘數','Feedback Survey Min Delay (Min)'],
+'hats-survey-sample-percent':['满意度弹窗抽样率（%）','滿意度彈窗抽樣率（%）','Feedback Survey Sampling Rate (%)'],
+'invoke-subagent-config':['子代理调用和模型继承配置','子代理呼叫和模型繼承設定','Subagent Invocation & Model Config'],
+'jetski-generative-ui':['启用生成式富交互卡片（Generative UI）','啟用生成式富互動卡片（Generative UI）','Generative UI Widgets'],
+'jetski-sidecar-declared-permissions':['强制校验 Sidecar 声明式权限清单','強制校驗 Sidecar 宣告式權限清單','Enforce Declared Sidecar Permissions'],
+'log-artifacts-config':['会话运行日志产物记录配置','工作階段執行日誌產物記錄設定','Conversation Log Artifacts Config'],
+'markdown-table-v2':['启用新版 Markdown 表格渲染器 v2','啟用新版 Markdown 表格渲染器 v2','Markdown Table Renderer v2'],
+'max-best-of-n':['多方案并行采样最大候选数（Best-of-N）','多方案平行取樣最大候選數（Best-of-N）','Max Best-of-N Candidates'],
+'max-media-attachments':['单条消息最大多媒体附件数','單則訊息最大多媒體附件數','Max Media Attachments per Message'],
+'max-tokens-per-step':['单步模型输出最大 Token 上限','單步模型輸出最大 Token 上限','Max Output Tokens per Step'],
+'orchestrator-model-roles':['主控编排器和执行模型角色映射表','主控編排器和執行模型角色對應表','Orchestrator & Executor Model Roles'],
+'project-4k-mode-copy':['知识工作模式和工程模式界面文案','知識工作模式和工程模式介面文案','Knowledge Work Mode UI Copy'],
+'remote-agents-brand-label':['远程代理入口品牌名称文案','遠端代理入口品牌名稱文案','Remote Agents Brand Label'],
+'remote-human-identity-survey-percent':['远程环境身份体验调研抽样率（%）','遠端環境身分體驗調研抽樣率（%）','Remote Identity Survey Rate (%)'],
+'remove-conversation-history':['隐藏旧版对话历史列表入口','隱藏舊版對話歷史清單入口','Remove Legacy Conversation History UI'],
+'rules-token-budget':['用户规则（Rules）Token 预算','使用者規則（Rules）Token 預算','User Rules Token Budget'],
+'scheduled-tasks-v2':['启用新版定时自动化任务引擎 v2','啟用新版排程自動化任務引擎 v2','Scheduled Automations Engine v2'],
+'science-plugin-split-targets':['科研系列官方插件拆分包清单','科研系列官方外掛拆分包清單','Science Plugin Split Package Targets'],
+'send-subagent-initial-prompt-as-message':['以标准消息帧向子代理投递初始任务','以標準訊息幀向子代理投遞初始任務','Send Subagent Initial Prompt as Message'],
+'shadow-call-aicode-mendel':['启用 Mendel 实验分流影子探测调用','啟用 Mendel 實驗分流影子探測呼叫','Mendel Experiment Shadow Call'],
+'show-model-selection-change':['对话流内显示模型中途切换提示','對話流內顯示模型中途切換提示','Show Mid-Conversation Model Switch Notice'],
+'sidecar-gateway':['启用统一本地 Sidecar 通信网关','啟用統一本機 Sidecar 通訊閘道','Unified Sidecar Gateway'],
+'sidecar-iframe-prewarm':['启动时预热 UI 插件侧栏视图容器','啟動時預熱 UI 外掛側欄視圖容器','Prewarm Sidecar Iframe Webviews'],
+'third-party-tools-disclaimer-text':['第三方开发工具和插件市场免责声明文案','第三方開發工具和外掛市集免責聲明文案','Third-Party Tools Disclaimer Copy'],
+'tool-output-max-bytes':['单次工具返回结果截断字节上限','單次工具回傳結果截斷位元組上限','Tool Output Max Truncation Bytes'],
+'use-component-rewrite':['启用重构版前端核心组件树','啟用重構版前端核心元件樹','Use Rewritten Core UI Components'],
+'use-core-direct':['前端直连核心通信链路（Core Direct）','前端直連核心通訊鏈路（Core Direct）','Direct Core Transport Path'],
+'use-slash-plan':['启用 /plan 交互式规划斜杠命令','啟用 /plan 互動式規劃斜線命令','/plan Interactive Planning Command'],
+'user-interaction-timeout-seconds':['等待用户确认交互超时秒数（0 为不限时）','等待使用者確認互動逾時秒數（0 為不限時）','User Interaction Timeout (s, 0 = None)'],
+'voice-engine-addr':['本地语音引擎服务地址','本機語音引擎服務位址','Voice Engine Endpoint Address'],
+
+'1p-projects-v5':['第一方项目工作区架构 v5','第一方專案工作區架構 v5','First-Party Projects Architecture v5'],
+'allow-experimental-monitors':['允许启用实验性后台任务监控器','允許啟用實驗性背景任務監控器','Experimental Background Monitors'],
+'allow-pss-experimental-monitors':['允许启用 PSS 实验性监控器','允許啟用 PSS 實驗性監控器','PSS Experimental Monitors'],
+ambient_persistent_injection_enabled:['启用环境上下文持久化自动注入','啟用環境上下文持久化自動注入','Ambient Persistent Context Injection'],
+ambient_prefetch_enabled:['启用环境上下文后台预取','啟用環境上下文背景預取','Ambient Context Prefetch'],
+ambient_subagent_read_only:['环境上下文子代理强制只读模式','環境上下文子代理強制唯讀模式','Read-Only Ambient Subagent'],
+'cascade-use-sed-edit-tool':['启用流式 sed 文本编辑工具','啟用串流 sed 文字編輯工具','Cascade sed Stream Edit Tool'],
+'claude-cache-prefix-first':['Claude 请求优先对齐缓存前缀排列','Claude 請求優先對齊快取前綴排列','Claude Cache-Prefix-First Ordering'],
+'cli-disable-stream-conversation-updates-rehydration':['CLI 停用流式会话状态重水合','CLI 停用串流工作階段狀態重水合','CLI Disable Stream Updates Rehydration'],
+'cli-enable-agent-view':['CLI 启用多代理实时视图','CLI 啟用多代理即時視圖','CLI Multi-Agent View'],
+'cli-enable-banked-quota-resets':['CLI 启用储备配额手动重置兑换','CLI 啟用儲備配額手動重置兌換','CLI Banked Quota Resets'],
+'cli-enable-btw-threads':['CLI 启用旁路临时提问线程（btw）','CLI 啟用旁路臨時提問執行緒（btw）','CLI Side Threads (btw)'],
+'cli-enable-conversation-groups':['CLI 启用会话分组管理','CLI 啟用工作階段分組管理','CLI Conversation Groups'],
+'cli-enable-jetmon':['CLI 启用内置运行监控面板（Jetmon）','CLI 啟用內建執行監控面板（Jetmon）','CLI Jetmon Monitor'],
+'cli-enable-plan-upgrades':['CLI 启用订阅套餐在线升级入口','CLI 啟用訂閱方案線上升級入口','CLI Plan Upgrade Flow'],
+'cli-enable-search-everything':['CLI 启用全局万物检索面板','CLI 啟用全域萬物檢索面板','CLI Search Everything'],
+'cli-enable-transcript-mode':['CLI 启用纯文本对话记录模式','CLI 啟用純文字對話記錄模式','CLI Transcript Mode'],
+'cli-enable-vetted-permission':['CLI 启用预审安全命令权限档位','CLI 啟用預審安全命令權限檔位','CLI Vetted Permission Mode'],
+'cli-suggest-auto-mode-in-permission-prompt':['CLI 权限确认框提示切换自动模式','CLI 權限確認框提示切換自動模式','CLI Suggest Auto Mode in Prompt'],
+'collect-x20-quotas-on-checkin':['签到时采集内部 x20 存储配额','簽到時採集內部 x20 儲存配額','Collect x20 Quotas on Check-In'],
+'configure-artifact-width':['允许自定义右侧产物面板宽度','允許自訂右側產物面板寬度','Configurable Artifact Pane Width'],
+'context-window-selector':['官方输入框上下文窗口档位选择器','官方輸入框上下文視窗檔位選擇器','Context Window Size Selector'],
+'convenient-multi-agent-coordination':['便捷多代理协同调度增强','便捷多代理協同調度增強','Convenient Multi-Agent Coordination'],
+'cortex-snapshot-recording':['启用内核执行态快照录制','啟用核心執行態快照錄製','Cortex Execution Snapshot Recording'],
+'cortex-snapshot-revert':['启用内核执行态快照一键回滚','啟用核心執行態快照一鍵回滾','Cortex Execution Snapshot Revert'],
+'customization-rollouts-enabled':['启用扩展配置云端分批灰度下发','啟用擴充設定雲端分批灰度下發','Staged Customization Rollouts'],
+'dark-launch-aicode-quota-status':['官方 AI Code 配额状态暗灰度探测','官方 AI Code 配額狀態暗灰度探測','Dark-Launch AI Code Quota Status'],
+'default-magic-workspace-vcs-jj':['新建工作区默认使用 Jujutsu（jj）版本控制','新建工作區預設使用 Jujutsu（jj）版本控制','Default Magic Workspace VCS to jj'],
+'deprecate-ephemeral-messages':['弃用每轮旧版临时提醒注入机制','棄用每輪舊版臨時提醒注入機制','Deprecate Ephemeral Messages'],
+'disable-ask-once-only':['停用仅询问一次权限限制','停用僅詢問一次權限限制','Disable Ask-Once-Only Restriction'],
+'disable-command-assessor':['跳过终端命令执行前风险评估','跳過終端機命令執行前風險評估','Skip Pre-Command Risk Assessor'],
+'disable-legacy-plugin-oauth-fallback':['停用旧版插件 OAuth 回退流程','停用舊版外掛 OAuth 回退流程','Disable Legacy Plugin OAuth Fallback'],
+'disable-post_invocation_hook-empty_output_continuation_check':['停用后置钩子空输出续跑检查','停用後置掛鉤空輸出續跑檢查','Disable Post-Hook Empty Output Check'],
+'disable-search-tools':['停用内置代码搜索工具组','停用內建程式碼搜尋工具組','Disable Built-in Search Tools'],
+'disable-system-message-merging':['禁止合并相邻系统提示消息','禁止合併相鄰系統提示訊息','Disable System Message Merging'],
+'disable-system-message-tag':['隐藏系统消息外层标签包裹','隱藏系統訊息外層標籤包裹','Disable System Message XML Tags'],
+'disable-teamwork-forced-flash-model':['解除团队协作模式强制绑定 Flash 模型','解除團隊協作模式強制綁定 Flash 模型','Unpin Forced Flash Model in Teamwork'],
+'disable-tool-hook-notices':['隐藏工具钩子拦截提示横幅','隱藏工具掛鉤攔截提示橫幅','Hide Tool Hook Notices'],
+documentarian_watch_enabled:['启用文档代理后台自动监听同步','啟用文件代理背景自動監聽同步','Documentarian Background File Watch'],
+'drop-unknown-enum-cascade-nuxes':['自动忽略未知版本新手引导枚举','自動忽略未知版本新手引導列舉','Drop Unknown Onboarding NUX Enums'],
+'enable-abfs-workspace-ui':['启用 ABFS 云端虚拟文件系统界面','啟用 ABFS 雲端虛擬檔案系統介面','ABFS Cloud Workspace UI'],
+'enable-add-account':['官方多账号添加和并行登录入口','官方多帳號新增和平行登入入口','Multi-Account Add Account Flow'],
+'enable-advanced-builtin-workflow':['启用高级内置自动化工作流模板','啟用進階內建自動化工作流程範本','Advanced Built-in Workflows'],
+'enable-agent-omnitrace':['启用代理全链路调用追踪（OmniTrace）','啟用代理全鏈路呼叫追蹤（OmniTrace）','Agent OmniTrace Diagnostics'],
+'enable-agent-team':['启用原生多角色代理团队（Agent Team）','啟用原生多角色代理團隊（Agent Team）','Multi-Role Agent Team'],
+'enable-agy-hub-cua-bg-permissive':['桌面操控代理后台宽松执行策略','桌面操控代理背景寬鬆執行策略','Hub CUA Permissive Background Mode'],
+'enable-agy-hub-cua-fg-stage-mode':['桌面操控代理前台台前调度模式','桌面操控代理前台台前調度模式','Hub CUA Foreground Stage Mode'],
+'enable-agy-hub-cua-foreground':['桌面操控代理前台接管模式','桌面操控代理前台接管模式','Hub CUA Foreground Control'],
+'enable-agy-hub-cua-macos':['macOS 原生桌面操控代理支持','macOS 原生桌面操控代理支援','Hub CUA for macOS'],
+'enable-agy-hub-cua-shell':['桌面操控代理系统外壳交互层','桌面操控代理系統外殼互動層','Hub CUA Shell Integration'],
+'enable-agy-hub-cua-windows':['Windows 原生桌面操控代理支持','Windows 原生桌面操控代理支援','Hub CUA for Windows'],
+'enable-antigravity-branch-naming':['自动按 Antigravity 规范生成分支名','自動按 Antigravity 規範產生分支名','Antigravity Git Branch Naming'],
+'enable-ark':['启用 ARK 知识归档检索引擎','啟用 ARK 知識歸檔檢索引擎','ARK Knowledge Engine'],
+'enable-artifact-inline-follow-up':['产物文档内划词行内追问批注','產物文件內劃詞行內追問批註','Artifact Inline Follow-Up Comments'],
+'enable-ask-permission-tool':['启用代理主动申请权限工具','啟用代理主動申請權限工具','ask_permission Tool'],
+'enable-autonomous-mode-critic':['全自动模式下启用独立审查员复核','全自動模式下啟用獨立審查員覆核','Autonomous Mode Critic Verifier'],
+'enable-banked-quota-resets':['启用储备配额自主重置能力','啟用儲備配額自主重置能力','Banked Quota Self-Reset'],
+'enable-battle-contrib-variants':['启用模型对战扩展变体方案对比','啟用模型對戰擴充變體方案對比','Battle Mode Contrib Variants'],
+'enable-battle-mode':['启用双模型盲测对战模式（Battle Mode）','啟用雙模型盲測對戰模式（Battle Mode）','Dual-Model Blind Battle Mode'],
+'enable-bottom-terminal-panel':['工作台底部停靠嵌入式终端面板','工作台底部停靠嵌入式終端機面板','Docked Bottom Terminal Panel'],
+'enable-browser-chrome-cookie-import':['内置浏览器支持一键导入 Chrome 登录态','內建瀏覽器支援一鍵匯入 Chrome 登入態','Import Chrome Cookies to Built-in Browser'],
+'enable-browser-site-data-controls':['内置浏览器站点缓存和 Cookie 管理面板','內建瀏覽器站點快取和 Cookie 管理面板','Browser Site Data & Cookie Controls'],
+'enable-browser-subagent-glic-host':['浏览器子代理接入 Glic 宿主桥接','瀏覽器子代理接入 Glic 宿主橋接','Browser Subagent Glic Host Bridge'],
+'enable-browser-subagent-high-stakes-consent':['浏览器子代理高风险网页操作二次确认','瀏覽器子代理高風險網頁操作二次確認','Browser High-Stakes Action Consent'],
+'enable-browser-subagent-inline-pdf':['浏览器子代理内联解析网页 PDF','瀏覽器子代理內聯解析網頁 PDF','Browser Subagent Inline PDF Viewer'],
+'enable-browser-subagent-milestone-collab':['浏览器子代理关键节点人机协同暂停','瀏覽器子代理關鍵節點人機協同暫停','Browser Milestone Human Handoff'],
+'enable-browser-subagent-sensitive-site-ask':['浏览器访问敏感域名时先询问授权','瀏覽器存取敏感網域時先詢問授權','Ask Before Visiting Sensitive Sites'],
+'enable-browser-subagent-url-binding':['浏览器子代理严格绑定授权域名范围','瀏覽器子代理嚴格綁定授權網域範圍','Browser Subagent Origin URL Binding'],
+'enable-browser-subagent-url-safety':['浏览器子代理恶意网址安全拦截检查','瀏覽器子代理惡意網址安全攔截檢查','Browser Subagent URL Safety Check'],
+'enable-browser-subagent-webmcp':['浏览器子代理支持网页端 WebMCP 协议','瀏覽器子代理支援網頁端 WebMCP 協定','Browser Subagent WebMCP Protocol'],
+'enable-cancel-before-send':['发送队列消息发往云端前允许撤回','傳送佇列訊息發往雲端前允許撤回','Cancel Queued Message Before Send'],
+'enable-chatski-connect-page':['启用 Chatski 外部即时通讯绑定页','啟用 Chatski 外部即時通訊綁定頁','Chatski Messaging Connect Page'],
+'enable-citc-top-level-write-guard':['启用 CitC 顶层目录误写入保护','啟用 CitC 頂層目錄誤寫入保護','CitC Top-Level Write Guard'],
+'enable-cli-sandbox-pool':['CLI 启用预热沙箱进程池','CLI 啟用預熱沙箱處理序池','CLI Prewarmed Sandbox Pool'],
+'enable-code-search-palette':['启用全局代码符号速查命令面板','啟用全域程式碼符號速查命令面板','Global Code Search Palette'],
+'enable-composer-connectors':['输入框底部显示外部数据源连接器菜单','輸入框底部顯示外部資料源連接器選單','Composer External Data Connectors'],
+'enable-concierge-agent':['启用迎宾总管导览代理（Concierge）','啟用迎賓總管導覽代理（Concierge）','Concierge Routing Agent'],
+'enable-config-step-reader':['启用分步配置读取器','啟用分步設定讀取器','Config Step Reader'],
+'enable-config-step-writer':['启用分步配置写入器','啟用分步設定寫入器','Config Step Writer'],
+'enable-context-role':['启用独立上下文整理角色通道','啟用獨立上下文整理角色通道','Dedicated Context Message Role'],
+'enable-context-usage-indicator':['官方输入框上下文占用圆环指示器','官方輸入框上下文佔用圓環指示器','Composer Context Usage Ring Indicator'],
+'enable-continuous-pprof':['启用后台持续 pprof 内存和 CPU 采样','啟用背景持續 pprof 記憶體和 CPU 取樣','Continuous Background pprof Profiling'],
+'enable-conversation-groups':['侧边栏会话按主题或工作区自动编组','側邊欄工作階段按主題或工作區自動編組','Sidebar Conversation Grouping'],
+'enable-conversation-memory-monitor':['启用单会话内存占用峰值监控器','啟用單工作階段記憶體佔用峰值監控器','Per-Conversation Memory Monitor'],
+'enable-conversation-sharing-prototype':['启用会话快照外链分享原型','啟用工作階段快照外鏈分享原型','Conversation Link Sharing Prototype'],
+'enable-cost-accumulator':['官方会话调用费用实时累加统计器','官方工作階段呼叫費用即時累加統計器','Built-in Session Cost Accumulator'],
+'enable-critique-decorator':['代码编辑器行内显示 AI 审阅批注装饰','程式碼編輯器行內顯示 AI 審閱批註裝飾','Inline Code Critique Decorators'],
+'enable-critique-preview':['启用代码变更智能审阅预览面板','啟用程式碼變更智慧審閱預覽面板','AI Code Critique Preview Pane'],
+'enable-customization-kind-flow':['启用可视化编排流（Flows）扩展类型','啟用視覺化編排流（Flows）擴充類型','Flows Customization Kind'],
+'enable-deepagent':['启用长周期深度自主研究代理（DeepAgent）','啟用長週期深度自主研究代理（DeepAgent）','DeepAgent Autonomous Mode'],
+'enable-deferred-tool-loading':['启用按需延迟加载冷门工具 Schema','啟用按需延遲載入冷門工具 Schema','Deferred Lazy Tool Schema Loading'],
+'enable-desktop-remote-control-federation':['启用桌面端跨设备远程控制联邦','啟用桌面端跨裝置遠端控制聯邦','Desktop Remote Control Federation'],
+'enable-developer-mode':['官方客户端内置开发者调试模式入口','官方用戶端內建開發者除錯模式入口','Host Built-in Developer Mode'],
+'enable-devrules-org-policies':['启用组织级企业开发规范强制下发','啟用組織級企業開發規範強制下發','Organization DevRules Policies'],
+'enable-dictation-rework':['启用重构版连续语音听写输入组件','啟用重構版連續語音聽寫輸入元件','Reworked Voice Dictation UX'],
+'enable-direct-trusted-cli-shim':['启用受信任 CLI 工具直通垫片','啟用受信任 CLI 工具直通墊片','Direct Trusted CLI Shim'],
+'enable-directory-local-discovery':['启用子目录级局部规则和技能自动发现','啟用子目錄級局部規則和技能自動發現','Subdirectory-Scoped Customization Discovery'],
+'enable-enhanced-file-viewer':['启用增强版多格式文件预览器','啟用增強版多格式檔案預覽器','Enhanced Multi-Format File Viewer'],
+'enable-enterprise-remote-ai':['启用企业私有化远程 AI 节点接入','啟用企業私有化遠端 AI 節點接入','Enterprise Remote AI Endpoint'],
+'enable-faithful-content-replay':['启用历史回合原始富文本无损回放','啟用歷史回合原始富文字無損回放','Faithful Turn Content Replay'],
+'enable-faithful-content-replay-dual-write':['启用历史回放新旧存储格式双写过渡','啟用歷史回放新舊儲存格式雙寫過渡','Content Replay Dual-Write Migration'],
+'enable-feeds':['启用工作台首页动态资讯流（Feeds）','啟用工作台首頁動態資訊流（Feeds）','Workbench Home Activity Feeds'],
+'enable-file-explorer-tab':['工作台启用独立文件资源管理器页签','工作台啟用獨立檔案資源管理器分頁','Built-in File Explorer Tab'],
+'enable-fork-artifact-streaming':['分叉会话时流式同步产物文件副本','分叉工作階段時串流同步產物檔案副本','Stream Artifacts on Conversation Fork'],
+'enable-fork-in-new-abfs-workspace':['允许在新 ABFS 云工作区中分叉会话','允許在新 ABFS 雲工作區中分叉工作階段','Fork into New ABFS Workspace'],
+'enable-fork-in-new-citc-workspace':['允许在新 CitC 工作区中分叉会话','允許在新 CitC 工作區中分叉工作階段','Fork into New CitC Workspace'],
+'enable-fork-in-new-rift-workspace':['允许在新 Rift 云端沙箱中分叉会话','允許在新 Rift 雲端沙箱中分叉工作階段','Fork into New Rift Workspace'],
+'enable-ge-baic-quota-visibility':['企业版界面公开显示 BAIC 配额余量','企業版介面公開顯示 BAIC 配額餘量','Enterprise BAIC Quota Visibility'],
+'enable-gemini-next-opt-out-switch':['提供退出下一代实验模型灰度开关','提供退出下一代實驗模型灰度開關','Gemini-Next Model Opt-Out Toggle'],
+'enable-generative-hooks':['启用大模型驱动的生成式生命周期钩子','啟用大模型驅動的生成式生命週期掛鉤','LLM-Driven Generative Hooks'],
+'enable-get-screenshot-data':['允许代理直接读取窗口截图字节数据','允許代理直接讀取視窗截圖位元組資料','Direct Window Screenshot Data Access'],
+'enable-gil-logging':['启用客户端交互层级埋点（GIL Logging）','啟用用戶端互動層級埋點（GIL Logging）','Google Interaction Logging (GIL)'],
+'enable-google-verification-protocol':['启用谷歌官方工程验收校验协议','啟用谷歌官方工程驗收校驗協定','Google Verification Protocol'],
+'enable-guided-model-selection':['启用按任务场景智能推荐模型向导','啟用按任務場景智慧推薦模型精靈','Guided Task-Based Model Selection'],
+'enable-harness-picker':['允许在界面切换底层代理执行框架','允許在介面切換底層代理執行框架','Agent Execution Harness Picker'],
+'enable-hats-survey':['启用客户端内满意度调研问卷弹窗','啟用用戶端內滿意度調研問卷彈窗','In-App HaTS Feedback Surveys'],
+'enable-help-slash-command':['启用 /help 帮助文档斜杠命令','啟用 /help 說明文件斜線命令','/help Slash Command'],
+'enable-i18n':['官方客户端多语言界面国际化（i18n）','官方用戶端多語言介面國際化（i18n）','Official Host UI Internationalization (i18n)'],
+'enable-ide-audio-transcription':['IDE 扩展端启用语音转文字输入','IDE 擴充端啟用語音轉文字輸入','IDE Extension Audio Transcription'],
+'enable-inference-traffic-migration':['启用推理请求迁往新网关集群分流','啟用推理請求遷往新閘道叢集分流','Inference Gateway Traffic Migration'],
+'enable-input-autocomplete':['聊天输入框启用行内智能补全预测','聊天輸入框啟用行內智慧補全預測','Composer Inline Input Autocomplete'],
+'enable-input-draft-persistence':['自动跨重启持久化保存未发送草稿','自動跨重啟持久化儲存未傳送草稿','Persist Unsent Composer Drafts'],
+'enable-jetbox-gcert':['远程沙箱支持 gcert 内部证书透传','遠端沙箱支援 gcert 內部憑證透傳','Jetbox gcert Credential Forwarding'],
+'enable-jetbox-gcert-v2':['远程沙箱启用新版 gcert v2 证书通道','遠端沙箱啟用新版 gcert v2 憑證通道','Jetbox gcert Forwarding v2'],
+'enable-jetski-chat':['启用新版 Jetski 核心对话容器','啟用新版 Jetski 核心對話容器','Jetski Core Chat Container'],
+'enable-jetski-local-live-browser':['启用本地实时画面联动内置浏览器','啟用本機即時畫面聯動內建瀏覽器','Local Live-Synced Browser'],
+'enable-jetski-spaces-sidebar':['侧边栏启用多主题空间（Spaces）切换','側邊欄啟用多主題空間（Spaces）切換','Sidebar Spaces Switcher'],
+'enable-jetski-web-coordinators':['允许连接云端网页版主控协调代理','允許連線雲端網頁版主控協調代理','Cloud Web Coordinator Agents'],
+'enable-jj-vcs-ui':['启用内置 Jujutsu（jj）版本控制图形界面','啟用內建 Jujutsu（jj）版本控制圖形介面','Built-in Jujutsu (jj) VCS UI'],
+'enable-lazy-loaded-projects':['启动时按需懒加载历史项目工作区','啟動時按需懶載入歷史專案工作區','Lazy-Load Historical Projects'],
+'enable-linux-sboxserve':['Linux 启用 sboxserve 原生命令隔离沙箱','Linux 啟用 sboxserve 原生命令隔離沙箱','Linux sboxserve Command Sandbox'],
+'enable-live-browser-aux-pane':['辅助侧栏内嵌实时浏览器联动预览','輔助側欄內嵌即時瀏覽器聯動預覽','Auxiliary Pane Live Browser View'],
+'enable-marketplace-user-count':['插件市场卡片显示安装用户数统计','外掛市集卡片顯示安裝使用者數統計','Show Install Counts in Marketplace'],
+'enable-mcdi-serialization':['启用 MCDI 高速二进制序列化传输','啟用 MCDI 高速二進位序列化傳輸','MCDI Binary Serialization'],
+'enable-mcp-oauth-redirect':['支持 MCP 服务本地回调 OAuth 授权登录','支援 MCP 服務本機回呼 OAuth 授權登入','MCP OAuth Redirect Callback Flow'],
+'enable-mdm-auth-controls-and-allowed-domains':['启用企业 MDM 设备登录域名白名单管控','啟用企業 MDM 裝置登入網域白名單管控','MDM Auth & Allowed Domain Controls'],
+'enable-native-memory':['启用跨会话原生长期记忆库','啟用跨工作階段原生長期記憶庫','Cross-Session Native Long-Term Memory'],
+'enable-native-memory-consolidation':['后台自动归并提炼碎片化长期记忆','背景自動歸併提煉碎片化長期記憶','Background Native Memory Consolidation'],
+'enable-omni-mention-search':['输入框 @ 引用支持跨文件、网页和插件统搜','輸入框 @ 引用支援跨檔案、網頁和外掛統搜','Omni @-Mention Unified Search'],
+'enable-open-with':['产物和代码块支持「用外部程序打开」菜单','產物和程式碼區塊支援「用外部程式開啟」選單','Open With External App Menu'],
+'enable-pages':['启用独立富文档专页编辑模式（Pages）','啟用獨立富文件專頁編輯模式（Pages）','Standalone Rich Pages Workspace'],
+'enable-paste-text-as-snippet':['长文本粘贴进输入框自动折叠为代码片段卡','長文字貼進輸入框自動摺疊為程式碼片段卡','Auto-Collapse Long Paste as Snippet'],
+'enable-per-conversation-telemetry-toggle':['允许按单条会话独立开关隐私遥测采集','允許按單條工作階段獨立開關隱私遙測採集','Per-Conversation Telemetry Privacy Toggle'],
+'enable-permissioned-blaze':['启用受权限管控的 Blaze 构建工具集成','啟用受權限管控的 Blaze 建置工具整合','Permissioned Blaze Build Tool'],
+'enable-permissioned-github':['启用细粒度权限受控的 GitHub 操作技能','啟用細粒度權限受控的 GitHub 操作技能','Permissioned GitHub Integration'],
+'enable-plugin-bundles':['插件市场支持一键安装组合插件套装','外掛市集支援一鍵安裝組合外掛套裝','Curated Plugin Bundles'],
+'enable-plugin-data-ask':['插件首次读取本地工作区数据时弹窗询问','外掛首次讀取本機工作區資料時彈窗詢問','Prompt Before Plugin Data Access'],
+'enable-plugin-home-suggestions':['新建对话首页智能推荐场景匹配插件','新建對話首頁智慧推薦場景匹配外掛','Home Screen Contextual Plugin Suggestions'],
+'enable-plugin-rename-migration':['插件改名后自动无感迁移本地配置数据','外掛改名後自動無感遷移本機設定資料','Automatic Plugin Rename Migration'],
+'enable-plugin-renames':['支持插件市场标识符别名平滑重定向','支援外掛市集識別碼別名平滑重新導向','Plugin ID Rename Aliases'],
+'enable-plugin-themes':['允许第三方插件注册自定义界面主题配色','允許第三方外掛註冊自訂介面主題配色','Custom Themes Provided by Plugins'],
+'enable-plugin-updates-menu':['顶栏或侧栏显示已装插件集中更新菜单','頂欄或側欄顯示已裝外掛集中更新選單','Installed Plugins Update Menu'],
+'enable-primes-tracing':['启用 Primes 客户端渲染帧率和延迟追踪','啟用 Primes 用戶端渲染幀率和延遲追蹤','Primes Client Performance Tracing'],
+'enable-proactive':['启用后台主动守望建议代理（Proactive）','啟用背景主動守望建議代理（Proactive）','Proactive Background Assistant'],
+'enable-profiles':['支持创建多套工作区配置档案（Profiles）切换','支援建立多套工作區設定檔案（Profiles）切換','Switchable Configuration Profiles'],
+'enable-programmatic-tools':['允许代理编写临时脚本批量组合调用工具','允許代理編寫臨時指令碼批次組合呼叫工具','Programmatic Tool Composition'],
+'enable-prompt-cache-keep-alive':['空闲期间自动发送心跳续期 Prompt Cache 缓存','閒置期間自動傳送心跳續期 Prompt Cache 快取','Automatic Prompt Cache Keep-Alive Ping'],
+'enable-queued-messages-redesign':['启用新版运行中待发消息队列编辑交互','啟用新版執行中待發訊息佇列編輯互動','Redesigned Queued Messages Bar'],
+'enable-remote-abfs-workspaces':['远程主机支持直接挂载 ABFS 云工作区','遠端主機支援直接掛載 ABFS 雲工作區','Remote ABFS Workspaces'],
+'enable-remote-agent-quota-requests':['远程代理耗尽配额时支持在线申请提额','遠端代理耗盡配額時支援線上申請提額','Remote Agent Quota Increase Requests'],
+'enable-remote-agent-topics':['远程代理会话支持按话题频道订阅分发','遠端代理工作階段支援按話題頻道訂閱分發','Remote Agent Topic Channels'],
+'enable-remote-agent-uberproxy-sso':['远程代理支持企业 UberProxy 单点登录穿透','遠端代理支援企業 UberProxy 單一登入穿透','Remote Agent UberProxy SSO'],
+'enable-remote-agent-ui-plugins':['远程代理会话支持渲染可视化 UI 插件面板','遠端代理工作階段支援渲染視覺化 UI 外掛面板','UI Plugins in Remote Agent Sessions'],
+'enable-remote-battle-mode':['远程环境支持开启双模型盲测对战','遠端環境支援開啟雙模型盲測對戰','Battle Mode in Remote Sessions'],
+'enable-remote-byoc-credentials':['远程环境支持自带云账号凭证（BYOC）托管','遠端環境支援自帶雲帳號憑證（BYOC）託管','Remote BYOC Custom Credentials'],
+'enable-remote-byoc-raw-secrets':['远程环境允许注入原始密钥环境变量（BYOC）','遠端環境允許注入原始金鑰環境變數（BYOC）','Remote BYOC Raw Secret Injection'],
+'enable-remote-control-cache':['跨设备远程遥控会话启用本地状态增量缓存','跨裝置遠端遙控工作階段啟用本機狀態增量快取','Remote Control State Cache'],
+'enable-remote-control-hub-browser-stream':['跨设备遥控支持实时推流查看本地内置浏览器','跨裝置遙控支援即時推流查看本機內建瀏覽器','Remote Control Live Browser Video Stream'],
+'enable-remote-conversation-navigator':['远程会话支持右侧章节目录快速跳转','遠端工作階段支援右側章節目錄快速跳轉','Remote Conversation Navigator'],
+'enable-remote-conversation-preview':['远程会话支持云端沙箱网页端口实时预览','遠端工作階段支援雲端沙箱網頁連接埠即時預覽','Remote Conversation Web Port Preview'],
+'enable-remote-conversation-side-question':['远程会话支持发起旁路追问（Side Question）','遠端工作階段支援發起旁路追問（Side Question）','Remote Conversation Side-Question'],
+'enable-remote-conversation-vm':['允许在云端专属隔离虚拟机中运行远程会话','允許在雲端專屬隔離虛擬機器中執行遠端工作階段','Cloud VM Hosted Remote Conversations'],
+'enable-remote-coordinators':['允许在云端驻留主控蜂群协调器节点','允許在雲端駐留主控蜂群協調器節點','Cloud-Hosted Swarm Coordinators'],
+'enable-remote-corpagent-permissions':['远程企业代理细粒度系统权限策略','遠端企業代理細粒度系統權限策略','Remote CorpAgent Permission Controls'],
+'enable-remote-credentials-for-local-plugins':['允许本地插件安全借用远程环境已登录凭证','允許本機外掛安全借用遠端環境已登入憑證','Share Remote Credentials with Local Plugins'],
+'enable-remote-featured-plugins':['远程工作区独立展示适配远程的推荐插件','遠端工作區獨立展示適配遠端的推薦外掛','Remote-Compatible Featured Plugins'],
+'enable-remote-human-identity-survey':['远程会话触发真人使用体验验证小问卷','遠端工作階段觸發真人使用體驗驗證小問卷','Remote Human Identity & UX Survey'],
+'enable-remote-jj-commit-graph':['远程工作区展示 Jujutsu（jj）提交拓扑图','遠端工作區展示 Jujutsu（jj）提交拓撲圖','Remote jj Commit Graph View'],
+'enable-remote-local-browser-hands':['允许云端远程代理反向操控本地内置浏览器','允許雲端遠端代理反向操控本機內建瀏覽器','Allow Cloud Agent to Drive Local Browser'],
+'enable-remote-persistent-agents':['支持关机断连后仍在云端持续干活的常驻代理','支援關機斷連後仍在雲端持續幹活的常駐代理','Always-On Persistent Cloud Agents'],
+'enable-remote-personal-agents':['启用个人专属云端常驻代理实例','啟用個人專屬雲端常駐代理執行個體','Personal Cloud Agent Instances'],
+'enable-remote-personal-corp-agent':['启用企业内网个人专属云端代理实例','啟用企業內網個人專屬雲端代理執行個體','Personal Corporate Cloud Agent'],
+'enable-remote-plugin-sidebar-section':['远程连接时侧边栏展示远端插件专区','遠端連線時側邊欄展示遠端外掛專區','Remote Plugins Sidebar Section'],
+'enable-remote-plugin-sync':['自动把本地已装插件和配置同步到远程主机','自動把本機已裝外掛和設定同步到遠端主機','Auto-Sync Local Plugins to Remote Host'],
+'enable-remote-standalone-conversations':['支持无绑定代码仓库的纯云端独立对话','支援無綁定程式碼儲存庫的純雲端獨立對話','Repo-Less Standalone Cloud Conversations'],
+'enable-remote-team-agents':['启用多人共享协作的团队云端代理空间','啟用多人共享協作的團隊雲端代理空間','Shared Team Cloud Agents'],
+'enable-resource-manager':['启用本地 CPU、内存和子进程资源配额管理器','啟用本機 CPU、記憶體和子處理序資源配額管理器','Local Process & Memory Resource Manager'],
+'enable-response-language':['官方偏好设置增加 AI 回复语言固定选项','官方偏好設定增加 AI 回覆語言固定選項','Official AI Response Language Preference'],
+'enable-review':['工作台内置一键 AI 代码变更审阅流程（Review）','工作台內建一鍵 AI 程式碼變更審閱流程（Review）','Built-in AI Code Review Workflow'],
+'enable-rift-workspace-ui':['启用 Rift 云端沙箱工作区管理界面','啟用 Rift 雲端沙箱工作區管理介面','Rift Cloud Sandbox Workspace UI'],
+'enable-rpc-sandbox-proxy':['沙箱内工具通过受控本地代理转发 RPC 请求','沙箱內工具透過受控本機代理轉發 RPC 請求','Sandboxed RPC Forwarding Proxy'],
+'enable-rpc-sandbox-proxy-allow-all':['沙箱 RPC 代理放行全部白名单外方法（调试用）','沙箱 RPC 代理放行全部白名單外方法（除錯用）','Sandbox RPC Proxy Allow-All Mode'],
+'enable-run-command-semantic-rendering':['终端命令卡片按构建、测试、Git 语义结构化渲染','終端機命令卡片按建置、測試、Git 語意結構化渲染','Semantic Rendering for Terminal Command Cards'],
+'enable-run-workflow-call-tool-prompts':['动态工作流脚本允许直接无代理调用底层工具','動態工作流程指令碼允許直接無代理呼叫底層工具','Direct Tool Calls Inside run_workflow Scripts'],
+'enable-run-workflow-sandbox':['动态工作流 Python 编排脚本在隔离沙箱内执行','動態工作流程 Python 編排指令碼在隔離沙箱內執行','Isolated Sandbox for run_workflow Python'],
+'enable-run-workflow-terminal-return':['动态工作流执行结果直接回传至会话终端流','動態工作流程執行結果直接回傳至工作階段終端機流','Stream run_workflow Output to Session'],
+'enable-sandbox-proxy-telemetry':['采集沙箱网络代理拦截和放行统计指标','採集沙箱網路代理攔截和放行統計指標','Sandbox Network Proxy Telemetry'],
+'enable-search-web-media':['网页搜索工具支持同时检索和返回图文媒体结果','網頁搜尋工具支援同時檢索和回傳圖文媒體結果','Rich Media Results in search_web'],
+'enable-send-immediately-by-default':['模型运行中输入新消息默认立即插队发送而非排队','模型執行中輸入新訊息預設立即插隊傳送而非排隊','Send Mid-Turn Messages Immediately by Default'],
+'enable-sidebar-inbox-mode':['左侧边栏切换为待处理消息收件箱模式（Inbox）','左側邊欄切換為待處理訊息收件匣模式（Inbox）','Sidebar Inbox Triage Mode'],
+'enable-sidebar-inbox-mode-default':['新窗口默认以收件箱模式展开左侧会话栏','新視窗預設以收件匣模式展開左側工作階段欄','Default Left Sidebar to Inbox Mode'],
+'enable-sidecars-user-config-migration-ready':['启用插件 Sidecar 用户目录结构新版迁移就绪标记','啟用外掛 Sidecar 使用者目錄結構新版遷移就緒標記','Sidecar User Config Migration Ready'],
+'enable-simplified-skin':['启用去边框极简清爽界面皮肤','啟用去邊框極簡清爽介面皮膚','Simplified Minimalist UI Skin'],
+'enable-skill-icons':['技能卡片和快捷菜单显示专属自定义图标','技能卡片和快捷選單顯示專屬自訂圖示','Custom Icons for Skills'],
+'enable-skill-search-cert-badges':['技能检索结果显示官方安全认证徽章','技能檢索結果顯示官方安全認證徽章','Official Verification Badges in Skill Search'],
+'enable-skill-search-tool':['启用按需搜索外部技能包工具（skill_search）','啟用按需搜尋外部技能包工具（skill_search）','On-Demand Skill Search Tool'],
+'enable-steer-framing':['运行中插话引导采用柔和纠偏提示词包装（Steer）','執行中插話引導採用柔和糾偏提示詞包裝（Steer）','Mid-Turn Steer Prompt Framing'],
+'enable-styles-css-cleanup':['启用工作台冗余全局 CSS 样式表精简清理','啟用工作台冗餘全域 CSS 樣式表精簡清理','Workbench Legacy CSS Cleanup'],
+'enable-subagent-dropdown-models':['允许在界面下拉框为不同子代理单独指定模型','允許在介面下拉框為不同子代理單獨指定模型','Per-Subagent Model Dropdown Override'],
+'enable-swarm-narrator':['蜂群面板启用实时进度解说播报员（Narrator）','蜂群面板啟用即時進度解說播報員（Narrator）','Swarm Live Progress Narrator'],
+'enable-swarm-raw-tab':['蜂群面板显示底层原始通信报文调试页签','蜂群面板顯示底層原始通訊報文除錯分頁','Swarm Raw Message Bus Debug Tab'],
+'enable-terminal-setup-script':['新建终端时自动执行项目自定义环境初始化脚本','新建終端機時自動執行專案自訂環境初始化指令碼','Project Terminal Setup Hook Script'],
+'enable-text-transitions':['流式输出文字启用平滑淡入过渡动画','串流輸出文字啟用平滑淡入過渡動畫','Smooth Streaming Text Fade Transitions'],
+'enable-thumbs-down-reroll':['点踩回复时支持选择原因并一键重写（Reroll）','點踩回覆時支援選擇原因並一鍵重寫（Reroll）','Thumbs-Down Feedback & Instant Reroll'],
+'enable-trajectory-debug-in-battle-mode':['对战模式下允许查看双方隐藏工具调用轨迹','對戰模式下允許查看雙方隱藏工具呼叫軌跡','Trajectory Debug View in Battle Mode'],
+'enable-trusted-clis-in-turbo':['极速自动模式下默认放行已认证的第三方 CLI','極速自動模式下預設放行已認證的第三方 CLI','Auto-Approve Trusted CLIs in Turbo Mode'],
+'enable-trustedcli-config-files':['支持通过配置文件声明受信任外部 CLI 命令白名单','支援透過設定檔宣告受信任外部 CLI 命令白名單','Trusted CLI Allowlist Config Files'],
+'enable-unified-approved-sites':['浏览器子代理和网页读取共享统一已授权域名列表','瀏覽器子代理和網頁讀取共享統一已授權網域清單','Unified Approved Websites List'],
+'enable-unified-search':['顶栏启用跨会话、文件、命令和插件统一搜索框','頂欄啟用跨工作階段、檔案、命令和外掛統一搜尋框','Topbar Unified Omni-Search'],
+'enable-unified-sidebar-browser':['左侧栏和右侧辅助栏共享同一内置浏览器实例','左側欄和右側輔助欄共享同一內建瀏覽器執行個體','Unified Sidebar Built-in Browser'],
+'enable-upload-html-artifact-to-drive':['支持将生成的 HTML 交互产物一键上传至 Google Drive','支援將產生的 HTML 互動產物一鍵上傳至 Google Drive','One-Click Upload HTML Artifacts to Drive'],
+'enable-url-artifacts':['支持将外部在线网页链接挂载为会话结构化产物','支援將外部線上網頁連結掛載為工作階段結構化產物','External URL Artifacts'],
+'enable-user-context-system-prompt':['自动向系统提示词注入用户个人编码习惯画像','自動向系統提示詞注入使用者個人編碼習慣畫像','Inject User Coding Profile into System Prompt'],
+'enable-versioned-plugin-dirs':['本地插件采用带版本号的多版本隔离目录存放','本機外掛採用帶版本號的多版本隔離目錄存放','Versioned Plugin Installation Directories'],
+'enable-voice-model-picker':['语音对话模式允许手动切换底层语音合成模型','語音對話模式允許手動切換底層語音合成模型','Voice Mode Model Picker'],
+'enable-voice-remote':['远程 SSH 会话支持双向实时语音对话','遠端 SSH 工作階段支援雙向即時語音對話','Live Voice Chat in Remote Sessions'],
+'enable-voice-remote-control':['支持通过手机或网页端语音远程遥控本地代理','支援透過手機或網頁端語音遠端遙控本機代理','Mobile/Web Voice Remote Control'],
+'enable-voice-remote-web':['网页端远程控制界面启用实时语音对讲','網頁端遠端控制介面啟用即時語音對講','Web Remote Control Live Voice'],
+'enable-voice-spanner':['语音会话元数据同步至云端 Spanner 跨设备漫游','語音工作階段中繼資料同步至雲端 Spanner 跨裝置漫遊','Cloud Spanner Voice Session Sync'],
+'enable-wait-tool':['启用原生定时非阻塞等待工具（wait）','啟用原生定時非阻塞等待工具（wait）','Native Non-Blocking wait Tool'],
+'enable-wcv-three-layer-stack':['工作台采用新版三层视图容器渲染栈（WCV）','工作台採用新版三層視圖容器渲染堆疊（WCV）','Three-Layer Workbench Container Stack'],
+'enable-work-efficiently-reminder':['长任务中途动态追加高效执行防拖延提醒','長任務中途動態追加高效執行防拖延提醒','Dynamic Work-Efficiently Reminder'],
+'enable-workspace-trust':['打开陌生代码仓库时先确认工作区信任授权','開啟陌生程式碼儲存庫時先確認工作區信任授權','Workspace Trust Verification Prompt'],
+'enable-youtube-tools':['启用 YouTube 视频检索和字幕解析内置工具','啟用 YouTube 影片檢索和字幕解析內建工具','Built-in YouTube Search & Transcript Tools'],
+'enforce-default-permission-preset':['每次新建会话强制重置回默认安全权限档位','每次新建工作階段強制重置回預設安全權限檔位','Enforce Default Permission Preset on New Chat'],
+'enforce-telemetry-disabled':['企业策略强制全局彻底关闭客户端遥测上报','企業策略強制全域徹底關閉用戶端遙測上報','Policy-Enforced Telemetry Kill Switch'],
+'freeze-customization-prompt':['会话中途修改技能或规则时不打断已冻结的前缀缓存','工作階段中途修改技能或規則時不打斷已凍結的前綴快取','Freeze Customization Prefix for Cache Stability'],
+'google-workspace-mentions':['输入框支持直接 @ 引用 Google Docs、表格和云端硬盘','輸入框支援直接 @ 引用 Google Docs、試算表和雲端硬碟','@-Mention Google Docs, Sheets & Drive'],
+'jetski-autonomous-mode':['启用无人值守长时过夜自主执行模式（Autonomous）','啟用無人值守長時過夜自主執行模式（Autonomous）','Unattended Autonomous Execution Mode'],
+'jetski-generative-ui-prompt':['向模型注入主动使用生成式交互小组件的系统指导','向模型注入主動使用生成式互動小元件的系統指導','Generative UI System Prompt Guidance'],
+'jetski-shared-beyond-session-id':['跨子代理共享企业 BeyondCorp 零信任会话标识','跨子代理共享企業 BeyondCorp 零信任工作階段識別','Shared BeyondCorp Session Identity'],
+'jetski-unified-customizations-panel-enabled':['启用新版技能、规则、插件和 MCP 四合一管理中心','啟用新版技能、規則、外掛和 MCP 四合一管理中心','Unified Customizations Hub Panel'],
+'markdown-virtualize-long-documents':['超长 Markdown 回复启用虚拟滚动防卡顿渲染','超長 Markdown 回覆啟用虛擬捲動防卡頓渲染','Virtualized Rendering for Long Markdown'],
+memory_source_attribution:['调用长期记忆时在回复旁标注记忆来源对话链接','呼叫長期記憶時在回覆旁標註記憶來源對話連結','Long-Term Memory Source Citations'],
+'model-selector-mode-presets':['模型选择器顶部提供「极速 / 均衡 / 深度」一键预设','模型選擇器頂部提供「極速 / 均衡 / 深度」一鍵預設','Model Selector Speed/Depth Mode Presets'],
+narrow_mfs_permissions:['收紧内存虚拟文件系统（MFS）最小读写权限边界','收緊記憶體虛擬檔案系統（MFS）最小讀寫權限邊界','Narrow MFS Sandbox Permissions'],
+'native-swarm-channels-local':['原生蜂群启用多频道分组看板本地存储支持','原生蜂群啟用多頻道分組看板本機儲存支援','Native Swarm Local Multi-Channel Board'],
+'native-swarm-channels-spanner':['原生蜂群多频道看板同步至云端 Spanner 协作','原生蜂群多頻道看板同步至雲端 Spanner 協作','Native Swarm Cloud Spanner Channels'],
+'native-swarm-plan-execute-models':['原生蜂群支持主控规划和工蜂执行自动拆分不同模型','原生蜂群支援主控規劃和工蜂執行自動拆分不同模型','Swarm Separate Planner & Worker Models'],
+'native-swarm-spanner-board':['原生蜂群启用云端 Spanner 跨机分布式共享消息板','原生蜂群啟用雲端 Spanner 跨機分散式共享訊息板','Swarm Distributed Cloud Spanner Board'],
+'pin-depot-head':['内部代码库会话锁定提交基线版本（Depot Head）','內部程式碼庫工作階段鎖定提交基線版本（Depot Head）','Pin Monorepo Depot Head Revision'],
+'redact-corpsso-loopback-csrf-token':['日志和抓包中自动脱敏本地回环 CSRF 鉴权令牌','日誌和抓包中自動脫敏本機回環 CSRF 驗證權杖','Redact Loopback CSRF Tokens in Logs'],
+'shadow-call-aicode-fetch-licenses':['后台影子双写验证新版 AI Code 许可证查询接口','背景影子雙寫驗證新版 AI Code 授權查詢介面','Shadow-Call AI Code License Endpoint'],
+'shadow-call-aicode-model-quota':['后台影子双写验证新版 AI Code 模型配额接口','背景影子雙寫驗證新版 AI Code 模型配額介面','Shadow-Call AI Code Model Quota Endpoint'],
+'shadow-call-aicode-models':['后台影子双写验证新版 AI Code 模型目录接口','背景影子雙寫驗證新版 AI Code 模型目錄介面','Shadow-Call AI Code Models Endpoint'],
+'shadow-call-aicode-user-settings':['后台影子双写验证新版 AI Code 用户云同步设置接口','背景影子雙寫驗證新版 AI Code 使用者雲同步設定介面','Shadow-Call AI Code User Settings Endpoint'],
+show_memory_rate_link:['记忆提取提示条显示好坏评价反馈按钮','記憶提取提示列顯示好壞評價回饋按鈕','Show Memory Quality Rating Action'],
+'show-all-models-in-gemini-app':['模型列表展开显示全部可用模型变体不折叠','模型清單展開顯示全部可用模型變體不摺疊','Show Unfiltered Full Model List'],
+'show-trajectory-labeling-ad':['对话底部显示标注轨迹改进模型的邀请提示','對話底部顯示標註軌跡改進模型的邀請提示','Show Trajectory Feedback Labeling Banner'],
+si_dreaming_split_large_memories:['后台睡眠整理（Dreaming）自动拆分超大记忆块','背景睡眠整理（Dreaming）自動拆分超大記憶塊','Background Dreaming Large Memory Splitter'],
+si_otto_structure_hygiene:['自动巡检并清理失效的记忆目录索引结构','自動巡檢並清理失效的記憶目錄索引結構','Memory Directory Structure Hygiene'],
+'sign-out-missing-aicode-scope':['OAuth 凭证缺少核心 AI 权限作用域时自动提示重登','OAuth 憑證缺少核心 AI 權限作用域時自動提示重登','Auto Re-Auth on Missing AI Code OAuth Scope'],
+'split-claude-system-prompt':['拆分 Claude 静态基础提示词和动态上下文以提升缓存率','拆分 Claude 靜態基礎提示詞和動態上下文以提升快取率','Split Static/Dynamic Claude System Prompt'],
+'sso-based-user-identity':['启用基于企业 SSO 单点登录的统一账号身份识别','啟用基於企業 SSO 單一登入的統一帳號身分識別','Enterprise SSO User Identity'],
+'summary-store-reads':['会话列表直接从高速摘要库读取标题和进度状态','工作階段清單直接從高速摘要庫讀取標題和進度狀態','Read Session List from Fast Summary Store'],
+use_hippo_memory:['启用新一代海马体（Hippo）分层长期记忆引擎','啟用新一代海馬體（Hippo）分層長期記憶引擎','Hippo Hierarchical Memory Engine'],
+use_slope_gated_skills:['按任务匹配斜率阈值动态筛选注入的技能说明书','按任務匹配斜率閾值動態篩選注入的技能說明書','Relevance-Gated Dynamic Skill Injection'],
+'use-aicode-fetch-licenses':['切换至新版 AI Code 网关拉取账号许可证状态','切換至新版 AI Code 閘道拉取帳號授權狀態','Use AI Code Gateway for License Fetch'],
+'use-aicode-jetski-endpoint':['切换至新版 AI Code 专属 Jetski 推理接入域名','切換至新版 AI Code 專屬 Jetski 推理接入網域','Use Dedicated AI Code Jetski Endpoint'],
+'use-aicode-preprod-endpoint':['连接内部预发布（Preprod）云端环境用于联调测试','連線內部預發佈（Preprod）雲端環境用於聯調測試','Use Pre-Production Cloud Endpoint'],
+'use-canonical-stub-for-checkin':['客户端心跳签到改用标准精简 gRPC 存根连接','用戶端心跳簽到改用標準精簡 gRPC 存根連線','Use Canonical Stub for Client Check-In'],
+'use-dbtrajectory-v2':['启用第二代高性能本地轨迹数据库存储格式 v2','啟用第二代高效能本機軌跡資料庫儲存格式 v2','DBTrajectory Storage Engine v2'],
+'verbose-errors':['请求报错时直接展开底层完整错误码、堆栈和详情','請求報錯時直接展開底層完整錯誤碼、堆疊和詳情','Show Verbose Error Codes & Diagnostics'],
+'windows-titlebar-redesign':['Windows 客户端启用新版一体化自绘沉浸式顶栏','Windows 用戶端啟用新版一體化自繪沉浸式頂欄','Windows Redesigned Unified Titlebar'],
+});
+
+function getBuiltinHostFlagLabel(flagKey,rawLocale = getEffectiveLocale()){
+const cleanKey = String(flagKey || '').trim();
+if(!cleanKey || !Object.prototype.hasOwnProperty.call(HOST_BUILTIN_FLAG_LABELS,cleanKey)){
+return '';
+}
+const tuple = HOST_BUILTIN_FLAG_LABELS[cleanKey];
+if(!Array.isArray(tuple))return '';
+if(rawLocale === 'zh-TW')return tuple[1]|| tuple[0]|| '';
+if(rawLocale === 'zh-CN')return tuple[0]|| '';
+return tuple[2]|| tuple[0]|| '';
+}
+return { HOST_BUILTIN_FLAG_LABELS, getBuiltinHostFlagLabel };
+})();
+
+// --- src/features/settings/developerCatalog.js ---
+const { formatRelativeRadarAgo, getCuratedExperimentMeta, getHostFlagFriendlyLabel, extractCuratedHostHighlights, buildChronologicalRadarTimeline } = (() => {
+function formatRelativeRadarAgo(targetMs,nowMs = Date.now()){
+const ts = Number(targetMs || 0);
+if(!Number.isFinite(ts)|| ts <= 0)return '';
+const diffSec = Math.max(0,Math.floor((nowMs - ts)/ 1000));
+if(diffSec < 60)return t('settings.dev.tlTimeJustNow');
+const mins = Math.floor(diffSec / 60);
+if(mins < 60)return t('settings.dev.tlTimeMinAgo',{n: mins});
+const hours = Math.floor(mins / 60);
+if(hours < 24)return t('settings.dev.tlTimeHourAgo',{n: hours});
+const days = Math.floor(hours / 24);
+return t('settings.dev.tlTimeDayAgo',{n: days});
+}
+function parseJsonObjectSafe(rawText){
+const text = String(rawText ?? '').trim();
+if(!text.startsWith('{')|| !text.endsWith('}'))return null;
+try{
+const obj = JSON.parse(text);
+return obj && typeof obj === 'object' && !Array.isArray(obj)? obj : null;
+} catch{
+return null;
+}
+}
+function patchCheckpointerJson(seedRaw,patchFields,fallbackLimit = '512000'){
+const base = parseJsonObjectSafe(seedRaw)||{
+strategy: 'CHECKPOINT_STRATEGY_SAME_MODEL',
+max_token_limit: fallbackLimit,
+token_threshold: '50000',
+max_overhead_ratio: '0.15',
+enabled: true,
+max_output_tokens: '32768',
+};
+return JSON.stringify({...base,...patchFields});
+}
+function patchEphemeralJson(seedRaw,enabled){
+const base = parseJsonObjectSafe(seedRaw)||{
+enabled: false,
+disabledHeuristics:['planning_mode','bash_command_reminder','running_tasks_reminder'],
+staticMessages:[],
+useAllowlist: false,
+enabledHeuristics:[],
+};
+return JSON.stringify({...base,enabled: Boolean(enabled)});
+}
+
+function getCuratedExperimentMeta(expKey){
+const key = String(expKey || '').trim();
+if(key === 'CASCADE_USE_EXPERIMENT_CHECKPOINTER'){
+return{
+key,
+order: 1,
+icon: 'layers',
+title: t('settings.dev.expCheckpointerTitle'),
+desc: t('settings.dev.expCheckpointerDesc'),
+valueType: 'json',
+getCurrentBadge(rawVal){
+const obj = parseJsonObjectSafe(rawVal);
+if(!obj)return '';
+if(obj.enabled === false)return t('settings.dev.optCompactOff');
+const lim = Number(obj.max_token_limit || 0);
+return lim > 0 ? `${Math.round(lim / 1000)}K` : '';
+},
+presets:[
+{
+id: '512k',
+label: '512K',
+matches:(raw)=>{
+const o = parseJsonObjectSafe(raw);
+return Boolean(o && o.enabled !== false && String(o.max_token_limit)=== '512000');
+},
+build:(seed)=>({
+valueType: 'json',
+value: patchCheckpointerJson(seed,{enabled: true,max_token_limit: '512000'},'512000'),
+}),
+},
+{
+id: '840k',
+label: '840K',
+matches:(raw)=>{
+const o = parseJsonObjectSafe(raw);
+return Boolean(o && o.enabled !== false && String(o.max_token_limit)=== '840000');
+},
+build:(seed)=>({
+valueType: 'json',
+value: patchCheckpointerJson(seed,{enabled: true,max_token_limit: '840000'},'840000'),
+}),
+},
+{
+id: '960k',
+label: '960K',
+matches:(raw)=>{
+const o = parseJsonObjectSafe(raw);
+return Boolean(o && o.enabled !== false && String(o.max_token_limit)=== '960000');
+},
+build:(seed)=>({
+valueType: 'json',
+value: patchCheckpointerJson(seed,{enabled: true,max_token_limit: '960000'},'960000'),
+}),
+},
+{
+id: 'off',
+label: t('settings.dev.optCompactOff'),
+matches:(raw)=>{
+const o = parseJsonObjectSafe(raw);
+return Boolean(o && o.enabled === false);
+},
+build:(seed)=>({
+valueType: 'json',
+value: patchCheckpointerJson(seed,{enabled: false}),
+}),
+},
+],
+};
+}
+if(key.startsWith('CASCADE_USE_EXPERIMENT_CHECKPOINTER/')){
+return{
+key,
+order: 2,
+icon: 'layers',
+title: t('settings.dev.expClaudeCkptTitle'),
+desc: t('settings.dev.expClaudeCkptDesc'),
+valueType: 'json',
+getCurrentBadge(rawVal){
+const obj = parseJsonObjectSafe(rawVal);
+if(!obj)return '';
+if(obj.enabled === false)return t('settings.dev.optCompactOff');
+const lim = Number(obj.max_token_limit || 0);
+return lim > 0 ? `${Math.round(lim / 1000)}K` : '';
+},
+presets:[
+{
+id: '640k',
+label: '640K',
+matches:(raw)=>{
+const o = parseJsonObjectSafe(raw);
+return Boolean(o && o.enabled !== false && String(o.max_token_limit)=== '640000');
+},
+build:(seed)=>({
+valueType: 'json',
+value: patchCheckpointerJson(seed,{enabled: true,max_token_limit: '640000'},'840000'),
+}),
+},
+{
+id: '840k',
+label: '840K',
+matches:(raw)=>{
+const o = parseJsonObjectSafe(raw);
+return Boolean(o && o.enabled !== false && String(o.max_token_limit)=== '840000');
+},
+build:(seed)=>({
+valueType: 'json',
+value: patchCheckpointerJson(seed,{enabled: true,max_token_limit: '840000'},'840000'),
+}),
+},
+{
+id: '950k',
+label: '950K',
+matches:(raw)=>{
+const o = parseJsonObjectSafe(raw);
+return Boolean(o && o.enabled !== false && String(o.max_token_limit)=== '950000');
+},
+build:(seed)=>({
+valueType: 'json',
+value: patchCheckpointerJson(seed,{enabled: true,max_token_limit: '950000'},'840000'),
+}),
+},
+{
+id: 'off',
+label: t('settings.dev.optCompactOff'),
+matches:(raw)=>{
+const o = parseJsonObjectSafe(raw);
+return Boolean(o && o.enabled === false);
+},
+build:(seed)=>({
+valueType: 'json',
+value: patchCheckpointerJson(seed,{enabled: false},'840000'),
+}),
+},
+],
+};
+}
+if(key === 'disable-command-assessor'){
+return{
+key,
+order: 3,
+icon: 'bolt',
+title: t('settings.dev.expCmdAssessorTitle'),
+desc: t('settings.dev.expCmdAssessorDesc'),
+valueType: 'bool',
+getCurrentBadge:(raw)=>
+raw === 'true' ? t('settings.dev.optSkipOn'): t('settings.dev.optSkipOff'),
+presets:[
+{
+id: 'skip_on',
+label: t('settings.dev.optSkipOn'),
+matches:(raw)=> raw === 'true',
+build:()=>({valueType: 'bool',value: 'true'}),
+},
+{
+id: 'skip_off',
+label: t('settings.dev.optSkipOff'),
+matches:(raw)=> raw === 'false',
+build:()=>({valueType: 'bool',value: 'false'}),
+},
+],
+};
+}
+if(key === 'retry_model_capacity_exhausted'){
+return{
+key,
+order: 4,
+icon: 'refresh',
+title: t('settings.dev.expRetryCapTitle'),
+desc: t('settings.dev.expRetryCapDesc'),
+valueType: 'bool',
+getCurrentBadge:(raw)=>
+raw === 'true' ? t('settings.dev.optEnable'): t('settings.dev.optDisable'),
+presets:[
+{
+id: 'on',
+label: t('settings.dev.optEnable'),
+matches:(raw)=> raw === 'true',
+build:()=>({valueType: 'bool',value: 'true'}),
+},
+{
+id: 'off',
+label: t('settings.dev.optDisable'),
+matches:(raw)=> raw === 'false',
+build:()=>({valueType: 'bool',value: 'false'}),
+},
+],
+};
+}
+if(key === 'cascade-include-ephemeral-message'){
+return{
+key,
+order: 5,
+icon: 'sparkles',
+title: t('settings.dev.expEphemeralTitle'),
+desc: t('settings.dev.expEphemeralDesc'),
+valueType: 'json',
+getCurrentBadge(raw){
+const o = parseJsonObjectSafe(raw);
+if(!o)return '';
+return o.enabled ? t('settings.dev.optVerbose'): t('settings.dev.optQuiet');
+},
+presets:[
+{
+id: 'quiet',
+label: t('settings.dev.optQuiet'),
+matches:(raw)=>{
+const o = parseJsonObjectSafe(raw);
+return Boolean(o && o.enabled === false);
+},
+build:(seed)=>({valueType: 'json',value: patchEphemeralJson(seed,false)}),
+},
+{
+id: 'verbose',
+label: t('settings.dev.optVerbose'),
+matches:(raw)=>{
+const o = parseJsonObjectSafe(raw);
+return Boolean(o && o.enabled === true);
+},
+build:(seed)=>({valueType: 'json',value: patchEphemeralJson(seed,true)}),
+},
+],
+};
+}
+if(key === 'template__system_prompts__guidelines'){
+return{
+key,
+order: 6,
+icon: 'terminal',
+title: t('settings.dev.expGuidelinesTitle'),
+desc: t('settings.dev.expGuidelinesDesc'),
+valueType: 'string',
+getCurrentBadge:(raw)=>
+String(raw ?? '').trim()=== ''
+? t('settings.dev.optUnlockReadLimit')
+: `${String(raw ?? '').length} chars`,
+presets:[
+{
+id: 'clear_template',
+label: t('settings.dev.optUnlockReadLimit'),
+matches:(raw)=> String(raw ?? '')=== '',
+build:()=>({valueType: 'string',value: ''}),
+},
+],
+};
+}
+if(key === 'task-details-suffix'){
+return{
+key,
+order: 7,
+icon: 'clock',
+title: t('settings.dev.expTaskSuffixTitle'),
+desc: t('settings.dev.expTaskSuffixDesc'),
+valueType: 'string',
+getCurrentBadge:(raw)=>
+String(raw ?? '').trim()=== ''
+? t('settings.dev.optClearSuffix')
+: `${String(raw ?? '').length} chars`,
+presets:[
+{
+id: 'clear_suffix',
+label: t('settings.dev.optClearSuffix'),
+matches:(raw)=> String(raw ?? '')=== '',
+build:()=>({valueType: 'string',value: ''}),
+},
+],
+};
+}
+if(key === 'allow-experimental-monitors'){
+return{
+key,
+order: 8,
+icon: 'pulse',
+title: t('settings.dev.expMonitorsTitle'),
+desc: t('settings.dev.expMonitorsDesc'),
+valueType: 'bool',
+getCurrentBadge:(raw)=>
+raw === 'true' ? t('settings.dev.optEnable'): t('settings.dev.optDisable'),
+presets:[
+{
+id: 'on',
+label: t('settings.dev.optEnable'),
+matches:(raw)=> raw === 'true',
+build:()=>({valueType: 'bool',value: 'true'}),
+},
+{
+id: 'off',
+label: t('settings.dev.optDisable'),
+matches:(raw)=> raw === 'false',
+build:()=>({valueType: 'bool',value: 'false'}),
+},
+],
+};
+}
+if(key === 'plan-execute-config'){
+return{
+key,
+order: 9,
+icon: 'sliders',
+title: t('settings.dev.expPlanExecTitle'),
+desc: t('settings.dev.expPlanExecDesc'),
+valueType: 'json',
+getCurrentBadge(raw){
+const o = parseJsonObjectSafe(raw);
+return o?.executionModel ? String(o.executionModel): '';
+},
+presets:[],
+};
+}
+return null;
+}
+const HOST_FLAG_DEFINITIONS = Object.freeze([
+{
+key: 'max-tokens-per-step',
+labelKey: 'settings.dev.flagStepMaxTokens',
+format:(v)=>(Number.isFinite(Number(v))? `${Number(v).toLocaleString()} tok` : v),
+},
+{
+key: 'tool-output-max-bytes',
+labelKey: 'settings.dev.flagToolMaxBytes',
+format:(v)=>(Number.isFinite(Number(v))? formatBundleBytes(Number(v)): v),
+},
+{
+key: 'rules-token-budget',
+labelKey: 'settings.dev.flagRulesBudget',
+format:(v)=>(Number.isFinite(Number(v))? `${Number(v).toLocaleString()} tok` : v),
+},
+{
+key: 'customization-token-budget',
+labelKey: 'settings.dev.flagCustomBudget',
+format:(v)=>(Number.isFinite(Number(v))? `${Number(v).toLocaleString()} tok` : v),
+},
+{
+key: 'checkpoint-variant',
+labelKey: 'settings.dev.flagCkptVariant',
+format:(v)=> v,
+},
+{
+key: 'auto-mode-permission-preset',
+labelKey: 'settings.dev.flagAutoPerm',
+format:(v)=> v,
+},
+{
+key: 'enable-native-swarm',
+labelKey: 'settings.dev.flagNativeSwarm',
+format:(v)=>(v === 'true' ? t('settings.dev.optEnable'): t('settings.dev.optDisable')),
+},
+{
+key: 'enable-browser-subagent-v2',
+labelKey: 'settings.dev.flagBuiltinBrowser',
+format:(v)=>(v === 'true' ? t('settings.dev.optEnable'): t('settings.dev.optDisable')),
+},
+{
+key: 'enable-image-generator-subagent',
+labelKey: 'settings.dev.flagImageSubagent',
+format:(v)=>(v === 'true' ? t('settings.dev.optEnable'): t('settings.dev.optDisable')),
+},
+{
+key: 'invoke-subagent-config',
+labelKey: 'settings.dev.flagSubagentInherit',
+format:(v)=> v,
+},
+{
+key: 'orchestrator-model-roles',
+labelKey: 'settings.dev.flagOrchestrators',
+format:(v)=> v,
+},
+{
+key: 'hats-survey-sample-percent',
+labelKey: 'settings.dev.flagSurveyRate',
+format:(v)=>(Number.isFinite(Number(v))? `${v}%` : v),
+},
+]);
+function getHostFlagFriendlyLabel(flagKey){
+const hit = HOST_FLAG_DEFINITIONS.find((d)=> d.key === flagKey);
+if(hit)return t(hit.labelKey);
+return getBuiltinHostFlagLabel(flagKey);
+}
+function extractCuratedHostHighlights(snapshot){
+const rawMap =
+snapshot?.embeddedFlags && typeof snapshot.embeddedFlags === 'object'
+? snapshot.embeddedFlags
+: null;
+if(!rawMap)return[];
+const fullMap =
+snapshot?.embeddedFlagValues && typeof snapshot.embeddedFlagValues === 'object'
+? snapshot.embeddedFlagValues
+: null;
+const highlights =[];
+for(const def of HOST_FLAG_DEFINITIONS){
+if(!Object.prototype.hasOwnProperty.call(rawMap,def.key))continue;
+const parsed = parseEmbeddedFlagDescriptor(def.key,rawMap[def.key]);
+const fullRaw =
+fullMap && Object.prototype.hasOwnProperty.call(fullMap,def.key)
+? String(fullMap[def.key]?? '')
+: null;
+let displaySeed = parsed.displayValue;
+if(fullRaw !== null && fullRaw !== ''){
+const trimmed = fullRaw.trim();
+if(
+(trimmed.startsWith('{')&& trimmed.endsWith('}'))||
+(trimmed.startsWith('[')&& trimmed.endsWith(']'))
+){
+displaySeed = summarizeExperimentCompactValue('json',trimmed).preview;
+} else{
+displaySeed = fullRaw;
+}
+}
+highlights.push({
+key: def.key,
+label: t(def.labelKey),
+kind: parsed.kind,
+isBoolTrue: parsed.isBoolTrue,
+formattedValue: def.format(displaySeed),
+rawDisplay: fullRaw ?? parsed.displayValue,
+});
+}
+return highlights;
+}
+
+function buildChronologicalRadarTimeline(radarData){
+const events =[];
+if(!radarData || typeof radarData !== 'object')return events;
+const snap = radarData.snapshot || null;
+const explorer = radarData.explorer || null;
+const reports = Array.isArray(radarData.reports)? radarData.reports :[];
+for(const rep of reports){
+const ts = Number(rep?.detectedAtMs || 0);
+if(ts > 0){
+events.push({
+id: rep.id || `diff-${ts}`,
+kind: 'diff',
+timestampMs: ts,
+tone: 'warn',
+report: rep,
+});
+}
+}
+const lastCheckedMs = Number(radarData.lastCheckedAtMs || 0);
+const lastChangeMs = Number(radarData.lastChangeAtMs || 0);
+if(lastCheckedMs > 0 && lastCheckedMs > lastChangeMs){
+events.push({
+id: `check-${lastCheckedMs}`,
+kind: 'check',
+timestampMs: lastCheckedMs,
+tone: 'ok',
+title: t('settings.dev.tlEventCheckTitle'),
+desc: t('settings.dev.tlEventCheckDesc',{
+models: explorer?.models?.length || snap?.modelStats?.total || 0,
+exps: explorer?.totals?.experimentCount || 0,
+flags: snap?.embeddedFlagCount || 0,
+}),
+});
+}
+const badgedModels =(Array.isArray(explorer?.models)? explorer.models :[])
+.filter((m)=> Boolean(m.tagTitle))
+.map((m)=>({
+modelKey: m.modelKey,
+label: m.label || m.modelKey,
+tagTitle: m.tagTitle,
+}));
+const fallbackBadged =
+badgedModels.length > 0
+? badgedModels
+: Array.isArray(snap?.modelStats?.badgedModels)
+? snap.modelStats.badgedModels
+:[];
+const baseMs = Number(radarData.baselineCapturedAtMs || snap?.capturedAtMs || 0);
+if(fallbackBadged.length > 0 && baseMs > 0){
+events.push({
+id: 'active-new-models',
+kind: 'new_models',
+timestampMs: baseMs + 1,
+tone: 'primary',
+title: t('settings.dev.tlEventNewModelsTitle',{count: fallbackBadged.length}),
+models: fallbackBadged,
+});
+}
+if(baseMs > 0){
+events.push({
+id: `baseline-${baseMs}`,
+kind: 'baseline',
+timestampMs: baseMs,
+tone: 'info',
+title: t('settings.dev.tlEventBaselineTitle'),
+desc: t('settings.dev.tlEventBaselineDesc'),
+});
+}
+const desktopLs = snap?.bundles?.['desktop:language_server'];
+const lsMain = snap?.bundles?.['ls:main.js'];
+const desktopMtime = Number(desktopLs?.mtimeMs || 0);
+if(desktopMtime > 0){
+events.push({
+id: `desktop-mtime-${desktopMtime}`,
+kind: 'desktop_mtime',
+timestampMs: desktopMtime,
+tone: 'violet',
+title: t('settings.dev.tlEventDesktopUpdateTitle'),
+desc: t('settings.dev.tlEventDesktopUpdateDesc',{
+size: formatBundleBytes(desktopLs.size || lsMain?.uncompSize || 0),
+hash: String(lsMain?.crc32 || '—').slice(0,8),
+}),
+});
+}
+const ideMain = snap?.bundles?.['ide:jetskiAgent/main.js'];
+const ideMtime = Number(ideMain?.mtimeMs || 0);
+if(ideMtime > 0){
+events.push({
+id: `ide-mtime-${ideMtime}`,
+kind: 'ide_mtime',
+timestampMs: ideMtime,
+tone: 'neutral',
+title: t('settings.dev.tlEventIdeUpdateTitle'),
+desc: t('settings.dev.tlEventIdeUpdateDesc',{
+size: formatBundleBytes(ideMain.size || 0),
+hash: String(ideMain.sha256 || '—').slice(0,8),
+}),
+});
+}
+events.sort((a,b)=> b.timestampMs - a.timestampMs);
+return events;
+}
+return { formatRelativeRadarAgo, getCuratedExperimentMeta, getHostFlagFriendlyLabel, extractCuratedHostHighlights, buildChronologicalRadarTimeline };
+})();
+
+// --- src/components/settings/DeveloperHostInspectorView.js ---
+const { DeveloperHostInspectorView } = (() => {
+const DEV_FLAG_PAGE_STEP = 80;
+function clearChildren(node){
+if(!node)return;
+while(node.firstChild){
+node.removeChild(node.firstChild);
+}
+}
+function resolveFullFlagPresentation(flagKey,rawDigest,rawFullValue,fallbackPreview = '—'){
+const parsed = rawDigest ? parseEmbeddedFlagDescriptor(flagKey,rawDigest): null;
+const hasExplicitFull = typeof rawFullValue === 'string';
+let fullText = hasExplicitFull ? rawFullValue : null;
+if(fullText === null && parsed && !parsed.hash && parsed.displayValue !== '—'){
+fullText = parsed.displayValue === '""' ? '' : parsed.displayValue;
+}
+if(fullText === null){
+const pv = parsed ? parsed.displayValue : fallbackPreview;
+return{
+key: flagKey,
+previewText: pv,
+prettyValue: '',
+copyPayload: fallbackPreview !== '—' ? flagKey : '',
+canCopy: fallbackPreview !== '—',
+isExpandable: false,
+searchText: pv,
+};
+}
+if(fullText === ''){
+return{
+key: flagKey,
+previewText: fallbackPreview,
+prettyValue: '',
+copyPayload: fallbackPreview !== '—' ? flagKey : '',
+canCopy: fallbackPreview !== '—',
+isExpandable: false,
+searchText: '',
+};
+}
+const trimmed = fullText.trim();
+if(
+(trimmed.startsWith('{')&& trimmed.endsWith('}'))||
+(trimmed.startsWith('[')&& trimmed.endsWith(']'))
+){
+try{
+const jsonVal = JSON.parse(trimmed);
+if(jsonVal && typeof jsonVal === 'object'){
+const prettyJson = JSON.stringify(jsonVal,null,2);
+return{
+key: flagKey,
+previewText: summarizeExperimentCompactValue('json',trimmed).preview,
+prettyValue: prettyJson,
+copyPayload: prettyJson,
+canCopy: true,
+isExpandable: true,
+searchText: fullText,
+};
+}
+} catch{
+
+}
+}
+if(fullText.length > 64 || fullText.includes('\n')){
+const oneLine = fullText.replace(/\s+/g,' ').trim();
+return{
+key: flagKey,
+previewText: oneLine.length > 56 ? `${oneLine.slice(0,56)}…` : oneLine,
+prettyValue: fullText,
+copyPayload: fullText,
+canCopy: true,
+isExpandable: true,
+searchText: fullText,
+};
+}
+return{
+key: flagKey,
+previewText: fullText,
+prettyValue: fullText,
+copyPayload: `${flagKey}: ${fullText}`,
+canCopy: true,
+isExpandable: false,
+searchText: fullText,
+};
+}
+const DeveloperHostInspectorView = defineComponent({
+name: 'DeveloperHostInspectorView',
+setup({getProps}){
+let latestRadarData = null;
+let flagSearchQuery = '';
+let visibleFlagLimit = DEV_FLAG_PAGE_STEP;
+let hiddenSearchQuery = '';
+let visibleHiddenLimit = DEV_FLAG_PAGE_STEP;
+const expandedFlagKeys = new Set();
+const expandedHiddenKeys = new Set();
+const expandedPromptModels = new Set();
+
+const proxyTitleEl = h('span',{text: t('settings.dev.proxyTrafficTitle')});
+const clearTrafficBtnTextEl = h('span',{text: t('settings.dev.clearTrafficBtn')});
+const clearTrafficBtn = h(
+'button',
+{
+type: 'button',
+className: 'btn-ghost-sm',
+onClick:()=>{
+getProps().onClearTraffic?.();
+},
+},
+[clearTrafficBtnTextEl]
+);
+const proxyRowsEl = h('div',{className: 'dev-kv-list'});
+const proxyPanelEl = Panel({
+title:[createSvgIcon('pulse',{size: 13}),proxyTitleEl],
+actions: clearTrafficBtn,
+content:[proxyRowsEl],
+}).el;
+
+const coreTitleEl = h('span',{text: t('settings.dev.coreLimitsTitle')});
+const coreRowsEl = h('div',{className: 'dev-kv-list'});
+const corePanelEl = Panel({
+title:[createSvgIcon('sliders',{size: 13}),coreTitleEl],
+content:[coreRowsEl],
+}).el;
+
+const modelsTitleEl = h('span',{text: t('settings.dev.statModels')});
+const modelsCountEl = h('span',{
+className: 'text-muted settings-panel-status text-mono',
+text: '',
+});
+const modelsRowsEl = h('div',{className: 'dev-kv-list'});
+const modelsPanelEl = Panel({
+title:[createSvgIcon('layers',{size: 13}),modelsTitleEl],
+actions: modelsCountEl,
+content:[modelsRowsEl],
+}).el;
+
+const hiddenTitleEl = h('span',{text: t('settings.dev.hiddenFlagsTitle')});
+const hiddenCountEl = h('span',{
+className: 'text-muted settings-panel-status text-mono',
+text: '',
+});
+const hiddenSearchInput = createSearchInput({
+placeholder: t('settings.dev.hiddenFlagSearchPlaceholder'),
+onInput:(val)=>{
+hiddenSearchQuery = String(val || '').trim();
+visibleHiddenLimit = DEV_FLAG_PAGE_STEP;
+renderHiddenFlagsSection();
+getProps().onLayoutChange?.();
+},
+});
+const hiddenRowsEl = h('div',{className: 'dev-kv-list'});
+const hiddenPanelEl = Panel({
+title:[createSvgIcon('sparkles',{size: 13}),hiddenTitleEl],
+actions: hiddenCountEl,
+content:[hiddenSearchInput.el,hiddenRowsEl],
+}).el;
+
+const flagsTitleEl = h('span',{text: t('settings.dev.allFlagsTitle')});
+const flagsCountEl = h('span',{
+className: 'text-muted settings-panel-status text-mono',
+text: '',
+});
+const flagSearchInput = createSearchInput({
+placeholder: t('settings.dev.flagSearchPlaceholder'),
+onInput:(val)=>{
+flagSearchQuery = String(val || '').trim();
+visibleFlagLimit = DEV_FLAG_PAGE_STEP;
+renderFlagsSection();
+getProps().onLayoutChange?.();
+},
+});
+const flagsRowsEl = h('div',{className: 'dev-kv-list'});
+const flagsPanelEl = Panel({
+title:[createSvgIcon('terminal',{size: 13}),flagsTitleEl],
+actions: flagsCountEl,
+content:[flagSearchInput.el,flagsRowsEl],
+}).el;
+const rootEl = h('div',{className: 'settings-tab-stack'},[
+proxyPanelEl,
+corePanelEl,
+modelsPanelEl,
+hiddenPanelEl,
+flagsPanelEl,
+]);
+function renderFlagKeyCell(item){
+if(item.friendly){
+return h('div',{className: 'dev-exp-left'},[
+h('span',{className: 'dev-exp-title',text: item.friendly}),
+h('span',{className: 'dev-exp-subkey text-mono',text: item.key}),
+]);
+}
+return h('span',{className: 'dev-kv-key text-mono',text: item.key});
+}
+function renderFlagItemsIntoHost(
+hostEl,
+filtered,
+limit,
+expandedSet,
+onToggleExpand,
+onLoadMore
+){
+clearChildren(hostEl);
+if(filtered.length === 0){
+hostEl.appendChild(
+h('p',{className: 'settings-hint-text',text: t('settings.dev.bundleMissing')})
+);
+return;
+}
+const slice = filtered.slice(0,limit);
+slice.forEach((item,idx)=>{
+if(item.isExpandable){
+const isExpanded = expandedSet.has(item.key);
+const expandBtn = h(
+'button',
+{
+type: 'button',
+className: 'btn-ghost-sm',
+onClick:(e)=>{
+e.stopPropagation();
+onToggleExpand(item.key);
+},
+},
+[isExpanded ? t('settings.dev.collapseBtn'): t('settings.dev.expandBtn')]
+);
+const copyBtn = h(
+'button',
+{
+type: 'button',
+className: 'btn-ghost-sm',
+onClick:(e)=>{
+e.stopPropagation();
+void copyTextWithFeedback(item.copyPayload);
+},
+},
+[t('settings.dev.copyBtn')]
+);
+const headerRow = h(
+'div',
+{
+className: 'dev-kv-row is-clickable',
+onClick:()=>{
+onToggleExpand(item.key);
+},
+},
+[
+renderFlagKeyCell(item),
+h('div',{className: 'dev-exp-right'},[
+h('span',{
+className: 'dev-exp-preview text-mono',
+text: item.previewText,
+}),
+expandBtn,
+copyBtn,
+]),
+]
+);
+const children =[headerRow];
+if(isExpanded){
+children.push(
+h('pre',{
+className: 'dev-flag-pre text-mono',
+text: item.prettyValue,
+})
+);
+}
+const wrapEl = h('div',{className: 'dev-exp-item'},children);
+patchClasses(wrapEl,{'has-divider': idx > 0});
+hostEl.appendChild(wrapEl);
+return;
+}
+const row = h(
+'div',
+{
+className: item.canCopy ? 'dev-kv-row is-clickable' : 'dev-kv-row',
+...(item.canCopy
+?{
+onClick:()=>{
+void copyTextWithFeedback(item.copyPayload);
+},
+}
+:{}),
+},
+[
+renderFlagKeyCell(item),
+h('span',{
+className: 'dev-kv-value text-mono text-muted',
+text: item.previewText,
+}),
+]
+);
+patchClasses(row,{'has-divider': idx > 0});
+hostEl.appendChild(row);
+});
+const rem = filtered.length - slice.length;
+if(rem > 0){
+hostEl.appendChild(
+h(
+'button',
+{
+type: 'button',
+className: 'btn-ghost-sm dev-more-btn',
+onClick: onLoadMore,
+},
+[t('settings.dev.showMoreFlags',{count: rem})]
+)
+);
+}
+}
+function formatCapturedPromptFullPayload(p){
+const lines =[];
+lines.push(`# Model: ${p.model} (${p.endpoint})`);
+if(p.generationConfig && Object.keys(p.generationConfig).length > 0){
+lines.push(`# GenerationConfig: ${JSON.stringify(p.generationConfig)}`);
+}
+if(Array.isArray(p.toolNames)&& p.toolNames.length > 0){
+lines.push(`# Tools (${p.toolNames.length}): ${p.toolNames.join(', ')}`);
+}
+lines.push('');
+lines.push(p.systemPromptText || '');
+return lines.join('\n');
+}
+function renderProxyTrafficSection(){
+patchText(proxyTitleEl,t('settings.dev.proxyTrafficTitle'));
+patchText(clearTrafficBtnTextEl,t('settings.dev.clearTrafficBtn'));
+clearChildren(proxyRowsEl);
+const traffic = latestRadarData?.proxyTraffic || null;
+const prompts = Array.isArray(traffic?.prompts)? traffic.prompts :[];
+const endpoints = Array.isArray(traffic?.endpoints)? traffic.endpoints :[];
+const cloudExps = Array.isArray(traffic?.cloudExperiments?.flags)
+? traffic.cloudExperiments.flags
+:[];
+const blockedCount = Number(traffic?.blockedTelemetryCount || 0);
+const hasAnyTraffic =
+blockedCount > 0 || prompts.length > 0 || endpoints.length > 0 || cloudExps.length > 0;
+patchAttr(proxyPanelEl,'hidden',!hasAnyTraffic);
+if(!hasAnyTraffic)return;
+let rowIdx = 0;
+if(blockedCount > 0){
+const bRow = h('div',{className: 'dev-kv-row'},[
+h('span',{className: 'dev-kv-label',text: t('settings.dev.blockedTelemetryRow')}),
+h('span',{className: 'dev-kv-value text-mono',text: String(blockedCount)}),
+]);
+patchClasses(bRow,{'has-divider': rowIdx > 0});
+proxyRowsEl.appendChild(bRow);
+rowIdx += 1;
+}
+for(const p of prompts){
+const isExpanded = expandedPromptModels.has(p.model);
+const fullDump = formatCapturedPromptFullPayload(p);
+const metaText = t('settings.dev.promptSummaryMeta',{
+chars: Number(p.systemPromptChars || 0),
+tools: Number(p.toolCount || 0),
+});
+const subKey =[p.endpoint,p.systemPromptHash ? `#${p.systemPromptHash.slice(0,8)}` : '']
+.filter(Boolean)
+.join(' · ');
+const expBtn = h(
+'button',
+{
+type: 'button',
+className: 'btn-ghost-sm',
+onClick:(e)=>{
+e.stopPropagation();
+if(expandedPromptModels.has(p.model))expandedPromptModels.delete(p.model);
+else expandedPromptModels.add(p.model);
+renderProxyTrafficSection();
+getProps().onLayoutChange?.();
+},
+},
+[isExpanded ? t('settings.dev.collapseBtn'): t('settings.dev.expandBtn')]
+);
+const cpBtn = h(
+'button',
+{
+type: 'button',
+className: 'btn-ghost-sm',
+onClick:(e)=>{
+e.stopPropagation();
+void copyTextWithFeedback(fullDump);
+},
+},
+[t('settings.dev.copyBtn')]
+);
+const headRow = h(
+'div',
+{
+className: 'dev-kv-row is-clickable',
+onClick:()=>{
+if(expandedPromptModels.has(p.model))expandedPromptModels.delete(p.model);
+else expandedPromptModels.add(p.model);
+renderProxyTrafficSection();
+getProps().onLayoutChange?.();
+},
+},
+[
+h('div',{className: 'dev-exp-left'},[
+h('span',{className: 'dev-exp-title text-mono',text: p.model}),
+h('span',{className: 'dev-exp-subkey text-mono',text: subKey}),
+]),
+h('div',{className: 'dev-exp-right'},[
+h('span',{className: 'dev-exp-preview text-mono',text: metaText}),
+expBtn,
+cpBtn,
+]),
+]
+);
+const children =[headRow];
+if(isExpanded){
+children.push(
+h('pre',{
+className: 'dev-flag-pre text-mono',
+text: fullDump,
+})
+);
+}
+const wrap = h('div',{className: 'dev-exp-item'},children);
+patchClasses(wrap,{'has-divider': rowIdx > 0});
+proxyRowsEl.appendChild(wrap);
+rowIdx += 1;
+}
+for(const ep of endpoints.slice(0,12)){
+const rightParts =[String(ep.count)];
+if(ep.rewrittenCount > 0)rightParts.push(`rw:${ep.rewrittenCount}`);
+if(ep.blockedCount > 0)rightParts.push(`blk:${ep.blockedCount}`);
+const eRow = h('div',{className: 'dev-kv-row'},[
+h('span',{className: 'dev-kv-key text-mono',text: `v1internal:${ep.name}`}),
+h('span',{
+className: 'dev-kv-value text-mono text-muted',
+text: rightParts.join(' · '),
+}),
+]);
+patchClasses(eRow,{'has-divider': rowIdx > 0});
+proxyRowsEl.appendChild(eRow);
+rowIdx += 1;
+}
+}
+function renderCoreSection(){
+patchText(coreTitleEl,t('settings.dev.coreLimitsTitle'));
+clearChildren(coreRowsEl);
+const highlights = extractCuratedHostHighlights(latestRadarData?.snapshot);
+patchAttr(corePanelEl,'hidden',highlights.length === 0);
+highlights.forEach((item,idx)=>{
+const row = h('div',{className: 'dev-kv-row'},[
+h('span',{className: 'dev-kv-label',text: item.label}),
+h('span',{className: 'dev-kv-value text-mono',text: item.formattedValue}),
+]);
+patchClasses(row,{'has-divider': idx > 0});
+coreRowsEl.appendChild(row);
+});
+}
+function renderModelsSection(){
+patchText(modelsTitleEl,t('settings.dev.statModels'));
+const models = Array.isArray(latestRadarData?.explorer?.models)
+? latestRadarData.explorer.models
+:[];
+patchText(modelsCountEl,models.length ? String(models.length): '');
+clearChildren(modelsRowsEl);
+if(models.length === 0){
+modelsRowsEl.appendChild(
+h('p',{className: 'settings-hint-text',text: t('settings.dev.emptyHistoryShort')})
+);
+return;
+}
+models.forEach((mod,idx)=>{
+const capText = formatCompactTokenCap(mod.maxTokens);
+const outText = formatCompactTokenCap(mod.maxOutputTokens);
+const capSummary = capText ?(outText ? `${capText} / ${outText}` : capText): '';
+const rightMeta =[capSummary,mod.modelEnum || mod.modelKey].filter(Boolean).join(' · ');
+const row = h('div',{className: 'dev-kv-row'},[
+h('div',{className: 'dev-kv-left-inline'},[
+h('span',{className: 'dev-kv-label',text: mod.label || mod.modelKey}),
+...(mod.tagTitle
+?[h('span',{className: 'dev-subtle-tag',text: mod.tagTitle})]
+:[]),
+]),
+h('span',{className: 'dev-kv-value text-mono text-muted',text: rightMeta}),
+]);
+patchClasses(row,{'has-divider': idx > 0});
+modelsRowsEl.appendChild(row);
+});
+}
+function renderHiddenFlagsSection(){
+patchText(hiddenTitleEl,t('settings.dev.hiddenFlagsTitle'));
+hiddenSearchInput.syncLabels({placeholder: t('settings.dev.hiddenFlagSearchPlaceholder')});
+const snap = latestRadarData?.snapshot || null;
+const hiddenKeys = Array.isArray(snap?.hiddenMendelKeys)? snap.hiddenMendelKeys :[];
+patchAttr(hiddenPanelEl,'hidden',hiddenKeys.length === 0);
+patchText(hiddenCountEl,hiddenKeys.length ? String(hiddenKeys.length): '');
+if(hiddenKeys.length === 0){
+clearChildren(hiddenRowsEl);
+return;
+}
+const mendelValues =
+snap?.mendelFlagValues && typeof snap.mendelFlagValues === 'object'
+? snap.mendelFlagValues
+: null;
+const disabledText = t('settings.dev.mendelDisabledState');
+const qLower = hiddenSearchQuery.toLowerCase();
+const filtered =[];
+for(const k of hiddenKeys){
+const rawFull =
+mendelValues && Object.prototype.hasOwnProperty.call(mendelValues,k)
+? mendelValues[k]
+: undefined;
+const pres = resolveFullFlagPresentation(k,'',rawFull,disabledText);
+const friendly = getHostFlagFriendlyLabel(k);
+if(
+qLower &&
+!k.toLowerCase().includes(qLower)&&
+!pres.searchText.toLowerCase().includes(qLower)&&
+!(friendly && friendly.toLowerCase().includes(qLower))
+){
+continue;
+}
+filtered.push({...pres,friendly});
+}
+renderFlagItemsIntoHost(
+hiddenRowsEl,
+filtered,
+visibleHiddenLimit,
+expandedHiddenKeys,
+(flagKey)=>{
+if(expandedHiddenKeys.has(flagKey))expandedHiddenKeys.delete(flagKey);
+else expandedHiddenKeys.add(flagKey);
+renderHiddenFlagsSection();
+getProps().onLayoutChange?.();
+},
+()=>{
+visibleHiddenLimit += DEV_FLAG_PAGE_STEP * 2;
+renderHiddenFlagsSection();
+getProps().onLayoutChange?.();
+}
+);
+}
+function renderFlagsSection(){
+patchText(flagsTitleEl,t('settings.dev.allFlagsTitle'));
+flagSearchInput.syncLabels({placeholder: t('settings.dev.flagSearchPlaceholder')});
+const snap = latestRadarData?.snapshot || null;
+const rawMap =
+snap?.embeddedFlags && typeof snap.embeddedFlags === 'object' ? snap.embeddedFlags : null;
+const fullValuesMap =
+snap?.embeddedFlagValues && typeof snap.embeddedFlagValues === 'object'
+? snap.embeddedFlagValues
+: null;
+const keys = rawMap
+? Object.keys(rawMap).sort()
+: Array.isArray(snap?.embeddedFlagKeys)
+? snap.embeddedFlagKeys
+:[];
+patchText(flagsCountEl,keys.length ? String(keys.length): '');
+const qLower = flagSearchQuery.toLowerCase();
+const filtered =[];
+for(const k of keys){
+const rawFull =
+fullValuesMap && Object.prototype.hasOwnProperty.call(fullValuesMap,k)
+? fullValuesMap[k]
+: undefined;
+const pres = resolveFullFlagPresentation(k,rawMap ? rawMap[k]: '',rawFull);
+const friendly = getHostFlagFriendlyLabel(k);
+if(
+qLower &&
+!k.toLowerCase().includes(qLower)&&
+!pres.searchText.toLowerCase().includes(qLower)&&
+!(friendly && friendly.toLowerCase().includes(qLower))
+){
+continue;
+}
+filtered.push({...pres,friendly});
+}
+renderFlagItemsIntoHost(
+flagsRowsEl,
+filtered,
+visibleFlagLimit,
+expandedFlagKeys,
+(flagKey)=>{
+if(expandedFlagKeys.has(flagKey))expandedFlagKeys.delete(flagKey);
+else expandedFlagKeys.add(flagKey);
+renderFlagsSection();
+getProps().onLayoutChange?.();
+},
+()=>{
+visibleFlagLimit += DEV_FLAG_PAGE_STEP * 2;
+renderFlagsSection();
+getProps().onLayoutChange?.();
+}
+);
+}
+function update(radarData){
+latestRadarData = radarData || null;
+renderProxyTrafficSection();
+renderCoreSection();
+renderModelsSection();
+renderHiddenFlagsSection();
+renderFlagsSection();
+}
+return{
+el: rootEl,
+refs:{update,proxyPanelEl,hiddenPanelEl,flagsPanelEl},
+};
+},
+});
+return { DeveloperHostInspectorView };
+})();
+
+// --- src/views/settings/SettingsDeveloperTab.js ---
+const { SettingsDeveloperTab } = (() => {
+const DEV_VALID_EXP_KEY_RE = /^[a-zA-Z0-9._:/-]{1,160}$/;
+const DEV_THIRD_TABS = Object.freeze([
+{key: 'changes',icon: 'clock',labelKey: 'settings.dev.tabChanges'},
+{key: 'internals',icon: 'terminal',labelKey: 'settings.dev.tabInternals'},
+{key: 'experiments',icon: 'sliders',labelKey: 'settings.dev.tabExperiments'},
+]);
+const DEV_TYPE_OPTIONS = Object.freeze([
+{value: 'json',label: 'JSON'},
+{value: 'string',label: 'String'},
+{value: 'bool',label: 'Boolean'},
+{value: 'int',label: 'Int'},
+{value: 'double',label: 'Double'},
+]);
+function clearChildren(node){
+if(!node)return;
+while(node.firstChild){
+node.removeChild(node.firstChild);
+}
+}
+function parseJsonSafe(rawText){
+const s = String(rawText ?? '').trim();
+if(!s.startsWith('{')|| !s.endsWith('}'))return null;
+try{
+const o = JSON.parse(s);
+return o && typeof o === 'object' && !Array.isArray(o)? o : null;
+} catch{
+return null;
+}
+}
+function formatCleanDiffSide(category,rawVal){
+const s = String(rawVal ?? '');
+if(!s)return '—';
+if(category === 'flag'){
+return parseEmbeddedFlagDescriptor('',s).displayValue;
+}
+if(category === 'mendel'){
+if(s === 'off')return t('settings.dev.mendelDisabledState');
+if(s === 'on')return t('settings.dev.mendelEnabledState');
+if(s.startsWith('off:')){
+return `${t('settings.dev.mendelDisabledState')} · ${s.slice(4,68)}`;
+}
+if(s.startsWith('on:')){
+return `${t('settings.dev.mendelEnabledState')} · ${s.slice(3,68)}`;
+}
+}
+return s.length > 96 ? `${s.slice(0,96)}…` : s;
+}
+const SettingsDeveloperTab = defineComponent({
+name: 'SettingsDeveloperTab',
+setup({getProps,onCleanup}){
+let disposed = false;
+let radarData = null;
+let loading = false;
+let inFlightLoadPromise = null;
+let loadedOnce = false;
+let busyAction = false;
+let activeMode = 'changes';
+let latestSettings = telemetryStore.getState().telemetry?.settings || null;
+let draftExpRiskAccepted = Boolean(latestSettings?.developerExperimentRiskAccepted);
+let acceptingExpRisk = false;
+let selectedModelScope = '*';
+let searchQuery = '';
+let showCustomCreator = false;
+let customKeyDraft = '';
+let customTypeDraft = 'json';
+let customValueDraft = '';
+let customErrorText = '';
+let activeEditorId = '';
+let editorTypeDraft = 'json';
+let editorValueDraft = '';
+let editorErrorText = '';
+let clearAllConfirmArmed = false;
+let clearAllConfirmTimer = null;
+function syncRadarSummaryIntoTelemetryStore(payload){
+if(!payload || typeof payload !== 'object')return;
+const cur = telemetryStore.getState().telemetry;
+if(!cur)return;
+telemetryStore.setState({
+telemetry:{
+...cur,
+developerRadar:{
+...(cur.developerRadar ||{}),
+enabled: Boolean(payload.enabled),
+unreadCount: 0,
+lastCheckedAtMs: Number(payload.lastCheckedAtMs || 0),
+lastChangeAtMs: Number(payload.lastChangeAtMs || 0),
+reportCount: Array.isArray(payload.reports)? payload.reports.length : 0,
+overrideCount: Number(payload.explorer?.overrideCount || 0),
+},
+...(payload.explorer?.cloudCodeProxy
+?{cloudCodeProxy: payload.explorer.cloudCodeProxy}
+:{}),
+...(payload.developerExperimentOverrides && cur.settings
+?{
+settings:{
+...cur.settings,
+developerExperimentOverrides: payload.developerExperimentOverrides,
+},
+}
+:{}),
+},
+});
+}
+
+function isExpTabVisible(){
+return isRiskyFeaturesGateOpen(latestSettings);
+}
+function isExpControlsUnlocked(){
+return Boolean(
+isDeveloperExperimentFeatureActive({
+...(latestSettings ||{}),
+developerExperimentRiskAccepted: draftExpRiskAccepted,
+})
+);
+}
+function getVisibleThirdTabs(){
+return isExpTabVisible()
+? DEV_THIRD_TABS
+: DEV_THIRD_TABS.filter((it)=> it.key !== 'experiments');
+}
+const thirdNavBtnMap = new Map();
+const thirdNavBtns = DEV_THIRD_TABS.map((item)=>{
+const labelEl = h('span',{
+className: 'structure-thirdnav-label',
+text: t(item.labelKey),
+});
+const btn = h(
+'button',
+{
+type: 'button',
+className: `structure-thirdnav-btn${item.key === activeMode ? ' is-active' : ''}`,
+role: 'tab',
+'aria-selected': item.key === activeMode ? 'true' : 'false',
+'data-dev-tab': item.key,
+onClick:()=> setActiveMode(item.key),
+onKeydown:(e)=>{
+if(e.key === 'ArrowRight' || e.key === 'ArrowLeft'){
+e.preventDefault();
+const visibleTabs = getVisibleThirdTabs();
+const curIdx = Math.max(
+0,
+visibleTabs.findIndex((it)=> it.key === item.key)
+);
+const delta = e.key === 'ArrowRight' ? 1 : -1;
+const nextIdx =(curIdx + delta + visibleTabs.length)% visibleTabs.length;
+const nextKey = visibleTabs[nextIdx].key;
+setActiveMode(nextKey);
+thirdNavBtnMap.get(nextKey)?.btn?.focus?.();
+}
+},
+},
+[createSvgIcon(item.icon,{size: 12}),labelEl]
+);
+thirdNavBtnMap.set(item.key,{btn,labelEl,labelKey: item.labelKey});
+return btn;
+});
+const thirdNavGlider = h('span',{className: 'thirdnav-glider','aria-hidden': 'true'});
+const thirdNavBar = h(
+'div',
+{
+className: 'settings-thirdnav-bar dev-thirdnav-bar',
+role: 'tablist',
+'aria-label': t('settings.subTab.developer'),
+},
+[thirdNavGlider,...thirdNavBtns]
+);
+function syncThirdNavLayout(){
+const expAllowed = isExpTabVisible();
+const expEntry = thirdNavBtnMap.get('experiments');
+if(expEntry){
+patchAttr(expEntry.btn,'hidden',!expAllowed);
+}
+const visibleTabs = getVisibleThirdTabs();
+if(!visibleTabs.some((it)=> it.key === activeMode)){
+activeMode = 'changes';
+}
+const activeIdx = Math.max(
+0,
+visibleTabs.findIndex((it)=> it.key === activeMode)
+);
+patchStyleVar(thirdNavBar,'--thirdnav-count',visibleTabs.length);
+patchStyleVar(thirdNavBar,'--active-third-index',activeIdx);
+for(const[key,entry]of thirdNavBtnMap.entries()){
+const active = key === activeMode &&(key !== 'experiments' || expAllowed);
+patchClasses(entry.btn,{'is-active': active});
+patchAttr(entry.btn,'aria-selected',active ? 'true' : 'false');
+}
+}
+function setActiveMode(nextKey){
+const visibleTabs = getVisibleThirdTabs();
+if(!visibleTabs.some((it)=> it.key === nextKey))return;
+activeMode = nextKey;
+syncThirdNavLayout();
+syncPaneVisibility();
+getProps().onLayoutChange?.();
+}
+
+const commonTitleEl = h('span',{text: t('settings.dev.commonPanelTitle')});
+const expStatusTextEl = h('span',{
+className: 'text-muted settings-panel-status',
+text: '',
+});
+const expFeedback = InlineFeedback({
+durationMs: 1800,
+onCleanup,
+onChange:(txt)=>{
+if(txt){
+patchText(expStatusTextEl,txt);
+} else{
+renderProxyStatusText();
+}
+},
+});
+function renderProxyStatusText(){
+const proxy =
+radarData?.explorer?.cloudCodeProxy || telemetryStore.getState().telemetry?.cloudCodeProxy;
+const isActive = Boolean(proxy?.active && proxy?.state === 'active');
+patchText(
+expStatusTextEl,
+isActive ? t('settings.dev.proxyShortActive'): t('settings.dev.proxyShortStandby')
+);
+}
+const scopeLabelEl = h('span',{className: 'form-label',text: t('settings.dev.scopeLabel')});
+const modelSelect = CustomSelect({
+ariaLabel: t('settings.dev.scopeLabel'),
+options:[],
+onUpdateModelValue:(val)=>{
+selectedModelScope = String(val || '*');
+activeEditorId = '';
+editorErrorText = '';
+renderExperimentsPane();
+getProps().onLayoutChange?.();
+},
+});
+const scopeRowEl = SettingRow({
+label: scopeLabelEl,
+control: modelSelect.el,
+inline: true,
+}).el;
+function findTargetExpItem(expKey){
+const models = Array.isArray(radarData?.explorer?.models)? radarData.explorer.models :[];
+if(selectedModelScope && selectedModelScope !== '*'){
+const mod = models.find((m)=> m.modelKey === selectedModelScope);
+const found = mod?.experiments?.find((e)=> e.key === expKey);
+if(found)return found;
+const saved = radarData?.explorer?.savedOverrides?.[selectedModelScope]?.experiments?.[expKey];
+return saved ?{key: expKey,upstreamValue: '',overrideRule: saved} : null;
+}
+const globalRule = radarData?.explorer?.savedOverrides?.['*']?.experiments?.[expKey]|| null;
+for(const m of models){
+const found = m.experiments?.find((e)=> e.key === expKey);
+if(found){
+return{...found,overrideRule: globalRule};
+}
+}
+return globalRule ?{key: expKey,upstreamValue: '',overrideRule: globalRule} : null;
+}
+
+const compactLabelEl = h('span',{
+className: 'settings-action-title',
+text: t('settings.dev.compactLimitLabel'),
+});
+const compactDescEl = h('span',{
+className: 'settings-action-desc',
+text: t('settings.dev.compactLimitDesc'),
+});
+const compactSelect = CustomSelect({
+ariaLabel: t('settings.dev.compactLimitLabel'),
+options:[],
+onUpdateModelValue:(val)=>{
+const scope = selectedModelScope || '*';
+const targetItem = findTargetExpItem('CASCADE_USE_EXPERIMENT_CHECKPOINTER');
+const seedJson =
+parseJsonSafe(targetItem?.overrideRule?.value || targetItem?.upstreamValue)||{
+strategy: 'CHECKPOINT_STRATEGY_SAME_MODEL',
+max_token_limit: '512000',
+token_threshold: '50000',
+max_overhead_ratio: '0.15',
+enabled: true,
+max_output_tokens: '32768',
+};
+if(val === 'default'){
+void runRadarMutation('remove_experiment',{
+modelKey: scope,
+expKey: 'CASCADE_USE_EXPERIMENT_CHECKPOINTER',
+});
+return;
+}
+const nextObj =
+val === 'off'
+?{...seedJson,enabled: false}
+:{...seedJson,enabled: true,max_token_limit: String(val)};
+void runRadarMutation('set_experiment',{
+modelKey: scope,
+expKey: 'CASCADE_USE_EXPERIMENT_CHECKPOINTER',
+mode: 'override',
+valueType: 'json',
+value: JSON.stringify(nextObj),
+});
+},
+});
+const compactRowEl = h('div',{className: 'settings-action-block'},[
+h('div',{className: 'settings-action-info'},[compactLabelEl,compactDescEl]),
+compactSelect.el,
+]);
+function createBoolActionRow({labelKey,descKey,onToggle}){
+const titleEl = h('span',{className: 'settings-action-title',text: t(labelKey)});
+const descEl = h('span',{className: 'settings-action-desc',text: t(descKey)});
+const toggle = ToggleSwitch({
+modelValue: 'off',
+ariaLabelKey: labelKey,
+preset: 'enable',
+onUpdateModelValue:(val)=>{
+onToggle(val === 'on');
+},
+});
+const el = h('div',{className: 'settings-action-block'},[
+h('div',{className: 'settings-action-info'},[titleEl,descEl]),
+toggle.el,
+]);
+return{
+el,
+toggle,
+refreshText:()=>{
+patchText(titleEl,t(labelKey));
+patchText(descEl,t(descKey));
+},
+};
+}
+const skipAssessorRow = createBoolActionRow({
+labelKey: 'settings.dev.skipAssessorLabel',
+descKey: 'settings.dev.skipAssessorDesc',
+onToggle:(on)=>{
+void runRadarMutation('set_experiment',{
+modelKey: selectedModelScope || '*',
+expKey: 'disable-command-assessor',
+mode: 'override',
+valueType: 'bool',
+value: on ? 'true' : 'false',
+});
+},
+});
+const retryCapRow = createBoolActionRow({
+labelKey: 'settings.dev.retryCapLabel',
+descKey: 'settings.dev.retryCapDesc',
+onToggle:(on)=>{
+void runRadarMutation('set_experiment',{
+modelKey: selectedModelScope || '*',
+expKey: 'retry_model_capacity_exhausted',
+mode: 'override',
+valueType: 'bool',
+value: on ? 'true' : 'false',
+});
+},
+});
+const ephemeralRow = createBoolActionRow({
+labelKey: 'settings.dev.ephemeralLabel',
+descKey: 'settings.dev.ephemeralDesc',
+onToggle:(on)=>{
+const cur = findTargetExpItem('cascade-include-ephemeral-message');
+const base = parseJsonSafe(cur?.overrideRule?.value || cur?.upstreamValue)||{
+enabled: false,
+disabledHeuristics:['planning_mode','bash_command_reminder','running_tasks_reminder'],
+staticMessages:[],
+useAllowlist: false,
+enabledHeuristics:[],
+};
+void runRadarMutation('set_experiment',{
+modelKey: selectedModelScope || '*',
+expKey: 'cascade-include-ephemeral-message',
+mode: 'override',
+valueType: 'json',
+value: JSON.stringify({...base,enabled: on}),
+});
+},
+});
+const unlockReadRow = createBoolActionRow({
+labelKey: 'settings.dev.unlockReadLabel',
+descKey: 'settings.dev.unlockReadDesc',
+onToggle:(on)=>{
+const scope = selectedModelScope || '*';
+if(on){
+void runRadarMutation('set_experiment',{
+modelKey: scope,
+expKey: 'template__system_prompts__guidelines',
+mode: 'override',
+valueType: 'string',
+value: '',
+});
+} else{
+void runRadarMutation('remove_experiment',{
+modelKey: scope,
+expKey: 'template__system_prompts__guidelines',
+});
+}
+},
+});
+const clearSuffixRow = createBoolActionRow({
+labelKey: 'settings.dev.clearSuffixLabel',
+descKey: 'settings.dev.clearSuffixDesc',
+onToggle:(on)=>{
+const scope = selectedModelScope || '*';
+if(on){
+void runRadarMutation('set_experiment',{
+modelKey: scope,
+expKey: 'task-details-suffix',
+mode: 'override',
+valueType: 'string',
+value: '',
+});
+} else{
+void runRadarMutation('remove_experiment',{
+modelKey: scope,
+expKey: 'task-details-suffix',
+});
+}
+},
+});
+const proxyObserveRow = createBoolActionRow({
+labelKey: 'settings.dev.proxyObserveLabel',
+descKey: 'settings.dev.proxyObserveDesc',
+onToggle: async(on)=>{
+if(busyAction || disposed)return;
+expFeedback.show(t('settings.saving'),0);
+try{
+await saveSettingsPatch({developerProxyObserveEnabled: on});
+if(!disposed){
+expFeedback.show(t('settings.saved'),1500);
+void loadRadarData({refresh: false,deep: false});
+}
+} catch{
+if(!disposed)expFeedback.show(t('settings.saveFailed'),2500);
+}
+},
+});
+const proxyBlockTelRow = createBoolActionRow({
+labelKey: 'settings.dev.proxyBlockTelLabel',
+descKey: 'settings.dev.proxyBlockTelDesc',
+onToggle: async(on)=>{
+if(busyAction || disposed)return;
+expFeedback.show(t('settings.saving'),0);
+try{
+await saveSettingsPatch({developerProxyBlockTelemetry: on});
+if(!disposed){
+expFeedback.show(t('settings.saved'),1500);
+void loadRadarData({refresh: false,deep: false});
+}
+} catch{
+if(!disposed)expFeedback.show(t('settings.saveFailed'),2500);
+}
+},
+});
+const expMonitorRow = createBoolActionRow({
+labelKey: 'settings.dev.expMonitorLabel',
+descKey: 'settings.dev.expMonitorDesc',
+onToggle:(on)=>{
+void runRadarMutation('set_experiment',{
+modelKey: selectedModelScope || '*',
+expKey: 'allow-experimental-monitors',
+mode: 'override',
+valueType: 'bool',
+value: on ? 'true' : 'false',
+});
+},
+});
+const boolActionRows =[
+skipAssessorRow,
+retryCapRow,
+ephemeralRow,
+unlockReadRow,
+clearSuffixRow,
+proxyObserveRow,
+proxyBlockTelRow,
+expMonitorRow,
+];
+let dynamicRawKeyControls =[];
+function disposeDynamicRawKeyControls(){
+for(const ctrl of dynamicRawKeyControls){
+ctrl?.destroy?.();
+}
+dynamicRawKeyControls =[];
+}
+const commonPanelEl = Panel({
+title:[createSvgIcon('sliders',{size: 13}),commonTitleEl],
+actions: expStatusTextEl,
+content:[
+scopeRowEl,
+proxyObserveRow.el,
+proxyBlockTelRow.el,
+compactRowEl,
+skipAssessorRow.el,
+retryCapRow.el,
+ephemeralRow.el,
+unlockReadRow.el,
+clearSuffixRow.el,
+expMonitorRow.el,
+],
+}).el;
+
+const rawTitleEl = h('span',{text: t('settings.dev.rawPanelTitle')});
+const addCustomBtnTextEl = h('span',{text: t('settings.dev.addBtnShort')});
+const addCustomBtn = h(
+'button',
+{
+type: 'button',
+className: 'btn-ghost-sm',
+onClick:()=>{
+showCustomCreator = !showCustomCreator;
+customErrorText = '';
+renderCustomCreator();
+getProps().onLayoutChange?.();
+},
+},
+[createSvgIcon('plus',{size: 11}),addCustomBtnTextEl]
+);
+const clearAllBtnTextEl = h('span',{text: t('settings.dev.resetAllShort')});
+const clearAllBtn = h(
+'button',
+{
+type: 'button',
+className: 'btn-ghost-sm',
+hidden: true,
+onClick:()=>{
+if(busyAction)return;
+if(!clearAllConfirmArmed){
+clearAllConfirmArmed = true;
+if(clearAllConfirmTimer)clearTimeout(clearAllConfirmTimer);
+clearAllConfirmTimer = setTimeout(()=>{
+clearAllConfirmArmed = false;
+renderExperimentsPane();
+},3500);
+renderExperimentsPane();
+return;
+}
+if(clearAllConfirmTimer)clearTimeout(clearAllConfirmTimer);
+clearAllConfirmArmed = false;
+void runRadarMutation('clear_overrides');
+},
+},
+[clearAllBtnTextEl]
+);
+const customTypeSelect = CustomSelect({
+options: DEV_TYPE_OPTIONS,
+modelValue: customTypeDraft,
+onUpdateModelValue:(val)=>{
+customTypeDraft = String(val || 'string');
+customErrorText = '';
+if(
+customTypeDraft === 'bool' &&
+customValueDraft !== 'true' &&
+customValueDraft !== 'false'
+){
+customValueDraft = 'true';
+}
+renderCustomCreator();
+},
+});
+const searchInput = createSearchInput({
+placeholder: t('settings.dev.searchPlaceholder'),
+onInput:(val)=>{
+searchQuery = String(val || '').trim();
+renderRawKeysList();
+getProps().onLayoutChange?.();
+},
+});
+const customCreatorHostEl = h('div',{className: 'dev-editor-box',hidden: true});
+const ignoreRowsHostEl = h('div',{className: 'dev-kv-list',hidden: true});
+const experimentsListEl = h('div',{className: 'dev-kv-list'});
+const rawPanelEl = Panel({
+title:[createSvgIcon('table',{size: 13}),rawTitleEl],
+actions: h('div',{className: 'dev-header-btns'},[addCustomBtn,clearAllBtn]),
+content:[searchInput.el,customCreatorHostEl,ignoreRowsHostEl,experimentsListEl],
+}).el;
+const expControlsBodyEl = h('div',{className: 'ctx-controls-body is-locked'},[
+commonPanelEl,
+rawPanelEl,
+]);
+const expRiskTitleEl = h('strong',{
+className: 'ctx-risk-title',
+text: t('settings.oth.ctxRiskTitle'),
+});
+const expRiskBodyEl = h('p',{
+className: 'ctx-risk-desc',
+text: t('settings.dev.expRiskBody'),
+});
+const expRiskAcceptBtnTextEl = h('span',{text: t('settings.oth.ctxRiskAcceptBtn')});
+const expRiskAcceptBtn = h(
+'button',
+{
+type: 'button',
+className: 'btn-secondary btn-danger-confirm ctx-risk-accept-btn',
+onClick: async()=>{
+if(acceptingExpRisk || draftExpRiskAccepted || !isExpTabVisible())return;
+acceptingExpRisk = true;
+draftExpRiskAccepted = true;
+latestSettings ={...(latestSettings ||{}),developerExperimentRiskAccepted: true};
+renderExpRiskStage();
+getProps().onLayoutChange?.();
+try{
+await saveSettingsPatch({developerExperimentRiskAccepted: true});
+} catch(err){
+console.error('Developer experiment risk acceptance save failed',err);
+if(!disposed){
+draftExpRiskAccepted = false;
+latestSettings ={
+...(latestSettings ||{}),
+developerExperimentRiskAccepted: false,
+};
+}
+} finally{
+if(!disposed){
+acceptingExpRisk = false;
+renderExpRiskStage();
+getProps().onLayoutChange?.();
+}
+}
+},
+},
+[createSvgIcon('warning',{size: 12}),expRiskAcceptBtnTextEl]
+);
+const expRiskMaskEl = h(
+'div',
+{
+className: 'ctx-risk-mask',
+role: 'region',
+'aria-label': t('settings.oth.ctxRiskTitle'),
+},
+[
+h('div',{className: 'ctx-risk-head'},[
+createSvgIcon('warning',{size: 14,className: 'ctx-risk-icon'}),
+expRiskTitleEl,
+]),
+expRiskBodyEl,
+expRiskAcceptBtn,
+]
+);
+const experimentsPaneEl = h('div',{className: 'ctx-risk-stage'},[
+expControlsBodyEl,
+expRiskMaskEl,
+]);
+function renderExpRiskStage(){
+const unlocked = isExpControlsUnlocked();
+if(!unlocked){
+modelSelect.close?.();
+compactSelect.close?.();
+customTypeSelect.close?.();
+}
+patchClasses(expControlsBodyEl,{'is-locked': !unlocked});
+patchAttr(expControlsBodyEl,'inert',!unlocked);
+patchAttr(expControlsBodyEl,'aria-hidden',unlocked ? null : 'true');
+patchAttr(expRiskMaskEl,'hidden',unlocked);
+patchAttr(expRiskMaskEl,'aria-label',t('settings.oth.ctxRiskTitle'));
+patchText(expRiskTitleEl,t('settings.oth.ctxRiskTitle'));
+patchText(expRiskBodyEl,t('settings.dev.expRiskBody'));
+patchText(expRiskAcceptBtnTextEl,t('settings.oth.ctxRiskAcceptBtn'));
+patchAttr(expRiskAcceptBtn,'disabled',acceptingExpRisk);
+}
+
+const versionTitleEl = h('span',{text: t('settings.dev.versionPanelTitle')});
+const scanBtnTextEl = h('span',{text: t('settings.dev.scanNowBtn')});
+const scanBtn = h(
+'button',
+{
+type: 'button',
+className: 'btn-ghost-sm',
+onClick:()=>{
+void triggerScanNow();
+},
+},
+[createSvgIcon('refresh',{size: 12}),scanBtnTextEl]
+);
+const exportBtnTextEl = h('span',{text: t('settings.dev.exportShort')});
+const exportBtn = h(
+'button',
+{
+type: 'button',
+className: 'btn-ghost-sm',
+onClick:()=>{
+if(!radarData)return;
+const stamp = new Date().toISOString().slice(0,10);
+void exportTextFileWithFeedback(
+`antigravity-hot-update-report-${stamp}.md`,
+buildDeveloperRadarMarkdownReport(radarData),
+'text/markdown;charset=utf-8'
+);
+},
+},
+[createSvgIcon('download',{size: 12}),exportBtnTextEl]
+);
+const resetBaseBtnTextEl = h('span',{text: t('settings.dev.resetBaselineBtn')});
+const resetBaseBtn = h(
+'button',
+{
+type: 'button',
+className: 'btn-ghost-sm',
+onClick:()=>{
+void runRadarMutation('reset_baseline',{deep: true});
+},
+},
+[resetBaseBtnTextEl]
+);
+const versionRowsEl = h('div',{className: 'dev-kv-list'});
+const versionPanelEl = Panel({
+title:[createSvgIcon('layers',{size: 13}),versionTitleEl],
+actions: h('div',{className: 'dev-header-btns'},[scanBtn,exportBtn,resetBaseBtn]),
+content:[versionRowsEl],
+}).el;
+const historyTitleEl = h('span',{text: t('settings.dev.historyPanelTitle')});
+const clearHistoryBtnTextEl = h('span',{text: t('settings.dev.clearReportsBtn')});
+const clearHistoryBtn = h(
+'button',
+{
+type: 'button',
+className: 'btn-ghost-sm',
+hidden: true,
+onClick:()=>{
+void runRadarMutation('clear_reports');
+},
+},
+[clearHistoryBtnTextEl]
+);
+const historyListEl = h('div',{className: 'dev-kv-list'});
+const historyPanelEl = Panel({
+title:[createSvgIcon('clock',{size: 13}),historyTitleEl],
+actions: clearHistoryBtn,
+content:[historyListEl],
+}).el;
+const changesPaneEl = h('div',{className: 'settings-tab-stack'},[
+versionPanelEl,
+historyPanelEl,
+]);
+
+const inspectorView = DeveloperHostInspectorView({
+onClearTraffic:()=>{
+void runRadarMutation('clear_proxy_traffic');
+},
+onLayoutChange:()=>{
+getProps().onLayoutChange?.();
+},
+});
+const rootEl = h('div',{className: 'settings-tab-stack settings-developer-tab'},[
+changesPaneEl,
+inspectorView.el,
+experimentsPaneEl,
+]);
+function syncPaneVisibility(){
+const showExp = activeMode === 'experiments' && isExpTabVisible();
+patchAttr(changesPaneEl,'hidden',activeMode !== 'changes');
+patchAttr(inspectorView.el,'hidden',activeMode !== 'internals');
+patchAttr(experimentsPaneEl,'hidden',!showExp);
+}
+
+function renderCustomCreator(){
+clearChildren(customCreatorHostEl);
+patchAttr(customCreatorHostEl,'hidden',!showCustomCreator);
+if(!showCustomCreator)return;
+const targetScope = selectedModelScope || '*';
+const keyInputEl = h('input',{
+type: 'text',
+className: 'dev-input text-mono',
+placeholder: t('settings.dev.customKeyPlaceholder'),
+value: customKeyDraft,
+onInput:(e)=>{
+customKeyDraft = String(e.target?.value || '');
+if(customErrorText){
+customErrorText = '';
+renderCustomCreator();
+}
+},
+});
+customTypeSelect.setProps({
+options: DEV_TYPE_OPTIONS,
+modelValue: customTypeDraft,
+});
+const valInputEl = h('textarea',{
+className: 'dev-textarea text-mono',
+rows: customTypeDraft === 'json' ? 3 : 2,
+placeholder: t('settings.dev.customValuePlaceholder'),
+value: customValueDraft,
+onInput:(e)=>{
+customValueDraft = String(e.target?.value ?? '');
+},
+});
+const saveBtn = h(
+'button',
+{
+type: 'button',
+className: 'btn-secondary',
+disabled: busyAction,
+onClick:()=>{
+const cleanKey = customKeyDraft.trim();
+if(!DEV_VALID_EXP_KEY_RE.test(cleanKey)){
+customErrorText = t('settings.dev.errInvalidKey');
+renderCustomCreator();
+return;
+}
+if(customTypeDraft === 'json'){
+try{
+JSON.parse(customValueDraft);
+} catch{
+customErrorText = t('settings.dev.errInvalidJson');
+renderCustomCreator();
+return;
+}
+}
+void runRadarMutation(
+'set_experiment',
+{
+modelKey: targetScope,
+expKey: cleanKey,
+mode: 'override',
+valueType: customTypeDraft,
+value:
+customTypeDraft === 'bool'
+? customValueDraft.trim()=== 'true'
+? 'true'
+: 'false'
+: customValueDraft,
+},
+()=>{
+showCustomCreator = false;
+customKeyDraft = '';
+customValueDraft = '';
+customErrorText = '';
+}
+);
+},
+},
+[t('settings.dev.saveOverrideBtn')]
+);
+const cancelBtn = h(
+'button',
+{
+type: 'button',
+className: 'btn-ghost-sm',
+onClick:()=>{
+showCustomCreator = false;
+customErrorText = '';
+renderCustomCreator();
+getProps().onLayoutChange?.();
+},
+},
+[t('settings.dev.cancelBtn')]
+);
+customCreatorHostEl.appendChild(
+h('div',{className: 'dev-editor-row'},[keyInputEl,customTypeSelect.el])
+);
+customCreatorHostEl.appendChild(valInputEl);
+if(customErrorText){
+customCreatorHostEl.appendChild(
+h('p',{className: 'dev-error-text',text: customErrorText})
+);
+}
+customCreatorHostEl.appendChild(
+h('div',{className: 'dev-editor-btns'},[saveBtn,cancelBtn])
+);
+}
+function syncCommonQuickControls(){
+patchText(commonTitleEl,t('settings.dev.commonPanelTitle'));
+patchText(scopeLabelEl,t('settings.dev.scopeLabel'));
+patchText(compactLabelEl,t('settings.dev.compactLimitLabel'));
+patchText(compactDescEl,t('settings.dev.compactLimitDesc'));
+proxyObserveRow.refreshText();
+proxyBlockTelRow.refreshText();
+proxyObserveRow.toggle.setProps({
+modelValue: latestSettings?.developerProxyObserveEnabled === true ? 'on' : 'off',
+disabled: busyAction,
+});
+proxyBlockTelRow.toggle.setProps({
+modelValue: latestSettings?.developerProxyBlockTelemetry === true ? 'on' : 'off',
+disabled: busyAction,
+});
+skipAssessorRow.refreshText();
+retryCapRow.refreshText();
+ephemeralRow.refreshText();
+unlockReadRow.refreshText();
+clearSuffixRow.refreshText();
+expMonitorRow.refreshText();
+renderProxyStatusText();
+const ckItem = findTargetExpItem('CASCADE_USE_EXPERIMENT_CHECKPOINTER');
+const ckRule = ckItem?.overrideRule;
+const ckObj = parseJsonSafe(ckRule?.mode === 'override' ? ckRule.value : '');
+let ckModelValue = 'default';
+if(ckRule?.mode === 'override' && ckObj){
+if(ckObj.enabled === false)ckModelValue = 'off';
+else if(ckObj.max_token_limit)ckModelValue = String(ckObj.max_token_limit);
+}
+const ckOptions =[
+{value: 'default',label: t('settings.dev.compactFollowDefault')},
+{value: '512000',label: '512K'},
+{value: '640000',label: '640K'},
+{value: '840000',label: '840K'},
+{value: '960000',label: '960K'},
+{value: 'off',label: t('settings.dev.optCompactOff')},
+];
+if(ckModelValue !== 'default' && !ckOptions.some((o)=> o.value === ckModelValue)){
+ckOptions.splice(1,0,{
+value: ckModelValue,
+label: `${Math.round(Number(ckModelValue)/ 1000)|| ckModelValue}K`,
+});
+}
+compactSelect.setProps({
+ariaLabel: t('settings.dev.compactLimitLabel'),
+options: ckOptions,
+modelValue: ckModelValue,
+disabled: busyAction,
+});
+const resolveBoolVal =(expKey,fallbackBool)=>{
+const it = findTargetExpItem(expKey);
+const raw = it?.overrideRule?.mode === 'override' ? it.overrideRule.value : it?.upstreamValue;
+if(raw === 'true')return true;
+if(raw === 'false')return false;
+return fallbackBool;
+};
+skipAssessorRow.toggle.setProps({
+modelValue: resolveBoolVal('disable-command-assessor',true)? 'on' : 'off',
+disabled: busyAction,
+});
+retryCapRow.toggle.setProps({
+modelValue: resolveBoolVal('retry_model_capacity_exhausted',true)? 'on' : 'off',
+disabled: busyAction,
+});
+expMonitorRow.toggle.setProps({
+modelValue: resolveBoolVal('allow-experimental-monitors',false)? 'on' : 'off',
+disabled: busyAction,
+});
+const ephItem = findTargetExpItem('cascade-include-ephemeral-message');
+const ephObj = parseJsonSafe(
+ephItem?.overrideRule?.mode === 'override'
+? ephItem.overrideRule.value
+: ephItem?.upstreamValue
+);
+ephemeralRow.toggle.setProps({
+modelValue: ephObj?.enabled === true ? 'on' : 'off',
+disabled: busyAction,
+});
+const guideItem = findTargetExpItem('template__system_prompts__guidelines');
+const guideCleared =
+guideItem?.overrideRule?.mode === 'override' &&
+String(guideItem.overrideRule.value ?? '').trim()=== '';
+unlockReadRow.toggle.setProps({
+modelValue: guideCleared ? 'on' : 'off',
+disabled: busyAction,
+});
+const suffixItem = findTargetExpItem('task-details-suffix');
+const suffixCleared =
+suffixItem?.overrideRule?.mode === 'override' &&
+String(suffixItem.overrideRule.value ?? '').trim()=== '';
+clearSuffixRow.toggle.setProps({
+modelValue: suffixCleared ? 'on' : 'off',
+disabled: busyAction,
+});
+}
+function renderRawKeysList(){
+disposeDynamicRawKeyControls();
+const explorer = radarData?.explorer || null;
+const models = Array.isArray(explorer?.models)? explorer.models :[];
+const qLower = searchQuery.toLowerCase();
+const targetModels =
+selectedModelScope && selectedModelScope !== '*'
+? models.filter((m)=> m.modelKey === selectedModelScope)
+: models;
+
+clearChildren(ignoreRowsHostEl);
+const ignoreItems =[];
+if(selectedModelScope === '*'){
+const seen = new Map();
+const globalUnig = explorer?.savedOverrides?.['*']?.unignore ||[];
+for(const mod of models){
+for(const ig of mod.ignoreExperiments ||[]){
+if(qLower && !ig.key.toLowerCase().includes(qLower))continue;
+if(!seen.has(ig.key)){
+seen.set(ig.key,globalUnig.includes(ig.key)|| globalUnig.includes('*'));
+}
+}
+}
+for(const[flagKey,unig]of seen.entries()){
+ignoreItems.push({modelKey: '*',flagKey,unignored: unig});
+}
+} else if(targetModels[0]){
+for(const ig of targetModels[0].ignoreExperiments ||[]){
+if(qLower && !ig.key.toLowerCase().includes(qLower))continue;
+ignoreItems.push({
+modelKey: targetModels[0].modelKey,
+flagKey: ig.key,
+unignored: ig.unignored,
+});
+}
+}
+patchAttr(ignoreRowsHostEl,'hidden',ignoreItems.length === 0);
+ignoreItems.forEach((ig,idx)=>{
+const sw = ToggleSwitch({
+modelValue: ig.unignored ? 'on' : 'off',
+preset: 'enable',
+disabled: busyAction,
+onUpdateModelValue:(val)=>{
+void runRadarMutation('toggle_unignore',{
+modelKey: ig.modelKey,
+flagKey: ig.flagKey,
+unignore: val === 'on',
+});
+},
+});
+dynamicRawKeyControls.push(sw);
+const row = h('div',{className: 'settings-action-block'},[
+h('div',{className: 'settings-action-info'},[
+h('span',{className: 'settings-action-title text-mono',text: ig.flagKey}),
+h('span',{
+className: 'settings-action-desc',
+text: t('settings.dev.ignoreSectionTitle'),
+}),
+]),
+sw.el,
+]);
+patchClasses(row,{'has-divider': idx > 0});
+ignoreRowsHostEl.appendChild(row);
+});
+
+clearChildren(experimentsListEl);
+const items =[];
+if(selectedModelScope === '*'){
+const globalExps = explorer?.savedOverrides?.['*']?.experiments ||{};
+const seenGlobal = new Map();
+for(const[expKey,rule]of Object.entries(globalExps)){
+seenGlobal.set(expKey,{
+modelKey: '*',
+key: expKey,
+hasUpstream: false,
+upstreamType: rule.valueType || 'string',
+upstreamValue: '',
+overrideScope: '*',
+overrideRule: rule,
+});
+}
+for(const mod of models){
+for(const exp of mod.experiments ||[]){
+if(!seenGlobal.has(exp.key)){
+seenGlobal.set(exp.key,{
+modelKey: '*',
+...exp,
+overrideScope: globalExps[exp.key]? '*' : '',
+overrideRule: globalExps[exp.key]|| null,
+});
+}
+}
+}
+items.push(...seenGlobal.values());
+} else{
+for(const mod of targetModels){
+for(const exp of mod.experiments ||[]){
+items.push({modelKey: mod.modelKey,...exp});
+}
+}
+}
+const filtered = items.filter((item)=>{
+if(!qLower)return true;
+const meta = getCuratedExperimentMeta(item.key);
+return(
+item.key.toLowerCase().includes(qLower)||
+(meta && meta.title.toLowerCase().includes(qLower))||
+String(item.upstreamValue || '').toLowerCase().includes(qLower)||
+String(item.overrideRule?.value || '').toLowerCase().includes(qLower)
+);
+});
+if(filtered.length === 0){
+experimentsListEl.appendChild(
+h('p',{className: 'settings-hint-text',text: t('settings.dev.noExperiments')})
+);
+return;
+}
+filtered.forEach((item,idx)=>{
+const rowId = `${item.modelKey}::${item.key}`;
+const isEditing = activeEditorId === rowId;
+const rule = item.overrideRule;
+const isOverridden = Boolean(rule && rule.mode === 'override');
+const isDeleted = Boolean(rule && rule.mode === 'delete');
+const effectiveType =(isOverridden ? rule.valueType : item.upstreamType)|| 'string';
+const effectiveRaw = isOverridden ? rule.value : item.upstreamValue;
+const compactInfo = summarizeExperimentCompactValue(effectiveType,effectiveRaw);
+const meta = getCuratedExperimentMeta(item.key);
+const rightBtns =[];
+if(rule &&(!item.overrideScope || item.overrideScope === item.modelKey)){
+rightBtns.push(
+h(
+'button',
+{
+type: 'button',
+className: 'btn-ghost-sm',
+disabled: busyAction,
+onClick:()=>{
+void runRadarMutation('remove_experiment',{
+modelKey: item.modelKey,
+expKey: item.key,
+});
+},
+},
+[t('settings.dev.restoreBtn')]
+)
+);
+}
+rightBtns.push(
+h(
+'button',
+{
+type: 'button',
+className: 'btn-ghost-sm',
+disabled: busyAction,
+onClick:()=>{
+if(isEditing){
+activeEditorId = '';
+editorErrorText = '';
+} else{
+activeEditorId = rowId;
+editorTypeDraft = effectiveType;
+editorValueDraft = formatExperimentPrettyValue(editorTypeDraft,effectiveRaw);
+editorErrorText = '';
+}
+renderRawKeysList();
+getProps().onLayoutChange?.();
+},
+},
+[isEditing ? t('settings.dev.cancelBtn'): t('settings.dev.editShort')]
+)
+);
+const rowChildren =[
+h('div',{className: 'dev-kv-row'},[
+h('div',{className: 'dev-exp-left'},[
+h('span',{
+className: 'dev-exp-title',
+text: meta ? meta.title : item.key,
+}),
+...(meta
+?[h('span',{className: 'dev-exp-subkey text-mono',text: item.key})]
+:[]),
+]),
+h('div',{className: 'dev-exp-right'},[
+h('span',{
+className: `dev-exp-preview text-mono${isOverridden ? ' is-modified' : ''}`,
+text: isDeleted ? t('settings.dev.badgeDeleted'): compactInfo.preview,
+}),
+...rightBtns,
+]),
+]),
+];
+if(isEditing){
+const rowTypeSelect = CustomSelect({
+options: DEV_TYPE_OPTIONS,
+modelValue: editorTypeDraft,
+onUpdateModelValue:(val)=>{
+editorTypeDraft = String(val || 'string');
+editorErrorText = '';
+renderRawKeysList();
+},
+});
+dynamicRawKeyControls.push(rowTypeSelect);
+const editorArea = h('textarea',{
+className: 'dev-textarea text-mono',
+rows: editorTypeDraft === 'json' ? 5 : 2,
+value: editorValueDraft,
+onInput:(e)=>{
+editorValueDraft = String(e.target?.value ?? '');
+},
+});
+const saveEditBtn = h(
+'button',
+{
+type: 'button',
+className: 'btn-secondary',
+disabled: busyAction,
+onClick:()=>{
+if(editorTypeDraft === 'json'){
+try{
+JSON.parse(editorValueDraft);
+} catch{
+editorErrorText = t('settings.dev.errInvalidJson');
+renderRawKeysList();
+return;
+}
+}
+void runRadarMutation(
+'set_experiment',
+{
+modelKey: item.modelKey,
+expKey: item.key,
+mode: 'override',
+valueType: editorTypeDraft,
+value:
+editorTypeDraft === 'bool'
+? editorValueDraft.trim()=== 'true'
+? 'true'
+: 'false'
+: editorValueDraft,
+},
+()=>{
+activeEditorId = '';
+editorErrorText = '';
+}
+);
+},
+},
+[t('settings.dev.saveOverrideBtn')]
+);
+const editorBtns =[saveEditBtn];
+if(!isDeleted && item.hasUpstream){
+editorBtns.push(
+h(
+'button',
+{
+type: 'button',
+className: 'btn-ghost-sm',
+disabled: busyAction,
+onClick:()=>{
+void runRadarMutation(
+'set_experiment',
+{modelKey: item.modelKey,expKey: item.key,mode: 'delete'},
+()=>{
+activeEditorId = '';
+}
+);
+},
+},
+[t('settings.dev.deleteKeyBtn')]
+)
+);
+}
+rowChildren.push(
+h('div',{className: 'dev-editor-box'},[
+h('div',{className: 'dev-editor-row'},[rowTypeSelect.el]),
+editorArea,
+...(editorErrorText
+?[h('p',{className: 'dev-error-text',text: editorErrorText})]
+:[]),
+h('div',{className: 'dev-editor-btns'},editorBtns),
+])
+);
+}
+const wrapEl = h('div',{className: 'dev-exp-item'},rowChildren);
+patchClasses(wrapEl,{'has-divider': idx > 0});
+experimentsListEl.appendChild(wrapEl);
+});
+}
+function renderExperimentsPane(){
+patchText(rawTitleEl,t('settings.dev.rawPanelTitle'));
+patchText(addCustomBtnTextEl,t('settings.dev.addBtnShort'));
+searchInput.syncLabels({placeholder: t('settings.dev.searchPlaceholder')});
+const explorer = radarData?.explorer || null;
+const models = Array.isArray(explorer?.models)? explorer.models :[];
+if(
+selectedModelScope !== '*' &&
+models.length > 0 &&
+!models.some((m)=> m.modelKey === selectedModelScope)
+){
+selectedModelScope = '*';
+}
+const selectOptions =[
+{
+value: '*',
+label:
+Number(explorer?.globalRuleCount || 0)> 0
+? `${t('settings.dev.scopeAllShort')} (${explorer.globalRuleCount})`
+: t('settings.dev.scopeAllShort'),
+},
+...models.map((m)=>({
+value: m.modelKey,
+label: m.overrideCount > 0 ? `${m.label} (${m.overrideCount})` : m.label,
+})),
+];
+modelSelect.setProps({
+ariaLabel: t('settings.dev.scopeLabel'),
+options: selectOptions,
+modelValue: selectedModelScope || '*',
+});
+const totalOverrides = Number(explorer?.overrideCount || 0);
+patchAttr(clearAllBtn,'hidden',totalOverrides <= 0);
+patchText(
+clearAllBtnTextEl,
+clearAllConfirmArmed
+? t('settings.dev.clearAllConfirmBtn')
+: t('settings.dev.resetAllShort')
+);
+syncCommonQuickControls();
+renderCustomCreator();
+renderRawKeysList();
+}
+
+function renderChangesPane(){
+patchText(versionTitleEl,t('settings.dev.versionPanelTitle'));
+patchText(scanBtnTextEl,loading ? t('settings.dev.scanning'): t('settings.dev.scanNowBtn'));
+patchText(exportBtnTextEl,t('settings.dev.exportShort'));
+patchText(resetBaseBtnTextEl,t('settings.dev.resetBaselineBtn'));
+patchAttr(scanBtn,'disabled',loading || busyAction);
+patchAttr(exportBtn,'disabled',!radarData);
+patchAttr(resetBaseBtn,'disabled',loading || busyAction);
+const snap = radarData?.snapshot || null;
+const explorer = radarData?.explorer || null;
+const desktopLs = snap?.bundles?.['desktop:language_server'];
+const lsMain = snap?.bundles?.['ls:main.js'];
+const ideMain = snap?.bundles?.['ide:jetskiAgent/main.js'];
+const desktopParts =[];
+if(desktopLs?.mtimeMs)desktopParts.push(formatRadarShortTime(desktopLs.mtimeMs));
+if(lsMain?.uncompSize)desktopParts.push(formatBundleBytes(lsMain.uncompSize));
+if(lsMain?.crc32)desktopParts.push(String(lsMain.crc32).slice(0,8));
+const ideParts =[];
+if(ideMain?.mtimeMs)ideParts.push(formatRadarShortTime(ideMain.mtimeMs));
+if(ideMain?.size)ideParts.push(formatBundleBytes(ideMain.size));
+if(ideMain?.sha256)ideParts.push(String(ideMain.sha256).slice(0,8));
+const badgedModels =(Array.isArray(explorer?.models)? explorer.models :[])
+.filter((m)=> Boolean(m.tagTitle))
+.map((m)=> m.label || m.modelKey);
+const totalFlagCount =
+Number(snap?.mendelStats?.enabled || 0)> Number(snap?.embeddedFlagCount || 0)
+? Number(snap.mendelStats.enabled)
+: Number(snap?.embeddedFlagCount || 0);
+const hiddenFlagCount = Number(snap?.mendelStats?.hidden || 0);
+const silent = snap?.silentDrops || null;
+const pendingUpd = silent?.pendingUpdate || null;
+const pendingParts =[];
+if(pendingUpd?.fileName){
+pendingParts.push(pendingUpd.fileName);
+if(pendingUpd.size)pendingParts.push(formatBundleBytes(pendingUpd.size));
+if(pendingUpd.mtimeMs)pendingParts.push(formatRadarShortTime(pendingUpd.mtimeMs));
+}
+const builtinParts =[];
+if(silent?.builtin &&(silent.builtin.itemCount > 0 || silent.builtin.fileCount > 0)){
+builtinParts.push(
+t('settings.dev.builtinSummaryShort',{
+items: silent.builtin.itemCount || 0,
+files: silent.builtin.fileCount || 0,
+})
+);
+if(silent.builtin.builtinHash){
+builtinParts.push(String(silent.builtin.builtinHash).slice(0,8));
+}
+}
+const rowsData =[
+{
+label: t('settings.dev.rowDesktopKernel'),
+value: desktopParts.length ? desktopParts.join(' · '): t('settings.dev.bundleMissing'),
+},
+...(ideParts.length
+?[{label: t('settings.dev.rowIdeExt'),value: ideParts.join(' · ')}]
+:[]),
+{
+label: t('settings.dev.rowCloudCatalog'),
+value:
+hiddenFlagCount > 0
+? t('settings.dev.catalogSummaryWithHidden',{
+models: explorer?.models?.length || snap?.modelStats?.total || 0,
+exps: explorer?.totals?.experimentCount || 0,
+flags: totalFlagCount,
+hidden: hiddenFlagCount,
+})
+: t('settings.dev.catalogSummaryShort',{
+models: explorer?.models?.length || snap?.modelStats?.total || 0,
+exps: explorer?.totals?.experimentCount || 0,
+flags: totalFlagCount,
+}),
+},
+...(badgedModels.length
+?[{label: t('settings.dev.rowNewModels'),value: badgedModels.join(' · ')}]
+:[]),
+{
+label: t('settings.dev.rowPendingUpdate'),
+value: pendingParts.length ? pendingParts.join(' · '): t('settings.dev.noPendingUpdate'),
+},
+...(builtinParts.length
+?[{label: t('settings.dev.rowBuiltinDrops'),value: builtinParts.join(' · ')}]
+:[]),
+...(silent?.marketplace && silent.marketplace.totalCount > 0
+?[
+{
+label: t('settings.dev.rowMarketplaceCache'),
+value: t('settings.dev.marketplaceSummaryShort',{
+official: silent.marketplace.officialCount || 0,
+partners: silent.marketplace.partnersCount || 0,
+}),
+},
+]
+:[]),
+{
+label: t('settings.dev.rowLastCheck'),
+value:
+Number(radarData?.lastCheckedAtMs || 0)> 0
+? formatRadarTimestamp(radarData.lastCheckedAtMs)
+: t('settings.dev.neverChecked'),
+},
+];
+clearChildren(versionRowsEl);
+rowsData.forEach((r,idx)=>{
+const row = h('div',{className: 'dev-kv-row'},[
+h('span',{className: 'dev-kv-label',text: r.label}),
+h('span',{className: 'dev-kv-value text-mono text-muted',text: r.value}),
+]);
+patchClasses(row,{'has-divider': idx > 0});
+versionRowsEl.appendChild(row);
+});
+
+patchText(historyTitleEl,t('settings.dev.historyPanelTitle'));
+patchText(clearHistoryBtnTextEl,t('settings.dev.clearReportsBtn'));
+const reports = Array.isArray(radarData?.reports)? radarData.reports :[];
+patchAttr(clearHistoryBtn,'hidden',reports.length === 0);
+clearChildren(historyListEl);
+if(reports.length === 0){
+historyListEl.appendChild(
+h('p',{className: 'settings-hint-text',text: t('settings.dev.emptyHistoryShort')})
+);
+return;
+}
+reports.forEach((rep,idx)=>{
+const changeLines =(Array.isArray(rep.changes)? rep.changes :[]).map((ch)=>{
+const catLabel = getRadarCategoryLabel(ch.category);
+const typeLabel = getRadarChangeTypeLabel(ch.changeType);
+const cMeta = getCuratedExperimentMeta(ch.key);
+const fLabel =
+ch.category === 'flag' || ch.category === 'mendel'
+? getHostFlagFriendlyLabel(ch.target || ch.key)
+: '';
+const friendly = cMeta?.title || fLabel || ch.label || ch.target;
+const diffStr =
+ch.changeType === 'added'
+? `+ ${formatCleanDiffSide(ch.category,ch.after)}`
+: ch.changeType === 'removed'
+? `- ${formatCleanDiffSide(ch.category,ch.before)}`
+: `${formatCleanDiffSide(ch.category,ch.before)} → ${formatCleanDiffSide(ch.category,ch.after)}`;
+return h('div',{className: 'dev-history-item-line'},[
+h('div',{className: 'dev-history-item-head'},[
+h('span',{
+className: 'dev-history-cat text-muted',
+text: `[${catLabel}·${typeLabel}]`,
+}),
+h('span',{className: 'dev-history-target',text: friendly}),
+h('span',{className: 'dev-history-key text-mono text-muted',text: ch.key}),
+]),
+h('div',{className: 'dev-history-diff text-mono text-muted',text: diffStr}),
+]);
+});
+const block = h('div',{className: 'dev-history-batch'},[
+h('div',{className: 'dev-kv-row'},[
+h('span',{
+className: 'dev-kv-label text-mono',
+text: formatRadarTimestamp(rep.detectedAtMs),
+}),
+h('span',{
+className: 'text-muted text-mono',
+text: `${rep.totalCount}`,
+}),
+]),
+...changeLines,
+]);
+patchClasses(block,{'has-divider': idx > 0});
+historyListEl.appendChild(block);
+});
+}
+function renderAll(){
+for(const entry of thirdNavBtnMap.values()){
+patchText(entry.labelEl,t(entry.labelKey));
+}
+patchAttr(thirdNavBar,'aria-label',t('settings.subTab.developer'));
+syncThirdNavLayout();
+syncPaneVisibility();
+renderExpRiskStage();
+renderExperimentsPane();
+renderChangesPane();
+inspectorView.refs.update(radarData);
+getProps().onLayoutChange?.();
+}
+function renderSettings(nextSettings){
+if(!nextSettings || typeof nextSettings !== 'object')return;
+latestSettings = nextSettings;
+if(!acceptingExpRisk){
+draftExpRiskAccepted = Boolean(
+isRiskyFeaturesGateOpen(nextSettings)&&
+nextSettings.developerExperimentRiskAccepted === true
+);
+}
+syncThirdNavLayout();
+syncPaneVisibility();
+renderExpRiskStage();
+syncCommonQuickControls();
+renderProxyStatusText();
+}
+function loadRadarData({refresh = false,deep = false} ={}){
+if(disposed)return Promise.resolve();
+if(inFlightLoadPromise && !refresh){
+return inFlightLoadPromise;
+}
+const run =(async()=>{
+if(inFlightLoadPromise && refresh){
+await inFlightLoadPromise.catch(()=>{});
+if(disposed)return;
+}
+const context = captureEndpointContext(()=> !disposed);
+loading = true;
+renderChangesPane();
+try{
+const res = await requestDeveloperRadarStatus({refresh,deep},context);
+if(!context.isValid())return;
+radarData = res;
+loadedOnce = true;
+syncRadarSummaryIntoTelemetryStore(res);
+if(Number(res?.unreadCount || 0)> 0){
+void postDeveloperRadarAction('mark_read',{},context).catch(()=>{});
+}
+} catch(err){
+if(err?.name !== 'AbortError'){
+console.error('Failed loading developer radar status',err);
+}
+} finally{
+if(!disposed){
+loading = false;
+renderAll();
+}
+}
+})();
+const tracked = run.finally(()=>{
+if(inFlightLoadPromise === tracked){
+inFlightLoadPromise = null;
+}
+});
+inFlightLoadPromise = tracked;
+return tracked;
+}
+async function triggerScanNow(){
+if(loading || busyAction || disposed)return;
+const context = captureEndpointContext(()=> !disposed);
+loading = true;
+renderChangesPane();
+try{
+const res = await postDeveloperRadarAction('scan',{deep: true},context);
+if(!context.isValid())return;
+radarData = res;
+loadedOnce = true;
+syncRadarSummaryIntoTelemetryStore(res);
+} catch(err){
+if(err?.name !== 'AbortError'){
+console.error('Developer scan failed',err);
+}
+} finally{
+if(!disposed){
+loading = false;
+renderAll();
+}
+}
+}
+async function runRadarMutation(action,payload ={},onSuccess = null){
+if(busyAction || disposed)return;
+const context = captureEndpointContext(()=> !disposed);
+busyAction = true;
+expFeedback.show(t('settings.saving'),0);
+renderAll();
+try{
+const res = await postDeveloperRadarAction(action,payload,context);
+if(!context.isValid())return;
+radarData = res;
+syncRadarSummaryIntoTelemetryStore(res);
+expFeedback.show(t('settings.saved'),1500);
+onSuccess?.(res);
+void fetchTelemetry({force: true}).catch(()=>{});
+} catch(err){
+if(err?.name !== 'AbortError'){
+expFeedback.show(t('settings.saveFailed'),2500);
+}
+} finally{
+if(!disposed){
+busyAction = false;
+renderAll();
+}
+}
+}
+function ensureLoaded(){
+if(!loadedOnce){
+return loadRadarData({refresh: false,deep: false});
+}
+renderProxyStatusText();
+return Promise.resolve();
+}
+function markStale(){
+loadedOnce = false;
+}
+function refreshLabels(){
+renderAll();
+}
+renderAll();
+onCleanup(()=>{
+disposed = true;
+if(clearAllConfirmTimer)clearTimeout(clearAllConfirmTimer);
+disposeDynamicRawKeyControls();
+for(const row of boolActionRows){
+row?.toggle?.destroy?.();
+}
+inspectorView.destroy();
+modelSelect.destroy();
+compactSelect.destroy();
+customTypeSelect.destroy();
+});
+return{
+el: rootEl,
+refs:{
+thirdNavBar,
+setActiveMode,
+scanBtn,
+exportBtn,
+resetBaseBtn,
+clearHistoryBtn,
+modelSelect,
+compactSelect,
+searchInput,
+addCustomBtn,
+clearAllBtn,
+expRiskMaskEl,
+expRiskAcceptBtn,
+expControlsBodyEl,
+renderSettings,
+ensureLoaded,
+loadRadarData,
+triggerScanNow,
+markStale,
+refreshLabels,
+},
+};
+},
+});
+return { SettingsDeveloperTab };
+})();
+
 // --- src/views/settings/SettingsOtherTab.js ---
 const { SettingsOtherTab } = (() => {
 const normalizeClientAutoConfigureLaunch = normalizeAutoConfigureLaunch;
@@ -70444,6 +76218,7 @@ const prevSettings = latestSettings;
 savingDeveloperGate = true;
 draftDeveloperModeEnabled = nextDev;
 if(!nextDev){
+lockDeepDeveloperMode({fallbackSubTab: 'other'});
 draftRiskyFeaturesEnabled = false;
 draftContextRiskAccepted = false;
 draftContextSwarmEnabled = false;
@@ -70455,6 +76230,7 @@ accountSwitchRiskAccepted: false,
 accountAutoSwitchThreshold: 0,
 contextWindowRiskAccepted: false,
 contextWindowSwarmEnabled: false,
+developerExperimentRiskAccepted: false,
 };
 } else{
 latestSettings ={...(latestSettings ||{}),developerModeEnabled: true};
@@ -70507,6 +76283,7 @@ accountSwitchRiskAccepted: false,
 accountAutoSwitchThreshold: 0,
 contextWindowRiskAccepted: false,
 contextWindowSwarmEnabled: false,
+developerExperimentRiskAccepted: false,
 };
 } else{
 latestSettings ={...(latestSettings ||{}),riskyFeaturesEnabled: true};
@@ -75425,26 +81202,39 @@ const SHOW_ACCOUNT_TAB = true;
 function isAccountTabVisible(settings){
 return Boolean(SHOW_ACCOUNT_TAB && isRiskyFeaturesGateOpen(settings));
 }
-function getSettingsSubTabOptions(showAccount){
+function isDeveloperTabVisible(settings,uiState = uiStore.getState()){
+return Boolean(
+settings &&
+settings.developerModeEnabled === true &&
+uiState?.deepDeveloperUnlocked === true
+);
+}
+function getSettingsSubTabOptions(showAccount,showDeveloper){
 return[
 {value: 'general',label: t('settings.subTab.general')},
 {value: 'structure',label: t('settings.subTab.structure')},
 {value: 'sessions',label: t('settings.subTab.sessions')},
 ...(showAccount ?[{value: 'account',label: t('settings.subTab.account')}]:[]),
+...(showDeveloper ?[{value: 'developer',label: t('settings.subTab.developer')}]:[]),
 {value: 'other',label: t('settings.subTab.other')},
 ];
 }
 const SettingsView = defineComponent({
 name: 'SettingsView',
 setup({onCleanup}){
-let accountTabVisible = isAccountTabVisible(telemetryStore.getState().telemetry?.settings);
+const initTelemetry = telemetryStore.getState().telemetry;
+let accountTabVisible = isAccountTabVisible(initTelemetry?.settings);
+let developerTabVisible = isDeveloperTabVisible(initTelemetry?.settings);
 const rawInitialSubTab = uiStore.getState().settingsSubTab || 'general';
 const initialSubTab =
-rawInitialSubTab === 'account' && !accountTabVisible ? 'general' : rawInitialSubTab;
+(rawInitialSubTab === 'account' && !accountTabVisible)||
+(rawInitialSubTab === 'developer' && !developerTabVisible)
+? 'general'
+: rawInitialSubTab;
 const subNavSwitch = SegmentedControl({
 ariaLabel: t('settings.subTab.aria'),
 modelValue: initialSubTab,
-options: getSettingsSubTabOptions(accountTabVisible),
+options: getSettingsSubTabOptions(accountTabVisible,developerTabVisible),
 onUpdateModelValue:(nextSubTab)=>{
 uiStore.setState({settingsSubTab: nextSubTab},{sync: true});
 },
@@ -75460,6 +81250,10 @@ const generalTab = SettingsGeneralTab({onLayoutChange: refreshScroll});
 const structureTab = SettingsStructureTab({onLayoutChange: refreshScroll});
 const sessionsTab = SettingsSessionsTab({onLayoutChange: refreshScroll});
 const accountTab = SettingsAccountTab({onLayoutChange: refreshScroll});
+const developerTab = SettingsDeveloperTab({onLayoutChange: refreshScroll});
+if(initTelemetry?.settings){
+developerTab.refs.renderSettings(initTelemetry.settings);
+}
 const otherTab = SettingsOtherTab({onLayoutChange: refreshScroll});
 let showingGeneral = false;
 let showingAccount = false;
@@ -75469,7 +81263,8 @@ const target =
 subTab === 'structure' ||
 subTab === 'sessions' ||
 subTab === 'other' ||
-(accountTab && accountTabVisible && subTab === 'account')
+(accountTab && accountTabVisible && subTab === 'account')||
+(developerTab && developerTabVisible && subTab === 'developer')
 ? subTab
 : 'general';
 const nextShowingGeneral = target === 'general' && activeView === 'settings';
@@ -75485,6 +81280,14 @@ patchClasses(viewScrollbar?.el,{'is-full-height-tab': target === 'sessions'});
 patchAttr(otherTab.el,'hidden',target !== 'other');
 if(target === 'sessions' && activeView === 'settings'){
 void sessionsTab.refs.ensureLoaded();
+}
+if(developerTab){
+const showDev = Boolean(developerTabVisible && target === 'developer');
+patchAttr(developerTab.el,'hidden',!showDev);
+patchAttr(developerTab.refs.thirdNavBar,'hidden',!showDev);
+if(showDev && activeView === 'settings'){
+void developerTab.refs.ensureLoaded();
+}
 }
 if(accountTab){
 patchAttr(accountTab.el,'hidden',!accountTabVisible || target !== 'account');
@@ -75508,20 +81311,28 @@ const normalizedTarget =
 nextSubTab === 'structure' ||
 nextSubTab === 'sessions' ||
 nextSubTab === 'other' ||
-(accountTabVisible && nextSubTab === 'account')
+(accountTabVisible && nextSubTab === 'account')||
+(developerTabVisible && nextSubTab === 'developer')
 ? nextSubTab
 : 'general';
 subNavSwitch.setProps({
 ariaLabel: t('settings.subTab.aria'),
 modelValue: normalizedTarget,
-options: getSettingsSubTabOptions(accountTabVisible),
+options: getSettingsSubTabOptions(accountTabVisible,developerTabVisible),
 });
 return;
 }
+if(settings.developerModeEnabled !== true && uiStore.getState().deepDeveloperUnlocked){
+lockDeepDeveloperMode({fallbackSubTab: 'other'});
+}
 const nextVisible = isAccountTabVisible(settings);
-const changed = nextVisible !== accountTabVisible;
+const nextDevVisible = isDeveloperTabVisible(settings);
+const changed =
+nextVisible !== accountTabVisible ||
+nextDevVisible !== developerTabVisible;
 if(!changed && !forceNavRefresh)return;
 accountTabVisible = nextVisible;
+developerTabVisible = nextDevVisible;
 const ui = uiStore.getState();
 const activeView = getVisibleMonitorView(ui);
 let nextSubTab = ui.settingsSubTab || 'general';
@@ -75533,28 +81344,31 @@ nextSubTab = 'general';
 uiStore.setState({settingsSubTab: 'general'},{sync: true});
 }
 }
+if(!developerTabVisible && nextSubTab === 'developer'){
+nextSubTab = 'other';
+uiStore.setState({settingsSubTab: 'other'},{sync: true});
+}
 const normalizedTarget =
 nextSubTab === 'structure' ||
 nextSubTab === 'sessions' ||
 nextSubTab === 'other' ||
-(accountTabVisible && nextSubTab === 'account')
+(accountTabVisible && nextSubTab === 'account')||
+(developerTabVisible && nextSubTab === 'developer')
 ? nextSubTab
 : 'general';
 subNavSwitch.setProps({
 ariaLabel: t('settings.subTab.aria'),
 modelValue: normalizedTarget,
-options: getSettingsSubTabOptions(accountTabVisible),
+options: getSettingsSubTabOptions(accountTabVisible,developerTabVisible),
 });
-if(changed){
 applyActiveSubTab(normalizedTarget,activeView);
-}
 }
 const contentContainer = h(
 'div',
 {},
 accountTab
-?[generalTab.el,structureTab.el,sessionsTab.el,accountTab.el,otherTab.el]
-:[generalTab.el,structureTab.el,sessionsTab.el,otherTab.el]
+?[generalTab.el,structureTab.el,sessionsTab.el,accountTab.el,developerTab.el,otherTab.el]
+:[generalTab.el,structureTab.el,sessionsTab.el,developerTab.el,otherTab.el]
 );
 viewScrollbar = CustomScrollbar({
 contentEl: contentContainer,
@@ -75565,6 +81379,7 @@ const rootEl = h('div',{className: 'settings-view-root'},[
 subNavBar,
 structureTab.refs.thirdNavBar,
 sessionsTab.refs.thirdNavBar,
+developerTab.refs.thirdNavBar,
 viewScrollbar.el,
 ]);
 let lastEndpointEpoch = telemetryStore.getState().endpointEpoch;
@@ -75579,10 +81394,14 @@ lastEndpointEpoch = endpointEpoch;
 lastEndpointId = endpointId;
 sessionsTab.refs.markStale?.();
 accountTab.refs.markStale();
+developerTab.refs.markStale();
 preloadedAccountOnce = false;
 }
 if(endpointId)lastEndpointId = endpointId;
 const settings = telemetry?.settings;
+if(settings){
+developerTab.refs.renderSettings(settings);
+}
 syncAccountTabVisibility(settings);
 if(getVisibleMonitorView(ui)!== 'settings')return;
 const settingsSubTab = uiStore.getState().settingsSubTab;
@@ -75601,6 +81420,10 @@ telemetry?.quotas
 }
 } else if(settingsSubTab === 'sessions'){
 void sessionsTab.refs.ensureLoaded();
+} else if(settingsSubTab === 'developer'){
+if(developerTabVisible){
+void developerTab.refs.ensureLoaded();
+}
 } else if(settingsSubTab === 'other'){
 if(settings){
 otherTab.refs.renderSettings(
@@ -75636,6 +81459,7 @@ endpointId: st.telemetry?.endpoint?.id,
 settings: st.telemetry?.settings,
 windowBridge: st.telemetry?.windowBridge,
 cloudCodeProxy: st.telemetry?.cloudCodeProxy,
+developerRadar: st.telemetry?.developerRadar,
 cliStatusLine: st.telemetry?.cliStatusLine,
 cliUsageHook: st.telemetry?.cliUsageHook,
 hostPlatform: st.telemetry?.hostPlatform,
@@ -75717,9 +81541,11 @@ const unsubUi = uiStore.subscribe(
 (st)=>({
 activeView: getVisibleMonitorView(st),
 settingsSubTab: st.settingsSubTab,
+deepDeveloperUnlocked: st.deepDeveloperUnlocked,
 settingsFocusTarget: st.settingsFocusTarget,
 }),
 (slice)=>{
+syncAccountTabVisibility(telemetryStore.getState().telemetry?.settings);
 applyActiveSubTab(slice.settingsSubTab,slice.activeView);
 syncActiveTab();
 focusRequestedSettingsSection();
@@ -75735,6 +81561,7 @@ generalTab.refs.refreshLabels();
 structureTab.refs.refreshLabels();
 sessionsTab.refs.refreshLabels();
 accountTab?.refs.refreshLabels();
+developerTab?.refs.refreshLabels();
 otherTab.refs.refreshLabels();
 refreshScroll();
 }
@@ -75750,6 +81577,7 @@ generalTab.destroy();
 structureTab.destroy();
 sessionsTab.destroy();
 accountTab?.destroy();
+developerTab?.destroy();
 otherTab.destroy();
 viewScrollbar.destroy();
 });
@@ -75761,6 +81589,7 @@ generalTab,
 structureTab,
 sessionsTab,
 accountTab,
+developerTab,
 otherTab,
 viewScrollbar,
 
@@ -79882,10 +85711,15 @@ positionFloatingElements();
 }
 }
 
-const multiPinBadge = h('span',{
+const multiPinBadge = h('button',{
+type: 'button',
 className: 'wm-pin-badge',
 hidden: true,
 text: t('multi.pinned'),
+onClick:(e)=>{
+e.stopPropagation();
+setMultiOpen(false);
+},
 });
 const multiRunningMetaEl = h('span',{
 className: 'panel-meta text-mono',
@@ -80325,6 +86159,9 @@ patchAttr(capsuleBtn,'aria-expanded',popoverOpen ? 'true' : 'false');
 }
 patchClasses(popoverEl,{'is-instant': Boolean(instant && popoverOpen)});
 patchAttr(popoverEl,'hidden',!popoverOpen);
+if(!popoverOpen && uiStore.getState().deepDeveloperUnlocked){
+lockDeepDeveloperMode({fallbackSubTab: 'general'});
+}
 uiStore.setState({monitorVisible: popoverOpen && !document.hidden},{sync: true});
 if(popoverOpen){
 positionFloatingElements();
@@ -80362,6 +86199,7 @@ return;
 multiRunningWidget.refs.update({
 items: rawRunningList,
 hostRouteConversationId,
+settings: telemetryStore.getState().telemetry?.settings || null,
 });
 multiScrollbar.refresh();
 if(wasEmpty !== isEmpty){
@@ -81910,7 +87748,12 @@ const insideAnyCapsule = zoneManager.isEventInsideAnyHost(e);
 if(panels.popoverOpen && !isEventInside(e,popoverEl)&& !insideAnyCapsule){
 setPopoverOpen(false);
 }
-if(panels.multiOpen && !isEventInside(e,multiPanelEl)&& !insideAnyCapsule){
+if(
+panels.multiOpen &&
+!panels.multiPinned &&
+!isEventInside(e,multiPanelEl)&&
+!insideAnyCapsule
+){
 setMultiOpen(false);
 }
 if(
@@ -81926,7 +87769,7 @@ if(e.key === 'Escape' && !e.defaultPrevented){
 if(panels.popoverOpen){
 setPopoverOpen(false);
 }
-if(panels.multiOpen){
+if(panels.multiOpen &&(!panels.multiPinned || isEventInside(e,multiPanelEl))){
 setMultiOpen(false);
 }
 if(panels.tooltipOpen){

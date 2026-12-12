@@ -36,6 +36,58 @@ export function rememberAllowedDynamicOrigin(allowedDynamicOrigins, rawOrigin) {
 }
 
 /**
+ * 通过非长连接回环 HTTP 拉取指定 CDP 端口的 `/json/list` 原始文本，防范待机唤醒后的失效连接池复连。
+ */
+export function fetchLocalCdpJsonList(http, cdpPort, timeoutMs = 1500) {
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const finish = (err, val) => {
+      if (settled) return;
+      settled = true;
+      if (err) reject(err);
+      else resolve(val);
+    };
+    const req = http.get(
+      {
+        hostname: '127.0.0.1',
+        port: cdpPort,
+        path: '/json/list',
+        agent: false,
+        headers: { Connection: 'close' },
+      },
+      (res) => {
+        res.on('error', (err) => finish(err));
+        res.on('aborted', () => finish(new Error('CDP list aborted')));
+        if (res.statusCode !== 200) {
+          res.resume();
+          finish(new Error(`CDP HTTP ${res.statusCode}`));
+          return;
+        }
+        let text = '';
+        res.setEncoding('utf8');
+        res.on('data', (chunk) => {
+          text += chunk;
+        });
+        res.on('end', () => {
+          if (res.complete === false) {
+            finish(new Error('CDP list incomplete'));
+            return;
+          }
+          finish(null, text);
+        });
+        res.on('close', () => {
+          if (!settled && res.complete === false) {
+            finish(new Error('CDP list incomplete'));
+          }
+        });
+      }
+    );
+    req.setTimeout(timeoutMs, () => req.destroy(new Error('CDP list timeout')));
+    req.on('error', (err) => finish(err));
+  });
+}
+
+/**
  * 针对 Antigravity 2.40.0+ 明文 HTTP 桌面窗口做运行时二次核验：
  * 非本机 Hub 端口且已探活确认缺失 `window.__APP_CONFIG__` 的页面按内置预览页剔除，
  * 其余已确认窗口同步登记其回环 `Origin` 供桥接 HTTP 直连。

@@ -539,13 +539,18 @@ test('enforces OAuth client_id allowlist, minimizes at-rest vault payload, and v
   assert.equal(verifyAccountActionNonce(nonce, 1_700_000_000_000 + 45 * 60_000), false);
 
   // Default risk gate blocks mutations until accepted, and list returns riskLocked without vault access
-  const riskBlockedRes = await executeAccountCredentialAction({
-    action: 'remove',
-    email: 'a@example.com',
-  });
+  const riskBlockedRes = await executeAccountCredentialAction(
+    {
+      action: 'remove',
+      email: 'a@example.com',
+    },
+    { loadSettingsFn: () => ({}) }
+  );
   assert.equal(JSON.parse(riskBlockedRes.body).error, 'riskNotAccepted');
 
-  const riskLockedList = JSON.parse((await executeAccountCredentialAction(undefined)).body);
+  const riskLockedList = JSON.parse(
+    (await executeAccountCredentialAction(undefined, { loadSettingsFn: () => ({}) })).body
+  );
   assert.equal(riskLockedList.riskLocked, true);
   assert.deepEqual(riskLockedList.accounts, []);
 
