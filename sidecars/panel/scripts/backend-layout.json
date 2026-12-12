@@ -1026,6 +1026,10 @@
       "specifier": "node:http"
     },
     {
+      "file": "backend/host/devtools-port-probe.mjs",
+      "specifier": "node:child_process"
+    },
+    {
       "file": "backend/host-i18n/http-fetch.mjs",
       "specifier": "node:http"
     },

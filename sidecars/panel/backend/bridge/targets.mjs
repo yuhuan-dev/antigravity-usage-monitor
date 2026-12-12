@@ -876,6 +876,7 @@ export function createWindowTargetDiscovery({
   rememberedVsCodePortFiles,
   allowedDynamicOrigins,
   loadNodeDeps,
+  getExtraLivePortsFn = null,
 }) {
   function findActiveDevToolsPorts({ includeVsCode = true } = {}) {
     const curSettings = getSettingsFn() || {};
@@ -905,6 +906,19 @@ export function createWindowTargetDiscovery({
         }
       } catch {
         // 忽略不可读候选文件
+      }
+    }
+    if (typeof getExtraLivePortsFn === 'function') {
+      try {
+        for (const extraPort of getExtraLivePortsFn({ includeVsCode }) || []) {
+          const p = Number(extraPort);
+          if (Number.isInteger(p) && p > 0 && p <= 65535 && !seen.has(p)) {
+            seen.add(p);
+            ports.push(p);
+          }
+        }
+      } catch {
+        // 忽略恢复端口读取异常
       }
     }
     const rawExplicitPorts = String(env?.ANTIGRAVITY_DEVTOOLS_PORT || '').trim();
