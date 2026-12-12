@@ -186,6 +186,7 @@ export function tryBuildFastConversationPayload(requestedConvId, filterOpts = {}
     activeFamilyCascadeIds,
     resolveStepModel: snap.aggContext.resolveStepModel,
     quotaPoolsMap: snap.quotaContext.quotaPoolsMap,
+    modelInputs: snap.aggContext.modelInputs,
     endpoint,
   });
 
@@ -201,6 +202,9 @@ export function tryBuildFastConversationPayload(requestedConvId, filterOpts = {}
       activePool: activePoolQuota,
       weekly: weeklyQuota,
       weeklyCapacityEstimate: snap.basePayload.quotas?.weeklyCapacityEstimate || null,
+      ...(snap.basePayload.quotas?.externalChannels?.length > 0
+        ? { externalChannels: snap.basePayload.quotas.externalChannels }
+        : {}),
     },
     consumption: {
       session: sessionUsage.finalizedSelectedSession,

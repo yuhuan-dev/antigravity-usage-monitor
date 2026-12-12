@@ -206,6 +206,8 @@ export function enrichActiveConversationSteps(
       modelLabel: st.isCompactionStep ? `${mInfo.label} [自动压缩]` : mInfo.label,
       modelShort: st.isCompactionStep ? `${mInfo.shortName}·压缩` : mInfo.shortName,
       family: mInfo.family,
+      billingChannel: st.billingChannel || mInfo.billingChannel || 'official',
+      ...(mInfo.externalSource ? { externalSource: mInfo.externalSource } : {}),
       tokPerSec: roundMetric(tokPerSec),
       streamTokPerSec: roundMetric(streamTokPerSec),
       selectedSpeedReason: metric.reason,

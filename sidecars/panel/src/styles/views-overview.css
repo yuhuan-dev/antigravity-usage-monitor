@@ -2447,6 +2447,23 @@
   gap: 0;
 }
 
+.quota-ext-channels {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-hairline);
+}
+
+.quota-ext-channel-row {
+  min-width: 0;
+}
+
+.quota-ext-right.is-idle {
+  color: var(--text-muted);
+}
+
 /* --- 7. 可定制模块化布局变体（无标题栏、上下文单列清单、配额圆环列表、单指标焦点卡） --- */
 .panel-header[hidden],
 .panel-title[hidden],
@@ -2465,6 +2482,8 @@
 .quota-pool-row[hidden],
 .quota-window-row[hidden],
 .quota-pool-group-title[hidden],
+.quota-ext-channels[hidden],
+.quota-ext-sub[hidden],
 .live-task-header[hidden],
 .live-task-title-wrap[hidden],
 .live-task-main-row[hidden],

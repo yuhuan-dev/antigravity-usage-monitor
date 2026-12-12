@@ -5055,6 +5055,14 @@ const I18N_MESSAGES_ZH_CN = Object.freeze({
 'quota.pctRemainingShort': '剩余 {pct}%',
 'quota.ring5hTitle': '5小时额度',
 'quota.ringWeeklyTitle': '周额度',
+'quota.extChannelCustom': '外部自接入',
+'quota.extChannelGeminiApi': 'Gemini API',
+'quota.extChannelVertexAi': 'Vertex AI',
+'quota.extChannelTotalCost': '总 {tok} ({cost})',
+'quota.extChannelTotalOnly': '总 {tok}',
+'quota.extChannelActiveIdle': '暂无调用',
+'quota.extChannelTipTotal': '当前通道累计：{tok} Tokens · {cost} · {calls} 次调用',
+'quota.extChannelTipNote': '独立通道计费，变更 API 或密钥前持续累计，不计入上方订阅配额池',
 'settings.mock.taskStep1': '分析前端组件结构与样式变量',
 'settings.mock.taskStep2': '实现阶段色阶与子元素显隐编辑',
 'settings.mock.taskStep3': '验证胶囊单项悬浮窗与指针桥接',
@@ -6620,6 +6628,14 @@ const I18N_MESSAGES_ZH_TW = Object.freeze({
 'quota.pctRemainingShort': '剩餘 {pct}%',
 'quota.ring5hTitle': '5小時額度',
 'quota.ringWeeklyTitle': '週額度',
+'quota.extChannelCustom': '外部自接入',
+'quota.extChannelGeminiApi': 'Gemini API',
+'quota.extChannelVertexAi': 'Vertex AI',
+'quota.extChannelTotalCost': '總 {tok} ({cost})',
+'quota.extChannelTotalOnly': '總 {tok}',
+'quota.extChannelActiveIdle': '暫無呼叫',
+'quota.extChannelTipTotal': '當前通道累計：{tok} Tokens · {cost} · {calls} 次呼叫',
+'quota.extChannelTipNote': '獨立通道計費，變更 API 或金鑰前持續累計，不計入上方訂閱配額池',
 'settings.mock.taskStep1': '分析前端元件結構與樣式變數',
 'settings.mock.taskStep2': '實作階段色階與子元素顯隱編輯',
 'settings.mock.taskStep3': '驗證膠囊單項懸浮窗與指標橋接',
@@ -8210,6 +8226,14 @@ const I18N_MESSAGES_EN_US = Object.freeze({
 'quota.pctRemainingShort': '{pct}% left',
 'quota.ring5hTitle': '5h limit',
 'quota.ringWeeklyTitle': 'Weekly limit',
+'quota.extChannelCustom': 'External Custom',
+'quota.extChannelGeminiApi': 'Gemini API',
+'quota.extChannelVertexAi': 'Vertex AI',
+'quota.extChannelTotalCost': 'Total {tok} ({cost})',
+'quota.extChannelTotalOnly': 'Total {tok}',
+'quota.extChannelActiveIdle': '0 calls',
+'quota.extChannelTipTotal': 'Channel total: {tok} Tokens · {cost} · {calls} calls',
+'quota.extChannelTipNote': 'Billed independently; accumulates until API or key changes and stays out of subscription pools',
 'settings.mock.taskStep1': 'Audit frontend components and style tokens',
 'settings.mock.taskStep2': 'Wire stage colors and sub-element visibility',
 'settings.mock.taskStep3': 'Verify single-slot hover popup and pointer bridge',
@@ -9775,6 +9799,14 @@ const I18N_MESSAGES_JA_JP = Object.freeze({
 'quota.pctRemainingShort': '残り {pct}%',
 'quota.ring5hTitle': '5時間枠',
 'quota.ringWeeklyTitle': '週間枠',
+'quota.extChannelCustom': '外部カスタム接続',
+'quota.extChannelGeminiApi': 'Gemini API',
+'quota.extChannelVertexAi': 'Vertex AI',
+'quota.extChannelTotalCost': '計 {tok} ({cost})',
+'quota.extChannelTotalOnly': '計 {tok}',
+'quota.extChannelActiveIdle': '呼び出しなし',
+'quota.extChannelTipTotal': 'チャネル累計：{tok} Tokens · {cost} · {calls} 回呼び出し',
+'quota.extChannelTipNote': '独立課金チャネル。API やキーが変更されるまで累計され、上のサブスク枠には含まれません',
 'settings.mock.taskStep1': 'フロントエンド構成とスタイル変数を監査',
 'settings.mock.taskStep2': '段階カラーと子要素の表示制御を実装',
 'settings.mock.taskStep3': 'スロット別ホバー表示とポインター橋渡しを検証',
@@ -11340,6 +11372,14 @@ const I18N_MESSAGES_KO_KR = Object.freeze({
 'quota.pctRemainingShort': '남음 {pct}%',
 'quota.ring5hTitle': '5시간 한도',
 'quota.ringWeeklyTitle': '주간 한도',
+'quota.extChannelCustom': '외부 자체 연결',
+'quota.extChannelGeminiApi': 'Gemini API',
+'quota.extChannelVertexAi': 'Vertex AI',
+'quota.extChannelTotalCost': '총 {tok} ({cost})',
+'quota.extChannelTotalOnly': '총 {tok}',
+'quota.extChannelActiveIdle': '호출 없음',
+'quota.extChannelTipTotal': '채널 누적: {tok} Tokens · {cost} · {calls}회 호출',
+'quota.extChannelTipNote': '독립 과금 채널로 API나 키가 변경되기 전까지 계속 누적되며 상단 구독 풀에 포함되지 않습니다',
 'settings.mock.taskStep1': '프런트엔드 컴포넌트 구조 및 스타일 토큰 점검',
 'settings.mock.taskStep2': '단계별 색상 규칙과 하위 요소 표시 편집 구현',
 'settings.mock.taskStep3': '슬롯별 호버 팝업과 포인터 브리지 검증',
@@ -12905,6 +12945,14 @@ const I18N_MESSAGES_DE_DE = Object.freeze({
 'quota.pctRemainingShort': '{pct}% frei',
 'quota.ring5hTitle': '5h-Limit',
 'quota.ringWeeklyTitle': 'Wochenlimit',
+'quota.extChannelCustom': 'Externes Modell',
+'quota.extChannelGeminiApi': 'Gemini API',
+'quota.extChannelVertexAi': 'Vertex AI',
+'quota.extChannelTotalCost': 'Gesamt {tok} ({cost})',
+'quota.extChannelTotalOnly': 'Gesamt {tok}',
+'quota.extChannelActiveIdle': '0 Aufrufe',
+'quota.extChannelTipTotal': 'Kanal gesamt: {tok} Tokens · {cost} · {calls} Aufrufe',
+'quota.extChannelTipNote': 'Separat abgerechnet; summiert sich bis API- oder Schlüsselwechsel außerhalb der Abo-Pools',
 'settings.mock.taskStep1': 'Frontend-Komponenten und Stil-Tokens prüfen',
 'settings.mock.taskStep2': 'Farbstufen und Unterelemente anbinden',
 'settings.mock.taskStep3': 'Slot-Hover-Popup und Zeigerbrücke testen',
@@ -14470,6 +14518,14 @@ const I18N_MESSAGES_FR_FR = Object.freeze({
 'quota.pctRemainingShort': '{pct}% restants',
 'quota.ring5hTitle': 'Limite 5h',
 'quota.ringWeeklyTitle': 'Limite hebdo',
+'quota.extChannelCustom': 'Modèle externe',
+'quota.extChannelGeminiApi': 'Gemini API',
+'quota.extChannelVertexAi': 'Vertex AI',
+'quota.extChannelTotalCost': 'Total {tok} ({cost})',
+'quota.extChannelTotalOnly': 'Total {tok}',
+'quota.extChannelActiveIdle': '0 appel',
+'quota.extChannelTipTotal': 'Cumul canal : {tok} Tokens · {cost} · {calls} appels',
+'quota.extChannelTipNote': 'Facturé séparément ; cumulé tant que l’API ou la clé ne change pas, hors quotas d’abonnement',
 'settings.mock.taskStep1': 'Analyser les composants et jetons de style',
 'settings.mock.taskStep2': 'Implémenter les paliers de couleur et sous-éléments',
 'settings.mock.taskStep3': 'Vérifier le survol par emplacement et la passerelle',
@@ -16060,6 +16116,14 @@ const I18N_MESSAGES_VI_VN = Object.freeze({
 'quota.pctRemainingShort': 'Còn {pct}%',
 'quota.ring5hTitle': 'Hạn mức 5h',
 'quota.ringWeeklyTitle': 'Hạn mức tuần',
+'quota.extChannelCustom': 'Mô hình ngoài',
+'quota.extChannelGeminiApi': 'Gemini API',
+'quota.extChannelVertexAi': 'Vertex AI',
+'quota.extChannelTotalCost': 'Tổng {tok} ({cost})',
+'quota.extChannelTotalOnly': 'Tổng {tok}',
+'quota.extChannelActiveIdle': '0 lượt gọi',
+'quota.extChannelTipTotal': 'Tổng kênh: {tok} Tokens · {cost} · {calls} lượt gọi',
+'quota.extChannelTipNote': 'Tính phí riêng; cộng dồn cho đến khi đổi API hoặc khóa, không tính vào bể gói đăng ký',
 'settings.mock.taskStep1': 'Kiểm tra cấu trúc giao diện và biến màu',
 'settings.mock.taskStep2': 'Hoàn thiện thang màu và ẩn/hiện mục con',
 'settings.mock.taskStep3': 'Xác minh cửa sổ nổi theo ô và cầu nối trỏ chuột',
@@ -17650,6 +17714,14 @@ const I18N_MESSAGES_RU_RU = Object.freeze({
 'quota.pctRemainingShort': 'Ост. {pct}%',
 'quota.ring5hTitle': 'Лимит 5ч',
 'quota.ringWeeklyTitle': 'Недельный лимит',
+'quota.extChannelCustom': 'Внешняя модель',
+'quota.extChannelGeminiApi': 'Gemini API',
+'quota.extChannelVertexAi': 'Vertex AI',
+'quota.extChannelTotalCost': 'Всего {tok} ({cost})',
+'quota.extChannelTotalOnly': 'Всего {tok}',
+'quota.extChannelActiveIdle': '0 вызовов',
+'quota.extChannelTipTotal': 'Всего по каналу: {tok} Tokens · {cost} · {calls} вызовов',
+'quota.extChannelTipNote': 'Отдельная тарификация; копится до смены API или ключа и не входит в лимиты подписки',
 'settings.mock.taskStep1': 'Аудит компонентов интерфейса и токенов стиля',
 'settings.mock.taskStep2': 'Настройка цветовых порогов и видимости элементов',
 'settings.mock.taskStep3': 'Проверка всплывающей карточки слота и моста курсора',
@@ -19240,6 +19312,14 @@ const I18N_MESSAGES_IT_IT = Object.freeze({
 'quota.pctRemainingShort': '{pct}% rim.',
 'quota.ring5hTitle': 'Limite 5h',
 'quota.ringWeeklyTitle': 'Limite sett.',
+'quota.extChannelCustom': 'Modello esterno',
+'quota.extChannelGeminiApi': 'Gemini API',
+'quota.extChannelVertexAi': 'Vertex AI',
+'quota.extChannelTotalCost': 'Totale {tok} ({cost})',
+'quota.extChannelTotalOnly': 'Totale {tok}',
+'quota.extChannelActiveIdle': '0 chiamate',
+'quota.extChannelTipTotal': 'Totale canale: {tok} Tokens · {cost} · {calls} chiamate',
+'quota.extChannelTipNote': 'Fatturato separatamente; cumulato fino al cambio di API o chiave, escluso dai pool in abbonamento',
 'settings.mock.taskStep1': 'Verifica componenti frontend e token di stile',
 'settings.mock.taskStep2': 'Collega colori a fasce e visibilità sotto-elementi',
 'settings.mock.taskStep3': 'Verifica popup hover per slot e ponte puntatore',
@@ -28719,6 +28799,12 @@ return false;
 if(
 JSON.stringify(prev.quotas?.weeklyCapacityEstimate || null)!==
 JSON.stringify(next.quotas?.weeklyCapacityEstimate || null)
+){
+return false;
+}
+if(
+JSON.stringify(prev.quotas?.externalChannels || null)!==
+JSON.stringify(next.quotas?.externalChannels || null)
 ){
 return false;
 }
@@ -43657,7 +43743,7 @@ return { CTX_CHANNEL_DEFS, ContextWindowWidget };
 })();
 
 // --- src/components/widgets/QuotaPoolsWidget.js ---
-const { QUOTA_5H_WINDOW_MS, QUOTA_WEEKLY_WINDOW_MS, QUOTA_PACE_WINDOW_TOLERANCE_MS, QUOTA_PACE_OVERPACE_THRESHOLD_PCT, computeQuotaPaceInfo, buildQuotaPoolItems, createPoolQuotaRow, formatQuotaSummaryFooter, syncPoolQuotaRow, quotaPoolRowSig, formatAccountTierBadge, maskAccountLabel, QuotaPoolsWidget } = (() => {
+const { QUOTA_5H_WINDOW_MS, QUOTA_WEEKLY_WINDOW_MS, QUOTA_PACE_WINDOW_TOLERANCE_MS, QUOTA_PACE_OVERPACE_THRESHOLD_PCT, computeQuotaPaceInfo, buildQuotaPoolItems, createPoolQuotaRow, formatQuotaSummaryFooter, syncPoolQuotaRow, quotaPoolRowSig, buildExternalChannelItems, externalChannelRowSig, formatAccountTierBadge, maskAccountLabel, QuotaPoolsWidget } = (() => {
 const QUOTA_RING_R = 6;
 const QUOTA_RING_CIRC = +(2 * Math.PI * QUOTA_RING_R).toFixed(2);
 const QUOTA_5H_WINDOW_MS = 5 * 3600_000;
@@ -43910,6 +43996,14 @@ const nodes =[h('div',{className: 'quota-seg-tip-line',text: meta.text})];
 if(meta.fullRef){
 nodes.push(h('div',{className: 'quota-seg-tip-sub text-mono',text: meta.fullRef}));
 }
+return nodes;
+}
+if(meta.kind === 'extChannel'){
+const nodes =[h('div',{className: 'quota-seg-tip-line',text: meta.lineTotal})];
+if(meta.modelsLine){
+nodes.push(h('div',{className: 'quota-seg-tip-sub text-mono',text: meta.modelsLine}));
+}
+nodes.push(h('div',{className: 'quota-seg-tip-sub',text: t('quota.extChannelTipNote')}));
 return nodes;
 }
 return null;
@@ -44808,6 +44902,118 @@ const qCfg = item.quotaCfg ||{};
 const qStageSig = JSON.stringify(item.settings?.metricStageRules?.quota || null);
 return `${getEffectiveLocale()}:${idx}:${item.poolLabel}:${item.isActivePool}:${Boolean(item.isPending)}:${Boolean(item.showReserved)}:${Boolean(item.showExternal)}:${item.quotaDisplayMode || 'used'}:${item.quotaResetTimeFormat || 'relative'}:${item.quotaPaceMarker || 'off'}:${qCfg.rowStyle || 'bar'}:${qCfg.showUsage !== false}:${qCfg.showResetTime !== false}:${qCfg.showPct !== false}:${qCfg.showReservedBar !== false}:${(qCfg.hiddenWindows ||[]).join(',')}:${qStageSig}:${item.displayCurrency || 'auto'}:${item.fxStatus?.source || ''}:${Number(item.fxStatus?.fetchedAtMs || 0)}:${item.minuteTick}:${item.poolData?.usedPct}:${item.poolData?.remainingPct}:${item.poolData?.reservedPct}:${item.poolData?.reservedLeaseCount}:${item.poolData?.externalUsedPct}:${item.poolData?.safetyReviewUsedPct}:${item.poolData?.resetTime}:${item.poolData?.weeklyUsedPct}:${item.poolData?.weeklyRemainingPct}:${item.poolData?.weeklyReservedPct}:${item.poolData?.weeklyReservedLeaseCount}:${item.poolData?.weeklyExternalUsedPct}:${item.poolData?.weeklySafetyReviewUsedPct}:${item.poolData?.weeklyResetTime}:${c5h?.tokens}:${c5h?.costUsd}:${c5h?.calls}:${cWk?.tokens}:${cWk?.costUsd}:${cWk?.calls}:${est?.eqFull5hUsd}:${est?.eqFull5hTokens}:${est?.eqFullWeeklyUsd}:${est?.eqFullWeeklyTokens}:${fw?.isOfficial}:${fw?.usedPct}:${fw?.remainingPct}:${fw?.resetTime}:${fw?.title}:${fw?.tokens}:${fw?.costUsd}:${fw?.calls}`;
 }
+function buildExternalChannelItems(
+quotas,
+{showUsage = true,displayCurrency = 'auto',fxStatus = null} ={}
+){
+const rawList = Array.isArray(quotas?.externalChannels)? quotas.externalChannels :[];
+if(rawList.length === 0)return[];
+const effCurrency = normalizeDisplayCurrency(displayCurrency);
+return rawList.map((ch)=>{
+const channelKey = String(ch?.channelKey || 'external_custom');
+const label =
+channelKey === 'gemini_api'
+? t('quota.extChannelGeminiApi')
+: channelKey === 'vertex_ai'
+? t('quota.extChannelVertexAi')
+: t('quota.extChannelCustom');
+const sources = Array.isArray(ch?.sources)? ch.sources.filter(Boolean):[];
+const models = Array.isArray(ch?.models)? ch.models.filter(Boolean):[];
+const subTag =
+channelKey === 'gemini_api'
+? ch?.keySuffix
+? `···${String(ch.keySuffix)}`
+: ''
+: channelKey === 'vertex_ai'
+? ch?.isAdc
+? 'ADC'
+: sources[0]|| ''
+: sources.length > 1
+? `${sources[0]} +${sources.length - 1}`
+: sources[0]|| '';
+const tot = ch?.total || ch?.cycleWeekly ||{};
+const hasActivity = Boolean(ch?.hasActivity || Number(tot.calls || 0)> 0);
+const tokTotal = formatTokens(tot.tokens || 0);
+const costNum = Number(tot.costUsd || 0);
+const summaryText = hasActivity
+? showUsage && costNum > 0
+? t('quota.extChannelTotalCost',{tok: tokTotal,cost: formatUsd(costNum)})
+: t('quota.extChannelTotalOnly',{tok: tokTotal})
+: t('quota.extChannelActiveIdle');
+return{
+key: channelKey,
+channelKey,
+label,
+subText: subTag ? `· ${subTag}` : '',
+runtimeActive: Boolean(ch?.runtimeActive),
+hasActivity,
+summaryText,
+models,
+sources,
+total: tot,
+displayCurrency: effCurrency,
+fxStatus,
+};
+});
+}
+function externalChannelRowSig(item,idx){
+const tot = item.total ||{};
+return `${getEffectiveLocale()}:${idx}:${item.channelKey}:${item.label}:${item.subText}:${Boolean(item.runtimeActive)}:${Boolean(item.hasActivity)}:${item.summaryText}:${tot.tokens || 0}:${tot.costUsd || 0}:${tot.calls || 0}:${(item.models ||[]).join(',')}:${item.displayCurrency || 'auto'}:${item.fxStatus?.source || ''}`;
+}
+function createExternalChannelRow(hoverHandlers = null){
+const titleEl = h('span',{className: 'quota-win-title quota-ext-title'});
+const subEl = h('span',{className: 'quota-win-usage quota-ext-sub',hidden: true});
+subEl.hidden = true;
+const leftEl = h('span',{className: 'quota-win-left'},[titleEl,subEl]);
+const rightEl = h('span',{className: 'panel-meta quota-win-meta quota-ext-right text-mono'});
+const rowEl = h('div',{className: 'panel-header quota-win-head quota-ext-channel-row'},[
+leftEl,
+rightEl,
+]);
+bindQuotaHoverTarget(rowEl,hoverHandlers);
+return{
+el: rowEl,
+refs:{
+rowEl,
+titleEl,
+subEl,
+rightEl,
+hasRichHover: Boolean(hoverHandlers),
+},
+};
+}
+function syncExternalChannelRow(refs,item){
+patchAttr(refs.rowEl,'data-channel',item.channelKey);
+patchText(refs.titleEl,item.label);
+const hasSub = Boolean(item.subText);
+refs.subEl.hidden = !hasSub;
+patchAttr(refs.subEl,'hidden',!hasSub);
+patchText(refs.subEl,item.subText || '');
+patchClasses(refs.rightEl,{'is-idle': !item.hasActivity});
+patchText(refs.rightEl,item.summaryText);
+const tot = item.total ||{};
+const lineTotal = t('quota.extChannelTipTotal',{
+tok: formatTokens(tot.tokens || 0),
+cost: formatUsd(tot.costUsd || 0),
+calls: Number(tot.calls || 0),
+});
+const modelsLine = Array.isArray(item.models)&& item.models.length > 0 ? item.models.join(' · '): '';
+if(refs.hasRichHover){
+patchAttr(refs.rowEl,'title',null);
+quotaHoverMetaMap.set(refs.rowEl,{
+kind: 'extChannel',
+lineTotal,
+modelsLine,
+});
+} else{
+quotaHoverMetaMap.delete(refs.rowEl);
+patchAttr(
+refs.rowEl,
+'title',
+[lineTotal,modelsLine,t('quota.extChannelTipNote')].filter(Boolean).join('\n')
+);
+}
+}
 
 function formatAccountTierBadge(account){
 const tierName = String(account?.tierName || '').trim()|| 'Google AI';
@@ -45269,6 +45475,8 @@ compactHover
 ?{className: 'wm-hover-quota-pools'}
 :{className: 'quota-pools-list'}
 );
+const extChannelsListEl = h('div',{className: 'quota-ext-channels',hidden: true});
+extChannelsListEl.hidden = true;
 let quotaPanel = null;
 const hoverPopover = enableRichHover
 ? createHoverPopover({
@@ -45319,6 +45527,7 @@ previewEditable && onClickSubElement
 ?{onClickSub:(partKey,anchorEl,extra)=> onClickSubElement(partKey,anchorEl,extra)}
 : null;
 const createRowBound =()=> createPoolQuotaRow(rowHoverHandlers,editHandlers);
+const createExtRowBound =()=> createExternalChannelRow(rowHoverHandlers);
 if(compactHover){
 patchKeyedList(poolsListEl,buildQuotaPoolItems(null,0,{isPending: true}),{
 keyFn:(item)=> item.key,
@@ -45384,7 +45593,13 @@ const panelHeaderEl = h('div',{className: 'panel-header'},[panelTitleEl,tierBadg
 const restoreBarEl = previewEditable
 ? h('div',{className: 'canvas-sub-restore-bar',hidden: true})
 : null;
-const quotaPanelChildren =[panelHeaderEl,poolsListEl,reserveLegendEl,ratePopoverEl];
+const quotaPanelChildren =[
+panelHeaderEl,
+poolsListEl,
+extChannelsListEl,
+reserveLegendEl,
+ratePopoverEl,
+];
 if(restoreBarEl){
 quotaPanelChildren.push(restoreBarEl);
 }
@@ -45437,6 +45652,14 @@ patchText(legendReservedTextEl,t('quota.legendReserved'));
 syncRatePopoverContent(data);
 if(!data){
 hoverPopover?.hide();
+extChannelsListEl.hidden = true;
+patchAttr(extChannelsListEl,'hidden',true);
+patchKeyedList(extChannelsListEl,[],{
+keyFn:(it)=> it.key,
+sigFn: externalChannelRowSig,
+createRow: createExtRowBound,
+updateRow: syncExternalChannelRow,
+});
 reserveLegendEl.hidden = true;
 patchAttr(reserveLegendEl,'hidden',true);
 legendSafetyItemEl.hidden = true;
@@ -45530,6 +45753,22 @@ keyFn:(item)=> item.key,
 sigFn: quotaPoolRowSig,
 createRow: createRowBound,
 updateRow: syncPoolQuotaRow,
+});
+const extChannelItems = filterPoolFamily
+?[]
+: buildExternalChannelItems(quotas,{
+showUsage: quotaCfg.showUsage !== false,
+displayCurrency,
+fxStatus,
+});
+const showExtChannels = extChannelItems.length > 0;
+extChannelsListEl.hidden = !showExtChannels;
+patchAttr(extChannelsListEl,'hidden',!showExtChannels);
+patchKeyedList(extChannelsListEl,extChannelItems,{
+keyFn:(it)=> it.key,
+sigFn: externalChannelRowSig,
+createRow: createExtRowBound,
+updateRow: syncExternalChannelRow,
 });
 if(hoverPopover?.isOpen()){
 const activeAnchor = hoverPopover.getAnchorEl();
@@ -45633,6 +45872,7 @@ refs:{
 update,
 setFilterPoolFamily,
 poolsListEl,
+extChannelsListEl,
 rateHelpBtn,
 ratePopoverEl,
 ...(hoverPopover ?{hoverPopoverEl: hoverPopover.el} :{}),
@@ -45640,7 +45880,7 @@ ratePopoverEl,
 };
 },
 });
-return { QUOTA_5H_WINDOW_MS, QUOTA_WEEKLY_WINDOW_MS, QUOTA_PACE_WINDOW_TOLERANCE_MS, QUOTA_PACE_OVERPACE_THRESHOLD_PCT, computeQuotaPaceInfo, buildQuotaPoolItems, createPoolQuotaRow, formatQuotaSummaryFooter, syncPoolQuotaRow, quotaPoolRowSig, formatAccountTierBadge, maskAccountLabel, QuotaPoolsWidget };
+return { QUOTA_5H_WINDOW_MS, QUOTA_WEEKLY_WINDOW_MS, QUOTA_PACE_WINDOW_TOLERANCE_MS, QUOTA_PACE_OVERPACE_THRESHOLD_PCT, computeQuotaPaceInfo, buildQuotaPoolItems, createPoolQuotaRow, formatQuotaSummaryFooter, syncPoolQuotaRow, quotaPoolRowSig, buildExternalChannelItems, externalChannelRowSig, formatAccountTierBadge, maskAccountLabel, QuotaPoolsWidget };
 })();
 
 // --- src/components/widgets/AccountQuotaTrendCard.js ---
