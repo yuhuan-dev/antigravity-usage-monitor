@@ -154,7 +154,7 @@ export function isForceTopbarOverlay(bridge = readInjectedWindowBridge()) {
 const ANTIGRAVITY_IDE_WORKBENCH_URL_RE =
   /^vscode-file:\/\/vscode-app\/.+\/workbench(?:\.esm|-jetski-agent)?\.html(?:[?#]|$)/i;
 const ANTIGRAVITY_DESKTOP_LOOPBACK_URL_RE =
-  /^https:\/\/(?:127\.0\.0\.1|localhost|\[::1\]):\d+(?:\/|$)/i;
+  /^https?:\/\/(?:127\.0\.0\.1|localhost|\[::1\]):\d+(?:\/|$)/i;
 
 /**
  * 在主窗口浮层模式下识别当前正在操作的 Antigravity 宿主产品（`'desktop'` 或 `'ide'`），
@@ -169,7 +169,16 @@ export function detectCurrentAntigravityHostProduct(rawHref = '') {
   ).trim();
   if (!href || isVsCodeHostUrl(href)) return 'auto';
   if (ANTIGRAVITY_IDE_WORKBENCH_URL_RE.test(href)) return 'ide';
-  if (ANTIGRAVITY_DESKTOP_LOOPBACK_URL_RE.test(href)) return 'desktop';
+  if (ANTIGRAVITY_DESKTOP_LOOPBACK_URL_RE.test(href)) {
+    if (/^https:\/\//i.test(href)) return 'desktop';
+    if (
+      rawHref ||
+      (typeof window !== 'undefined' &&
+        (Boolean(readInjectedWindowBridge()) || Boolean(window.__APP_CONFIG__)))
+    ) {
+      return 'desktop';
+    }
+  }
   return 'auto';
 }
 

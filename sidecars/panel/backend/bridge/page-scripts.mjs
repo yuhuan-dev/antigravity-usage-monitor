@@ -241,6 +241,7 @@ export function buildDesktopClassifyExpression(includeThemeProbe, hostThemeProbe
             height: Number(window.outerHeight),
           } : null,
           appConfig: cfg ? {
+            productName: String(cfg.productName || ''),
             isRemoteControl: cfg.isRemoteControl === true,
             isRemote: cfg.isRemote === true,
             isSsh: cfg.isSsh === true,

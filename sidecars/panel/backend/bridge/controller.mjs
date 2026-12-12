@@ -440,6 +440,7 @@ export function createWindowBridgeController(options) {
     saveLeaseWithPeers,
     scheduleRoutePingSync,
     allowedDynamicOrigins,
+    getLocalHubPortsFn,
     normalizeEndpointId,
     WebSocketImpl,
     cdpTimeoutMs,
@@ -453,6 +454,7 @@ export function createWindowBridgeController(options) {
     rememberedVsCodePortFiles,
     allowedDynamicOrigins,
     loadNodeDeps,
+    getLocalHubPortsFn,
   });
 
   const { resolveFallbackRulesForEndpoint, syncContextWindows, syncHostI18n, collectHostI18nUntranslatedFromTargets } = createWindowContextSync({
@@ -525,6 +527,7 @@ export function createWindowBridgeController(options) {
     updateBridgeStatus,
     resolvePreferredTargetProduct,
     collectAllMainWindowTargets,
+    allowedDynamicOrigins,
     evaluateOnTarget,
     getLocalHubPortsFn,
     ideRemoteSshOptions,

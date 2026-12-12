@@ -10,12 +10,16 @@ import { stripModuleSyntax } from '../scripts/build-bundle.mjs';
 import { MockMutationObserver, createMockDom } from './mock-dom.mjs';
 import {
   associateIdeIframeRoutes,
+  classifyWindowTargetEndpoint,
   extractIdeExtensionCascadeId,
   isAntigravityMainPageTarget,
   isIdeExtensionChatTarget,
   parseDevToolsPortFile,
   resolveDevToolsPortCandidates,
 } from '../backend/bridge/targets.mjs';
+import {
+  detectCurrentAntigravityHostProduct,
+} from '../shared/window-bridge-protocol.mjs';
 import {
   createWindowBridgeController,
 } from '../backend/bridge/controller.mjs';
@@ -10356,6 +10360,288 @@ test('Issue #118: bridge controller, launcher provisioning, and relaunch API han
     assert.equal(activeStatus.isWslRemote, true);
     assert.equal(activeStatus.canRelaunch, false);
     await wslActiveCtrl.stop();
+  } finally {
+    if (cdpHttpServer) {
+      await new Promise((resolve) => cdpHttpServer.close(resolve));
+    }
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('Antigravity 2.40.0 plain HTTP Desktop windows mount cleanly, enforce bridge Origin guards, reject local preview WebContentsViews, and classify HTTP Remote-SSH accurately', async () => {
+  const localHubPorts = new Set([10493]);
+
+  // 1. Target filter: accept 2.40.0 HTTP Desktop windows (by title or localHubPorts), reject previews & nested/extension pages
+  assert.equal(
+    isAntigravityMainPageTarget({
+      type: 'page',
+      title: 'Review - antigravity-usage-monitor - Antigravity',
+      url: 'http://127.0.0.1:10493/c/11111111-1111-1111-1111-111111111111',
+      webSocketDebuggerUrl: 'ws://127.0.0.1:7551/devtools/page/main-240',
+    }),
+    true
+  );
+  assert.equal(
+    isAntigravityMainPageTarget(
+      {
+        type: 'page',
+        title: '',
+        url: 'http://127.0.0.1:10493/',
+        webSocketDebuggerUrl: 'ws://127.0.0.1:7551/devtools/page/main-240-home',
+      },
+      { localHubPorts }
+    ),
+    true
+  );
+  assert.equal(
+    isAntigravityMainPageTarget({
+      type: 'page',
+      title: 'Session [SSH: gpu4]',
+      url: 'http://127.0.0.1:52002/c/22222222-2222-2222-2222-222222222222',
+      webSocketDebuggerUrl: 'ws://127.0.0.1:7551/devtools/page/ssh-240',
+    }),
+    true
+  );
+  assert.equal(
+    isAntigravityMainPageTarget(
+      {
+        type: 'page',
+        title: 'Vite + React',
+        url: 'http://127.0.0.1:5173/',
+        webSocketDebuggerUrl: 'ws://127.0.0.1:7551/devtools/page/preview-1',
+      },
+      { localHubPorts }
+    ),
+    false
+  );
+  assert.equal(
+    isAntigravityMainPageTarget(
+      {
+        type: 'page',
+        parentId: 'WB-1',
+        title: 'Antigravity',
+        url: 'http://127.0.0.1:10493/',
+        webSocketDebuggerUrl: 'ws://127.0.0.1:7551/devtools/page/child-1',
+      },
+      { localHubPorts }
+    ),
+    false
+  );
+  assert.equal(
+    isAntigravityMainPageTarget(
+      {
+        type: 'page',
+        title: 'Antigravity',
+        url: 'http://127.0.0.1:10493/c/11111111-1111-1111-1111-111111111111?extensionView=true',
+        webSocketDebuggerUrl: 'ws://127.0.0.1:7551/devtools/page/ext-1',
+      },
+      { localHubPorts }
+    ),
+    false
+  );
+
+  // 2. Protocol-aware endpoint classification for 2.40.0 HTTP Desktop vs SSH windows
+  const httpsOnlyHub = {
+    allPorts: new Set([10492]),
+    httpPorts: new Set(),
+    httpsPorts: new Set([10492]),
+    csrfTokens: new Set(['local-csrf']),
+  };
+  assert.equal(
+    classifyWindowTargetEndpoint({
+      target: { url: 'http://127.0.0.1:10493/c/11111111-1111-1111-1111-111111111111' },
+      probedInfo: { origin: 'http://127.0.0.1:10493', csrfToken: '', appConfig: {} },
+      localHubInfo: httpsOnlyHub,
+      confirmedLocalPorts: new Set(),
+    }).isRemote,
+    false,
+    'Lone HTTP Desktop window must not false-positive as SSH when only httpsPort is known'
+  );
+  const httpHub = {
+    allPorts: new Set([10492, 10493]),
+    httpPorts: new Set([10493]),
+    httpsPorts: new Set([10492]),
+    csrfTokens: new Set(['local-csrf']),
+  };
+  const ssh240Cls = classifyWindowTargetEndpoint({
+    target: { url: 'http://127.0.0.1:52002/c/22222222-2222-2222-2222-222222222222' },
+    probedInfo: { origin: 'http://127.0.0.1:52002', csrfToken: '', appConfig: {} },
+    localHubInfo: httpHub,
+    confirmedLocalPorts: new Set(),
+  });
+  assert.equal(ssh240Cls.isRemote, true);
+  assert.equal(ssh240Cls.hostLabel, 'SSH:52002');
+
+  // 3. detectCurrentAntigravityHostProduct recognizes 2.40.0 HTTP Desktop while preserving Standalone Web auto fallback
+  assert.equal(
+    detectCurrentAntigravityHostProduct('http://127.0.0.1:10493/c/11111111-1111-1111-1111-111111111111'),
+    'desktop'
+  );
+  const prevWindow = globalThis.window;
+  try {
+    globalThis.window = { location: { href: 'http://127.0.0.1:18499/' } };
+    assert.equal(detectCurrentAntigravityHostProduct(), 'auto');
+    globalThis.window = {
+      location: { href: 'http://127.0.0.1:10493/c/11111111-1111-1111-1111-111111111111' },
+      __APP_CONFIG__: { productName: 'antigravity', appVersion: '2.40.0' },
+    };
+    assert.equal(detectCurrentAntigravityHostProduct(), 'desktop');
+  } finally {
+    if (prevWindow === undefined) delete globalThis.window;
+    else globalThis.window = prevWindow;
+  }
+
+  // 4. End-to-end bridge controller: local 2.40.0 HTTP + Remote-SSH 2.40.0 HTTP mount & bridge CORS, while title-spoofed preview WebContentsView is excluded
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-240-http-mount-'));
+  let cdpHttpServer = null;
+  try {
+    const portFile = path.join(tmpDir, 'DevToolsActivePort');
+    const createPageCtx = (origin, appConfig) => {
+      const ctx = vm.createContext({
+        window: {
+          location: { origin, href: `${origin}/c/11111111-1111-1111-1111-111111111111`, pathname: '/c/11111111-1111-1111-1111-111111111111' },
+          innerWidth: 1280,
+          innerHeight: 800,
+          ...(appConfig !== null ? { __APP_CONFIG__: appConfig } : {}),
+        },
+        document: { title: 'Antigravity', hidden: false },
+        console,
+      });
+      ctx.window.window = ctx.window;
+      ctx.globalThis = ctx;
+      return ctx;
+    };
+    const contexts = new Map([
+      ['main-local', createPageCtx('http://127.0.0.1:10493', { productName: 'antigravity', csrfToken: 'local-csrf', appVersion: '2.40.0' })],
+      ['preview-spoof', createPageCtx('http://127.0.0.1:5173', null)],
+      ['ssh-remote', createPageCtx('http://127.0.0.1:52002', { productName: 'antigravity', csrfToken: '', appVersion: '2.40.0' })],
+    ]);
+
+    class Http240MockWs {
+      constructor(url) {
+        this.pageId = String(url).split('/').pop();
+        this.listeners = new Map();
+        queueMicrotask(() => this._emit('open', {}));
+      }
+      addEventListener(type, fn) {
+        if (!this.listeners.has(type)) this.listeners.set(type, []);
+        this.listeners.get(type).push(fn);
+      }
+      send(raw) {
+        const msg = JSON.parse(raw);
+        if (msg.method === 'Runtime.evaluate') {
+          const ctx = contexts.get(this.pageId);
+          const val = vm.runInContext(msg.params.expression, ctx);
+          Promise.resolve(val).then((result) =>
+            this._emit('message', {
+              data: JSON.stringify({ id: msg.id, result: { result: { value: result } } }),
+            })
+          );
+        }
+      }
+      close() {}
+      _emit(type, ev) {
+        for (const fn of this.listeners.get(type) || []) fn(ev);
+      }
+    }
+
+    cdpHttpServer = http.createServer((req, res) => {
+      const port = cdpHttpServer.address().port;
+      if (req.url === '/json/version') {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ webSocketDebuggerUrl: `ws://127.0.0.1:${port}/devtools/browser/ag-240` }));
+        return;
+      }
+      if (req.url === '/json/list') {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(
+          JSON.stringify([
+            {
+              id: 'main-local',
+              type: 'page',
+              title: 'Chat - Antigravity',
+              url: 'http://127.0.0.1:10493/c/11111111-1111-1111-1111-111111111111',
+              webSocketDebuggerUrl: `ws://127.0.0.1:${port}/devtools/page/main-local`,
+            },
+            {
+              id: 'preview-spoof',
+              type: 'page',
+              title: 'Antigravity Docs Preview',
+              url: 'http://127.0.0.1:5173/',
+              webSocketDebuggerUrl: `ws://127.0.0.1:${port}/devtools/page/preview-spoof`,
+            },
+            {
+              id: 'ssh-remote',
+              type: 'page',
+              title: 'Remote - Antigravity',
+              url: 'http://127.0.0.1:52002/c/22222222-2222-2222-2222-222222222222',
+              webSocketDebuggerUrl: `ws://127.0.0.1:${port}/devtools/page/ssh-remote`,
+            },
+          ])
+        );
+        return;
+      }
+      res.writeHead(404);
+      res.end();
+    });
+    await new Promise((resolve) => cdpHttpServer.listen(0, '127.0.0.1', resolve));
+    fs.writeFileSync(portFile, `${cdpHttpServer.address().port}\n/devtools/browser/ag-240`, 'utf8');
+
+    const mockOverlayJs = `
+      (() => {
+        const br = window.__AGUsageMonitorBridge;
+        window.__AGUsageMonitorOverlay = {
+          bundleVersion: br.bundleVersion,
+          ensureAlive: () => true,
+          dispose: () => {},
+        };
+      })();
+    `;
+    const ctrl = createWindowBridgeController({
+      handleApiRequest: async () => ({ status: 200, body: JSON.stringify({ ok: true }) }),
+      readAssetFn: async (rel) => (rel === 'styles.css' ? ':host{}' : mockOverlayJs),
+      getSettingsFn: () => ({ enableWindowOverlay: true, windowMountMode: 'dual', enableRemoteSshTelemetry: true }),
+      getBundleVersionFn: () => 'v240-test',
+      env: { ANTIGRAVITY_DEVTOOLS_PORT_FILE: portFile },
+      WebSocketImpl: Http240MockWs,
+      getLocalHubPortsFn: () => httpHub,
+    });
+
+    try {
+      // Even before syncAllWindows() runs, local Hub HTTP origin (10493) is accepted immediately on bridge startup
+      const { port, token } = await ctrl.ensureBridgeServer();
+      const preSyncLocalRes = await fetch(`http://127.0.0.1:${port}/api/telemetry`, {
+        headers: { Origin: 'http://127.0.0.1:10493', 'X-Usage-Monitor-Token': token },
+      });
+      assert.equal(preSyncLocalRes.status, 200, 'Local Hub HTTP origin must pass CORS before first sync');
+
+      const preSyncUnknownRes = await fetch(`http://127.0.0.1:${port}/api/telemetry`, {
+        headers: { Origin: 'http://127.0.0.1:58123', 'X-Usage-Monitor-Token': token },
+      });
+      assert.equal(preSyncUnknownRes.status, 403, 'Arbitrary plain HTTP origin must stay rejected');
+
+      const syncRes = await ctrl.syncAllWindows();
+      assert.equal(syncRes.ok, true);
+      assert.equal(syncRes.targets, 2, 'Preview WebContentsView without __APP_CONFIG__ must be excluded');
+      assert.equal(syncRes.aliveCount, 2, 'Local + SSH 2.40.0 HTTP Desktop windows must both mount');
+      assert.ok(contexts.get('main-local').window.__AGUsageMonitorOverlay, 'Local 2.40.0 window mounted');
+      assert.equal(contexts.get('main-local').window.__AGUsageMonitorBridge.isRemoteEndpoint, false);
+      assert.ok(contexts.get('ssh-remote').window.__AGUsageMonitorOverlay, 'SSH 2.40.0 window mounted');
+      assert.equal(contexts.get('ssh-remote').window.__AGUsageMonitorBridge.isRemoteEndpoint, true);
+      assert.equal(contexts.get('preview-spoof').window.__AGUsageMonitorOverlay, undefined, 'Preview page must NEVER be injected');
+
+      // Confirmed Remote-SSH HTTP origin is allowed after sync, while spoofed preview origin stays 403
+      const sshBridgeRes = await fetch(`http://127.0.0.1:${port}/api/telemetry`, {
+        headers: { Origin: 'http://127.0.0.1:52002', 'X-Usage-Monitor-Token': token },
+      });
+      assert.equal(sshBridgeRes.status, 200, 'Verified Remote-SSH HTTP origin must be allowed');
+      const previewBridgeRes = await fetch(`http://127.0.0.1:${port}/api/telemetry`, {
+        headers: { Origin: 'http://127.0.0.1:5173', 'X-Usage-Monitor-Token': token },
+      });
+      assert.equal(previewBridgeRes.status, 403, 'Rejected preview origin must never enter bridge allowlist');
+    } finally {
+      await ctrl.stop();
+    }
   } finally {
     if (cdpHttpServer) {
       await new Promise((resolve) => cdpHttpServer.close(resolve));

@@ -2936,7 +2936,7 @@ return bridge?.forceTopbarMode === true;
 const ANTIGRAVITY_IDE_WORKBENCH_URL_RE =
 /^vscode-file:\/\/vscode-app\/.+\/workbench(?:\.esm|-jetski-agent)?\.html(?:[?#]|$)/i;
 const ANTIGRAVITY_DESKTOP_LOOPBACK_URL_RE =
-/^https:\/\/(?:127\.0\.0\.1|localhost|\[::1\]):\d+(?:\/|$)/i;
+/^https?:\/\/(?:127\.0\.0\.1|localhost|\[::1\]):\d+(?:\/|$)/i;
 
 function detectCurrentAntigravityHostProduct(rawHref = ''){
 const href = String(
@@ -2944,7 +2944,16 @@ rawHref ||(typeof window !== 'undefined' ? window.location?.href || '' : '')
 ).trim();
 if(!href || isVsCodeHostUrl(href))return 'auto';
 if(ANTIGRAVITY_IDE_WORKBENCH_URL_RE.test(href))return 'ide';
-if(ANTIGRAVITY_DESKTOP_LOOPBACK_URL_RE.test(href))return 'desktop';
+if(ANTIGRAVITY_DESKTOP_LOOPBACK_URL_RE.test(href)){
+if(/^https:\/\//i.test(href))return 'desktop';
+if(
+rawHref ||
+(typeof window !== 'undefined' &&
+(Boolean(readInjectedWindowBridge())|| Boolean(window.__APP_CONFIG__)))
+){
+return 'desktop';
+}
+}
 return 'auto';
 }
 
