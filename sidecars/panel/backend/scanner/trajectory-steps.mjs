@@ -2,6 +2,10 @@
 
 import { extractLatestTaskSteps } from '../metrics/tool-summary.mjs';
 import { parseIsoMs } from '../metrics/measurement.mjs';
+import {
+  alignContextChannelsToPrompt,
+  isReliableApiContextPrompt,
+} from '../../shared/telemetry-display-rules.mjs';
 
 export function normalizeScannerOwnerAccount(value) {
   return typeof value === 'string' ? value.trim().toLowerCase() : '';
@@ -49,7 +53,7 @@ export function hasStaticContextBreakdownWithoutDetails(cached) {
   return false;
 }
 
-function extractStaticContextFromStep(st) {
+function extractStaticContextFromStep(st, prevPromptTokens = 0, preferredStaticScale = 0) {
   const bd = st?.contextBreakdown;
   if (!bd || typeof bd !== 'object') return null;
   const sysPrompt = Math.max(0, Number(bd.systemPromptTokens || 0));
@@ -60,28 +64,69 @@ function extractStaticContextFromStep(st) {
   const staticSum = sysPrompt + sysTools + mcpTools + skills + userRules;
   if (staticSum <= 0) return null;
 
-  const rawTotal =
-    Number(bd.totalTokens || 0) ||
-    staticSum +
-      Math.max(0, Number(bd.messagesTokens || 0)) ||
-    staticSum +
-      Math.max(0, Number(bd.userInputTokens || 0)) +
-      Math.max(0, Number(bd.assistantTokens || 0)) +
-      Math.max(0, Number(bd.toolResultsTokens || 0)) +
-      Math.max(0, Number(bd.subagentTokens || 0)) +
-      Math.max(0, Number(bd.checkpointTokens || 0));
+  const rawMessages = Math.max(0, Number(bd.messagesTokens || 0));
+  const hasGranularMsg = Object.prototype.hasOwnProperty.call(bd, 'toolResultsTokens');
+  let userInput = hasGranularMsg ? Math.max(0, Number(bd.userInputTokens || 0)) : rawMessages;
+  const assistant = Math.max(0, Number(bd.assistantTokens || 0));
+  const toolResults = Math.max(0, Number(bd.toolResultsTokens || 0));
+  const subagent = Math.max(0, Number(bd.subagentTokens || 0));
+  const checkpoint = Math.max(0, Number(bd.checkpointTokens || 0));
+  const msgSubtotal = userInput + assistant + toolResults + subagent + checkpoint;
+  if (rawMessages > msgSubtotal) {
+    userInput += rawMessages - msgSubtotal;
+  }
+  const rawTotal = staticSum + userInput + assistant + toolResults + subagent + checkpoint;
   const promptTokens =
     Math.max(0, Number(st?.inputTokens || 0)) + Math.max(0, Number(st?.cacheReadTokens || 0));
-  const scale =
-    rawTotal > 0 && promptTokens >= rawTotal * 0.5 ? promptTokens / rawTotal : 1;
+  const canAlign = isReliableApiContextPrompt({
+    promptTokens,
+    cacheReadTokens: st?.cacheReadTokens,
+    rawBreakdownTotal: rawTotal,
+    nonEvictableRawTotal: staticSum + checkpoint,
+    prevPromptTokens,
+  });
+  if (!canAlign) {
+    const details = scaleStaticChannelDetails(bd.details, 1);
+    return {
+      systemPromptTokens: Math.round(sysPrompt),
+      systemToolsTokens: Math.round(sysTools),
+      mcpToolsTokens: Math.round(mcpTools),
+      skillsTokens: Math.round(skills),
+      userRulesTokens: Math.round(userRules),
+      ...(details ? { details } : {}),
+    };
+  }
+  const aligned = alignContextChannelsToPrompt(
+    {
+      systemPrompt: sysPrompt,
+      systemTools: sysTools,
+      mcpTools: mcpTools,
+      skills,
+      userRules,
+      checkpoint,
+      userInput,
+      assistant,
+      toolResults,
+      subagent,
+    },
+    promptTokens,
+    { preferredStaticScale }
+  );
+  const alignedStaticSum =
+    aligned.systemPrompt +
+    aligned.systemTools +
+    aligned.mcpTools +
+    aligned.skills +
+    aligned.userRules;
+  const scale = staticSum > 0 ? alignedStaticSum / staticSum : 1;
   const details = scaleStaticChannelDetails(bd.details, scale);
 
   return {
-    systemPromptTokens: Math.round(sysPrompt * scale),
-    systemToolsTokens: Math.round(sysTools * scale),
-    mcpToolsTokens: Math.round(mcpTools * scale),
-    skillsTokens: Math.round(skills * scale),
-    userRulesTokens: Math.round(userRules * scale),
+    systemPromptTokens: aligned.systemPrompt,
+    systemToolsTokens: aligned.systemTools,
+    mcpToolsTokens: aligned.mcpTools,
+    skillsTokens: aligned.skills,
+    userRulesTokens: aligned.userRules,
     ...(details ? { details } : {}),
   };
 }
@@ -275,7 +320,39 @@ export function preserveCachedContextTelemetry(steps, prev) {
 
   let lastKnownStaticContext = null;
   for (let i = preservedSteps.length - 1; i >= 0; i -= 1) {
-    const extracted = extractStaticContextFromStep(preservedSteps[i]);
+    const cand = preservedSteps[i];
+    if (!cand?.contextBreakdown || cand.isReverted) continue;
+    let prevPrompt = 0;
+    let compBoundary = -1;
+    for (let p = i - 1; p >= 0; p -= 1) {
+      const prevSt = preservedSteps[p];
+      if (!prevSt || prevSt.isCompactionStep) {
+        compBoundary = p;
+        break;
+      }
+      if (prevSt.isImageGenStep || prevSt.isFailedAttemptStep || prevSt.isReverted) continue;
+      if (prevPrompt === 0) {
+        const pt = Number(prevSt.inputTokens || 0) + Number(prevSt.cacheReadTokens || 0);
+        if (pt > 0) prevPrompt = pt;
+      }
+    }
+    let observedScale = 0;
+    for (let s = compBoundary + 1; s < i; s += 1) {
+      const stS = preservedSteps[s];
+      if (!stS?.contextBreakdown || stS.isCompactionStep || stS.isImageGenStep || stS.isFailedAttemptStep || stS.isReverted) {
+        continue;
+      }
+      const sRaw = Number(stS.contextBreakdown.totalTokens || 0);
+      const sPrompt = Number(stS.inputTokens || 0) + Number(stS.cacheReadTokens || 0);
+      if (sRaw > 0 && sPrompt > 0) {
+        const r = sPrompt / sRaw;
+        if (r >= 0.65 && r <= 1.05) {
+          observedScale = r;
+          break;
+        }
+      }
+    }
+    const extracted = extractStaticContextFromStep(cand, prevPrompt, observedScale);
     if (extracted) {
       lastKnownStaticContext = extracted;
       break;
