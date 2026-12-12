@@ -26,11 +26,10 @@ test('parseMacosMenubarCliArgs parses commands, flags, env defaults, and rejects
   assert.equal(def.portExplicit, false);
   assert.equal(def.loginItem, true);
   assert.equal(def.openAfterInstall, true);
-  assert.equal(def.patchMcpNode, false);
   assert.equal(def.help, false);
 
   const custom = parseMacosMenubarCliArgs(
-    ['install', '--port=9091', '--system', '--no-login-item', '--no-open', '--patch-mcp-node'],
+    ['install', '--port=9091', '--system', '--no-login-item', '--no-open'],
     {}
   );
   assert.equal(custom.action, 'install');
@@ -39,7 +38,6 @@ test('parseMacosMenubarCliArgs parses commands, flags, env defaults, and rejects
   assert.equal(custom.appDir, '/Applications');
   assert.equal(custom.loginItem, false);
   assert.equal(custom.openAfterInstall, false);
-  assert.equal(custom.patchMcpNode, true);
 
   const envDriven = parseMacosMenubarCliArgs(['status'], { USAGE_MONITOR_STANDALONE_PORT: '8899' });
   assert.equal(envDriven.action, 'status');
@@ -56,6 +54,7 @@ test('parseMacosMenubarCliArgs parses commands, flags, env defaults, and rejects
   assert.throws(() => parseMacosMenubarCliArgs(['--port', '80'], {}), /Invalid port/);
   assert.throws(() => parseMacosMenubarCliArgs(['unknown-cmd'], {}), /Unknown command/);
   assert.throws(() => parseMacosMenubarCliArgs(['--bad-flag'], {}), /Unknown option/);
+  assert.throws(() => parseMacosMenubarCliArgs(['--patch-mcp-node'], {}), /Unknown option/);
 });
 
 test('Info.plist and LaunchAgent XML builders escape special characters and include macOS ATS & LSUIElement keys', () => {
@@ -152,22 +151,34 @@ test('install, status, and uninstall lifecycle works cleanly in an isolated sand
     port: 8799,
     portExplicit: true,
     loginItem: true,
-    openAfterInstall: false,
-    patchMcpNode: false,
+    openAfterInstall: true,
     pluginRoot,
     swiftSourcePath: SWIFT_SOURCE_PATH,
     homeDir,
     env: { ANTIGRAVITY_GEMINI_DIR: geminiDir },
     platform: 'darwin',
+    uid: 501,
     execPath: fakeNode,
     execFileSyncFn: mockExecFileSync,
     existsSyncFn: (p) => p === '/usr/bin/swiftc' || existsSync(p),
   });
 
   assert.equal(installRes.port, 8799);
-  assert.equal(installRes.mcpPatched, false);
+  assert.equal(installRes.opened, true);
   assert.ok(existsSync(installRes.executablePath));
   assert.ok(existsSync(join(installRes.appBundlePath, 'Contents', 'Info.plist')));
+
+  // Verify launchctl bootstrap was invoked for gui/501
+  assert.ok(
+    calls.some(
+      (c) =>
+        c.cmd === 'launchctl' &&
+        c.args[0] === 'bootstrap' &&
+        c.args[1] === 'gui/501' &&
+        c.args[2] === installRes.launchAgentPath
+    ),
+    'install with loginItem + openAfterInstall must register service via launchctl bootstrap'
+  );
 
   const bundledCfg = JSON.parse(
     readFileSync(join(installRes.appBundlePath, 'Contents', 'Resources', 'menubar-config.json'), 'utf8')
@@ -176,9 +187,11 @@ test('install, status, and uninstall lifecycle works cleanly in an isolated sand
   assert.equal(bundledCfg.nodePath, fakeNode);
   assert.equal(bundledCfg.pluginRoot, pluginRoot);
 
-  // Default install keeps git-tracked mcp_config.json untouched
+  // Install never modifies git-tracked mcp_config.json or sidecar.json
   const mcpAfterDefault = JSON.parse(readFileSync(join(pluginRoot, 'mcp_config.json'), 'utf8'));
   assert.equal(mcpAfterDefault.mcpServers.host.command, 'node');
+  const sidecarAfterDefault = JSON.parse(readFileSync(join(pluginRoot, 'sidecars', 'panel', 'sidecar.json'), 'utf8'));
+  assert.equal(sidecarAfterDefault.command, 'node');
 
   // Verify status reports installed + LaunchAgent enabled
   const st = getMacosMenubarStatus({
@@ -192,13 +205,21 @@ test('install, status, and uninstall lifecycle works cleanly in an isolated sand
   assert.equal(st.launchAgentEnabled, true);
   assert.equal(st.port, 8799);
 
-  // Uninstall removes both LaunchAgent and .app bundle
+  // Uninstall runs launchctl bootout and removes both LaunchAgent and .app bundle
+  calls.length = 0;
   const unRes = uninstallMacosMenubarApp({
     appDir,
     homeDir,
     platform: 'darwin',
+    uid: 501,
     execFileSyncFn: mockExecFileSync,
   });
+  assert.ok(
+    calls.some(
+      (c) => c.cmd === 'launchctl' && c.args[0] === 'bootout' && c.args[1] === 'gui/501'
+    ),
+    'uninstall must unload service via launchctl bootout'
+  );
   assert.equal(unRes.removedLaunchAgent, true);
   assert.equal(unRes.removedBundles.length, 1);
   assert.equal(existsSync(installRes.appBundlePath), false);

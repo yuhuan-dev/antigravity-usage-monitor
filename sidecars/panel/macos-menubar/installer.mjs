@@ -63,7 +63,6 @@ export function parseMacosMenubarCliArgs(argv = [], env = process.env) {
   let portExplicit = Boolean(port > 0);
   let loginItem = true;
   let openAfterInstall = true;
-  let patchMcpNode = false;
   let help = false;
 
   for (let i = 0; i < argv.length; i += 1) {
@@ -116,10 +115,6 @@ export function parseMacosMenubarCliArgs(argv = [], env = process.env) {
       openAfterInstall = false;
     } else if (flag === '--open') {
       openAfterInstall = true;
-    } else if (flag === '--no-patch-mcp-node') {
-      patchMcpNode = false;
-    } else if (flag === '--patch-mcp-node') {
-      patchMcpNode = true;
     } else {
       throw new Error(`Unknown option "${flag}". Run with --help for usage.`);
     }
@@ -132,7 +127,6 @@ export function parseMacosMenubarCliArgs(argv = [], env = process.env) {
     portExplicit,
     loginItem,
     openAfterInstall,
-    patchMcpNode,
     help,
   };
 }
@@ -155,7 +149,6 @@ export function formatMacosMenubarHelpText() {
     '      --system           Install into /Applications instead of ~/Applications',
     '      --no-login-item    Do not register LaunchAgent auto-start at login',
     '      --no-open          Build and install without launching immediately',
-    '      --patch-mcp-node   Pin resolved absolute node path in mcp_config.json / sidecar.json',
     '  -h, --help             Show this help message',
     '',
     'Examples:',
@@ -373,57 +366,51 @@ function ensureStandalonePortPersisted({
   return { port: targetPort, settingsPath: existingPath };
 }
 
-function patchPluginNodePathsIfNeeded({
-  pluginRoot,
-  nodePath,
-  port,
-  existsSyncFn = existsSync,
-}) {
-  if (!nodePath || !pluginRoot) return { mcpPatched: false, sidecarPatched: false };
-  let mcpPatched = false;
-  let sidecarPatched = false;
+function resolveGuiDomainUid(uid) {
+  if (Number.isInteger(uid) && uid >= 0) return uid;
+  if (typeof process.getuid === 'function') return process.getuid();
+  return 501;
+}
 
-  const mcpPath = join(pluginRoot, 'mcp_config.json');
-  if (existsSyncFn(mcpPath)) {
+function bootoutLaunchAgent({
+  launchAgentPath = '',
+  label = MENUBAR_LAUNCH_AGENT_LABEL,
+  uid,
+  execFileSyncFn = execFileSync,
+} = {}) {
+  const domain = `gui/${resolveGuiDomainUid(uid)}`;
+  if (launchAgentPath) {
     try {
-      const mcpObj = JSON.parse(readFileSync(mcpPath, 'utf8'));
-      const hostSrv = mcpObj?.mcpServers?.host;
-      if (hostSrv && typeof hostSrv === 'object') {
-        let changed = false;
-        if (hostSrv.command === 'node') {
-          hostSrv.command = nodePath;
-          changed = true;
-        }
-        hostSrv.env = hostSrv.env && typeof hostSrv.env === 'object' ? hostSrv.env : {};
-        if (!hostSrv.env.USAGE_MONITOR_STANDALONE_PORT) {
-          hostSrv.env.USAGE_MONITOR_STANDALONE_PORT = String(port);
-          changed = true;
-        }
-        if (changed) {
-          writeFileSync(mcpPath, `${JSON.stringify(mcpObj, null, 2)}\n`, 'utf8');
-          mcpPatched = true;
-        }
-      }
+      execFileSyncFn('launchctl', ['bootout', domain, launchAgentPath], { stdio: 'ignore' });
     } catch {
-      // ignore custom mcp_config edits
+      // ignore when not currently loaded from path
     }
   }
-
-  const sidecarPath = join(pluginRoot, 'sidecars', 'panel', 'sidecar.json');
-  if (existsSyncFn(sidecarPath)) {
-    try {
-      const sidecarObj = JSON.parse(readFileSync(sidecarPath, 'utf8'));
-      if (sidecarObj && sidecarObj.command === 'node') {
-        sidecarObj.command = nodePath;
-        writeFileSync(sidecarPath, `${JSON.stringify(sidecarObj, null, 2)}\n`, 'utf8');
-        sidecarPatched = true;
-      }
-    } catch {
-      // ignore sidecar.json parse errors
-    }
+  try {
+    execFileSyncFn('launchctl', ['bootout', `${domain}/${label}`], { stdio: 'ignore' });
+  } catch {
+    // ignore when service is not loaded
   }
+}
 
-  return { mcpPatched, sidecarPatched };
+function bootstrapLaunchAgent({
+  launchAgentPath,
+  label = MENUBAR_LAUNCH_AGENT_LABEL,
+  uid,
+  execFileSyncFn = execFileSync,
+} = {}) {
+  const domain = `gui/${resolveGuiDomainUid(uid)}`;
+  try {
+    execFileSyncFn('launchctl', ['enable', `${domain}/${label}`], { stdio: 'ignore' });
+  } catch {
+    // ignore enable failure on non-GUI session
+  }
+  try {
+    execFileSyncFn('launchctl', ['bootstrap', domain, launchAgentPath], { stdio: 'ignore' });
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 function tryBuildAppIconIcns({
@@ -506,12 +493,12 @@ export function installMacosMenubarApp({
   portExplicit = false,
   loginItem = true,
   openAfterInstall = true,
-  patchMcpNode = false,
   pluginRoot = DEFAULT_PLUGIN_ROOT,
   swiftSourcePath = SWIFT_SOURCE_PATH,
   homeDir = homedir(),
   env = process.env,
   platform = process.platform,
+  uid,
   execPath = process.execPath,
   execFileSyncFn = execFileSync,
   existsSyncFn = existsSync,
@@ -555,7 +542,20 @@ export function installMacosMenubarApp({
     existsSyncFn,
   });
 
-  // Stop existing running instance before replacing bundle
+  const launchAgentPath = join(
+    homeDir,
+    'Library',
+    'LaunchAgents',
+    `${MENUBAR_LAUNCH_AGENT_LABEL}.plist`
+  );
+
+  // Unload existing LaunchAgent job & stop running instance before replacing bundle
+  bootoutLaunchAgent({
+    launchAgentPath: existsSyncFn(launchAgentPath) ? launchAgentPath : '',
+    label: MENUBAR_LAUNCH_AGENT_LABEL,
+    uid,
+    execFileSyncFn,
+  });
   try {
     execFileSyncFn('pkill', ['-x', MENUBAR_APP_NAME], { stdio: 'ignore' });
   } catch {
@@ -623,21 +623,7 @@ export function installMacosMenubarApp({
     stdio: 'pipe',
   });
 
-  const patchResult = patchMcpNode
-    ? patchPluginNodePathsIfNeeded({
-        pluginRoot,
-        nodePath,
-        port: effectivePort,
-        existsSyncFn,
-      })
-    : { mcpPatched: false, sidecarPatched: false };
-
-  const launchAgentPath = join(
-    homeDir,
-    'Library',
-    'LaunchAgents',
-    `${MENUBAR_LAUNCH_AGENT_LABEL}.plist`
-  );
+  let launchedViaBootstrap = false;
   if (loginItem) {
     mkdirSync(dirname(launchAgentPath), { recursive: true });
     const agentXml = buildMenubarLaunchAgentPlistXml({
@@ -648,9 +634,19 @@ export function installMacosMenubarApp({
       nodePath,
     });
     writeFileSync(launchAgentPath, agentXml, { encoding: 'utf8', mode: 0o600 });
+    if (openAfterInstall) {
+      launchedViaBootstrap = bootstrapLaunchAgent({
+        launchAgentPath,
+        label: MENUBAR_LAUNCH_AGENT_LABEL,
+        uid,
+        execFileSyncFn,
+      });
+    }
+  } else if (existsSyncFn(launchAgentPath)) {
+    rmSync(launchAgentPath, { force: true });
   }
 
-  if (openAfterInstall) {
+  if (openAfterInstall && !launchedViaBootstrap) {
     execFileSyncFn('open', [appBundlePath], { stdio: 'ignore' });
   }
 
@@ -666,8 +662,6 @@ export function installMacosMenubarApp({
     launchAgentPath: loginItem ? launchAgentPath : '',
     loginItemEnabled: Boolean(loginItem),
     opened: Boolean(openAfterInstall),
-    mcpPatched: patchResult.mcpPatched,
-    sidecarPatched: patchResult.sidecarPatched,
   };
 }
 
@@ -675,10 +669,23 @@ export function uninstallMacosMenubarApp({
   appDir = '',
   homeDir = homedir(),
   platform = process.platform,
+  uid,
   execFileSyncFn = execFileSync,
   existsSyncFn = existsSync,
 } = {}) {
+  const launchAgentPath = join(
+    homeDir,
+    'Library',
+    'LaunchAgents',
+    `${MENUBAR_LAUNCH_AGENT_LABEL}.plist`
+  );
   if (platform === 'darwin') {
+    bootoutLaunchAgent({
+      launchAgentPath: existsSyncFn(launchAgentPath) ? launchAgentPath : '',
+      label: MENUBAR_LAUNCH_AGENT_LABEL,
+      uid,
+      execFileSyncFn,
+    });
     try {
       execFileSyncFn('pkill', ['-x', MENUBAR_APP_NAME], { stdio: 'ignore' });
     } catch {
@@ -686,12 +693,6 @@ export function uninstallMacosMenubarApp({
     }
   }
 
-  const launchAgentPath = join(
-    homeDir,
-    'Library',
-    'LaunchAgents',
-    `${MENUBAR_LAUNCH_AGENT_LABEL}.plist`
-  );
   let removedLaunchAgent = false;
   if (existsSyncFn(launchAgentPath)) {
     rmSync(launchAgentPath, { force: true });

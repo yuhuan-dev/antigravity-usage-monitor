@@ -71,7 +71,6 @@ export async function runMacosMenubarCli(argv = process.argv.slice(2), options =
       portExplicit: parsed.portExplicit,
       loginItem: parsed.loginItem,
       openAfterInstall: parsed.openAfterInstall,
-      patchMcpNode: parsed.patchMcpNode,
       ...options,
     });
     console.log(

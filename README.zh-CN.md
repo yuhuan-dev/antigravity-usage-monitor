@@ -259,7 +259,7 @@ node "$env:USERPROFILE\.gemini\config\plugins\usage-monitor\sidecars\panel\cli-u
 - **安全与防误拦**：仅当整条消息严格符合 1–3 词触发语法且来自 `antigravity-cli` 会话时拦截；普通提问（如 `#usage of Promise.all`）、工具循环子调用（`invocationNum > 0`）以及 Desktop App / IDE 会话一律毫秒放行。
 
 </details>
-6. **macOS 原生菜单栏应用（`UsageMonitorBar.app`）**：
+6. **可选 macOS 原生菜单栏伴侣工具（`UsageMonitorBar.app`）**：
    - 专为 **macOS 原生版 `Gemini.app`**（Swift 界面无 Electron 调试端口）以及不希望配置 `--remote-debugging-port` 的 macOS 用户提供：使用本机 `swiftc` 从纯源码一键编译为右上角菜单栏应用（带动态圆环配额表、原生 `NSVisualEffectView` 毛玻璃弹窗、紧凑/标准/宽屏切换、图钉置顶常驻与后台服务自愈）：
 
 ```bash

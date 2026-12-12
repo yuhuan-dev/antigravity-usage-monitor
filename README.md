@@ -257,7 +257,7 @@ node ~/.gemini/config/plugins/usage-monitor/sidecars/panel/cli-usage.mjs overvie
 - **Safety isolation**: Only matches strict 1–3 token trigger syntax inside `antigravity-cli` sessions; normal prompts like `#usage of Promise.all`, tool-loop sub-invocations (`invocationNum > 0`), and Desktop App / IDE sessions pass straight through untouched.
 
 </details>
-6. **macOS Native Menu Bar Companion (`UsageMonitorBar.app`)**:
+6. **Optional macOS Native Menu Bar Companion (`UsageMonitorBar.app`)**:
    - Ideal for **macOS native `Gemini.app`** (Swift UI without Electron CDP) or any macOS user who prefers a persistent top-right Menu Bar ring gauge without `--remote-debugging-port` flags. Compiles locally from source via Xcode Command Line Tools (`swiftc`):
 
 ```bash

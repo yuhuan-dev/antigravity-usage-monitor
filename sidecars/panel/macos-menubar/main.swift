@@ -238,6 +238,14 @@ private enum UILocale {
         }
     }
 
+    func portOccupiedSubtitle(port: Int) -> String {
+        switch self {
+        case .zhCN: return "端口 \(port) 被其他服务占用"
+        case .zhTW: return "連接埠 \(port) 被其他服務佔用"
+        case .enUS: return "Port \(port) occupied by another service"
+        }
+    }
+
     var footerHint: String {
         switch self {
         case .zhCN: return "左键打开面板 · 右键切换尺寸与设置"
@@ -300,8 +308,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     private var eventMonitor: Any?
     private var pollTimer: Timer?
     private var fallbackBackendProcess: Process?
+    private var fallbackStdinPipe: Pipe?
     private var lastBackendSpawnAttempt: Date = .distantPast
     private var hasLoadedPanelOnce = false
+    private var isVerifiedBackend = false
     private var isFetchingTelemetry = false
     private var isPinned = false
 
@@ -381,6 +391,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
             NSEvent.removeMonitor(monitor)
         }
         stopFallbackBackendIfNeeded()
+        if !FileManager.default.fileExists(atPath: launchAgentURL.path) {
+            runLaunchctl(["bootout", "gui/\(getuid())/\(Self.launchAgentLabel)"])
+        }
     }
 
     // MARK: - Edit Menu (enables Cmd+C / Cmd+V / Cmd+A inside WKWebView)
@@ -883,8 +896,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         popover.contentSize = size
         popover.behavior = .transient
         popover.animates = true
-
-        webView.load(URLRequest(url: panelURL))
     }
 
     private func applyLocalizedHeaderCopy() {
@@ -952,7 +963,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     }
 
     private func showPopover(_ sender: NSStatusBarButton) {
-        if !hasLoadedPanelOnce || webView.url == nil {
+        if isVerifiedBackend && (!hasLoadedPanelOnce || webView.url == nil) {
             webView.load(URLRequest(url: panelURL))
         }
         applyPopoverSize(animated: false)
@@ -1058,9 +1069,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
 
     @objc private func reloadPanel() {
         hasLoadedPanelOnce = false
-        webView.load(URLRequest(url: panelURL, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 10))
         Task {
-            await pollTelemetry()
+            await pollTelemetry(forceReloadWebView: true)
         }
     }
 
@@ -1085,12 +1095,40 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         }
     }
 
+    private func runLaunchctl(_ args: [String]) {
+        let proc = Process()
+        proc.executableURL = URL(fileURLWithPath: "/bin/launchctl")
+        proc.arguments = args
+        proc.standardOutput = FileHandle.nullDevice
+        proc.standardError = FileHandle.nullDevice
+        do {
+            try proc.run()
+            proc.waitUntilExit()
+        } catch {
+            // ignore launchctl failures in non-GUI sessions
+        }
+    }
+
     @objc private func toggleLaunchAtLogin() {
         let fm = FileManager.default
+        let domain = "gui/\(getuid())"
+        let serviceTarget = "\(domain)/\(Self.launchAgentLabel)"
+        let isRunningUnderLaunchdJob = ProcessInfo.processInfo.environment["XPC_SERVICE_NAME"] == Self.launchAgentLabel
+
         if fm.fileExists(atPath: launchAgentURL.path) {
+            runLaunchctl(["disable", serviceTarget])
+            if !isRunningUnderLaunchdJob {
+                runLaunchctl(["bootout", domain, launchAgentURL.path])
+                runLaunchctl(["bootout", serviceTarget])
+            }
             try? fm.removeItem(at: launchAgentURL)
         } else {
             writeLaunchAgentPlist()
+            runLaunchctl(["enable", serviceTarget])
+            if !isRunningUnderLaunchdJob {
+                runLaunchctl(["bootout", serviceTarget])
+                runLaunchctl(["bootstrap", domain, launchAgentURL.path])
+            }
         }
     }
 
@@ -1132,7 +1170,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         }
     }
 
-    private func pollTelemetry() async {
+    private static func parseVerifiedTelemetry(_ data: Data, response: URLResponse) -> [String: Any]? {
+        guard let http = response as? HTTPURLResponse, http.statusCode == 200 else { return nil }
+        if let ct = http.value(forHTTPHeaderField: "Content-Type")?.lowercased(),
+           !ct.isEmpty && !ct.contains("json") {
+            return nil
+        }
+        guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            return nil
+        }
+        guard root["settings"] is [String: Any],
+              root["quotas"] is [String: Any],
+              root["conversations"] is [Any],
+              (root["uiBundleVersion"] is String || root["hostPlatform"] is String) else {
+            return nil
+        }
+        return root
+    }
+
+    private func pollTelemetry(forceReloadWebView: Bool = false) async {
         if isFetchingTelemetry { return }
         isFetchingTelemetry = true
         defer { isFetchingTelemetry = false }
@@ -1143,12 +1199,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
 
         do {
             let (data, response) = try await URLSession.shared.data(for: req)
-            guard let http = response as? HTTPURLResponse, http.statusCode == 200 else { return }
-            updateStatusDisplay(with: data)
-            if !hasLoadedPanelOnce {
-                webView.load(URLRequest(url: panelURL))
+            guard let root = Self.parseVerifiedTelemetry(data, response: response) else {
+                isVerifiedBackend = false
+                if hasLoadedPanelOnce || webView.url != nil {
+                    hasLoadedPanelOnce = false
+                    webView.loadHTMLString("", baseURL: nil)
+                }
+                let conflictMsg = uiLocale.portOccupiedSubtitle(port: config.port)
+                statusItem.button?.image = makeRingGaugeImage(fraction: nil, isRunning: false)
+                if showBarText {
+                    statusItem.button?.title = " !"
+                }
+                headerDotLayer?.backgroundColor = NSColor.systemRed.cgColor
+                headerSubtitleField?.stringValue = conflictMsg
+                statusItem.button?.toolTip = "\(conflictMsg) (127.0.0.1:\(config.port))"
+                return
+            }
+            isVerifiedBackend = true
+            updateStatusDisplay(with: root)
+            if !hasLoadedPanelOnce || forceReloadWebView || webView.url == nil {
+                let policy: URLRequest.CachePolicy = forceReloadWebView ? .reloadIgnoringLocalCacheData : .useProtocolCachePolicy
+                webView.load(URLRequest(url: panelURL, cachePolicy: policy, timeoutInterval: 10))
             }
         } catch {
+            isVerifiedBackend = false
             statusItem.button?.image = makeRingGaugeImage(fraction: nil, isRunning: false)
             if showBarText {
                 statusItem.button?.title = " --"
@@ -1160,8 +1234,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         }
     }
 
-    private func updateStatusDisplay(with data: Data) {
-        guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return }
+    private func updateStatusDisplay(with root: [String: Any]) {
 
         if let settings = root["settings"] as? [String: Any],
            let lang = settings["language"] as? String {
@@ -1246,6 +1319,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         statusItem.button?.toolTip = tipLines.joined(separator: "\n")
     }
 
+    private static let fallbackWatchdogScript: String = """
+    import { pathToFileURL } from 'node:url';
+    const ppid = Number(process.env.USAGE_MONITOR_PARENT_PID || 0);
+    const entry = process.env.USAGE_MONITOR_STANDALONE_ENTRY || '';
+    const port = process.env.USAGE_MONITOR_MENUBAR_PORT || '8787';
+    const shutdown = () => process.exit(0);
+    process.stdin.resume();
+    process.stdin.on('end', shutdown);
+    process.stdin.on('close', shutdown);
+    if (ppid > 0) {
+      setInterval(() => {
+        if (process.ppid !== ppid) {
+          try { process.kill(ppid, 0); } catch (e) { if (e && e.code !== 'EPERM') shutdown(); }
+        }
+      }, 4000).unref();
+    }
+    const mod = await import(pathToFileURL(entry).href);
+    await mod.runStandaloneCli(['--port', String(port)]);
+    """
+
     private func ensureFallbackBackendRunning() {
         let now = Date()
         guard now.timeIntervalSince(lastBackendSpawnAttempt) > 8.0 else { return }
@@ -1256,31 +1349,44 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         let scriptPath = "\(config.pluginRoot)/sidecars/panel/standalone.mjs"
         guard FileManager.default.fileExists(atPath: scriptPath) else { return }
 
+        stopFallbackBackendIfNeeded()
+
         let home = FileManager.default.homeDirectoryForCurrentUser.path
         let nodeBinDir = (config.nodePath as NSString).deletingLastPathComponent
+        let stdinPipe = Pipe()
         let proc = Process()
         proc.executableURL = URL(fileURLWithPath: config.nodePath)
-        proc.arguments = [scriptPath, "--port", "\(config.port)"]
+        proc.arguments = ["--input-type=module", "-e", Self.fallbackWatchdogScript]
         var env = ProcessInfo.processInfo.environment
         env["PATH"] = "\(nodeBinDir):\(home)/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+        env["USAGE_MONITOR_PARENT_PID"] = "\(ProcessInfo.processInfo.processIdentifier)"
+        env["USAGE_MONITOR_STANDALONE_ENTRY"] = scriptPath
+        env["USAGE_MONITOR_MENUBAR_PORT"] = "\(config.port)"
         proc.environment = env
+        proc.standardInput = stdinPipe
         proc.standardOutput = FileHandle.nullDevice
         proc.standardError = FileHandle.nullDevice
 
         do {
             try proc.run()
+            fallbackStdinPipe = stdinPipe
             fallbackBackendProcess = proc
             Task { @MainActor in
                 try? await Task.sleep(nanoseconds: 800_000_000)
-                self.webView.load(URLRequest(url: self.panelURL))
                 await self.pollTelemetry()
             }
         } catch {
+            try? stdinPipe.fileHandleForWriting.close()
+            fallbackStdinPipe = nil
             fallbackBackendProcess = nil
         }
     }
 
     private func stopFallbackBackendIfNeeded() {
+        if let pipe = fallbackStdinPipe {
+            try? pipe.fileHandleForWriting.close()
+        }
+        fallbackStdinPipe = nil
         if let proc = fallbackBackendProcess, proc.isRunning {
             proc.terminate()
         }
@@ -1295,7 +1401,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         hasLoadedPanelOnce = false
-        webView.load(URLRequest(url: panelURL))
+        if isVerifiedBackend {
+            webView.load(URLRequest(url: panelURL))
+        }
     }
 
     func webView(
@@ -1363,15 +1471,37 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         download.delegate = self
     }
 
+    private static func sanitizeDownloadFilename(_ raw: String) -> String {
+        let normalized = raw
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .replacingOccurrences(of: "\\", with: "/")
+        var base = (normalized as NSString).lastPathComponent
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        base = base.unicodeScalars
+            .filter { $0.value >= 32 && $0 != "/" && $0 != "\\" && $0 != ":" }
+            .map(String.init)
+            .joined()
+        while base.hasPrefix(".") {
+            base.removeFirst()
+        }
+        base = base.trimmingCharacters(in: .whitespacesAndNewlines)
+        if base.isEmpty || base == "." || base == ".." {
+            return "usage-monitor-export"
+        }
+        return base
+    }
+
     func download(
         _ download: WKDownload,
         decideDestinationUsing response: URLResponse,
         suggestedFilename: String,
         completionHandler: @escaping @MainActor @Sendable (URL?) -> Void
     ) {
-        let downloadsDir = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
-            ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Downloads")
-        var dest = downloadsDir.appendingPathComponent(suggestedFilename)
+        let downloadsDir = (FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
+            ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Downloads"))
+            .standardizedFileURL
+        let safeFilename = Self.sanitizeDownloadFilename(suggestedFilename)
+        var dest = downloadsDir.appendingPathComponent(safeFilename)
         let ext = dest.pathExtension
         let stem = dest.deletingPathExtension().lastPathComponent
         var counter = 1
@@ -1380,7 +1510,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
             dest = downloadsDir.appendingPathComponent(nextName)
             counter += 1
         }
-        completionHandler(dest)
+        let resolvedDest = dest.standardizedFileURL
+        let allowedPrefix = downloadsDir.path.hasSuffix("/") ? downloadsDir.path : downloadsDir.path + "/"
+        guard resolvedDest.path.hasPrefix(allowedPrefix) else {
+            completionHandler(nil)
+            return
+        }
+        completionHandler(resolvedDest)
     }
 
     func downloadDidFinish(_ download: WKDownload) {
@@ -1391,6 +1527,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
 @main
 struct UsageMonitorBarMain {
     static func main() {
+        if let bundleId = Bundle.main.bundleIdentifier {
+            let myPid = ProcessInfo.processInfo.processIdentifier
+            let others = NSRunningApplication.runningApplications(withBundleIdentifier: bundleId)
+                .filter { $0.processIdentifier != myPid }
+            if !others.isEmpty {
+                return
+            }
+        }
         let app = NSApplication.shared
         app.setActivationPolicy(.accessory)
         let delegate = AppDelegate()
