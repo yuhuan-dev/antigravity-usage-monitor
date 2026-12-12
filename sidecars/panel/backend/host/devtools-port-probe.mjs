@@ -17,6 +17,8 @@ const DEVTOOLS_PROCESS_SCAN_COOLDOWN_MS = 15_000;
 
 const DEVTOOLS_PROCESS_SCAN_MAX_PORTS = 24;
 
+const DEVTOOLS_PROBE_REFUSED_NEG_TTL_MS = 60_000;
+
 const DEVTOOLS_PROBE_MAX_NEGATIVE_CACHE = 64;
 
 const DEVTOOLS_PROBE_MAX_BODY_BYTES = 16 * 1024;
@@ -32,6 +34,29 @@ const WIN_PRODUCT_BY_IMAGE_NAME = Object.freeze({
   'code.exe': 'vscode',
   'code - insiders.exe': 'vscode',
 });
+
+const PERMANENT_IDENTITY_MISMATCH_REASONS = new Set([
+  'browser_ws_path_mismatch',
+  'not_devtools_endpoint',
+  'missing_browser_ws_url',
+  'invalid_version_payload',
+]);
+
+const HARD_DEVTOOLS_PORT_FAILURE_REASONS = new Set([
+  'ECONNREFUSED',
+  ...PERMANENT_IDENTITY_MISMATCH_REASONS,
+]);
+
+/**
+ * 判断 `DevToolsActivePort` 探活失败原因是否属于明确的硬性拒绝或身份碰撞
+ * （而非系统休眠/待机、瞬时断连、超时或截断响应等可自愈瞬态错误）。
+ *
+ * @param {unknown} reason
+ * @returns {boolean}
+ */
+export function isHardDevToolsPortFailureReason(reason) {
+  return HARD_DEVTOOLS_PORT_FAILURE_REASONS.has(String(reason || ''));
+}
 
 let cachedDevToolsNodeHttpPromise = null;
 let cachedDevToolsNodeChildProcessPromise = null;
@@ -179,9 +204,12 @@ async function defaultFetchLocalDevToolsJson(
         port,
         path: urlPath,
         timeout: timeoutMs,
+        agent: false,
+        headers: { Connection: 'close' },
       },
       (res) => {
         res.on('error', (err) => finish(err));
+        res.on('aborted', () => finish(new Error('RESPONSE_ABORTED')));
         if (res.statusCode !== 200) {
           res.resume();
           finish(new Error(`HTTP_${res.statusCode || 0}`));
@@ -199,10 +227,19 @@ async function defaultFetchLocalDevToolsJson(
           raw += chunk;
         });
         res.on('end', () => {
+          if (res.complete === false) {
+            finish(new Error('RESPONSE_INCOMPLETE'));
+            return;
+          }
           try {
             finish(null, JSON.parse(raw));
           } catch {
             finish(new Error('INVALID_JSON'));
+          }
+        });
+        res.on('close', () => {
+          if (!settled && res.complete === false) {
+            finish(new Error('RESPONSE_INCOMPLETE'));
           }
         });
       }
@@ -352,6 +389,10 @@ export function createDevToolsPortProber(options = {}) {
     100,
     Number(options.timeoutNegativeTtlMs) || DEVTOOLS_PROBE_TIMEOUT_NEG_TTL_MS
   );
+  const refusedNegTtlMs = Math.max(
+    100,
+    Number(options.refusedNegativeTtlMs) || DEVTOOLS_PROBE_REFUSED_NEG_TTL_MS
+  );
   const nowFn = options.nowFn || Date.now;
   const maxCache = Math.max(8, Number(options.maxNegativeCacheEntries) || DEVTOOLS_PROBE_MAX_NEGATIVE_CACHE);
   const fetchVersion = options.fetchVersionFn || defaultFetchDevToolsVersion;
@@ -477,12 +518,20 @@ export function createDevToolsPortProber(options = {}) {
       sigList.push(`${filePath}:${mtimeMs}:${size}:${desc.port}:${desc.browserWsPath}`);
       fileSigsByProduct.set(product, sigList);
       const cachedNeg = negativeCache.get(filePath);
-      const isTimeoutNegExpired =
-        cachedNeg?.reason === 'PROBE_TIMEOUT' &&
-        nowFn() - Number(cachedNeg.cachedAtMs || 0) >= timeoutNegTtlMs;
+      const isCachedNegExpired = (() => {
+        if (!cachedNeg) return false;
+        if (PERMANENT_IDENTITY_MISMATCH_REASONS.has(cachedNeg.reason)) {
+          return false;
+        }
+        const ageMs = nowFn() - Number(cachedNeg.cachedAtMs || 0);
+        if (cachedNeg.reason === 'ECONNREFUSED') {
+          return ageMs >= refusedNegTtlMs;
+        }
+        return ageMs >= timeoutNegTtlMs;
+      })();
       if (
         cachedNeg &&
-        !isTimeoutNegExpired &&
+        !isCachedNegExpired &&
         cachedNeg.mtimeMs === mtimeMs &&
         cachedNeg.size === size &&
         cachedNeg.port === desc.port &&
@@ -494,7 +543,7 @@ export function createDevToolsPortProber(options = {}) {
         staleProductsSet.add(product);
         continue;
       }
-      if (isTimeoutNegExpired) {
+      if (isCachedNegExpired) {
         negativeCache.delete(filePath);
       }
 
@@ -623,9 +672,9 @@ export function createDevToolsPortProber(options = {}) {
       const failReason = probeRes?.errorReason || 'unreachable';
       if (item.source === 'file') {
         const isTransientBusyLivePort =
-          failReason === 'PROBE_TIMEOUT' && matchesVerifiedLive(item.filePath, item);
+          !isHardDevToolsPortFailureReason(failReason) && matchesVerifiedLive(item.filePath, item);
         if (isTransientBusyLivePort) {
-          // 已经成功连通的活端口在高负载下单次超时绝不封禁 15 秒，下一轮立即复测
+          // 已经成功连通的活端口在高负载或系统待机瞬断（超时、ECONNRESET 等）时不封禁，下一轮立即复测
           transientTimeoutFiles.push({
             filePath: item.filePath,
             port: item.port,
@@ -910,7 +959,7 @@ export function resolveCurrentHostProbeState({
       staleDetected: nonVsStaleFiles.length > 0,
       hasTransientTimeout:
         nonVsTransientFiles.length > 0 ||
-        nonVsStaleFiles.some((f) => f?.reason === 'PROBE_TIMEOUT'),
+        nonVsStaleFiles.some((f) => !isHardDevToolsPortFailureReason(f?.reason)),
       liveProducts: effectiveLiveProducts,
       staleProducts: nonVsStaleProducts,
     };
@@ -928,7 +977,7 @@ export function resolveCurrentHostProbeState({
     staleDetected: ownStaleFiles.length > 0,
     hasTransientTimeout:
       ownTransientFiles.length > 0 ||
-      ownStaleFiles.some((f) => f?.reason === 'PROBE_TIMEOUT'),
+      ownStaleFiles.some((f) => !isHardDevToolsPortFailureReason(f?.reason)),
     liveProducts: effectiveLiveProducts,
     staleProducts: nonVsStaleProducts,
   };
