@@ -263,6 +263,33 @@ function inspectBrowserCdpVersionPayload(versionPayload) {
   return { valid: true, browserWsPath: match[1], detectedProduct };
 }
 
+export function parseWindowsNetstatListeningPorts(netstatOut, pidToProduct) {
+  if (typeof netstatOut !== 'string' || !(pidToProduct instanceof Map) || pidToProduct.size === 0) {
+    return [];
+  }
+  const found = [];
+  const seenPorts = new Set();
+  for (const rawLine of netstatOut.split(/\r?\n/)) {
+    const cols = rawLine.trim().split(/\s+/);
+    if (cols.length < 5 || !/^TCP$/i.test(cols[0])) continue;
+    const foreignAddr = cols[2] || '';
+    const isListening =
+      /\bLISTENING\b/i.test(rawLine) || foreignAddr === '0.0.0.0:0' || foreignAddr === '[::]:0';
+    if (!isListening) continue;
+    const pid = cols[cols.length - 1];
+    const product = pidToProduct.get(pid);
+    if (!product) continue;
+    const addrMatch = /^(?:127\.0\.0\.1|\[::1\]):(\d+)$/.exec(cols[1]);
+    if (!addrMatch) continue;
+    const port = Number(addrMatch[1]);
+    if (!Number.isInteger(port) || port < 1024 || port > 65535 || seenPorts.has(port)) continue;
+    seenPorts.add(port);
+    found.push({ product, port });
+    if (found.length >= DEVTOOLS_PROCESS_SCAN_MAX_PORTS) break;
+  }
+  return found;
+}
+
 /**
  * 在 Windows 下通过系统原生 `tasklist` + `netstat`（零 PowerShell、隐藏窗口）枚举仍存活的目标宿主进程
  * 在本机回环地址监听的 TCP 端口，用于 `DevToolsActivePort` 被二次拉起瞬态覆盖后自动找回真实 CDP 端口。
@@ -305,24 +332,7 @@ async function discoverWindowsProcessListeningPorts(targetProducts) {
   } catch {
     return [];
   }
-  const found = [];
-  const seenPorts = new Set();
-  for (const rawLine of netstatOut.split(/\r?\n/)) {
-    if (!/\bLISTENING\b/i.test(rawLine)) continue;
-    const cols = rawLine.trim().split(/\s+/);
-    if (cols.length < 5) continue;
-    const pid = cols[cols.length - 1];
-    const product = pidToProduct.get(pid);
-    if (!product) continue;
-    const addrMatch = /^(?:127\.0\.0\.1|\[::1\]):(\d+)$/.exec(cols[1]);
-    if (!addrMatch) continue;
-    const port = Number(addrMatch[1]);
-    if (!Number.isInteger(port) || port < 1024 || port > 65535 || seenPorts.has(port)) continue;
-    seenPorts.add(port);
-    found.push({ product, port });
-    if (found.length >= DEVTOOLS_PROCESS_SCAN_MAX_PORTS) break;
-  }
-  return found;
+  return parseWindowsNetstatListeningPorts(netstatOut, pidToProduct);
 }
 
 /**
@@ -374,7 +384,14 @@ export function createDevToolsPortProber(options = {}) {
   const verifiedLiveFiles = new Map();
   /** @type {Map<'ide'|'desktop'|'vscode', Array<{ port: number, browserWsPath: string }>>} */
   const recoveredLiveByProduct = new Map();
-  let lastProcessScanAtMs = 0;
+  /** @type {Map<'ide'|'desktop'|'vscode', { lastScanAtMs: number, consecutiveMisses: number, staleSig: string }>} */
+  const processScanStateByProduct = new Map();
+
+  function computeProcessScanCooldownForMisses(consecutiveMisses) {
+    if (consecutiveMisses <= 1) return processScanCooldownMs;
+    if (consecutiveMisses === 2) return processScanCooldownMs * 4;
+    return processScanCooldownMs * 20;
+  }
 
   function rememberNegative(filePath, entry) {
     if (!filePath) return;
@@ -422,6 +439,8 @@ export function createDevToolsPortProber(options = {}) {
     const staleProductsSet = new Set();
     const liveProductsSet = new Set();
     const candidateProductsSet = new Set();
+    /** @type {Map<'ide'|'desktop'|'vscode', string[]>} */
+    const fileSigsByProduct = new Map();
     /** @type {Array<{ source: 'file'|'env', filePath: string, product: 'ide'|'desktop'|'vscode', port: number, browserWsPath: string, mtimeMs: number, size: number }>} */
     const toProbe = [];
 
@@ -454,6 +473,9 @@ export function createDevToolsPortProber(options = {}) {
       }
 
       const product = classifyDevToolsPortProduct(filePath);
+      const sigList = fileSigsByProduct.get(product) || [];
+      sigList.push(`${filePath}:${mtimeMs}:${size}:${desc.port}:${desc.browserWsPath}`);
+      fileSigsByProduct.set(product, sigList);
       const cachedNeg = negativeCache.get(filePath);
       const isTimeoutNegExpired =
         cachedNeg?.reason === 'PROBE_TIMEOUT' &&
@@ -635,12 +657,16 @@ export function createDevToolsPortProber(options = {}) {
 
     for (const prod of liveProductsSet) {
       recoveredLiveByProduct.delete(prod);
+      processScanStateByProduct.delete(prod);
     }
 
     const missingProducts = new Set();
     for (const prod of candidateProductsSet) {
-      if (!liveProductsSet.has(prod)) {
+      if (liveProductsSet.has(prod)) continue;
+      if (staleProductsSet.has(prod) || recoveredLiveByProduct.has(prod)) {
         missingProducts.add(prod);
+      } else {
+        processScanStateByProduct.delete(prod);
       }
     }
 
@@ -692,16 +718,12 @@ export function createDevToolsPortProber(options = {}) {
         for (const item of settled) {
           if (item.status !== 'fulfilled' || !item.value?.ok) continue;
           const { prod, entry, inspected } = item.value;
-          const resolvedProd =
-            inspected.detectedProduct && candidateProductsSet.has(inspected.detectedProduct)
-              ? inspected.detectedProduct
-              : prod;
-          if (!stillLiveByProd.has(resolvedProd)) stillLiveByProd.set(resolvedProd, []);
-          stillLiveByProd.get(resolvedProd).push({
+          if (!stillLiveByProd.has(prod)) stillLiveByProd.set(prod, []);
+          stillLiveByProd.get(prod).push({
             port: entry.port,
             browserWsPath: inspected.browserWsPath,
           });
-          registerRecoveredPort(resolvedProd, entry.port, inspected.browserWsPath);
+          registerRecoveredPort(prod, entry.port, inspected.browserWsPath);
         }
         for (const { prod } of cachedChecks) {
           if (!stillLiveByProd.has(prod)) {
@@ -713,43 +735,73 @@ export function createDevToolsPortProber(options = {}) {
       }
     }
 
-    if (
-      missingProducts.size > 0 &&
-      typeof discoverProcessPorts === 'function' &&
-      nowFn() - lastProcessScanAtMs >= processScanCooldownMs
-    ) {
-      lastProcessScanAtMs = nowFn();
-      const procCandidates = await Promise.resolve(discoverProcessPorts(missingProducts)).catch(
-        () => []
-      );
-      const filteredCandidates = (Array.isArray(procCandidates) ? procCandidates : [])
-        .filter(
-          (cand) =>
-            cand &&
-            Number.isInteger(cand.port) &&
-            cand.port >= 1024 &&
-            cand.port <= 65535 &&
-            !seenLivePorts.has(cand.port)
-        )
-        .slice(0, DEVTOOLS_PROCESS_SCAN_MAX_PORTS);
-      if (filteredCandidates.length > 0) {
-        const settled = await Promise.allSettled(
-          filteredCandidates.map(async (cand) => {
-            const payload = await fetchVersion(cand.port, recoveryTimeoutMs);
-            const inspected = inspectBrowserCdpVersionPayload(payload);
-            return { cand, inspected };
-          })
+    if (missingProducts.size > 0 && typeof discoverProcessPorts === 'function') {
+      const scanNowMs = nowFn();
+      const staleSigByProduct = new Map();
+      const eligibleProducts = new Set();
+      for (const prod of missingProducts) {
+        const staleSig = (fileSigsByProduct.get(prod) || []).slice().sort().join('|');
+        staleSigByProduct.set(prod, staleSig);
+        const prevState = processScanStateByProduct.get(prod);
+        const sigChanged = Boolean(prevState && prevState.staleSig !== staleSig);
+        if (!prevState || sigChanged) {
+          eligibleProducts.add(prod);
+          continue;
+        }
+        const cooldownMs = computeProcessScanCooldownForMisses(prevState.consecutiveMisses);
+        if (scanNowMs - prevState.lastScanAtMs >= cooldownMs) {
+          eligibleProducts.add(prod);
+        }
+      }
+
+      if (eligibleProducts.size > 0) {
+        const procCandidates = await Promise.resolve(discoverProcessPorts(eligibleProducts)).catch(
+          () => []
         );
-        for (const item of settled) {
-          if (item.status !== 'fulfilled' || !item.value?.inspected?.valid) continue;
-          const { cand, inspected } = item.value;
-          const resolvedProd =
-            inspected.detectedProduct && candidateProductsSet.has(inspected.detectedProduct)
-              ? inspected.detectedProduct
-              : cand.product;
-          if (resolvedProd && candidateProductsSet.has(resolvedProd)) {
-            registerRecoveredPort(resolvedProd, cand.port, inspected.browserWsPath);
+        const filteredCandidates = (Array.isArray(procCandidates) ? procCandidates : [])
+          .filter(
+            (cand) =>
+              cand &&
+              Number.isInteger(cand.port) &&
+              cand.port >= 1024 &&
+              cand.port <= 65535 &&
+              !seenLivePorts.has(cand.port)
+          )
+          .slice(0, DEVTOOLS_PROCESS_SCAN_MAX_PORTS);
+        const recoveredThisScan = new Set();
+        if (filteredCandidates.length > 0) {
+          const settled = await Promise.allSettled(
+            filteredCandidates.map(async (cand) => {
+              const payload = await fetchVersion(cand.port, recoveryTimeoutMs);
+              const inspected = inspectBrowserCdpVersionPayload(payload);
+              return { cand, inspected };
+            })
+          );
+          for (const item of settled) {
+            if (item.status !== 'fulfilled' || !item.value?.inspected?.valid) continue;
+            const { cand, inspected } = item.value;
+            const resolvedProd =
+              cand.product && candidateProductsSet.has(cand.product)
+                ? cand.product
+                : inspected.detectedProduct && candidateProductsSet.has(inspected.detectedProduct)
+                  ? inspected.detectedProduct
+                  : '';
+            if (resolvedProd && candidateProductsSet.has(resolvedProd)) {
+              registerRecoveredPort(resolvedProd, cand.port, inspected.browserWsPath);
+              recoveredThisScan.add(resolvedProd);
+            }
           }
+        }
+        for (const prod of eligibleProducts) {
+          const staleSig = staleSigByProduct.get(prod) || '';
+          const prev = processScanStateByProduct.get(prod);
+          const sigChanged = Boolean(prev && prev.staleSig !== staleSig);
+          const prevMisses = prev && !sigChanged ? prev.consecutiveMisses : 0;
+          processScanStateByProduct.set(prod, {
+            lastScanAtMs: scanNowMs,
+            consecutiveMisses: recoveredThisScan.has(prod) ? 0 : Math.min(4, prevMisses + 1),
+            staleSig,
+          });
         }
       }
     }
@@ -792,7 +844,7 @@ export function createDevToolsPortProber(options = {}) {
       negativeCache.clear();
       verifiedLiveFiles.clear();
       recoveredLiveByProduct.clear();
-      lastProcessScanAtMs = 0;
+      processScanStateByProduct.clear();
     },
     getNegativeCacheSize: () => negativeCache.size,
   };
