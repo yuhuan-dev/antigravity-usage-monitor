@@ -1394,7 +1394,9 @@
   padding-top: 2px;
 }
 
-.settings-action-block + .settings-action-block {
+.settings-action-block + .settings-action-block,
+.prompt-cache-settings-group + .settings-action-block,
+.settings-action-block + .prompt-cache-settings-group > .settings-action-block {
   padding-top: var(--space-3);
   border-top: none;
 }
@@ -4407,7 +4409,7 @@
   display: none !important;
 }
 
-.prompt-cache-subrow {
+.prompt-cache-config-box > .settings-action-block.prompt-cache-subrow {
   padding-top: 2px;
 }
 
