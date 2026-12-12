@@ -2864,7 +2864,7 @@ html[data-standalone="true"] .app-shell {
 .live-task-title-wrap {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 6px;
   min-width: 0;
   flex: 1;
 }
@@ -2938,7 +2938,7 @@ html[data-standalone="true"] .app-shell {
   align-items: center;
   gap: 6px;
   min-width: 0;
-  padding-left: 18px;
+  padding-left: 0;
   line-height: 1.4;
 }
 
@@ -2951,7 +2951,77 @@ html[data-standalone="true"] .app-shell {
   color: var(--accent-primary);
   display: inline-flex;
   align-items: center;
+  justify-content: center;
+  width: 12px;
   flex-shrink: 0;
+}
+
+.live-ctx-ring-wrap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 12px;
+  height: 12px;
+  flex-shrink: 0;
+}
+
+.live-ctx-ring-svg {
+  width: 12px;
+  height: 12px;
+  flex-shrink: 0;
+  transform: rotate(-90deg);
+}
+
+.live-ctx-ring-track {
+  fill: none;
+  stroke: color-mix(in srgb, var(--text-secondary) 24%, transparent);
+  stroke-width: 1.9;
+}
+
+.live-ctx-ring-fill {
+  fill: none;
+  stroke: var(--accent-primary);
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  transition:
+    stroke-dashoffset var(--dur-normal) var(--ease-modern),
+    stroke 100ms ease-out;
+}
+
+.live-ctx-ring-fill.is-empty {
+  stroke: transparent;
+}
+
+.live-ctx-ring-fill.tone-good {
+  stroke: var(--metric-ok);
+}
+
+.live-ctx-ring-fill.tone-info {
+  stroke: var(--metric-info);
+}
+
+.live-ctx-ring-fill.tone-warn {
+  stroke: var(--metric-warn);
+}
+
+.live-ctx-ring-fill.tone-danger {
+  stroke: var(--metric-danger);
+}
+
+.live-ctx-ring-fill.tone-accent {
+  stroke: var(--accent-primary);
+}
+
+.live-ctx-ring-fill.tone-violet {
+  stroke: var(--metric-violet);
+}
+
+.live-ctx-ring-fill.tone-rose {
+  stroke: var(--metric-rose);
+}
+
+.live-ctx-ring-fill[data-stage-custom="1"] {
+  stroke: var(--stage-color);
 }
 
 .live-task-card.is-waiting .live-activity-dot {
@@ -3190,7 +3260,7 @@ html[data-standalone="true"] .app-shell {
 .live-sub-scroll-host {
   padding-top: 6px;
   margin-top: 3px;
-  margin-left: 18px;
+  margin-left: 0;
   border-top: none;
   min-width: 0;
 }
@@ -3245,7 +3315,7 @@ html[data-standalone="true"] .app-shell {
 .live-sub-left {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 6px;
   min-width: 0;
   flex: 1;
 }
@@ -14328,12 +14398,28 @@ html[data-standalone="true"] .app-shell {
   align-items: center;
   min-height: calc(16px * var(--ui-font-scale, 1));
   padding: 1px 5px;
+  font-family: inherit;
   font-size: var(--fs-xs);
   font-weight: 600;
+  line-height: 1.2;
   color: var(--accent-primary);
   background: var(--accent-primary-soft);
+  border: none;
   border-radius: var(--radius-xs);
+  cursor: pointer;
+  outline: none;
   flex-shrink: 0;
+  transition:
+    background-color 140ms var(--ease-modern),
+    color 140ms var(--ease-modern);
+}
+
+.wm-pin-badge:hover {
+  background: color-mix(in srgb, var(--accent-primary) 22%, transparent);
+}
+
+.wm-pin-badge[hidden] {
+  display: none !important;
 }
 
 .wm-session-tag {

@@ -600,6 +600,42 @@ export function enrichTopWorkspaces(wsList, convSummaries) {
   });
 }
 
+function computeEntryQuickContextUsedPct(entry) {
+  const steps = entry?.steps;
+  if (!Array.isArray(steps) || steps.length === 0) return null;
+  const lastStep = steps[steps.length - 1];
+  if (!lastStep) return null;
+  let quickLastStep = lastStep;
+  if (entry?._coldSteps && !lastStep.maxContextBudgetTokens) {
+    let coldLimit = 0;
+    const limitsList = Array.isArray(entry._stepFlags?.modelLimits)
+      ? entry._stepFlags.modelLimits
+      : [];
+    for (let i = 0; i < limitsList.length; i += 1) {
+      const item = limitsList[i];
+      if (item && item[0] === lastStep.modelKey && Number(item[1]) > 0) {
+        coldLimit = Number(item[1]);
+        break;
+      }
+    }
+    if (coldLimit > 0) {
+      quickLastStep = {
+        ...lastStep,
+        maxContextBudgetTokens: coldLimit,
+        reportedContextLimitTokens: coldLimit,
+      };
+    }
+  }
+  const pct = extractActiveContextTelemetry(
+    steps,
+    quickLastStep,
+    0,
+    0,
+    entry?.lastKnownStaticContext || null
+  )?.context?.compactionUsedPct;
+  return Number.isFinite(Number(pct)) ? Number(pct) : null;
+}
+
 export function createTelemetryQuickStats({
   lastSnapshot,
   modelInputs,
@@ -616,6 +652,7 @@ export function createTelemetryQuickStats({
       ? lastSnapshot.quickCosts
       : new WeakMap();
   const quickStatsMemo = new Map();
+
   const getConversationQuickStats = (rootConv) => {
     const cidKey = String(rootConv?.cascadeId || '').toLowerCase();
     if (cidKey && quickStatsMemo.has(cidKey)) {
@@ -671,37 +708,7 @@ export function createTelemetryQuickStats({
       }
     }
 
-    let contextUsedPct = null;
-    if (lastRootStep) {
-      let quickLastStep = lastRootStep;
-      if (rootEntry?._coldSteps && !lastRootStep.maxContextBudgetTokens) {
-        let coldLimit = 0;
-        const limitsList = Array.isArray(rootEntry._stepFlags?.modelLimits)
-          ? rootEntry._stepFlags.modelLimits
-          : [];
-        for (let i = 0; i < limitsList.length; i += 1) {
-          const item = limitsList[i];
-          if (item && item[0] === lastRootStep.modelKey && Number(item[1]) > 0) {
-            coldLimit = Number(item[1]);
-            break;
-          }
-        }
-        if (coldLimit > 0) {
-          quickLastStep = {
-            ...lastRootStep,
-            maxContextBudgetTokens: coldLimit,
-            reportedContextLimitTokens: coldLimit,
-          };
-        }
-      }
-      contextUsedPct = extractActiveContextTelemetry(
-        rootSteps,
-        quickLastStep,
-        0,
-        0,
-        rootEntry?.lastKnownStaticContext || null
-      ).context.compactionUsedPct;
-    }
+    const contextUsedPct = computeEntryQuickContextUsedPct(rootEntry);
 
     let modelShort = '';
     let modelUpstream = '';
@@ -833,6 +840,7 @@ export function buildRunningConversationViews({
         isRunning: isSubRunning,
         status: subSum.status || 'IDLE',
         stepCount,
+        contextUsedPct: computeEntryQuickContextUsedPct(subEntry),
         lastModifiedMs: subModMs,
         liveActivity,
       };
@@ -866,6 +874,7 @@ export function buildRunningConversationViews({
           isRunning: true,
           status: 'CASCADE_RUN_STATUS_RUNNING',
           stepCount: 0,
+          contextUsedPct: null,
           lastModifiedMs: rootFallbackMs,
           liveActivity: {
             phase: 'thinking',
@@ -895,6 +904,7 @@ export function buildRunningConversationViews({
           isRunning: true,
           status: 'CASCADE_RUN_STATUS_RUNNING',
           stepCount: 0,
+          contextUsedPct: null,
           lastModifiedMs: rootFallbackMs,
           liveActivity: {
             phase: 'thinking',

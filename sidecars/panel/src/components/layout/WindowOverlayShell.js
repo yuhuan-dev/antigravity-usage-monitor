@@ -1032,7 +1032,12 @@ export function mountWindowOverlay() {
       if (panels.popoverOpen && !isEventInside(e, popoverEl) && !insideAnyCapsule) {
         setPopoverOpen(false);
       }
-      if (panels.multiOpen && !isEventInside(e, multiPanelEl) && !insideAnyCapsule) {
+      if (
+        panels.multiOpen &&
+        !panels.multiPinned &&
+        !isEventInside(e, multiPanelEl) &&
+        !insideAnyCapsule
+      ) {
         setMultiOpen(false);
       }
       if (
@@ -1049,7 +1054,7 @@ export function mountWindowOverlay() {
         if (panels.popoverOpen) {
           setPopoverOpen(false);
         }
-        if (panels.multiOpen) {
+        if (panels.multiOpen && (!panels.multiPinned || isEventInside(e, multiPanelEl))) {
           setMultiOpen(false);
         }
         if (panels.tooltipOpen) {

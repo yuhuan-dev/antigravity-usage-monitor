@@ -401,10 +401,15 @@ export function createOverlayPanels({ capsuleBtn, multiBtn, topbarUpdateBtn, zon
   }
 
   // 左侧多会话实时看板浮层（受控复用 LiveActivityWidget，保持零硬编码与同一套计时器状态机）
-  const multiPinBadge = h('span', {
+  const multiPinBadge = h('button', {
+    type: 'button',
     className: 'wm-pin-badge',
     hidden: true,
     text: t('multi.pinned'),
+    onClick: (e) => {
+      e.stopPropagation();
+      setMultiOpen(false);
+    },
   });
   const multiRunningMetaEl = h('span', {
     className: 'panel-meta text-mono',
@@ -904,6 +909,7 @@ export function createOverlayPanels({ capsuleBtn, multiBtn, topbarUpdateBtn, zon
     multiRunningWidget.refs.update({
       items: rawRunningList,
       hostRouteConversationId,
+      settings: telemetryStore.getState().telemetry?.settings || null,
     });
     multiScrollbar.refresh();
     if (wasEmpty !== isEmpty) {

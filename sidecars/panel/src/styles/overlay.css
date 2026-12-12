@@ -1144,12 +1144,28 @@
   align-items: center;
   min-height: calc(16px * var(--ui-font-scale, 1));
   padding: 1px 5px;
+  font-family: inherit;
   font-size: var(--fs-xs);
   font-weight: 600;
+  line-height: 1.2;
   color: var(--accent-primary);
   background: var(--accent-primary-soft);
+  border: none;
   border-radius: var(--radius-xs);
+  cursor: pointer;
+  outline: none;
   flex-shrink: 0;
+  transition:
+    background-color 140ms var(--ease-modern),
+    color 140ms var(--ease-modern);
+}
+
+.wm-pin-badge:hover {
+  background: color-mix(in srgb, var(--accent-primary) 22%, transparent);
+}
+
+.wm-pin-badge[hidden] {
+  display: none !important;
 }
 
 .wm-session-tag {
