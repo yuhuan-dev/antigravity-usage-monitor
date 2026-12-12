@@ -1778,43 +1778,37 @@ test('Compiled app.js mounts dual Shadow DOM hosts, tracks /c/<uuid> routes, pro
       ['Carbon (High)'],
       'Composer preview bar shows only Carbon (High) chip without Auto'
     );
+    const mountToggleEl = sec0.querySelector('[data-mount-toggle="window-overlay"]');
     const mountSelectEl = sec0.querySelectorAll('.custom-select')[0];
+    assert.ok(mountToggleEl, 'Desktop/IDE mount section uses binary enable-mount ToggleSwitch');
+    assert.equal(mountToggleEl.hasAttribute('hidden'), false);
+    assert.equal(mountSelectEl.hasAttribute('hidden'), true, 'Legacy 3-way mount dropdown is hidden on Desktop/IDE');
 
-    // Toggle windowMountSelect: dual -> composer -> sidebar -> dual (updating both live host & preview bar)
-    assert.equal(mountSelectEl.querySelector('.select-label').textContent.trim(), '顶部栏');
-    mountSelectEl.querySelector('.select-trigger').dispatchEvent({ type: 'click', stopPropagation() {} });
-    mountSelectEl.querySelectorAll('.select-option')[1].dispatchEvent({ type: 'click', stopPropagation() {} });
+    // Toggle windowMountToggle: on (dual) -> off (sidebar) -> on (restores dual)
+    const mountToggleBtns = mountToggleEl.querySelectorAll('.seg-btn');
+    assert.equal(mountToggleBtns.length, 2);
+    assert.equal(mountToggleBtns[0].classList.contains('is-active'), true, 'Window overlay mount enabled by default');
+    mountToggleBtns[1].dispatchEvent({ type: 'click', stopPropagation() {} });
     await new Promise((r) => setTimeout(r, 30));
-    assert.equal(mockSettings.windowMountMode, 'composer', 'windowMountMode persisted as composer');
-    assert.equal(mockSettings.enableWindowOverlay, true, 'enableWindowOverlay stays true in composer mode');
-    assert.equal(mountSelectEl.querySelector('.select-label').textContent.trim(), '输入框', 'UI reflects composer mode');
-    assert.equal(previewCapsuleBar.getAttribute('data-mount-mode'), 'composer', 'Preview bar switches to composer mode');
-    assert.equal(previewCapsuleBar.classList.contains('is-composer'), true);
-
-    mountSelectEl.querySelector('.select-trigger').dispatchEvent({ type: 'click', stopPropagation() {} });
-    mountSelectEl.querySelectorAll('.select-option')[2].dispatchEvent({ type: 'click', stopPropagation() {} });
-    await new Promise((r) => setTimeout(r, 30));
-    assert.equal(mockSettings.windowMountMode, 'sidebar', 'windowMountMode persisted as sidebar');
-    assert.equal(mockSettings.enableWindowOverlay, false, 'enableWindowOverlay persisted as false');
-    assert.ok(mountSelectEl.querySelector('.select-label').textContent.includes('仅侧边栏'), 'UI reflects sidebar mode');
+    assert.equal(mockSettings.windowMountMode, 'sidebar', 'windowMountMode persisted as sidebar when toggled off');
+    assert.equal(mockSettings.enableWindowOverlay, false, 'enableWindowOverlay persisted as false when toggled off');
     assert.equal(previewCapsuleBar.classList.contains('is-sidebar-only'), true);
     assert.equal(sec0.querySelector('.preview-sidebar-note').hasAttribute('hidden'), false, 'Sidebar-only preview hint shown');
 
-    // Re-open popover after sidebar closed it and switch back to dual
+    // Re-open popover after sidebar closed it and toggle back on
     ov.open();
-    mountSelectEl.querySelector('.select-trigger').dispatchEvent({ type: 'click', stopPropagation() {} });
-    mountSelectEl.querySelectorAll('.select-option')[0].dispatchEvent({ type: 'click', stopPropagation() {} });
+    mountToggleBtns[0].dispatchEvent({ type: 'click', stopPropagation() {} });
     await new Promise((r) => setTimeout(r, 30));
-    assert.equal(mockSettings.windowMountMode, 'dual', 'windowMountMode persisted back to dual');
-    assert.equal(mockSettings.enableWindowOverlay, true, 'enableWindowOverlay persisted back to true');
+    assert.equal(mockSettings.windowMountMode, 'dual', 'windowMountMode restored back to dual when toggled on');
+    assert.equal(mockSettings.enableWindowOverlay, true, 'enableWindowOverlay restored back to true');
     assert.equal(previewCapsuleBar.getAttribute('data-mount-mode'), 'dual');
 
     // Toggle popover width mode (auto -> custom 640px -> step +10px -> auto), topbar multi-session 3-way mode via canvas preview badge menu (hide -> running_only -> show), capsule/hover context agent mode (main -> auto -> main), and separate CLI bottom capsule switch
     const allMountSegBtns = sec0.querySelectorAll('.seg-btn');
     assert.equal(
       allMountSegBtns.length,
-      12,
-      'App mount card renders 12 segmented buttons (Hover mode [3] + Hover interactive [2] + Click action [3] + Popover width [2] + Capsule/Hover context mode [2])'
+      14,
+      'App mount card renders 14 segmented buttons (Mount toggle [2] + Hover mode [3] + Hover interactive [2] + Click action [3] + Popover width [2] + Capsule/Hover context mode [2])'
     );
     const topbarSegBtns = allMountSegBtns.slice(-4);
     const cliSegBtns = cliSec.querySelectorAll('.seg-btn');
@@ -4290,16 +4284,26 @@ test('Composer mount mode (输入框挂载) docks capsule immediately left of Au
     const popTop = parseInt(popoverEl.style.top, 10);
     assert.ok(Number.isFinite(popTop) && popTop < 810 - 200, `Popover opens above composer (top=${popTop})`);
 
-    // 4. Live hot-switch inside SettingsView (结构 sub-tab) from composer -> dual moves capsule back to topbar immediately
+    // 4. Live hot-switch inside SettingsView (结构 sub-tab) by dragging the group between Composer Bottom Bar and Top Bar
     const pillTabs = popoverEl.querySelectorAll('.pill-tab');
     pillTabs[pillTabs.length - 1].dispatchEvent({ type: 'click', stopPropagation() {} });
     await new Promise((r) => setTimeout(r, 15));
     const settingsRoot = popoverEl.querySelector('.settings-view-root');
     settingsRoot.querySelector('.settings-subnav-bar').querySelectorAll('.seg-btn')[1].dispatchEvent({ type: 'click', stopPropagation() {} });
     const structurePane = settingsRoot.querySelectorAll('.settings-tab-stack')[1];
-    const mountSelectEl = structurePane.querySelectorAll('.custom-select')[0];
-    mountSelectEl.querySelector('.select-trigger').dispatchEvent({ type: 'click', stopPropagation() {} });
-    mountSelectEl.querySelectorAll('.select-option')[0].dispatchEvent({ type: 'click', stopPropagation() {} });
+    const topbarRowEl = structurePane.querySelector('.preview-host-row.is-topbar-row');
+    const composerRowEl = structurePane.querySelector('.preview-host-row.is-composer-row');
+    const topbarZoneEl = structurePane.querySelector('[data-drop-zone="topbar"]');
+    const composerRightStartZoneEl = structurePane.querySelector('[data-drop-zone="composer_right_start"]');
+    topbarRowEl.getBoundingClientRect = () => ({ left: 20, top: 10, right: 500, bottom: 60, width: 480, height: 50 });
+    composerRowEl.getBoundingClientRect = () => ({ left: 20, top: 76, right: 500, bottom: 132, width: 480, height: 56 });
+    topbarZoneEl.getBoundingClientRect = () => ({ left: 220, top: 26, right: 490, bottom: 54, width: 270, height: 28 });
+    composerRightStartZoneEl.getBoundingClientRect = () => ({ left: 240, top: 96, right: 320, bottom: 124, width: 80, height: 28 });
+
+    const composerGroupGrip = composerRightStartZoneEl.querySelector('.preview-zone-group-grip');
+    composerGroupGrip.dispatchEvent({ type: 'pointerdown', button: 0, clientX: 250, clientY: 110, preventDefault() {}, stopPropagation() {} });
+    mockDocument.dispatchEvent({ type: 'pointermove', clientX: 300, clientY: 36, preventDefault() {} });
+    mockDocument.dispatchEvent({ type: 'pointerup', clientX: 300, clientY: 36 });
     await new Promise((r) => setTimeout(r, 30));
 
     assert.equal(mockSettings.windowMountMode, 'dual');
@@ -4315,8 +4319,10 @@ test('Composer mount mode (输入框挂载) docks capsule immediately left of Au
     toolbarRow.appendChild(micBtn);
     toolbarRow.appendChild(sendBtn);
 
-    mountSelectEl.querySelector('.select-trigger').dispatchEvent({ type: 'click', stopPropagation() {} });
-    mountSelectEl.querySelectorAll('.select-option')[1].dispatchEvent({ type: 'click', stopPropagation() {} });
+    const topbarGroupGrip = topbarZoneEl.querySelector('.preview-zone-group-grip');
+    topbarGroupGrip.dispatchEvent({ type: 'pointerdown', button: 0, clientX: 250, clientY: 36, preventDefault() {}, stopPropagation() {} });
+    mockDocument.dispatchEvent({ type: 'pointermove', clientX: 260, clientY: 110, preventDefault() {} });
+    mockDocument.dispatchEvent({ type: 'pointerup', clientX: 260, clientY: 110 });
     await new Promise((r) => setTimeout(r, 30));
 
     assert.equal(mockSettings.windowMountMode, 'composer');
@@ -4325,8 +4331,9 @@ test('Composer mount mode (输入框挂载) docks capsule immediately left of Au
     assert.equal(autoWrap.style.marginLeft, '0px', 'Host Auto wrapper marginLeft zeroed while capsule absorbs auto push');
     assert.equal(capsuleHost.nextElementSibling, autoWrap);
 
-    mountSelectEl.querySelector('.select-trigger').dispatchEvent({ type: 'click', stopPropagation() {} });
-    mountSelectEl.querySelectorAll('.select-option')[0].dispatchEvent({ type: 'click', stopPropagation() {} });
+    composerGroupGrip.dispatchEvent({ type: 'pointerdown', button: 0, clientX: 250, clientY: 110, preventDefault() {}, stopPropagation() {} });
+    mockDocument.dispatchEvent({ type: 'pointermove', clientX: 300, clientY: 36, preventDefault() {} });
+    mockDocument.dispatchEvent({ type: 'pointerup', clientX: 300, clientY: 36 });
     await new Promise((r) => setTimeout(r, 30));
     assert.equal(autoWrap.style.marginLeft, 'auto', 'Host Auto wrapper marginLeft cleanly restored when switching back to dual');
   } finally {

@@ -380,6 +380,7 @@ export function isEquivalentTelemetry(prev, next) {
     !sameJsonField(pSet?.metricStageRules, nSet?.metricStageRules) ||
     !sameJsonField(pSet?.contextChannelColors, nSet?.contextChannelColors) ||
     !sameJsonField(pSet?.capsuleSlotConfigs, nSet?.capsuleSlotConfigs) ||
+    !sameJsonField(pSet?.capsuleItemZones, nSet?.capsuleItemZones) ||
     !sameJsonField(pSet?.cliSlotConfigs, nSet?.cliSlotConfigs) ||
     !sameJsonField(pSet?.overviewModuleConfigs, nSet?.overviewModuleConfigs) ||
     !sameJsonField(pSet?.hoverModuleConfigs, nSet?.hoverModuleConfigs) ||
