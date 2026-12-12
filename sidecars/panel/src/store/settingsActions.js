@@ -15,6 +15,7 @@ import {
   normalizeCapsuleItemZones,
   normalizeCliStatusLineSlots,
   normalizeContextAgentMode,
+  normalizeDeveloperExperimentOverrides,
   normalizeDeveloperModeEnabled,
   normalizeEnableRemoteSshTelemetry,
   normalizeExperimentalQuotaReservation,
@@ -91,8 +92,12 @@ const TELEMETRY_RECOMPUTE_SETTING_KEYS = new Set([
   'networkProxyUrl',
   'networkProxyBypass',
   'contextWindowRiskAccepted',
+  'developerExperimentRiskAccepted',
+  'developerProxyObserveEnabled',
+  'developerProxyBlockTelemetry',
   'contextWindowMainEnabled',
   'contextWindowSwarmEnabled',
+  'developerExperimentOverrides',
 ]);
 
 const IMMEDIATE_BARRIER_SETTING_KEYS = new Set([
@@ -100,6 +105,7 @@ const IMMEDIATE_BARRIER_SETTING_KEYS = new Set([
   'riskyFeaturesEnabled',
   'accountSwitchRiskAccepted',
   'contextWindowRiskAccepted',
+  'developerExperimentRiskAccepted',
 ]);
 
 function areSettingValuesEqual(a, b) {
@@ -382,6 +388,7 @@ export async function saveSettingsPatch(patch, { debounceMs = 0, immediate = fal
       safePatch.accountAutoSwitchThreshold = 0;
       safePatch.contextWindowRiskAccepted = false;
       safePatch.contextWindowSwarmEnabled = false;
+      safePatch.developerExperimentRiskAccepted = false;
     }
   }
   if (Object.prototype.hasOwnProperty.call(safePatch, 'networkProxyMode')) {
@@ -406,6 +413,7 @@ export async function saveSettingsPatch(patch, { debounceMs = 0, immediate = fal
       safePatch.accountAutoSwitchThreshold = 0;
       safePatch.contextWindowRiskAccepted = false;
       safePatch.contextWindowSwarmEnabled = false;
+      safePatch.developerExperimentRiskAccepted = false;
     }
   }
   if (Object.prototype.hasOwnProperty.call(safePatch, 'accountSwitchRiskAccepted')) {
@@ -564,6 +572,15 @@ export async function saveSettingsPatch(patch, { debounceMs = 0, immediate = fal
   if (Object.prototype.hasOwnProperty.call(safePatch, 'contextWindowRiskAccepted')) {
     safePatch.contextWindowRiskAccepted = Boolean(safePatch.contextWindowRiskAccepted);
   }
+  if (Object.prototype.hasOwnProperty.call(safePatch, 'developerExperimentRiskAccepted')) {
+    safePatch.developerExperimentRiskAccepted = Boolean(safePatch.developerExperimentRiskAccepted);
+  }
+  if (Object.prototype.hasOwnProperty.call(safePatch, 'developerProxyObserveEnabled')) {
+    safePatch.developerProxyObserveEnabled = Boolean(safePatch.developerProxyObserveEnabled);
+  }
+  if (Object.prototype.hasOwnProperty.call(safePatch, 'developerProxyBlockTelemetry')) {
+    safePatch.developerProxyBlockTelemetry = Boolean(safePatch.developerProxyBlockTelemetry);
+  }
   if (Object.prototype.hasOwnProperty.call(safePatch, 'contextWindowMainEnabled')) {
     safePatch.contextWindowMainEnabled = Boolean(safePatch.contextWindowMainEnabled);
   }
@@ -599,6 +616,11 @@ export async function saveSettingsPatch(patch, { debounceMs = 0, immediate = fal
   }
   if (Object.prototype.hasOwnProperty.call(safePatch, 'vsCodeMountMode')) {
     safePatch.vsCodeMountMode = normalizeVsCodeMountMode(safePatch.vsCodeMountMode);
+  }
+  if (Object.prototype.hasOwnProperty.call(safePatch, 'developerExperimentOverrides')) {
+    safePatch.developerExperimentOverrides = normalizeDeveloperExperimentOverrides(
+      safePatch.developerExperimentOverrides
+    );
   }
   const patchKeys = Object.keys(safePatch);
   if (patchKeys.length === 0) {

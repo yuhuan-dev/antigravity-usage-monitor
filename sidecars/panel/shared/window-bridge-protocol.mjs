@@ -57,6 +57,8 @@ export const BRIDGE_API_ROUTE_DEFS = Object.freeze([
   Object.freeze({ path: '/api/host-i18n', method: 'POST', action: 'host_i18n_action' }),
   Object.freeze({ path: '/api/network-proxy', method: 'GET', action: 'network_proxy_get' }),
   Object.freeze({ path: '/api/network-proxy', method: 'POST', action: 'network_proxy_action' }),
+  Object.freeze({ path: '/api/developer-radar', method: 'GET', action: 'developer_radar_get' }),
+  Object.freeze({ path: '/api/developer-radar', method: 'POST', action: 'developer_radar_action' }),
   Object.freeze({ path: '/api/sessions/list', method: 'POST', action: 'sessions_list_page' }),
   Object.freeze({ path: '/api/sessions/list', method: 'GET', action: 'sessions_list' }),
   Object.freeze({

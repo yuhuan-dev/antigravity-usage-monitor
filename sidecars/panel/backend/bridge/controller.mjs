@@ -466,7 +466,7 @@ export function createWindowBridgeController(options) {
     getLocalHubPortsFn,
   });
 
-  const { resolveFallbackRulesForEndpoint, syncContextWindows, syncHostI18n, collectHostI18nUntranslatedFromTargets } = createWindowContextSync({
+  const { resolveFallbackRulesForEndpoint, syncContextWindows, syncHostI18n, collectHostI18nUntranslatedFromTargets, probeHostDomTopologyFromTargets } = createWindowContextSync({
     contextState,
     hostI18nState,
     appliedContextWindowWsUrls,
@@ -1106,6 +1106,7 @@ export function createWindowBridgeController(options) {
     notifyContextWindowsChanged,
     notifyHostI18nChanged,
     collectHostI18nUntranslatedFromTargets,
+    probeHostDomTopologyFromTargets,
     start,
     stop,
     getBridgeInfo: () => ({ port: bridgeHttpState.bridgePort, token: bridgeHttpState.bridgeToken, running: Boolean(bridgeHttpState.server) }),
@@ -1118,49 +1119,30 @@ export function createWindowBridgeController(options) {
 
 let defaultBridgeController = null;
 
-/**
- * 读取进程级默认双栖桥接器的最新同步健康度快照（供 `/api/telemetry` 与偏好设置面板诊断使用）。
- */
 export function getDefaultWindowBridgeStatus() {
   if (!defaultBridgeController) {
     const macSnap = inspectMacOsLaunchWrapperStatus();
     const { isRemoteHost, isWslRemote, remoteKind } = detectRemoteHostEnvironment();
     return {
-      state: 'pending',
-      enabled: true,
-      aliveCount: 0,
-      targets: 0,
-      argvUpdatedThisBoot: false,
-      argvConfigured: false,
-      launcherConfigured: false,
-      hasReadOnlyShortcuts: false,
-      stalePortDetected: false,
+      state: 'pending', enabled: true, aliveCount: 0, targets: 0,
+      argvUpdatedThisBoot: false, argvConfigured: false, launcherConfigured: false,
+      hasReadOnlyShortcuts: false, stalePortDetected: false,
       targetProduct: detectCurrentHostProduct() || 'auto',
       macWrapperExists: Boolean(macSnap.exists),
       macDesktopWrapperExists: Boolean(macSnap.desktopExists),
       macIdeWrapperExists: Boolean(macSnap.ideExists),
       macWrapperPaths: macSnap.paths || [],
-      canRelaunch: false,
-      isRemoteHost, isWslRemote, remoteKind,
-      updatedAtMs: 0,
+      canRelaunch: false, isRemoteHost, isWslRemote, remoteKind, updatedAtMs: 0,
     };
   }
   return defaultBridgeController.getBridgeStatus();
 }
 
-/**
- * 启动进程级默认的双栖窗口桥接控制器（幂等）。
- *
- * @param {Parameters<typeof createWindowBridgeController>[0]} options
- */
 export function startDefaultWindowBridge(options) {
   if (!defaultBridgeController) {
     defaultBridgeController = createWindowBridgeController({
-      leaseFilePath: SHARED_BRIDGE_LEASE_FILE,
-      dataDir: DATA_DIR,
-      bindRemoteRpcInvoker: true,
-      manageCloudCodeProxy: true,
-      ...options,
+      leaseFilePath: SHARED_BRIDGE_LEASE_FILE, dataDir: DATA_DIR,
+      bindRemoteRpcInvoker: true, manageCloudCodeProxy: true, ...options,
     });
     defaultBridgeController.start();
   }
@@ -1168,34 +1150,27 @@ export function startDefaultWindowBridge(options) {
 }
 
 export function notifyOverlaySettingsChanged(updatedSettings = null) {
-  if (!defaultBridgeController) return Promise.resolve({ ok: false, pushed: 0 });
-  return defaultBridgeController.notifySettingsChanged(updatedSettings);
+  return defaultBridgeController ? defaultBridgeController.notifySettingsChanged(updatedSettings) : Promise.resolve({ ok: false, pushed: 0 });
 }
 
-/**
- * 在用户保存设置切换 `enableWindowOverlay` 时立即同步所有打开的主窗口挂载状态。
- *
- * @param {boolean} enabled
- * @param {{ bridgeAuxChanged?: boolean }} [opts]
- */
 export function notifyWindowOverlaySetting(enabled, opts = undefined) {
-  if (!defaultBridgeController) return Promise.resolve({ ok: false });
-  return defaultBridgeController.notifySettingChanged(enabled, opts);
+  return defaultBridgeController ? defaultBridgeController.notifySettingChanged(enabled, opts) : Promise.resolve({ ok: false });
 }
 
 export function notifyModelContextWindowsChanged() {
-  if (!defaultBridgeController) return Promise.resolve({ ok: false });
-  return defaultBridgeController.notifyContextWindowsChanged();
+  return defaultBridgeController ? defaultBridgeController.notifyContextWindowsChanged() : Promise.resolve({ ok: false });
 }
 
 export function notifyHostI18nChanged() {
-  if (!defaultBridgeController) return Promise.resolve({ ok: false });
-  return defaultBridgeController.notifyHostI18nChanged();
+  return defaultBridgeController ? defaultBridgeController.notifyHostI18nChanged() : Promise.resolve({ ok: false });
 }
 
 export function collectHostI18nUntranslatedFromActiveTargets() {
-  if (!defaultBridgeController) {
-    return Promise.resolve({ targets: 0, items: [] });
-  }
-  return defaultBridgeController.collectHostI18nUntranslatedFromTargets();
+  return defaultBridgeController ? defaultBridgeController.collectHostI18nUntranslatedFromTargets() : Promise.resolve({ targets: 0, items: [] });
+}
+
+export function probeHostDomTopologyFromActiveTargets() {
+  return defaultBridgeController
+    ? defaultBridgeController.probeHostDomTopologyFromTargets()
+    : Promise.resolve({ targets: 0, hasTopbar: false, hasComposer: false, hasOverlay: false, dockKinds: [], mountedZones: [], hostVersion: '' });
 }
