@@ -142,6 +142,14 @@ export const I18N_MESSAGES_IT_IT = Object.freeze({
   'multi.metaMainOnly': '{main} sessioni attive',
   'multi.hereTag': 'Qui',
   'multi.inspectSessionTitle': 'Ispeziona sessione nel monitor: {title}',
+  'multi.openInHostTitle': 'Apri sessione in Antigravity: {title}',
+  'multi.openInHostCurrent': 'Questa sessione è già aperta in questa finestra',
+  'multi.openInHostFailed': 'Impossibile passare a questa sessione. Aprila dall’elenco delle conversazioni.',
+  'capsule.hoverActions': 'Azioni vista rapida',
+  'capsule.hoverOpenView': 'Apri {view}',
+  'capsule.hoverRefresh': 'Aggiorna ora',
+  'capsule.hoverPin': 'Fissa vista rapida (clicca fuori o premi Esc per chiudere)',
+  'capsule.hoverUnpin': 'Sblocca',
 
   // Live Overview & Widgets
   'module.metrics': 'Metriche live',

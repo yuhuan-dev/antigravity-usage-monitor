@@ -2,6 +2,15 @@
 
 All notable changes to **Antigravity Usage & Speed Monitor** are documented in this file.
 
+## [Unreleased]
+
+### Added
+- **Open Running Sessions in Antigravity**: Each card in the titlebar running-sessions panel now carries a jump icon that opens that conversation in the host window itself (`hostNavigation.js`), by activating the host's own sidebar row when it is rendered and otherwise pushing `/c/<id>` through the History API. The icon is dimmed for the conversation already open in the window and hidden where in-page navigation is impossible (IDE `workbench.html` top window); clicking the session title still inspects it in the monitor.
+- **Hover Card Action Bar & Pin**: The capsule hover card gained a bottom action bar with direct shortcuts to the four monitor tabs, an on-demand refresh, a jump to the inspected conversation when it differs from the host's, and a pin toggle that keeps the card open until an outside click or `Escape`.
+
+### Fixed
+- **Hover Card Vanishing When the Pointer Moves Onto It**: The hover card now accepts pointer input and treats the capsule, the card, and the gap between them as one hover zone with a 160ms close grace period, while keeping the outside `mousedown`, `Escape`, `pointermove`, and viewport `mouseleave` auto-dismiss guards from #58.
+
 ## [1.6.4] - 2026-12
 
 ### Added
@@ -138,7 +147,6 @@ All notable changes to **Antigravity Usage & Speed Monitor** are documented in t
 - **Hide Unentitled Quota Pools (e.g., Accounts Without Claude Access)**: Added `selectVisibleQuotaPools` (`quota-pools.mjs`) and skipped disabled/locked model configs plus unavailable pools in `telemetry-builder.mjs`, `quota-reservation.mjs`, and `QuotaPoolsWidget.js` so accounts without Claude entitlement no longer show `5h / Weekly (Claude & GPT) Unavailable (--%)` rows or run per-poll reservation work on nonexistent pools, and auto-hid `claude_5h` / `claude_weekly` slots when official quotas load without a Claude pool while preserving full-outage fallback placeholders.
 - **Pre-Error Model Resolution & Unified Failed-Attempt Steps (superseding #84's ad-hoc UI, with #84 transport/status/summary fixes by @mikessslxxx)**: Decoded pre-error model identity from local SQLite and LS RPC trajectories (`gen_metadata` `executionId`/`last_step_index`, `USER_INPUT.userConfig.plannerConfig`, and lazy `executor_metadata` fallback) and emitted failed pre-model turns as unified `isFailedAttemptStep` entries inside the existing Step Table, Turn Rail, anomaly hover tooltips, Summary anomaly strip, and CLI statusline (`activeSteps[0]` newest-first fix) without inflating billable calls, tokens, cost, context watermarks, or charts; also adopted #84's disconnect-vs-capacity `UNAVAILABLE` classification, `INTERRUPTED`/`INVALID` terminal statuses, and literal tool summary preservation (`cleanLiteralSnippet`).
 - **Remote-SSH Large-Trajectory CDP Stability, Desktop SSH Cache Persistence & Slim Collapsed Overlay Telemetry (#100 / @heiheiha798)**: Added `ssh_windows.json` host detection (`mtime + size` cached) in `window-bridge.mjs` to restore persistent Desktop Remote-SSH cache writes; added bidirectional 512 KB CDP payload chunking (>1 MB scripts, Tier-2 RPC responses, and `deliverRpc` with zero-copy `__rawDataJson`, 30s buffer cleanup, CSP fallback, exponential backoff, WS close fast-fail, and adaptive polling) alongside window-side large-trajectory projection preserving 5-channel context details, pre-error model identity, and tail tool/daemon fields; enabled remote incremental trajectory sync (`GetCascadeTrajectorySteps` / `GetCascadeTrajectoryGeneratorMetadata` with restart-safe `remoteIncMeta` cursor) in `local-scanner.mjs`, slim `includeSteps=0` collapsed overlay polling retaining up to 64 numeric-only `sparklineSteps` for instant hover trend charts (fetching full steps immediately on expand without dedupe collision), direct CDP routing for HTTPS Remote-SSH endpoints, normalized falsy checks in `haveSameDisplaySteps`, and dynamic hot SQLite LRU expansion up to 256 for >64-subagent trees.
-
 ## [1.5.8] - 2026-11
 
 ### Added

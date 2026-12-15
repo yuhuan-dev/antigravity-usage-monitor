@@ -682,6 +682,7 @@ export const jsOrder = [
   'src/core/fileExportClient.js',
   'src/core/hostI18nClient.js',
   'src/core/hostRoute.js',
+  'src/core/hostNavigation.js',
   'src/store/telemetryState.js',
   'src/store/settingsTransactions.js',
   'src/store/telemetryCache.js',

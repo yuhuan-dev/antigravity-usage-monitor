@@ -18,6 +18,7 @@ import { createDisposableScope } from '../../core/disposableScope.js';
 
 import { h, isEventInside, patchAttr, patchClasses, patchText } from '../../core/domPatch.js';
 import { copyPlainTextToClipboard } from '../../core/browserIO.js';
+import { navigateHostToConversation } from '../../core/hostNavigation.js';
 import { deliverCdpBridgeResponses, getWindowBridgeConfig } from '../../core/httpClient.js';
 import { i18nStore, setI18nLanguage, t } from '../../i18n/index.js';
 import { createSvgIcon, patchSvgIcon } from '../../icons/SvgIcon.js';
@@ -68,6 +69,7 @@ export function mountWindowOverlay() {
   // 先读取旧实例缓存的遥测快照与展开态（热升级时无缝承接数据与悬停状态，杜绝闪烁或关开），再安全卸载旧实例
   let carryOverTelemetry = null;
   let carryOverTooltipOpen = false;
+  let carryOverTooltipPinned = false;
   let carryOverPopoverOpen = false;
   let carryOverMultiHoverOpen = false;
   let carryOverMultiPinnedOpen = false;
@@ -77,6 +79,7 @@ export function mountWindowOverlay() {
     try {
       carryOverTelemetry = prevOv.getTelemetrySnapshot?.() || null;
       carryOverTooltipOpen = Boolean(prevOv.isHoverOpen?.());
+      carryOverTooltipPinned = Boolean(prevOv.isHoverPinnedOpen?.());
       carryOverPopoverOpen = Boolean(prevOv.isOpen?.());
       carryOverMultiHoverOpen = Boolean(prevOv.isMultiHoverOpen?.());
       carryOverMultiPinnedOpen = Boolean(prevOv.isMultiPinnedOpen?.());
@@ -141,6 +144,19 @@ export function mountWindowOverlay() {
       setPopoverOpen(true);
     }
 
+    async function openSessionInHost(cascadeId) {
+      const res = await navigateHostToConversation(cascadeId);
+      if (disposed) return false;
+      if (!res.ok) return false;
+      syncHostRouteIfChanged();
+      if (panels.multiOpen && !panels.multiPinned) {
+        setMultiOpen(false);
+      } else if (panels.multiOpen) {
+        renderCapsuleTelemetry();
+      }
+      return true;
+    }
+
     // --- 1. 创建顶栏/输入框双胶囊 Shadow Host（左：多会话实时信息；右：单会话指标胶囊） ---
     const capsuleHost = document.createElement('div');
     capsuleHost.id = CAPSULE_HOST_ID;
@@ -185,7 +201,7 @@ export function mountWindowOverlay() {
         onMouseenter: (e) => {
           recordPointerCoords(e);
           panels.cancelMultiClose();
-          if (!panels.popoverOpen && !panels.multiPinned) {
+          if (!panels.popoverOpen && !panels.multiPinned && !panels.tooltipPinned) {
             setMultiOpen(true, { pinned: false });
           }
         },
@@ -285,6 +301,7 @@ export function mountWindowOverlay() {
         onMouseenter: (e) => {
           recordPointerCoords(e);
           panels.cancelHoverClose();
+          if (panels.tooltipPinned) return;
           if (!panels.popoverOpen && !panels.multiPinned) {
             if (panels.multiOpen) {
               setMultiOpen(false);
@@ -294,7 +311,9 @@ export function mountWindowOverlay() {
         },
         onMouseleave: (e) => {
           recordPointerCoords(e);
-          panels.scheduleHoverClose();
+          if (!panels.tooltipPinned) {
+            panels.scheduleHoverClose();
+          }
         },
       },
       [topbarUpdateIcon, topbarUpdateLabel]
@@ -369,6 +388,10 @@ export function mountWindowOverlay() {
 
     function handleCapsuleButtonMouseenter(e, sourceBtn = capsuleBtn) {
       recordPointerCoords(e);
+      if (panels.tooltipPinned) {
+        panels.cancelHoverClose();
+        return;
+      }
       zoneManager?.setActiveTriggerButton(sourceBtn);
       const hoverMode = normalizeCapsuleHoverMode(
         telemetryStore.getState().telemetry?.settings?.capsuleHoverMode
@@ -411,7 +434,9 @@ export function mountWindowOverlay() {
 
     function handleCapsuleButtonMouseleave(e) {
       recordPointerCoords(e);
-      panels.scheduleHoverClose();
+      if (!panels.tooltipPinned) {
+        panels.scheduleHoverClose();
+      }
     }
 
     const capsuleBtn = h(
@@ -443,6 +468,10 @@ export function mountWindowOverlay() {
       const slotNode = capsuleSlots[i];
       const onSlotEnter = (e) => {
         recordPointerCoords(e);
+        if (panels.tooltipPinned) {
+          panels.cancelHoverClose();
+          return;
+        }
         const ownerEntry = zoneManager?.getEntryForSlotEl?.(slotNode.el);
         if (ownerEntry?.capsuleBtn) {
           zoneManager.setActiveTriggerButton(ownerEntry.capsuleBtn);
@@ -499,11 +528,15 @@ export function mountWindowOverlay() {
 
     const panels = createOverlayPanels({
       capsuleBtn, multiBtn, topbarUpdateBtn, zoneManager, carryOverPointer,
-      isDisposed: () => disposed, positionFloatingElements: () => positionFloatingElements(),
-      renderCapsuleTelemetry, inspectSessionInMonitor,
+      isDisposed: () => disposed,
+      positionFloatingElements: () => {
+        positionFloatingElements();
+        panels.syncHoverBridge();
+      },
+      renderCapsuleTelemetry, inspectSessionInMonitor, openSessionInHost,
     });
     scope.add(panels.destroy);
-    const { popoverEl, hoverTipEl, multiPanelEl } = panels.elements;
+    const { popoverEl, hoverTipEl, multiPanelEl, hoverBridgeEl } = panels.elements;
     const { setPopoverOpen, setTooltipOpen, setMultiOpen, recordPointerCoords, scheduleMultiHoverClose, isPointerInMultiZone, isPointerStillInCapsule, refreshActiveViewScrollbars, schedulePopoverLayoutSync, renderMultiRunningPanel, renderHoverWidgets } = panels;
 
     // --- 2.5 主会话 Prompt Cache 临期悬浮提醒（仅空闲主会话、每周期最多提醒一次，含一键复制 /compact） ---
@@ -718,6 +751,7 @@ export function mountWindowOverlay() {
     const { syncPortalAppearance, ensureWorkbenchThemeObserved } = theme;
 
     portalShadow.appendChild(cacheAlertGlowEl);
+    portalShadow.appendChild(hoverBridgeEl);
     portalShadow.appendChild(multiPanelEl);
     portalShadow.appendChild(hoverTipEl);
     portalShadow.appendChild(popoverEl);
@@ -949,6 +983,7 @@ export function mountWindowOverlay() {
       if (panels.tooltipOpen) {
         renderHoverWidgets();
         positionFloatingElements();
+        panels.syncHoverBridge();
       }
     }
 
@@ -1053,7 +1088,7 @@ export function mountWindowOverlay() {
       if (
         panels.tooltipOpen &&
         !insideAnyCapsule &&
-        !(panels.isHoverInteractive() && isEventInside(e, hoverTipEl))
+        !isEventInside(e, hoverTipEl)
       ) {
         setTooltipOpen(false);
       }
@@ -1076,8 +1111,8 @@ export function mountWindowOverlay() {
     const onWindowPointerMove = (e) => {
       recordPointerCoords(e);
       // 悬停态自愈：未收到胶囊 mouseleave（如指针掠入系统菜单栏后返回）时，按实时坐标兜底关闭
-      if (panels.tooltipOpen && !panels.isPointerInHoverZone()) {
-        setTooltipOpen(false);
+      if (panels.tooltipOpen && !panels.tooltipPinned && !panels.isPointerInHoverZone()) {
+        panels.scheduleHoverClose();
       }
       if (panels.multiOpen && !panels.multiPinned && !panels.hasPendingMultiClose() && !isPointerInMultiZone()) {
         scheduleMultiHoverClose();
@@ -1086,7 +1121,7 @@ export function mountWindowOverlay() {
     const onDocMouseLeave = (e) => {
       if (e?.relatedTarget) return;
       panels.clearPointer();
-      if (panels.tooltipOpen) {
+      if (panels.tooltipOpen && !panels.tooltipPinned) {
         setTooltipOpen(false);
       }
       if (panels.multiOpen && !panels.multiPinned) {
@@ -1095,7 +1130,7 @@ export function mountWindowOverlay() {
     };
     const onWindowBlur = () => {
       panels.clearPointer();
-      if (panels.tooltipOpen) {
+      if (panels.tooltipOpen && !panels.tooltipPinned) {
         setTooltipOpen(false);
       }
       if (panels.multiOpen && !panels.multiPinned) {
@@ -1114,7 +1149,7 @@ export function mountWindowOverlay() {
         stopCacheTickTimer();
         panels.pauseMultiTicker();
         panels.clearPointer();
-        if (panels.tooltipOpen) {
+        if (panels.tooltipOpen && !panels.tooltipPinned) {
           setTooltipOpen(false);
         }
         if (panels.multiOpen && !panels.multiPinned) {
@@ -1303,7 +1338,7 @@ export function mountWindowOverlay() {
     } else if (carryOverMultiHoverOpen && allowMultiCarryOver) {
       setMultiOpen(true, { pinned: false, instant: true });
     } else if (carryOverTooltipOpen) {
-      setTooltipOpen(true, { instant: true });
+      setTooltipOpen(true, { instant: true, pinned: carryOverTooltipPinned });
     }
     const stopPolling = startAsyncTelemetryLoop(2000);
     scope.add(stopPolling);
@@ -1351,6 +1386,7 @@ export function mountWindowOverlay() {
       },
       isOpen: () => panels.popoverOpen,
       isHoverOpen: () => panels.tooltipOpen,
+      isHoverPinnedOpen: () => Boolean(panels.tooltipOpen && panels.tooltipPinned),
       isMultiOpen: () => panels.multiOpen,
       isMultiHoverOpen: () => Boolean(panels.multiOpen && !panels.multiPinned),
       isMultiPinnedOpen: () => Boolean(panels.multiOpen && panels.multiPinned),

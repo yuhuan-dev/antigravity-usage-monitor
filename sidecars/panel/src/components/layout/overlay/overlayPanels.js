@@ -21,10 +21,15 @@ import {
   normalizeHoverModules as normalizeClientHoverModules,
   normalizePluginUpdateMode as normalizeClientUpdateMode,
 } from '../../../../shared/settings-normalization.mjs';
-import { resolveOverlayCtxInspectorAgentId } from '../../../domain/telemetrySelectors.js';
+import { canNavigateHostConversation } from '../../../core/hostNavigation.js';
+import { extractHostRouteCascadeId } from '../../../core/hostRoute.js';
+import {
+  resolveHostRouteMatch,
+  resolveOverlayCtxInspectorAgentId,
+} from '../../../domain/telemetrySelectors.js';
 import { fetchTelemetry, setOverlayStepsDemand } from '../../../store/telemetryActions.js';
 import { telemetryStore } from '../../../store/telemetryState.js';
-import { lockDeepDeveloperMode, uiStore } from '../../../store/uiStore.js';
+import { getViewTabs, lockDeepDeveloperMode, uiStore } from '../../../store/uiStore.js';
 import {
   createHoverMotionCoordinator,
   createHoverSurfaceMotion,
@@ -32,11 +37,15 @@ import {
   resolveHorizontalDirection,
 } from './overlayHoverMotion.js';
 
-export function createOverlayPanels({ capsuleBtn, multiBtn, topbarUpdateBtn, zoneManager = null, carryOverPointer, isDisposed, positionFloatingElements, renderCapsuleTelemetry, inspectSessionInMonitor }) {
+const HOVER_CLOSE_GRACE_MS = 180;
+const HOST_CASCADE_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export function createOverlayPanels({ capsuleBtn, multiBtn, topbarUpdateBtn, zoneManager = null, carryOverPointer, isDisposed, positionFloatingElements, renderCapsuleTelemetry, inspectSessionInMonitor, openSessionInHost = null }) {
   const scope = createDisposableScope('OverlayPanels');
   const layoutFrames = new Set();
   let popoverOpen = false;
   let tooltipOpen = false;
+  let tooltipPinned = false;
   let multiOpen = false;
   let multiPinned = false;
   let hoverLeaveTimer = null;
@@ -216,56 +225,98 @@ export function createOverlayPanels({ capsuleBtn, multiBtn, topbarUpdateBtn, zon
     return false;
   }
 
+  function isHoverBridgeHovered() {
+    try {
+      return Boolean(
+        hoverBridgeEl && !hoverBridgeEl.hasAttribute?.('hidden') && hoverBridgeEl.matches?.(':hover')
+      );
+    } catch {
+      return false;
+    }
+  }
+
   function isPointerInHoverZone() {
-    const interactive = isHoverInteractiveEnabled();
-    if (isPointerStillInCapsule(tooltipOpen && interactive ? 12 : 1)) {
+    if (isHoverBridgeHovered()) return true;
+    if (isPointerStillInCapsule(tooltipOpen ? 12 : 1)) {
       return true;
     }
-    if (tooltipOpen && interactive && hasPointerCoords && !document.hidden && hoverTipEl.getBoundingClientRect) {
+    if (tooltipOpen && hasPointerCoords && !document.hidden && hoverTipEl.getBoundingClientRect) {
       const hr = hoverTipEl.getBoundingClientRect();
-      if (
-        hr.width > 0 &&
-        hr.height > 0 &&
-        lastPointerX >= hr.left - 4 &&
-        lastPointerX <= hr.right + 4 &&
-        lastPointerY >= hr.top - 12 &&
-        lastPointerY <= hr.bottom + 12
-      ) {
-        return true;
+      if (hr.width > 0 && hr.height > 0) {
+        const pad = 6;
+        if (
+          lastPointerX >= hr.left - pad &&
+          lastPointerX <= hr.right + pad &&
+          lastPointerY >= hr.top - 12 &&
+          lastPointerY <= hr.bottom + 12
+        ) {
+          return true;
+        }
+        // 胶囊与速览卡之间的间隙走廊（卡片在胶囊下方或上方均适用）
+        for (const btn of getManagedCapsuleButtons()) {
+          if (!btn || btn.hasAttribute?.('hidden') || !btn.getBoundingClientRect) continue;
+          const cr = btn.getBoundingClientRect();
+          if (cr.width <= 0 || cr.height <= 0) continue;
+          const corridorTop = Math.min(cr.bottom, hr.bottom);
+          const corridorBottom = Math.max(cr.top, hr.top);
+          if (
+            corridorBottom > corridorTop &&
+            lastPointerX >= Math.min(cr.left, hr.left) - pad &&
+            lastPointerX <= Math.max(cr.right, hr.right) + pad &&
+            lastPointerY >= corridorTop - 1 &&
+            lastPointerY <= corridorBottom + 1
+          ) {
+            return true;
+          }
+        }
       }
     }
     return false;
   }
 
   function isPointerInMultiZone() {
+    if (isHoverBridgeHovered()) return true;
     if (!hasPointerCoords || document.hidden || multiBtn.hasAttribute('hidden')) {
       return false;
     }
     const bridgePad = multiOpen ? 12 : 1;
-    if (multiBtn.getBoundingClientRect) {
-      const mr = multiBtn.getBoundingClientRect();
-      if (
-        mr.width > 0 &&
-        mr.height > 0 &&
-        lastPointerX >= mr.left - 1 &&
-        lastPointerX <= mr.right + 1 &&
-        lastPointerY >= mr.top - bridgePad &&
-        lastPointerY <= mr.bottom + bridgePad
-      ) {
-        return true;
-      }
+    const pad = 6;
+    const mr = multiBtn.getBoundingClientRect ? multiBtn.getBoundingClientRect() : null;
+    if (
+      mr &&
+      mr.width > 0 &&
+      mr.height > 0 &&
+      lastPointerX >= mr.left - 1 &&
+      lastPointerX <= mr.right + 1 &&
+      lastPointerY >= mr.top - bridgePad &&
+      lastPointerY <= mr.bottom + bridgePad
+    ) {
+      return true;
     }
     if (multiOpen && multiPanelEl.getBoundingClientRect) {
       const pr = multiPanelEl.getBoundingClientRect();
       if (
         pr.width > 0 &&
         pr.height > 0 &&
-        lastPointerX >= pr.left - 1 &&
-        lastPointerX <= pr.right + 1 &&
+        lastPointerX >= pr.left - pad &&
+        lastPointerX <= pr.right + pad &&
         lastPointerY >= pr.top - 8 &&
         lastPointerY <= pr.bottom + 12
       ) {
         return true;
+      }
+      if (mr && mr.width > 0 && mr.height > 0 && pr.width > 0 && pr.height > 0) {
+        const corridorTop = Math.min(mr.bottom, pr.bottom);
+        const corridorBottom = Math.max(mr.top, pr.top);
+        if (
+          corridorBottom > corridorTop &&
+          lastPointerX >= Math.min(mr.left, pr.left) - pad &&
+          lastPointerX <= Math.max(mr.right, pr.right) + pad &&
+          lastPointerY >= corridorTop - 1 &&
+          lastPointerY <= corridorBottom + 1
+        ) {
+          return true;
+        }
       }
     }
     return false;
@@ -278,14 +329,21 @@ export function createOverlayPanels({ capsuleBtn, multiBtn, topbarUpdateBtn, zon
     multiLeaveTimer = setTimeout(() => {
       multiLeaveTimer = null;
       if (isDisposed() || multiPinned || !multiOpen) return;
-      const nativeHover = Boolean(
-        multiBtn.matches?.(':hover') || multiPanelEl.matches?.(':hover')
-      );
+      let nativeHover = false;
+      try {
+        nativeHover = Boolean(
+          multiBtn.matches?.(':hover') ||
+            multiPanelEl.matches?.(':hover') ||
+            isHoverBridgeHovered()
+        );
+      } catch {
+        nativeHover = false;
+      }
       if (nativeHover || isPointerInMultiZone()) {
         return;
       }
       setMultiOpen(false);
-    }, 90);
+    }, HOVER_CLOSE_GRACE_MS);
   }
 
   // 悬停全景概览浮层（完全解耦至 widgetRegistry，由 hoverModules 动态驱动 0..4 个独立组件，零硬编码）
@@ -326,6 +384,245 @@ export function createOverlayPanels({ capsuleBtn, multiBtn, topbarUpdateBtn, zon
     },
   });
 
+  // 速览卡底部操作条：视图直达 / 跳转宿主会话 / 刷新 / 固定
+  const hoverViewBtns = getViewTabs().map((tab) => {
+    const labelEl = h('span', { className: 'wm-hover-action-label', text: tab.label });
+    const btn = h(
+      'button',
+      {
+        type: 'button',
+        className: 'wm-hover-action wm-hover-action-view',
+        'data-view': tab.value,
+        title: t('capsule.hoverOpenView', { view: tab.label }),
+        onClick: (e) => {
+          e.stopPropagation();
+          uiStore.setState({ activeView: tab.value });
+          setPopoverOpen(true);
+        },
+      },
+      [createSvgIcon(tab.icon, { size: 12 }), labelEl]
+    );
+    return { value: tab.value, btn, labelEl };
+  });
+  let hoverJumpTargetId = '';
+  let hoverJumpFeedbackTimer = null;
+  const hoverJumpBtn = h(
+    'button',
+    {
+      type: 'button',
+      className: 'wm-hover-action wm-hover-action-jump',
+      hidden: true,
+      onClick: async (e) => {
+        e.stopPropagation();
+        const targetId = hoverJumpTargetId;
+        if (!targetId || hoverJumpBtn.classList.contains('is-busy') || !openSessionInHost) return;
+        clearTimeout(hoverJumpFeedbackTimer);
+        patchClasses(hoverJumpBtn, { 'is-busy': true, 'is-failed': false });
+        const ok = await openSessionInHost(targetId);
+        if (isDisposed()) return;
+        patchClasses(hoverJumpBtn, { 'is-busy': false, 'is-failed': !ok });
+        if (ok) {
+          syncHoverActions();
+          return;
+        }
+        patchAttr(hoverJumpBtn, 'title', t('multi.openInHostFailed'));
+        hoverJumpFeedbackTimer = setTimeout(() => {
+          hoverJumpFeedbackTimer = null;
+          patchClasses(hoverJumpBtn, { 'is-failed': false });
+          syncHoverActions();
+        }, 2600);
+      },
+    },
+    [createSvgIcon('open-external', { size: 12 })]
+  );
+  const hoverRefreshBtn = h(
+    'button',
+    {
+      type: 'button',
+      className: 'wm-hover-action wm-hover-action-refresh',
+      title: t('capsule.hoverRefresh'),
+      'aria-label': t('capsule.hoverRefresh'),
+      onClick: async (e) => {
+        e.stopPropagation();
+        if (hoverRefreshBtn.classList.contains('is-busy')) return;
+        patchClasses(hoverRefreshBtn, { 'is-busy': true });
+        try {
+          await fetchTelemetry({ force: true });
+        } catch {
+          // 刷新失败由遥测状态机自行呈现
+        } finally {
+          patchClasses(hoverRefreshBtn, { 'is-busy': false });
+        }
+      },
+    },
+    [createSvgIcon('refresh', { size: 12 })]
+  );
+  const hoverPinBtn = h(
+    'button',
+    {
+      type: 'button',
+      className: 'wm-hover-action wm-hover-action-pin',
+      title: t('capsule.hoverPin'),
+      'aria-label': t('capsule.hoverPin'),
+      'aria-pressed': 'false',
+      onClick: (e) => {
+        e.stopPropagation();
+        setTooltipPinned(!tooltipPinned);
+      },
+    },
+    [createSvgIcon('pin', { size: 12 })]
+  );
+  const hoverActionsEl = h(
+    'div',
+    {
+      className: 'wm-hover-actions',
+      role: 'toolbar',
+      'aria-label': t('capsule.hoverActions'),
+      // 鼠标点击操作条不抢占宿主输入框焦点（键盘 Tab 聚焦不受影响）
+      onMousedown: (e) => e.preventDefault(),
+    },
+    [
+      h(
+        'div',
+        { className: 'wm-hover-actions-group' },
+        hoverViewBtns.map((v) => v.btn)
+      ),
+      h('div', { className: 'wm-hover-actions-group' }, [
+        hoverJumpBtn,
+        hoverRefreshBtn,
+        hoverPinBtn,
+      ]),
+    ]
+  );
+  function syncHoverActions() {
+    const tabs = getViewTabs();
+    for (const v of hoverViewBtns) {
+      const label = tabs.find((tab) => tab.value === v.value)?.label || v.value;
+      patchText(v.labelEl, label);
+      patchAttr(v.btn, 'title', t('capsule.hoverOpenView', { view: label }));
+    }
+    patchAttr(hoverActionsEl, 'aria-label', t('capsule.hoverActions'));
+    patchAttr(hoverRefreshBtn, 'title', t('capsule.hoverRefresh'));
+    patchAttr(hoverRefreshBtn, 'aria-label', t('capsule.hoverRefresh'));
+    const pinLabel = tooltipPinned ? t('capsule.hoverUnpin') : t('capsule.hoverPin');
+    patchAttr(hoverPinBtn, 'title', pinLabel);
+    patchAttr(hoverPinBtn, 'aria-label', pinLabel);
+    patchAttr(hoverPinBtn, 'aria-pressed', tooltipPinned ? 'true' : 'false');
+    patchClasses(hoverPinBtn, { 'is-active': tooltipPinned });
+    const telemetry = telemetryStore.getState().telemetry;
+    const activeConv = telemetry?.activeConversation || null;
+    const activeId = String(activeConv?.cascadeId || '').trim();
+    const routeId = String(extractHostRouteCascadeId() || '').trim();
+    const routeMatch = routeId ? resolveHostRouteMatch(telemetry, routeId) : null;
+    const routeBelongsToActive =
+      Boolean(routeId) &&
+      (routeId.toLowerCase() === activeId.toLowerCase() ||
+        (Boolean(routeMatch?.isChildRoute) &&
+          String(routeMatch?.rootConv?.cascadeId || '').toLowerCase() === activeId.toLowerCase()));
+    const canJump =
+      Boolean(openSessionInHost) &&
+      HOST_CASCADE_UUID_RE.test(activeId) &&
+      !routeBelongsToActive &&
+      canNavigateHostConversation();
+    hoverJumpTargetId = canJump ? activeId : '';
+    patchAttr(hoverJumpBtn, 'hidden', !canJump);
+    if (canJump && !hoverJumpBtn.classList.contains('is-failed')) {
+      const jumpLabel = t('multi.openInHostTitle', {
+        title: activeConv?.title || activeId.slice(0, 8),
+      });
+      patchAttr(hoverJumpBtn, 'title', jumpLabel);
+      patchAttr(hoverJumpBtn, 'aria-label', jumpLabel);
+    }
+  }
+
+  const hoverBridgeEl = h('div', {
+    className: 'wm-hover-bridge',
+    hidden: true,
+    onMouseenter: (e) => {
+      recordPointerCoords(e);
+      if (tooltipOpen && hoverLeaveTimer) {
+        clearTimeout(hoverLeaveTimer);
+        hoverLeaveTimer = null;
+      }
+      if (multiOpen && multiLeaveTimer) {
+        clearTimeout(multiLeaveTimer);
+        multiLeaveTimer = null;
+      }
+    },
+    onMouseleave: (e) => {
+      recordPointerCoords(e);
+      if (tooltipOpen && !tooltipPinned) {
+        scheduleHoverClose();
+      }
+      if (multiOpen && !multiPinned) {
+        scheduleMultiHoverClose();
+      }
+    },
+  });
+
+  function syncHoverBridge() {
+    if (!hoverBridgeEl) return;
+    const hideBridge = () => {
+      patchAttr(hoverBridgeEl, 'hidden', true);
+    };
+    if (isDisposed() || popoverOpen) {
+      hideBridge();
+      return;
+    }
+    const activeMulti = multiOpen && !multiPinned && !multiBtn.hasAttribute('hidden');
+    const activeTip = tooltipOpen && !tooltipPinned && !multiOpen;
+    if (!activeMulti && !activeTip) {
+      hideBridge();
+      return;
+    }
+    const anchorEl = activeMulti
+      ? multiBtn
+      : zoneManager?.getActiveTriggerButton?.() || capsuleBtn;
+    const panelEl = activeMulti ? multiPanelEl : hoverTipEl;
+    if (!anchorEl?.getBoundingClientRect || !panelEl?.getBoundingClientRect) {
+      hideBridge();
+      return;
+    }
+    const ar = anchorEl.getBoundingClientRect();
+    const pr = panelEl.getBoundingClientRect();
+    if (ar.width <= 0 || ar.height <= 0 || pr.width <= 0 || pr.height <= 0) {
+      hideBridge();
+      return;
+    }
+    let anchorRight = ar.right;
+    if (activeTip && !topbarUpdateBtn.hasAttribute('hidden') && topbarUpdateBtn.getBoundingClientRect) {
+      const ur = topbarUpdateBtn.getBoundingClientRect();
+      if (ur.width > 0 && ur.height > 0) {
+        anchorRight = Math.max(anchorRight, ur.right);
+      }
+    }
+    let gapTop = 0;
+    let gapBottom = 0;
+    if (pr.top >= ar.bottom) {
+      gapTop = Math.max(0, ar.bottom - 1);
+      gapBottom = pr.top + 2;
+    } else if (ar.top >= pr.bottom) {
+      gapTop = pr.bottom - 2;
+      gapBottom = ar.top + 1;
+    } else {
+      hideBridge();
+      return;
+    }
+    const left = Math.round(Math.min(ar.left, pr.left));
+    const right = Math.round(Math.max(anchorRight, pr.right));
+    const width = right - left;
+    const height = Math.round(gapBottom - gapTop);
+    if (width <= 0 || height <= 0) {
+      hideBridge();
+      return;
+    }
+    hoverBridgeEl.style.left = `${left}px`;
+    hoverBridgeEl.style.top = `${Math.round(gapTop)}px`;
+    hoverBridgeEl.style.width = `${width}px`;
+    hoverBridgeEl.style.height = `${height}px`;
+    patchAttr(hoverBridgeEl, 'hidden', false);
+  }
+
   const hoverTipEl = h(
     'div',
     {
@@ -333,24 +630,22 @@ export function createOverlayPanels({ capsuleBtn, multiBtn, topbarUpdateBtn, zon
       hidden: true,
       onMouseenter: (e) => {
         recordPointerCoords(e);
-        if (isHoverInteractiveEnabled()) {
-          cancelHoverClose();
-        }
+        cancelHoverClose();
       },
       onMouseleave: (e) => {
         recordPointerCoords(e);
-        if (isHoverInteractiveEnabled()) {
+        if (!tooltipPinned) {
           scheduleHoverClose();
         }
       },
     },
-    [hoverUpdateBar, hoverWidgetsContainer]
+    [hoverUpdateBar, hoverWidgetsContainer, hoverActionsEl]
   );
 
   function ensureSingleSlotContainerAttached(attached) {
     if (attached) {
       if (singleSlotContainer.parentNode !== hoverTipEl) {
-        hoverTipEl.appendChild(singleSlotContainer);
+        hoverTipEl.insertBefore(singleSlotContainer, hoverActionsEl);
       }
       patchAttr(singleSlotContainer, 'hidden', false);
     } else {
@@ -428,6 +723,11 @@ export function createOverlayPanels({ capsuleBtn, multiBtn, topbarUpdateBtn, zon
     showSessionExtras: true,
     isVisibleFn: () => Boolean(multiOpen && !document.hidden && !isDisposed()),
     onSelectSession: inspectSessionInMonitor,
+    onOpenHostSession: openSessionInHost,
+    canOpenHostSession: (cascadeId) =>
+      Boolean(openSessionInHost) &&
+      HOST_CASCADE_UUID_RE.test(String(cascadeId || '')) &&
+      canNavigateHostConversation(),
     onLayoutChange: (meta) => {
       if (multiOpen && !isDisposed()) {
         morphMultiLayoutChange(meta);
@@ -758,6 +1058,7 @@ export function createOverlayPanels({ capsuleBtn, multiBtn, topbarUpdateBtn, zon
       }
       multiMotion.close({ immediate });
     }
+    syncHoverBridge();
   }
 
   function canOpenHoverTooltip() {
@@ -774,9 +1075,21 @@ export function createOverlayPanels({ capsuleBtn, multiBtn, topbarUpdateBtn, zon
     return hoverMods.length > 0 || hasUpd;
   }
 
+  function setTooltipPinned(nextPinned) {
+    const target = Boolean(nextPinned && tooltipOpen);
+    if (tooltipPinned === target) return;
+    tooltipPinned = target;
+    patchClasses(hoverTipEl, { 'is-pinned': tooltipPinned });
+    syncHoverActions();
+    syncHoverBridge();
+    if (!tooltipPinned && tooltipOpen && !isPointerInHoverZone()) {
+      scheduleHoverClose();
+    }
+  }
+
   function setTooltipOpen(
     nextOpen,
-    { instant = false, immediate = false, skipRecordClosed = false } = {}
+    { pinned = false, instant = false, immediate = false, skipRecordClosed = false } = {}
   ) {
     if (isDisposed()) return;
     const targetOpen = Boolean(
@@ -795,15 +1108,24 @@ export function createOverlayPanels({ capsuleBtn, multiBtn, topbarUpdateBtn, zon
         handoff = { rect: liveMultiRect, anchorX: liveMultiAnchorX };
       }
     }
-    if (tooltipOpen === targetOpen) return;
+    if (tooltipOpen === targetOpen) {
+      if (tooltipOpen && pinned) setTooltipPinned(true);
+      return;
+    }
     const closingRect = !targetOpen ? hoverMotion.captureRect() : null;
     const closingAnchorX = !targetOpen ? getCurrentHoverAnchorX() : NaN;
     tooltipOpen = targetOpen;
+    if (!tooltipOpen) {
+      setTooltipPinned(false);
+    }
     if (!tooltipOpen && hoverLeaveTimer) {
       clearTimeout(hoverLeaveTimer);
       hoverLeaveTimer = null;
     }
     if (tooltipOpen) {
+      if (pinned) {
+        setTooltipPinned(true);
+      }
       syncActiveSlotHighlight();
       if (!handoff) {
         handoff = hoverMotionCoordinator.consumeHandoff('hover');
@@ -848,6 +1170,7 @@ export function createOverlayPanels({ capsuleBtn, multiBtn, topbarUpdateBtn, zon
       }
       hoverMotion.close({ immediate });
     }
+    syncHoverBridge();
   }
 
   function setPopoverOpen(nextOpen, { instant = false } = {}) {
@@ -862,6 +1185,7 @@ export function createOverlayPanels({ capsuleBtn, multiBtn, topbarUpdateBtn, zon
     }
     if (popoverOpen === targetOpen) return;
     popoverOpen = targetOpen;
+    syncHoverBridge();
     setOverlayStepsDemand(popoverOpen);
     if (popoverOpen) {
       ensureAppMounted();
@@ -942,12 +1266,12 @@ export function createOverlayPanels({ capsuleBtn, multiBtn, topbarUpdateBtn, zon
   }
 
   function renderHoverWidgets() {
+    syncHoverActions();
     const { telemetry, minuteTick } = telemetryStore.getState();
     const tick = Number(minuteTick || Math.floor(Date.now() / 30000));
     const hoverMode = getEffectiveCapsuleHoverMode();
-    const interactive = isHoverInteractiveEnabled();
     patchClasses(hoverTipEl, {
-      'is-interactive': interactive,
+      'is-interactive': true,
       'is-single-slot': hoverMode === 'slot' && Boolean(activeHoverSlotKey),
     });
 
@@ -1024,21 +1348,26 @@ export function createOverlayPanels({ capsuleBtn, multiBtn, topbarUpdateBtn, zon
   function cancelMultiClose() { if (multiLeaveTimer) clearTimeout(multiLeaveTimer); multiLeaveTimer = null; }
   function scheduleHoverClose() {
     cancelHoverClose();
-    const interactive = isHoverInteractiveEnabled();
     hoverLeaveTimer = setTimeout(() => {
       hoverLeaveTimer = null;
-      if (isDisposed() || popoverOpen) return;
+      if (isDisposed() || popoverOpen || tooltipPinned || !tooltipOpen) return;
       const anyBtnHovered = getManagedCapsuleButtons().some((btn) =>
         Boolean(btn && !btn.hasAttribute?.('hidden') && btn.matches?.(':hover'))
       );
-      const nativeHover = Boolean(
-        anyBtnHovered ||
-          topbarUpdateBtn.matches?.(':hover') ||
-          (interactive && hoverTipEl.matches?.(':hover'))
-      );
+      let nativeHover = false;
+      try {
+        nativeHover = Boolean(
+          anyBtnHovered ||
+            topbarUpdateBtn.matches?.(':hover') ||
+            hoverTipEl.matches?.(':hover') ||
+            isHoverBridgeHovered()
+        );
+      } catch {
+        nativeHover = false;
+      }
       if (nativeHover || isPointerInHoverZone()) return;
       setTooltipOpen(false);
-    }, interactive ? 90 : 40);
+    }, HOVER_CLOSE_GRACE_MS);
   }
   function renderLoadingMulti() {
     patchClasses(multiPanelEl, { 'is-empty': true });
@@ -1096,7 +1425,7 @@ export function createOverlayPanels({ capsuleBtn, multiBtn, topbarUpdateBtn, zon
     patchText(multiPinBadge, t('multi.pinned'));
     patchText(multiEmptyTextEl, t('multi.empty'));
     patchText(multiTitleTextEl, t('multi.title'));
-
+    syncHoverActions();
   }
   function stopInteraction() {
     if (typeof cancelAnimationFrame === 'function') {
@@ -1114,6 +1443,7 @@ export function createOverlayPanels({ capsuleBtn, multiBtn, topbarUpdateBtn, zon
   }
 
   scope.add(stopInteraction);
+  scope.add(() => clearTimeout(hoverJumpFeedbackTimer));
   scope.add(() => popoverEl.removeEventListener('animationend', onPopoverAnimationEnd));
   scope.add(() => hoverMotion.destroy());
   scope.add(() => multiMotion.destroy());
@@ -1124,10 +1454,11 @@ export function createOverlayPanels({ capsuleBtn, multiBtn, topbarUpdateBtn, zon
   scope.add(() => destroySingleSlotWidget());
   scope.add(() => appInstance?.destroy());
   return {
-    elements: { popoverEl, hoverTipEl, multiPanelEl },
+    elements: { popoverEl, hoverTipEl, multiPanelEl, hoverBridgeEl },
     get popoverOpen() { return popoverOpen; }, get tooltipOpen() { return tooltipOpen; },
+    get tooltipPinned() { return tooltipPinned; },
     get multiOpen() { return multiOpen; }, get multiPinned() { return multiPinned; },
-    setPopoverOpen, setTooltipOpen, setMultiOpen, setHoveredSlot, recordPointerCoords, scheduleMultiHoverClose,
+    setPopoverOpen, setTooltipOpen, setTooltipPinned, syncHoverActions, syncHoverBridge, setMultiOpen, setHoveredSlot, recordPointerCoords, scheduleMultiHoverClose,
     isPointerInMultiZone, isPointerStillInCapsule, isPointerInHoverZone,
     isHoverInteractive: isHoverInteractiveEnabled,
     isSingleSlotHover: () => getEffectiveCapsuleHoverMode() === 'slot' && Boolean(activeHoverSlotKey),
