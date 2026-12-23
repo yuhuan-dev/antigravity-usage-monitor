@@ -21,7 +21,7 @@ import {
   qrCreatePendingRecalibration, qrDetectBucketReset, qrEmptyBucketOutput, qrEstimateModelWeightedPct,
   qrExtractModelDeltaInfo, qrFormatOutput, qrGetOrCreateModelRate, qrHasCalibratedHistory,
   qrIsPendingRecalReady, qrPruneExpiredLeases, qrRecordExpiredConfirmedLeaseBuffer, qrRecordRateSample,
-  qrRefreshBucketDensities, qrResetSlopeAnchor, qrResolveActiveExpiredLeaseBuffer,
+  qrRefreshBucketDensities, qrResetSlopeAnchor, qrResolveActiveExpiredLeaseBuffer, qrResolveActiveReplicaFlipSpike,
   qrResolveAdaptiveIdleExternalThreshold, qrResolveEffectiveRate, qrSanitizeModelCosts,
   qrSanitizeModelTokens, qrSumLeases, qrUpdateSlopeSamples,
 } from './reservation-math.mjs';
@@ -355,6 +355,8 @@ export function createQuotaBucketObserver({ ensureHydrated, getOrCreateBucket, a
       st.recentAbsorbedLagPct = 0;
       st.lastAbsorbedLagAtMs = 0;
       st.lastAbsorbedLeaseMeta = null;
+      st.replicaFlipSpikePct = 0;
+      st.replicaFlipAtMs = 0;
       st.lastRefundAtMs = nowMs;
       st.lastRefundPct = amt;
       st.lastBounceAtMs = nowMs;
@@ -408,6 +410,8 @@ export function createQuotaBucketObserver({ ensureHydrated, getOrCreateBucket, a
       st.lastAbsorbedLeaseMeta = null;
       st.expiredLeaseBufferPct = 0;
       st.expiredLeaseAtMs = 0;
+      st.replicaFlipSpikePct = 0;
+      st.replicaFlipAtMs = 0;
       st.activeLeases = [];
       st.pendingDrop = null;
       st.lastRefundHighWaterPct = 0;
@@ -512,12 +516,32 @@ export function createQuotaBucketObserver({ ensureHydrated, getOrCreateBucket, a
 
     function observeRefund() {
       st.idleUnexplainedAccumPct = 0;
-      const prevHigh = st.pendingDrop ? Math.max(st.pendingDrop.preDropUsedPct, st.lastOfficialUsedPct) : st.lastOfficialUsedPct;
-      const totalDrop = Math.max(0, prevHigh - safeUsed);
       st.lastBounceAtMs = nowMs;
       clearPendingCost();
       clearCarryOverCost();
       clearRaySamplingTrackers();
+      const activeFlipSpike = !st.pendingDrop ? qrResolveActiveReplicaFlipSpike(st, nowMs) : 0;
+      let effectiveDropThisTick = Math.max(0, -deltaOfficial);
+      if (activeFlipSpike > 1e-4) {
+        const absorbedFlip = Math.min(effectiveDropThisTick, activeFlipSpike);
+        st.replicaFlipSpikePct = Math.max(0, activeFlipSpike - absorbedFlip);
+        if (st.replicaFlipSpikePct < 1e-4) {
+          st.replicaFlipSpikePct = 0;
+          st.replicaFlipAtMs = 0;
+        }
+        effectiveDropThisTick = Math.max(0, effectiveDropThisTick - absorbedFlip);
+        if (effectiveDropThisTick < QR_REFUND_EPSILON_PCT) {
+          if (st.lastRefundAtMs > 0 && nowMs >= st.lastRefundAtMs && nowMs - st.lastRefundAtMs <= QR_REPLICA_BOUNCE_MEMORY_MS) {
+            st.lastRefundAtMs = nowMs;
+          }
+          eventKind = 'replica_flip';
+          return;
+        }
+      }
+      const prevHigh = st.pendingDrop
+        ? Math.max(st.pendingDrop.preDropUsedPct, st.lastOfficialUsedPct)
+        : safeUsed + effectiveDropThisTick;
+      const totalDrop = Math.max(0, prevHigh - safeUsed);
       if (isIdleRefundReady && !deferAntiPhaseRefund) {
         confirmRefund(totalDrop, { preRefundHighPct: prevHigh });
       } else if (st.pendingDrop) {
@@ -532,10 +556,10 @@ export function createQuotaBucketObserver({ ensureHydrated, getOrCreateBucket, a
         }
       } else {
         st.pendingDrop = {
-          preDropUsedPct: st.lastOfficialUsedPct,
+          preDropUsedPct: prevHigh,
           preDropCostUsd: st.lastCycleCostUsd,
           ...(Object.keys(prevModelCosts).length > 0 ? { preDropModelCostsUsd: { ...prevModelCosts } } : {}),
-          dropPct: -deltaOfficial,
+          dropPct: effectiveDropThisTick,
           droppedAtMs: nowMs,
           lowSamples: 1,
           lowestUsedPct: safeUsed,
@@ -750,6 +774,12 @@ export function createQuotaBucketObserver({ ensureHydrated, getOrCreateBucket, a
         shortfall >= Math.max(QR_CONSUME_MIN_SHORTFALL_PCT, expectedDeltaPct * QR_CONSUME_SHORTFALL_RATIO);
 
       if (isPostRefundReplicaBounce || isAntiPhaseReplicaRise) {
+        const prevFlipSpike = qrResolveActiveReplicaFlipSpike(st, nowMs);
+        const addedFlipSpike = Math.max(0, deltaOfficial - Math.max(0, expectedDeltaPct));
+        if (addedFlipSpike > 1e-4) {
+          st.replicaFlipSpikePct = qrClamp(prevFlipSpike + addedFlipSpike, 0, safeUsed);
+          st.replicaFlipAtMs = nowMs;
+        }
         st.lastBounceAtMs = nowMs;
         st.idleUnexplainedAccumPct = 0;
         clearRaySamplingTrackers();
@@ -759,6 +789,8 @@ export function createQuotaBucketObserver({ ensureHydrated, getOrCreateBucket, a
         eventKind = 'safety_review';
       } else if (allowForceExternal || isIdleExternalUsage) {
         const extAmt = allowForceExternal && excessPct > 0 ? excessPct : Math.max(0, idleExternalAmt - safetyAttributedThisTickPct);
+        st.replicaFlipSpikePct = 0;
+        st.replicaFlipAtMs = 0;
         recordExternalDelta(extAmt);
         clearRaySamplingTrackers();
         eventKind = 'external_usage';
@@ -769,6 +801,8 @@ export function createQuotaBucketObserver({ ensureHydrated, getOrCreateBucket, a
         const isTentative = externalActiveRecently || (st.hasExternalUsage && rate === null);
         const fromZeroCostRayAdvance = Boolean(isOnPoolRay && effectiveDeltaCost <= 1e-6 && hasRunningLocalSession);
         const bootstrapCandidate = Boolean(detectedColdStart && isCandidateBootstrapRayTick && rawDeltaCost >= 0.04);
+        st.replicaFlipSpikePct = 0;
+        st.replicaFlipAtMs = 0;
         qrPushCappedLease(st, {
           amountPct: leaseRemaining, remainingPct: leaseRemaining,
           createdAtMs: nowMs, lastTouchedMs: nowMs, sessionCount: Math.max(1, safeSess10m || 1),
@@ -780,6 +814,8 @@ export function createQuotaBucketObserver({ ensureHydrated, getOrCreateBucket, a
         clearRaySamplingTrackers();
         eventKind = isTentative ? 'lease_tentative' : 'lease';
       } else if (isSignificantShortfall) {
+        st.replicaFlipSpikePct = 0;
+        st.replicaFlipAtMs = 0;
         recordAbsorbedLeaseConsumption(shortfall, { markLagPromoted: false });
         clearRaySamplingTrackers();
         eventKind = 'consume';

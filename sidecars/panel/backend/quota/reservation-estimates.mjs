@@ -10,17 +10,19 @@ import {
   QR_DUAL_REFUND_SYNC_MAX_GAP_MS,
   QR_EXTERNAL_ACTIVE_WINDOW_MS, QR_EXTERNAL_BASELINE_MAX_LOCAL_COST_USD, QR_EXTERNAL_BASELINE_USED_PCT,
   QR_EXTERNAL_HIGH_COVERAGE_MAX_UNCAL_SHARE, QR_EXTERNAL_MODEL_UNCERT_MULT, QR_EXTERNAL_PEER_RESIDUAL_MIN_PCT,
-  QR_EXTERNAL_RECONCILE_DEADBAND_PCT, QR_EXTERNAL_RESIDUAL_MIN_SAMPLES, QR_EXTERNAL_SOLO_DRIFT_FLOOR_PCT,
-  QR_EXTERNAL_SOLO_DRIFT_RATIO, QR_MIN_DISPLAY_RESERVED_PCT, QR_MODEL_RATE_MIN_UI_SAMPLES,
+  QR_EXTERNAL_RECONCILE_DEADBAND_PCT, QR_EXTERNAL_RESIDUAL_MIN_SAMPLES, QR_EXTERNAL_RUNNING_INFLIGHT_USD_BUFFER,
+  QR_EXTERNAL_SOLO_DRIFT_FLOOR_PCT, QR_EXTERNAL_SOLO_DRIFT_RATIO, QR_EXTERNAL_TIGHT_RATE_MAX_SPREAD,
+  QR_MIN_DISPLAY_RESERVED_PCT, QR_MODEL_RATE_MIN_UI_SAMPLES,
   QR_PENDING_COST_TTL_MS, QR_PENDING_DROP_SIGNIFICANT_PCT, QR_RECAL_MAX_RATE_SHIFT_RATIO,
   QR_REFUND_EPSILON_PCT, QR_REPLICA_BOUNCE_MEMORY_MS,
   QR_SAFETY_CHARS_PER_TOKEN_EST, QR_SAFETY_EVENT_MATCH_WINDOW_MS, QR_SAFETY_EVENT_MAX_LOOKBACK_MS,
   QR_SAFETY_FLASH_LITE_EST_USD_PER_CALL, QR_SAFETY_MAX_USD_PER_HEAVY_EVENT, QR_SAFETY_SONAR_INPUT_USD_PER_MTOK,
   QR_SHARED_SURPLUS_LEASE_MAX_AGE_MS, QR_SLOPE_MIN_DELTA_COST_USD, QR_SLOPE_UNLOCK_5H_PCT, QR_SLOPE_UNLOCK_MIN_CALLS, QR_SLOPE_UNLOCK_WK_PCT,
-  qrAddCostMapInto, qrClamp, qrClampRate, qrClearBucketExternalUsage, qrComputeMedian, qrComputeTheilSenSlope,
-  qrDeriveEqFullTokens, qrDetectBucketReset, qrEstimateModelWeightedPct, qrExtractModelDeltaInfo,
+  qrAddCostMapInto, qrClamp, qrClampRate, qrClearBucketExternalUsage, qrComputeMedian, qrComputeRateWindowRelSpread,
+  qrComputeTheilSenSlope, qrDeriveEqFullTokens, qrDetectBucketReset, qrEstimateModelWeightedPct, qrExtractModelDeltaInfo,
   qrFormatOutput, qrGetOrCreateModelRate, qrRecordRateSample, qrResolveActiveExpiredLeaseBuffer,
-  qrResolveEffectiveRate, qrResolveLocalCoverTolerance, qrResolveSoloDriftTolerance, qrSanitizeModelCosts, qrSumLeases,
+  qrResolveActiveReplicaFlipSpike, qrResolveEffectiveRate, qrResolveLocalCoverTolerance, qrResolveSoloDriftTolerance,
+  qrSanitizeModelCosts, qrSumLeases,
 } from './reservation-math.mjs';
 import { summarizeSafetyMonitorForAccountQuota } from '../safety/log-format.mjs';
 
@@ -139,6 +141,8 @@ export function qrResetBucketForRegimeChange(st, { nextPlanTier = '', resetBasel
   st.lastAbsorbedLeaseMeta = null;
   st.expiredLeaseBufferPct = 0;
   st.expiredLeaseAtMs = 0;
+  st.replicaFlipSpikePct = 0;
+  st.replicaFlipAtMs = 0;
   st.cleanLiveResetAtMs = 0;
   st.lastPureRayTick = null;
   st.raySeg = null;
@@ -341,6 +345,31 @@ export function qrComputeObservedCycleSafetyPct(
   return { estPct: Number.isFinite(estPct) && estPct > 0 ? estPct : 0, latestEventMs, heavyCalls: summary.heavyCalls };
 }
 
+function qrResolveTightModelCalibrationSpread(st, safeCost, safeModelCosts, safeUnpriced = 0, syntheticModelRates = null) {
+  if (!st || safeUnpriced > 0 || !(safeCost > 0)) return null;
+  const relSpread = qrComputeRateWindowRelSpread(st.rateWindow);
+  if (relSpread === null || relSpread > QR_EXTERNAL_TIGHT_RATE_MAX_SPREAD) return null;
+  const entries = safeModelCosts && typeof safeModelCosts === 'object' ? Object.entries(safeModelCosts) : [];
+  if (entries.length === 0) return null;
+  const modelRates = st.modelRates && typeof st.modelRates === 'object' ? st.modelRates : {};
+  const synRates = syntheticModelRates && typeof syntheticModelRates === 'object' ? syntheticModelRates : null;
+  let attributedCost = 0;
+  let calibratedCost = 0;
+  for (const [mKey, costVal] of entries) {
+    const c = Number(costVal) || 0;
+    if (c <= 0) continue;
+    attributedCost += c;
+    const mr = modelRates[mKey];
+    const synRate = synRates ? Number(synRates[mKey]) : NaN;
+    if ((mr && mr.rateSamples >= 2 && Number.isFinite(mr.ratePctPerUsd) && mr.ratePctPerUsd > 0) || (Number.isFinite(synRate) && synRate > 0)) {
+      calibratedCost += c;
+    }
+  }
+  const denom = Math.max(safeCost, attributedCost);
+  if (denom <= 0 || calibratedCost / denom < 1 - QR_EXTERNAL_HIGH_COVERAGE_MAX_UNCAL_SHARE) return null;
+  return relSpread;
+}
+
 export function qrComputeCycleUnexplained(st, safeUsed, safeCost, safeModelCosts, safeUnpriced = 0, syntheticModelRates = null) {
   const leaseSum = qrSumLeases(st?.activeLeases || [], { includeTentative: true });
   const safetyReviewPct = Math.max(0, Number(st?.safetyReviewUsedPct) || 0);
@@ -354,10 +383,11 @@ export function qrComputeCycleUnexplained(st, safeUsed, safeCost, safeModelCosts
   }
   const localExpectedPct = qrEstimateModelWeightedPct(st, safeModelCosts, safeCost, st.ratePctPerUsd, syntheticModelRates);
   const unexplainedPct = Math.max(0, safeUsed - leaseSum - safetyReviewPct - localExpectedPct);
+  const tightRateRelSpread = qrResolveTightModelCalibrationSpread(st, safeCost, safeModelCosts, safeUnpriced, syntheticModelRates);
   return {
     isCalibrated: true, leaseSum, safetyReviewPct, localExpectedPct, unexplainedPct,
     localCoverTolerance: qrResolveLocalCoverTolerance(localExpectedPct),
-    soloTolerance: qrResolveSoloDriftTolerance(localExpectedPct),
+    soloTolerance: qrResolveSoloDriftTolerance(localExpectedPct, { tightRateRelSpread }),
   };
 }
 
@@ -717,7 +747,8 @@ export function qrReconcileExpiredTentativeLeases(
     const safetyReviewPct = Math.max(0, Number(st.safetyReviewUsedPct) || 0);
     const unexplainedTotal = Math.max(0, safeUsed - remainingLeaseSum - safetyReviewPct - localExpectedPct);
     const maxAddable = Math.max(0, unexplainedTotal - curExtPct);
-    if (unexplainedTotal > qrResolveSoloDriftTolerance(localExpectedPct) && maxAddable >= QR_MIN_DISPLAY_RESERVED_PCT) {
+    const tightRateRelSpread = qrResolveTightModelCalibrationSpread(st, safeCost, safeModelCosts, safeUnpriced, syntheticModelRates);
+    if (unexplainedTotal > qrResolveSoloDriftTolerance(localExpectedPct, { tightRateRelSpread }) && maxAddable >= QR_MIN_DISPLAY_RESERVED_PCT) {
       attrPct = Math.min(expiredTentativePct, maxAddable);
     }
   } else if (st.hasExternalUsage && safeCost < QR_EXTERNAL_BASELINE_MAX_LOCAL_COST_USD) {
@@ -935,10 +966,14 @@ export function qrReconcileExternalUsageBound(
       ? qrEstimateModelWeightedPct(st, settledModelCosts, settledCost, st.ratePctPerUsd, syntheticModelRates)
       : effLocalExp;
     const effResidualAfterSafety = settledEffLocalExp !== null ? Math.max(0, safeUsed - effLeaseSum0 - (Number(st.safetyReviewUsedPct) || 0) - settledEffLocalExp) : null;
-    const effSoloTol = settledEffLocalExp !== null ? qrResolveSoloDriftTolerance(settledEffLocalExp) : 0;
+    const effTightSpread = settledEffLocalExp !== null
+      ? qrResolveTightModelCalibrationSpread(st, settledCost, settledModelCosts, st.lastUnpricedCalls || 0, syntheticModelRates)
+      : null;
+    const effSoloTol = settledEffLocalExp !== null ? qrResolveSoloDriftTolerance(settledEffLocalExp, { tightRateRelSpread: effTightSpread }) : 0;
+    const effSafetyPctNow = Number(st.safetyReviewUsedPct) || 0;
     const healedByObservedSafety =
-      effResidualAfterSafety !== null && (Number(st.safetyReviewUsedPct) || 0) >= QR_MIN_DISPLAY_RESERVED_PCT &&
-      effResidualAfterSafety <= effSoloTol && (promotedFromExternal > 0 || (Number(st.externalUsedPct) || 0) < QR_MIN_DISPLAY_RESERVED_PCT) &&
+      effResidualAfterSafety !== null && effSafetyPctNow >= QR_MIN_DISPLAY_RESERVED_PCT &&
+      effResidualAfterSafety <= effSoloTol + effSafetyPctNow * 0.25 && (promotedFromExternal > 0 || (Number(st.externalUsedPct) || 0) < QR_MIN_DISPLAY_RESERVED_PCT) &&
       (observedSafetyLatestMs <= 0 || (Number(st.lastExternalUsageAtMs) || 0) <= observedSafetyLatestMs + 60_000);
     const pollutedUncalibratedColdStart =
       !cycleInfo.isCalibrated && st.ratePctPerUsd === null && (st.lastUnpricedCalls || 0) === 0 && !recentExt &&
@@ -957,8 +992,10 @@ export function qrReconcileExternalUsageBound(
   }
 
   const expiredLeaseBuf = st.hasExternalUsage ? 0 : qrResolveActiveExpiredLeaseBuffer(st, nowMs);
-  const effectiveUnexplained = cycleInfo.isCalibrated ? Math.max(0, cycleInfo.unexplainedPct - expiredLeaseBuf) : 0;
-  const effectiveMaxCap = Math.max(0, maxResidualCap - expiredLeaseBuf);
+  const activeFlipSpike = qrResolveActiveReplicaFlipSpike(st, nowMs);
+  const transientOffset = expiredLeaseBuf + activeFlipSpike;
+  const effectiveUnexplained = cycleInfo.isCalibrated ? Math.max(0, cycleInfo.unexplainedPct - transientOffset) : 0;
+  const effectiveMaxCap = Math.max(0, maxResidualCap - transientOffset);
   if (cycleInfo.isCalibrated && !localScanIncomplete && !suppressIdleExternal && st.pendingDrop === null && effectiveMaxCap >= QR_MIN_DISPLAY_RESERVED_PCT) {
     const { uncalibratedCostShare, modelUncertPct } = qrComputeModelUncertainty(st, safeCost, safeModelCosts, syntheticModelRates);
     const upwardGuardTol = cycleInfo.soloTolerance + modelUncertPct;
@@ -976,9 +1013,14 @@ export function qrReconcileExternalUsageBound(
       }
     } else {
       const peerCorroborated = peerHasExternalUsage && effectiveUnexplained >= Math.max(QR_EXTERNAL_PEER_RESIDUAL_MIN_PCT, upwardGuardTol);
+      const runningFloorPct = qrClamp(
+        (Number(st.ratePctPerUsd) || 0) * QR_EXTERNAL_RUNNING_INFLIGHT_USD_BUFFER,
+        QR_EXTERNAL_BASELINE_USED_PCT,
+        5.0
+      );
       const standaloneConfirmed =
         !peerHasExternalUsage && (Number(st.rateSamples) || 0) >= QR_EXTERNAL_RESIDUAL_MIN_SAMPLES &&
-        (!hasRunningLocalSession || effectiveUnexplained >= Math.max(5.0, upwardGuardTol * 1.5)) &&
+        (!hasRunningLocalSession || effectiveUnexplained >= Math.max(runningFloorPct, upwardGuardTol * 1.5)) &&
         effectiveUnexplained >= Math.max(QR_EXTERNAL_BASELINE_USED_PCT, upwardGuardTol * 1.25);
       if (peerCorroborated || standaloneConfirmed) {
         const targetExtPct = qrClamp(highCoverage ? effectiveUnexplained : Math.max(0, effectiveUnexplained - modelUncertPct), 0, effectiveMaxCap);

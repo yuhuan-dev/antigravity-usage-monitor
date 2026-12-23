@@ -6560,3 +6560,284 @@ test('quota-reservation: blocks dual-window post-refund replica bounce, shields 
   stepPoll({ du5: 0.15, duw: 0.0375, dc: 0.3, model: 'Gemini 4 Carbon', dtMs: 15_000, sess10m: 1, running: true });
   assert.equal(tracker._buckets.get(k5).activeLeases.length, 0, 'solo ghost tentative lease evicts cleanly past 45s and >=30% lease share');
 });
+
+test('quota-reservation: tightly calibrated weekly external usage survives high local spend, recovers while running, and resists post-refund replica bounce double-deduction', () => {
+  const T_BASE = Date.parse('2026-12-23T12:00:00.000Z');
+  const R5 = T_BASE + 5 * 3600_000;
+  const RW = T_BASE + 4 * 24 * 3600_000;
+  const ACCT = 'tight-weekly@example.com';
+  const keyWk = `local::${ACCT}::Gemini::weekly`;
+
+  const mkWkPools = (uw) =>
+    new Map([
+      [
+        'Gemini',
+        {
+          poolKey: 'Gemini',
+          poolLabel: 'Gemini',
+          family: 'Gemini',
+          has5h: false,
+          hasWeekly: true,
+          weeklyRemainingFraction: +(1 - uw / 100).toFixed(6),
+          weeklyUsedPct: +uw.toFixed(1),
+          weeklyResetTime: new Date(RW).toISOString(),
+        },
+      ],
+    ]);
+  const mkWkStats = (cw, actMs, sess10m = 1) =>
+    new Map([
+      [
+        'Gemini',
+        {
+          cycleWeekly: { costUsd: +cw.toFixed(4), calls: 1500, unpricedCalls: 0, tokens: 400_000_000 },
+          exactCostWeeklyUsd: +cw.toFixed(6),
+          modelCostsWeekly: { 'Gemini Neon': +cw.toFixed(6) },
+          recent10m: { lastActivityMs: actMs, activeSessionCount: sess10m, costUsd: sess10m > 0 ? 1.0 : 0 },
+        },
+      ],
+    ]);
+
+  // 1. Tightly calibrated weekly bucket (0.16667 %/$, 20-sample spread <0.1%, 100% model coverage)
+  //    with confirmed 2.14% external usage (quiet >15m) must NOT wipe to 0 when localExpectedPct reaches 19.5% or 70%!
+  const persistedSurvive = {
+    version: 2,
+    savedAt: new Date(T_BASE).toISOString(),
+    buckets: {
+      [keyWk]: {
+        planTier: 'ultra-5x',
+        resetTimeMs: RW,
+        lastQuotaTs: T_BASE,
+        lastOfficialUsedPct: 21.595,
+        lastCycleCostUsd: 116.737,
+        lastCycleCalls: 1400,
+        lastModelCostsUsd: { 'Gemini Neon': 116.737 },
+        lastUnpricedCalls: 0,
+        ratePctPerUsd: 0.166667,
+        rateSamples: 130,
+        rateWindow: Array.from({ length: 20 }, (_, i) => +(0.16662 + (i % 5) * 0.00002).toFixed(6)),
+        modelRates: {
+          'Gemini Neon': {
+            ratePctPerUsd: 0.166667,
+            rateSamples: 130,
+            rateWindow: Array.from({ length: 20 }, (_, i) => +(0.16662 + (i % 5) * 0.00002).toFixed(6)),
+            lastSeenMs: T_BASE,
+          },
+        },
+        activeLeases: [],
+        pendingDrop: null,
+        hasExternalUsage: true,
+        lastExternalUsageAtMs: T_BASE - 2 * 3600_000,
+        externalUsedPct: 2.139,
+        externalEvents: 2,
+      },
+    },
+    events: [],
+  };
+  const surviveTracker = createQuotaReservationTracker({ loadState: () => structuredClone(persistedSurvive) });
+  const pMid = mkWkPools(21.595);
+  surviveTracker.updatePools({
+    endpointId: 'local',
+    accountScope: ACCT,
+    planTier: 'ultra-5x',
+    quotaPoolsMap: pMid,
+    poolCycleStats: mkWkStats(116.737, T_BASE, 1),
+    runningPoolKeys: new Set(['Gemini']),
+    quotaFetchedAtMs: T_BASE,
+    nowMs: T_BASE + 15_000,
+  });
+  assert.equal(pMid.get('Gemini').weeklyExternalUsedPct, 2.1, 'tightly calibrated 2.14% external survives at 19.5% local spend');
+  assert.equal(surviveTracker._buckets.get(keyWk).hasExternalUsage, true);
+
+  // Even when local spend grows to 70% ($420), the 2.14% external usage still survives (cap 1.5% < 2.14%)
+  const pHigh = mkWkPools(72.14);
+  surviveTracker.updatePools({
+    endpointId: 'local',
+    accountScope: ACCT,
+    planTier: 'ultra-5x',
+    quotaPoolsMap: pHigh,
+    poolCycleStats: mkWkStats(420.0, T_BASE + 60_000, 1),
+    runningPoolKeys: new Set(['Gemini']),
+    quotaFetchedAtMs: T_BASE + 60_000,
+    nowMs: T_BASE + 60_000,
+  });
+  assert.equal(pHigh.get('Gemini').weeklyExternalUsedPct, 2.1, 'tightly calibrated 2.14% external still survives at 70% local spend');
+
+  // 2. Previously wiped calibrated weekly bucket with 2.57% unexplained residual recovers even while local session is running,
+  //    while a clean solo bucket with small 0.57% drift at 27.3% local spend stays at 0%
+  const wipedState = structuredClone(persistedSurvive);
+  wipedState.buckets[keyWk].lastOfficialUsedPct = 24.751;
+  wipedState.buckets[keyWk].lastCycleCostUsd = 133.096;
+  wipedState.buckets[keyWk].lastModelCostsUsd = { 'Gemini Neon': 133.096 };
+  wipedState.buckets[keyWk].hasExternalUsage = false;
+  wipedState.buckets[keyWk].externalUsedPct = 0;
+  wipedState.buckets[keyWk].externalEvents = 0;
+  wipedState.buckets[keyWk].lastExternalUsageAtMs = 0;
+  const recoverTracker = createQuotaReservationTracker({ loadState: () => wipedState });
+  const pRec = mkWkPools(24.751);
+  recoverTracker.updatePools({
+    endpointId: 'local',
+    accountScope: ACCT,
+    planTier: 'ultra-5x',
+    quotaPoolsMap: pRec,
+    poolCycleStats: mkWkStats(133.096, T_BASE, 1),
+    runningPoolKeys: new Set(['Gemini']),
+    quotaFetchedAtMs: T_BASE,
+    nowMs: T_BASE + 15_000,
+  });
+  assert.equal(pRec.get('Gemini').weeklyExternalUsedPct, 2.6, '2.57% unexplained residual on tightly calibrated weekly pool recovers while running');
+  assert.equal(pRec.get('Gemini').rateEstimate?.externalUsage?.detected, true);
+
+  const soloDriftKey = 'local::solo-drift@example.com::Gemini::weekly';
+  const soloDriftTracker = createQuotaReservationTracker({
+    loadState: () => ({
+      version: 2,
+      savedAt: new Date(T_BASE).toISOString(),
+      buckets: {
+        [soloDriftKey]: {
+          planTier: 'pro',
+          resetTimeMs: RW,
+          lastQuotaTs: T_BASE,
+          lastOfficialUsedPct: 27.85,
+          lastCycleCostUsd: 32.73,
+          lastCycleCalls: 140,
+          lastModelCostsUsd: { 'Gemini Neon': 32.73 },
+          lastUnpricedCalls: 0,
+          ratePctPerUsd: 0.833333,
+          rateSamples: 138,
+          rateWindow: Array(20).fill(0.833333),
+          modelRates: {
+            'Gemini Neon': { ratePctPerUsd: 0.833333, rateSamples: 138, rateWindow: Array(20).fill(0.833333), lastSeenMs: T_BASE },
+          },
+          activeLeases: [],
+          hasExternalUsage: false,
+          externalUsedPct: 0,
+        },
+      },
+      events: [],
+    }),
+  });
+  const pSoloDrift = mkWkPools(27.85);
+  soloDriftTracker.updatePools({
+    endpointId: 'local',
+    accountScope: 'solo-drift@example.com',
+    planTier: 'pro',
+    quotaPoolsMap: pSoloDrift,
+    poolCycleStats: mkWkStats(32.73, T_BASE, 1),
+    runningPoolKeys: new Set(['Gemini']),
+    quotaFetchedAtMs: T_BASE,
+    nowMs: T_BASE + 15_000,
+  });
+  assert.equal(pSoloDrift.get('Gemini').weeklyExternalUsedPct, 0, 'real solo 0.57% residual at 27.3% local spend stays 0%');
+
+  // 3. Post-refund stale-replica ping-pong (refund -> replica_flip +0.702% -> drop -0.702% x3)
+  //    must NEVER double-consume remaining active leases or erode externalUsedPct, and never ratchet external upward!
+  const bounceKey = 'local::bounce-ext@example.com::Gemini::weekly';
+  const bounceTracker = createQuotaReservationTracker({
+    loadState: () => ({
+      version: 2,
+      savedAt: new Date(T_BASE).toISOString(),
+      buckets: {
+        [bounceKey]: {
+          planTier: 'ultra-5x',
+          resetTimeMs: RW,
+          lastQuotaTs: T_BASE,
+          lastOfficialUsedPct: 25.193,
+          lastCycleCostUsd: 130.26,
+          lastCycleCalls: 1490,
+          lastModelCostsUsd: { 'Gemini Neon': 130.26 },
+          lastUnpricedCalls: 0,
+          ratePctPerUsd: 0.166667,
+          rateSamples: 130,
+          rateWindow: Array(20).fill(0.166667),
+          modelRates: {
+            'Gemini Neon': { ratePctPerUsd: 0.166667, rateSamples: 130, rateWindow: Array(20).fill(0.166667), lastSeenMs: T_BASE },
+          },
+          activeLeases: [
+            { amountPct: 0.702, remainingPct: 0.702, createdAtMs: T_BASE - 10 * 60_000, lastTouchedMs: T_BASE - 6 * 60_000, sessionCount: 1, confirmed: true, tentative: false },
+            { amountPct: 0.90, remainingPct: 0.90, createdAtMs: T_BASE - 8 * 60_000, lastTouchedMs: T_BASE - 6 * 60_000, sessionCount: 1, confirmed: true, tentative: false },
+          ],
+          hasExternalUsage: true,
+          lastExternalUsageAtMs: T_BASE - 2 * 3600_000,
+          externalUsedPct: 1.88,
+          externalEvents: 2,
+        },
+      },
+      events: [],
+    }),
+  });
+  let bt = T_BASE;
+  const lastActBounce = T_BASE - 6 * 60_000;
+  // Real idle refund (-0.702%): consumes first lease (0.702%), leaves second lease (0.90%) and externalUsedPct (1.88%) intact
+  bt += 15_000;
+  const pRef1 = mkWkPools(24.491);
+  bounceTracker.updatePools({
+    endpointId: 'local',
+    accountScope: 'bounce-ext@example.com',
+    quotaPoolsMap: pRef1,
+    poolCycleStats: mkWkStats(130.26, lastActBounce, 0),
+    runningPoolKeys: new Set(),
+    quotaFetchedAtMs: bt,
+    nowMs: bt,
+  });
+  assert.equal(pRef1.get('Gemini').weeklyReservedPct, 0.9, 'first real refund consumes only the refunded 0.702% lease');
+  assert.equal(pRef1.get('Gemini').weeklyExternalUsedPct, 1.9, 'externalUsedPct preserved on real lease refund');
+
+  // 3 repeated stale-replica bounces (24.491 -> 25.193 -> 24.491) while idle
+  for (let round = 0; round < 3; round += 1) {
+    bt += 20_000;
+    const pUp = mkWkPools(25.193);
+    bounceTracker.updatePools({
+      endpointId: 'local',
+      accountScope: 'bounce-ext@example.com',
+      quotaPoolsMap: pUp,
+      poolCycleStats: mkWkStats(130.26, lastActBounce, 0),
+      runningPoolKeys: new Set(),
+      quotaFetchedAtMs: bt,
+      nowMs: bt,
+    });
+    assert.equal(pUp.get('Gemini').weeklyReservedPct, 0.9, `round ${round + 1} bounce up keeps lease intact`);
+    assert.equal(pUp.get('Gemini').weeklyExternalUsedPct, 1.9, `round ${round + 1} bounce up must NOT ratchet externalUsedPct upward`);
+
+    bt += 20_000;
+    const pDown = mkWkPools(24.491);
+    bounceTracker.updatePools({
+      endpointId: 'local',
+      accountScope: 'bounce-ext@example.com',
+      quotaPoolsMap: pDown,
+      poolCycleStats: mkWkStats(130.26, lastActBounce, 0),
+      runningPoolKeys: new Set(),
+      quotaFetchedAtMs: bt,
+      nowMs: bt,
+    });
+    assert.equal(pDown.get('Gemini').weeklyReservedPct, 0.9, `round ${round + 1} bounce down must NOT double-consume remaining 0.9% lease`);
+    assert.equal(pDown.get('Gemini').weeklyExternalUsedPct, 1.9, `round ${round + 1} bounce down must NOT erode externalUsedPct`);
+  }
+
+  // 4. Bounce up (+0.702% to 25.193) followed by deeper drop (-1.602% to 23.591) cancels the 0.702% flip
+  //    and refunds ONLY the genuine -0.90% second lease, keeping externalUsedPct intact at 1.9%!
+  bt += 20_000;
+  bounceTracker.updatePools({
+    endpointId: 'local',
+    accountScope: 'bounce-ext@example.com',
+    quotaPoolsMap: mkWkPools(25.193),
+    poolCycleStats: mkWkStats(130.26, lastActBounce, 0),
+    runningPoolKeys: new Set(),
+    quotaFetchedAtMs: bt,
+    nowMs: bt,
+  });
+  bt += 20_000;
+  const pDeepDrop = mkWkPools(23.591);
+  bounceTracker.updatePools({
+    endpointId: 'local',
+    accountScope: 'bounce-ext@example.com',
+    quotaPoolsMap: pDeepDrop,
+    poolCycleStats: mkWkStats(130.26, lastActBounce, 0),
+    runningPoolKeys: new Set(),
+    quotaFetchedAtMs: bt,
+    nowMs: bt,
+  });
+  assert.equal(pDeepDrop.get('Gemini').weeklyReservedPct, 0, 'deeper drop refunds the genuine remaining 0.90% lease cleanly');
+  assert.equal(pDeepDrop.get('Gemini').weeklyExternalUsedPct, 1.9, 'canceling 0.702% flip before refunding 0.90% leaves externalUsedPct untouched at 1.9%');
+  assert.equal(bounceTracker._buckets.get(bounceKey).replicaFlipSpikePct, 0);
+  void R5;
+});
