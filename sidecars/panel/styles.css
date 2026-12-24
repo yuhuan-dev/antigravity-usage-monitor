@@ -3324,7 +3324,7 @@ html[data-standalone="true"] .app-shell {
 }
 
 .live-steps-track.is-done .live-steps-progress-fill {
-  background: var(--metric-ok);
+  background: var(--accent-primary);
 }
 
 .live-steps-track.is-failed .live-steps-progress-fill {
@@ -3433,7 +3433,7 @@ html[data-standalone="true"] .app-shell {
 }
 
 .live-steps-count.is-done {
-  color: var(--metric-ok);
+  color: var(--text-secondary);
 }
 
 .live-steps-count.is-failed {
@@ -3518,9 +3518,8 @@ html[data-standalone="true"] .app-shell {
 }
 
 .live-step-item.is-done .live-step-dot {
-  border-color: var(--metric-ok);
-  background: var(--metric-ok);
-  opacity: 0.82;
+  border-color: transparent;
+  background: color-mix(in srgb, var(--text-muted) 68%, transparent);
 }
 
 .live-step-item.is-failed {
