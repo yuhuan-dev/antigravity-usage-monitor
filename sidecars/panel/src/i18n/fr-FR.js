@@ -1326,6 +1326,7 @@ export const I18N_MESSAGES_FR_FR = Object.freeze({
   "live.act.mcp_tool": "Appel outil MCP",
   "live.act.tool_call": "Appel outil",
   "live.act.thinking": "Réflexion",
+  "live.act.waiting_response": "En attente de réponse",
   "live.act.compacting": "Compression contexte",
   "live.act.responding": "Réponse en cours",
   "live.act.waiting_subagent": "Attente sous-agent",

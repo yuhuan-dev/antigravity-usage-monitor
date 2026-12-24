@@ -1369,6 +1369,7 @@ export const I18N_MESSAGES_ZH_CN = Object.freeze({
   'live.act.mcp_tool': '调用 MCP',
   'live.act.tool_call': '调用工具',
   'live.act.thinking': '推理中',
+  'live.act.waiting_response': '等待响应',
   'live.act.compacting': '上下文压缩',
   'live.act.responding': '正在输出回复',
   'live.act.waiting_subagent': '等待子代理',

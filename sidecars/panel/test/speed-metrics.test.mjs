@@ -5,6 +5,11 @@ import {
   extractLiveActivity,
   isDaemonBackgroundTaskStep,
 } from '../backend/metrics/activity.mjs';
+import {
+  clearLocalLiveTailState,
+  probeLocalRunningLiveTailSteps,
+} from '../backend/scanner/incremental-activity.mjs';
+import { finalizeScannerConversations } from '../backend/scanner/conversation-family.mjs';
 import { extractContextBreakdown } from '../backend/metrics/context.mjs';
 import { extractModelSteps } from '../backend/metrics/model-steps.mjs';
 import {
@@ -1186,4 +1191,294 @@ test('extractActiveBackgroundTasks reconciles manage_task(kill/cancel) and post-
     cascadeId: 'conv-1',
   });
   assert.deepEqual(extractActiveBackgroundTasks([unprefixedTask, sameOriginPrefixedKill]), []);
+});
+
+test('extractLiveActivity distinguishes waiting_response (waiting-ttft) from streaming thinking and responding', () => {
+  const waitingStep = {
+    stepIndex: 41,
+    type: 'CORTEX_STEP_TYPE_PLANNER_RESPONSE',
+    status: 'CORTEX_STEP_STATUS_GENERATING',
+    metadata: { createdAt: '2026-12-25T00:00:10Z' },
+    plannerResponse: {},
+  };
+  const actWait = extractLiveActivity([waitingStep], true);
+  assert.equal(actWait.phase, 'thinking');
+  assert.equal(actWait.actionKey, 'waiting_response');
+  assert.equal(actWait.label, '等待响应');
+  assert.equal(actWait.detail, '');
+  assert.equal(actWait.signature, 'waiting-ttft:41');
+
+  const streamingThink = {
+    ...waitingStep,
+    plannerResponse: { thinking: 'Checking upload stream latency' },
+  };
+  const actThink = extractLiveActivity([streamingThink], true);
+  assert.equal(actThink.actionKey, 'thinking');
+  assert.equal(actThink.label, '推理中');
+  assert.equal(actThink.detail, 'Checking upload stream latency');
+  assert.match(actThink.signature, /^thinking:41:/);
+});
+
+test('probeLocalRunningLiveTailSteps & finalizeScannerConversations surface live streaming steps, preserve taskSteps, and enforce safety guards', async () => {
+  clearLocalLiveTailState();
+  const rpcCalls = [];
+  const lsEndpoint = { baseUrl: 'http://127.0.0.1:41234', addr: '127.0.0.1:41234' };
+  const fakeTaskSteps = {
+    done: 1,
+    total: 3,
+    inProgress: 1,
+    failed: 0,
+    skipped: 0,
+    currentTitle: 'Verify live tail RPC',
+    items: [
+      { title: 'Read files', status: 'done' },
+      { title: 'Verify live tail RPC', status: 'in_progress' },
+      { title: 'Run tests', status: 'pending' },
+    ],
+  };
+
+  let mockTailSteps = [
+    {
+      type: 'CORTEX_STEP_TYPE_GENERIC',
+      status: 'CORTEX_STEP_STATUS_DONE',
+      metadata: { createdAt: '2026-12-25T00:00:01Z' },
+    },
+    {
+      type: 'CORTEX_STEP_TYPE_PLANNER_RESPONSE',
+      status: 'CORTEX_STEP_STATUS_DONE',
+      metadata: { createdAt: '2026-12-25T00:00:02Z', finishedGeneratingAt: '2026-12-25T00:00:04Z' },
+      plannerResponse: {
+        toolCalls: [{ name: 'read_file', argumentsJson: JSON.stringify({ Path: '/repo/a.mjs' }) }],
+      },
+    },
+    {
+      type: 'CORTEX_STEP_TYPE_GENERIC',
+      status: 'CORTEX_STEP_STATUS_DONE',
+      metadata: { createdAt: '2026-12-25T00:00:04Z', completedAt: '2026-12-25T00:00:05Z' },
+    },
+    {
+      type: 'CORTEX_STEP_TYPE_PLANNER_RESPONSE',
+      status: 'CORTEX_STEP_STATUS_GENERATING',
+      metadata: { createdAt: '2026-12-25T00:00:06Z' },
+      plannerResponse: {},
+    },
+  ];
+  const makeRpc = () => async (method, body, timeoutMs) => {
+    rpcCalls.push({ method, body, timeoutMs });
+    if (method === 'GetCascadeTrajectorySteps') {
+      return { steps: mockTailSteps };
+    }
+    return {};
+  };
+
+  const makeFinalizeArgs = (convOverrides = {}, isRemote = false) => {
+    const conv = {
+      cascadeId: 'conv-live-1',
+      title: 'Live Test',
+      status: 'CASCADE_RUN_STATUS_RUNNING',
+      rawStepCount: 41,
+      stepCount: 10,
+      lastModifiedMs: 1700000010000,
+      createdTimeMs: 1700000000000,
+      inSummaries: true,
+      appSource: 'desktop',
+      liveActivity: {
+        phase: 'thinking',
+        actionKey: 'thinking',
+        label: '推理中',
+        detail: '',
+        signature: 'post-step-think:40',
+        taskSteps: fakeTaskSteps,
+      },
+      ...convOverrides,
+    };
+    const memo = new Map([['conv-live-1', conv.liveActivity]]);
+    const rawConversations = [conv];
+    return {
+      conv,
+      memo,
+      args: {
+        rawConversations,
+        getEntry: () => ({ rawStepCount: 41, steps: [] }),
+        setEntry: () => {},
+        isRemote,
+        buildConvSig: () => 'sig-1',
+        activeLiveActivityMemo: memo,
+        canonicalIdByLower: new Map([['conv-live-1', 'conv-live-1']]),
+        diskScan: { brainCascadeIdsByDir: new Map() },
+        sliceYielder: async () => {},
+        snapshotDeferredCascadeIds: () => [],
+        cacheWriteState: { cacheDirty: false },
+        persistCacheIfNeeded: () => {},
+        byId: new Map([['conv-live-1', conv]]),
+        deferredCidSet: new Set(),
+        endpoint: null,
+        getHydratedEntry: () => null,
+        getPollSwarmManifest: () => null,
+        localSummaryByLower: new Map(),
+        reqLower: 'conv-live-1',
+        requestedConvId: 'conv-live-1',
+        hiddenArchivedIds: new Set(),
+        callLsRpcFn: makeRpc(),
+        lsEndpoint,
+      },
+    };
+  };
+
+  // Poll 1: waiting-ttft without explicit stepIndex -> normalized to stepOffset + 3 = 40, carries taskSteps
+  const run1 = makeFinalizeArgs();
+  await finalizeScannerConversations(run1.args);
+  assert.equal(rpcCalls.length, 1);
+  assert.equal(rpcCalls[0].method, 'GetCascadeTrajectorySteps');
+  assert.equal(rpcCalls[0].body.stepOffset, 37);
+  assert.equal(run1.conv.liveActivity.actionKey, 'waiting_response');
+  assert.equal(run1.conv.liveActivity.label, '等待响应');
+  assert.equal(run1.conv.liveActivity.signature, 'waiting-ttft:40');
+  assert.equal(run1.conv.liveActivity.taskSteps?.total, 3);
+  assert.equal(run1.conv.liveActivity.taskSteps?.done, 1);
+
+  // Poll 2: live thinking tokens stream in -> transitions to thinking + snippet while keeping taskSteps
+  mockTailSteps = mockTailSteps.slice(1).concat([
+    {
+      type: 'CORTEX_STEP_TYPE_PLANNER_RESPONSE',
+      status: 'CORTEX_STEP_STATUS_GENERATING',
+      metadata: { createdAt: '2026-12-25T00:00:06Z' },
+      plannerResponse: { thinking: 'Tracing real-time RPC tail steps' },
+    },
+  ]);
+  const run2 = makeFinalizeArgs();
+  await finalizeScannerConversations(run2.args);
+  assert.equal(run2.conv.liveActivity.actionKey, 'thinking');
+  assert.equal(run2.conv.liveActivity.detail, 'Tracing real-time RPC tail steps');
+  assert.equal(run2.conv.liveActivity.taskSteps?.total, 3);
+
+  // Poll 3: new USER_INPUT in tail clears stale previous-turn taskSteps
+  mockTailSteps = [
+    {
+      type: 'CORTEX_STEP_TYPE_USER_INPUT',
+      status: 'CORTEX_STEP_STATUS_DONE',
+      metadata: { createdAt: '2026-12-25T00:01:00Z' },
+    },
+    {
+      type: 'CORTEX_STEP_TYPE_PLANNER_RESPONSE',
+      status: 'CORTEX_STEP_STATUS_GENERATING',
+      metadata: { createdAt: '2026-12-25T00:01:01Z' },
+      plannerResponse: { response: 'Starting next turn' },
+    },
+  ];
+  const run3 = makeFinalizeArgs();
+  await finalizeScannerConversations(run3.args);
+  assert.equal(run3.conv.liveActivity.actionKey, 'responding');
+  assert.equal(run3.conv.liveActivity.detail, 'Starting next turn');
+  assert.equal(run3.conv.liveActivity.taskSteps, undefined);
+
+  // Remote endpoints must NEVER invoke local live tail RPC
+  const callsBeforeRemote = rpcCalls.length;
+  const runRemote = makeFinalizeArgs({}, true);
+  await finalizeScannerConversations(runRemote.args);
+  assert.equal(rpcCalls.length, callsBeforeRemote);
+
+  // Skip isBackgroundTaskOnly and non-summary CLI sessions; respect 6-session cap & reqLower priority
+  const manyConvs = [];
+  for (let i = 0; i < 8; i += 1) {
+    manyConvs.push({
+      cascadeId: `conv-${i}`,
+      status: 'CASCADE_RUN_STATUS_RUNNING',
+      rawStepCount: 12,
+      lastModifiedMs: 1000 + i,
+      inSummaries: true,
+      appSource: 'desktop',
+    });
+  }
+  manyConvs.push({
+    cascadeId: 'conv-bg-only',
+    status: 'CASCADE_RUN_STATUS_RUNNING',
+    isBackgroundTaskOnly: true,
+    rawStepCount: 12,
+    lastModifiedMs: 99999,
+    inSummaries: true,
+  });
+  manyConvs.push({
+    cascadeId: 'conv-cli-only',
+    status: 'CASCADE_RUN_STATUS_RUNNING',
+    rawStepCount: 12,
+    lastModifiedMs: 99998,
+    inSummaries: false,
+    appSource: 'cli',
+  });
+  const probedIds = [];
+  await probeLocalRunningLiveTailSteps({
+    rawConversations: manyConvs,
+    reqLower: 'conv-0',
+    lsEndpoint,
+    callLsRpcFn: async (_m, body) => {
+      probedIds.push(body.cascadeId);
+      return { steps: [] };
+    },
+  });
+  assert.equal(probedIds.length, 6);
+  assert.equal(probedIds[0], 'conv-0');
+  assert.equal(probedIds.includes('conv-bg-only'), false);
+  assert.equal(probedIds.includes('conv-cli-only'), false);
+
+  // Per-cascadeId 30s failure cooldown
+  let failAttempts = 0;
+  const failingConv = [{ cascadeId: 'conv-fail', status: 'CASCADE_RUN_STATUS_RUNNING', rawStepCount: 10, inSummaries: true }];
+  await probeLocalRunningLiveTailSteps({
+    rawConversations: failingConv,
+    lsEndpoint,
+    nowMs: 100_000,
+    callLsRpcFn: async () => {
+      failAttempts += 1;
+      throw new Error('404 conversation not found');
+    },
+  });
+  await probeLocalRunningLiveTailSteps({
+    rawConversations: failingConv,
+    lsEndpoint,
+    nowMs: 110_000,
+    callLsRpcFn: async () => {
+      failAttempts += 1;
+      return { steps: [] };
+    },
+  });
+  assert.equal(failAttempts, 1);
+  await probeLocalRunningLiveTailSteps({
+    rawConversations: failingConv,
+    lsEndpoint,
+    nowMs: 135_000,
+    callLsRpcFn: async () => {
+      failAttempts += 1;
+      return { steps: [] };
+    },
+  });
+  assert.equal(failAttempts, 2);
+
+  // Ignored stepOffset trips endpoint circuit breaker until clearLocalLiveTailState()
+  let breakerCalls = 0;
+  const bigConv = [{ cascadeId: 'conv-big', status: 'CASCADE_RUN_STATUS_RUNNING', rawStepCount: 50, inSummaries: true }];
+  const ignoredSteps = Array.from({ length: 50 }, (_, idx) => ({
+    type: 'CORTEX_STEP_TYPE_GENERIC',
+    status: 'CORTEX_STEP_STATUS_DONE',
+    metadata: { sourceTrajectoryStepInfo: { stepIndex: idx } },
+  }));
+  const res1 = await probeLocalRunningLiveTailSteps({
+    rawConversations: bigConv,
+    lsEndpoint: { baseUrl: 'http://127.0.0.1:49999', addr: '127.0.0.1:49999' },
+    callLsRpcFn: async () => {
+      breakerCalls += 1;
+      return { steps: ignoredSteps };
+    },
+  });
+  assert.equal(res1.size, 0);
+  await probeLocalRunningLiveTailSteps({
+    rawConversations: bigConv,
+    lsEndpoint: { baseUrl: 'http://127.0.0.1:49999', addr: '127.0.0.1:49999' },
+    callLsRpcFn: async () => {
+      breakerCalls += 1;
+      return { steps: [] };
+    },
+  });
+  assert.equal(breakerCalls, 1);
+  clearLocalLiveTailState();
 });

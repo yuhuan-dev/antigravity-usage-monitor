@@ -19,14 +19,20 @@ import {
 import {
   hasDroppedContextGroups,
   hasMissingTurnRailFields,
+  mergeLiveStepsWithActiveBackgroundTasks,
   mergeSubagentSpecs,
   needsWakeupTurnRefresh,
+  resolveTurnTaskStepsFromRaw,
   sanitizeSubagentSpec,
 } from './trajectory-steps.mjs';
 import { hasMissingStepFields } from './trajectory-refresh.mjs';
 import { isParkedOnSwarmWait, parseSwarmWorkerRole } from '../metrics/activity.mjs';
 import { readTranscriptTailSteps } from './transcript-recovery.mjs';
-import { resolveBestLiveActivity, sqliteIncrementalCursorMap } from './incremental-activity.mjs';
+import {
+  probeLocalRunningLiveTailSteps,
+  resolveBestLiveActivity,
+  sqliteIncrementalCursorMap,
+} from './incremental-activity.mjs';
 
 const MAX_SUBAGENT_RECONCILE_DEPTH = 4;
 const billableStepCountMemo = new WeakMap();
@@ -366,14 +372,65 @@ export async function finalizeScannerConversations({
   reqLower,
   requestedConvId,
   hiddenArchivedIds,
+  callLsRpcFn = null,
+  lsEndpoint = null,
 }) {
+  const localLiveTailByLower = !isRemote
+    ? await probeLocalRunningLiveTailSteps({
+        rawConversations,
+        getEntry,
+        reqLower,
+        callLsRpcFn,
+        lsEndpoint,
+      })
+    : null;
+
   // 确保所有处于 RUNNING 状态的会话（含本轮未触发 RPC 拉取的会话）都同步了最新的实时动作摘要，并剔除已进入 swarm_wait 待命的假运行态
   for (const conv of rawConversations) {
     if (conv.status === 'CASCADE_RUN_STATUS_RUNNING') {
-      if (!conv.liveActivity) {
-        const cidLower = conv.cascadeId.toLowerCase();
-        const hasActiveBgTasks =
-          Array.isArray(conv.activeBackgroundTasks) && conv.activeBackgroundTasks.length > 0;
+      const cidLower = conv.cascadeId.toLowerCase();
+      const hasActiveBgTasks =
+        Array.isArray(conv.activeBackgroundTasks) && conv.activeBackgroundTasks.length > 0;
+      const liveTailSteps = localLiveTailByLower?.get(cidLower) || null;
+      if (liveTailSteps && liveTailSteps.length > 0) {
+        const mergedTailSteps = hasActiveBgTasks
+          ? mergeLiveStepsWithActiveBackgroundTasks(liveTailSteps, conv.activeBackgroundTasks)
+          : liveTailSteps;
+        if (!hasActiveBgTasks && isParkedOnSwarmWait(mergedTailSteps)) {
+          conv.status = 'IDLE';
+          conv.liveActivity = null;
+          activeLiveActivityMemo.delete(cidLower);
+          continue;
+        }
+        const fallbackMs = conv.lastModifiedMs || conv.createdTimeMs || 0;
+        const prevTaskSteps =
+          conv.liveActivity?.taskSteps ||
+          activeLiveActivityMemo.get(cidLower)?.taskSteps ||
+          sqliteIncrementalCursorMap.get(cidLower)?.lastTaskSteps ||
+          null;
+        const fallbackTaskSteps = resolveTurnTaskStepsFromRaw(liveTailSteps, prevTaskSteps);
+        const resolved = resolveBestLiveActivity(
+          conv.cascadeId,
+          mergedTailSteps,
+          true,
+          fallbackMs,
+          {
+            isRemote,
+            liveActivityMemoMap: activeLiveActivityMemo,
+            fallbackTaskSteps,
+          }
+        );
+        if (resolved?.actionKey === 'swarm_wait' && !hasActiveBgTasks) {
+          conv.status = 'IDLE';
+          conv.liveActivity = null;
+          activeLiveActivityMemo.delete(cidLower);
+          continue;
+        }
+        if (resolved) {
+          conv.liveActivity = resolved;
+          activeLiveActivityMemo.set(cidLower, resolved);
+        }
+      } else if (!conv.liveActivity) {
         if (!hasActiveBgTasks) {
           const cachedConv = getEntry(conv.cascadeId);
           const parkedByCache =
@@ -417,7 +474,7 @@ export async function finalizeScannerConversations({
       } else if (conv.liveActivity.actionKey === 'swarm_wait') {
         conv.status = 'IDLE';
         conv.liveActivity = null;
-        activeLiveActivityMemo.delete(conv.cascadeId.toLowerCase());
+        activeLiveActivityMemo.delete(cidLower);
       }
     } else {
       conv.liveActivity = null;

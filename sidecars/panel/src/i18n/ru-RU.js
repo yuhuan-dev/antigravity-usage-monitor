@@ -1369,6 +1369,7 @@ export const I18N_MESSAGES_RU_RU = Object.freeze({
   'live.act.mcp_tool': 'Вызов MCP-инструмента',
   'live.act.tool_call': 'Вызов инструмента',
   'live.act.thinking': 'Размышление',
+  'live.act.waiting_response': 'Ожидание ответа',
   'live.act.compacting': 'Сжатие контекста',
   'live.act.responding': 'Формирование ответа',
   'live.act.waiting_subagent': 'Ожидание субагента',

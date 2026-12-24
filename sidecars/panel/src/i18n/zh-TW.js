@@ -1326,6 +1326,7 @@ export const I18N_MESSAGES_ZH_TW = Object.freeze({
   "live.act.mcp_tool": "呼叫 MCP 工具",
   "live.act.tool_call": "呼叫工具",
   "live.act.thinking": "推理中",
+  "live.act.waiting_response": "等待回應",
   "live.act.compacting": "壓縮上下文中",
   "live.act.responding": "正在輸出回覆",
   "live.act.waiting_subagent": "等待子代理",

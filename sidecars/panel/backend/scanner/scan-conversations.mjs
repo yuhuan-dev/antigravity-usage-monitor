@@ -36,6 +36,7 @@ import {
 } from './background-drain.mjs';
 import {
   activeTasksMemo,
+  clearLocalLiveTailState,
   liveActivityMemo,
   matchesSqliteReconciledInputSig,
   readCachedActiveBackgroundTasks,
@@ -184,6 +185,7 @@ export function clearScannerRuntimeMemos(endpointId = null, { totalHint = 0, arm
   resetLocalCacheRebuildState({ totalHint, armed });
   failedFetchCooldownMap.clear();
   liveActivityMemo.clear();
+  clearLocalLiveTailState();
   transcriptTailMemo.clear();
   transcriptBackfillMemo.clear();
   stepTitleProbeMemo.clear();
@@ -664,14 +666,7 @@ export async function enumerateAndSyncConversations({
     return true;
   }
 
-  /**
-   * 检查缓存条目是否缺少最新分解字段（含 10 通道上下文细分字段 `toolResultsTokens`）。
-   */
-
-
-
-
-
+  /** 检查缓存条目是否缺少最新分解字段（含 10 通道上下文细分字段 `toolResultsTokens`）。 */
   const pollSwarmManifestByCid = new Map();
   const getPollSwarmManifest = (cascadeId) => {
     if (isRemote || !cascadeId) return null;

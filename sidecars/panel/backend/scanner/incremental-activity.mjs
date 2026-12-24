@@ -7,7 +7,9 @@ import {
   isUserInputRawStep,
   resolveTurnTaskStepsFromRaw,
 } from './trajectory-steps.mjs';
+import { callLsRpc } from '../upstream/rpc.mjs';
 import { extractLiveActivity, getMaxMeaningfulStepIndex } from '../metrics/activity.mjs';
+import { lsRuntimeEndpoint } from '../core/environment.mjs';
 import { readLocalSqliteActiveTasks } from '../storage/sqlite/native-live.mjs';
 import { readTranscriptTailSteps } from './transcript-recovery.mjs';
 
@@ -20,6 +22,202 @@ export const activeTasksMemo = new Map();
 const MAX_ACTIVE_TASKS_MEMO = 32;
 export const sqliteReconciledInputSigMap = new Map();
 const MAX_SQLITE_RECONCILED_SIGS = 512;
+const LOCAL_LIVE_TAIL_MAX_CONVS = 6;
+const LOCAL_LIVE_TAIL_TIMEOUT_MS = 1200;
+const LOCAL_LIVE_TAIL_ERROR_COOLDOWN_MS = 30_000;
+const MAX_LOCAL_LIVE_TAIL_COOLDOWNS = 256;
+const LOCAL_LIVE_TAIL_LOOKBACK_STEPS = 4;
+const LOCAL_LIVE_TAIL_MAX_STEPS = 64;
+const localLiveTailErrorCooldownMap = new Map();
+const localLiveTailUnsupportedEndpoints = new Set();
+
+export function clearLocalLiveTailState() {
+  localLiveTailErrorCooldownMap.clear();
+  localLiveTailUnsupportedEndpoints.clear();
+}
+
+function recordLocalLiveTailCooldown(cidLower, nowMs) {
+  if (!cidLower) return;
+  localLiveTailErrorCooldownMap.delete(cidLower);
+  if (localLiveTailErrorCooldownMap.size >= MAX_LOCAL_LIVE_TAIL_COOLDOWNS) {
+    for (const [k, ts] of localLiveTailErrorCooldownMap.entries()) {
+      if (nowMs - ts >= LOCAL_LIVE_TAIL_ERROR_COOLDOWN_MS) {
+        localLiveTailErrorCooldownMap.delete(k);
+      }
+    }
+    while (localLiveTailErrorCooldownMap.size >= MAX_LOCAL_LIVE_TAIL_COOLDOWNS) {
+      const oldestKey = localLiveTailErrorCooldownMap.keys().next().value;
+      if (oldestKey === undefined) break;
+      localLiveTailErrorCooldownMap.delete(oldestKey);
+    }
+  }
+  localLiveTailErrorCooldownMap.set(cidLower, nowMs);
+}
+
+function isLocalLiveTailInCooldown(cidLower, nowMs) {
+  const failedAt = localLiveTailErrorCooldownMap.get(cidLower);
+  if (!failedAt) return false;
+  if (nowMs - failedAt >= LOCAL_LIVE_TAIL_ERROR_COOLDOWN_MS) {
+    localLiveTailErrorCooldownMap.delete(cidLower);
+    return false;
+  }
+  return true;
+}
+
+/**
+ * 为本机正在运行的会话按轻量尾部 `GetCascadeTrajectorySteps(stepOffset)` 探测 Language Server
+ * 内存中的实时流式步骤（如尚未刷入 SQLite 的 `GENERATING` 思考/回复/首字等待/工具调用）。
+ * 严格只读，不修改缓存或 SQLite，带并发上限、超时、单会话错误冷却与忽略偏移熔断。
+ *
+ * @param {{
+ *   rawConversations?: Array<object>,
+ *   getEntry?: (cascadeId: string) => object | null,
+ *   reqLower?: string,
+ *   callLsRpcFn?: Function | null,
+ *   lsEndpoint?: object | null,
+ *   nowMs?: number,
+ * }} [options={}]
+ * @returns {Promise<Map<string, Array<object>>>}
+ */
+export async function probeLocalRunningLiveTailSteps({
+  rawConversations = [],
+  getEntry = null,
+  reqLower = '',
+  callLsRpcFn = null,
+  lsEndpoint = null,
+  nowMs = Date.now(),
+} = {}) {
+  const results = new Map();
+  if (!Array.isArray(rawConversations) || rawConversations.length === 0) {
+    return results;
+  }
+  const effectiveLsEndpoint = lsEndpoint || lsRuntimeEndpoint;
+  const isDefaultRpc = !callLsRpcFn || callLsRpcFn === callLsRpc;
+  if (
+    isDefaultRpc &&
+    (!effectiveLsEndpoint?.baseUrl ||
+      String(effectiveLsEndpoint.addr || '').trim() === 'test.invalid')
+  ) {
+    return results;
+  }
+  const endpointKey = String(effectiveLsEndpoint?.baseUrl || '').trim() || '__injected__';
+  if (localLiveTailUnsupportedEndpoints.has(endpointKey)) {
+    return results;
+  }
+  const rpcInvoker = typeof callLsRpcFn === 'function' ? callLsRpcFn : callLsRpc;
+  const targetReqLower = String(reqLower || '').trim().toLowerCase();
+
+  const candidates = [];
+  for (let i = 0; i < rawConversations.length; i += 1) {
+    const conv = rawConversations[i];
+    if (!conv || conv.status !== 'CASCADE_RUN_STATUS_RUNNING') continue;
+    if (conv.isBackgroundTaskOnly) continue;
+    if (conv.appSource === 'cli' && !conv.inSummaries) continue;
+    const cid = String(conv.cascadeId || '').trim();
+    if (!cid) continue;
+    const cidLower = cid.toLowerCase();
+    if (isLocalLiveTailInCooldown(cidLower, nowMs)) continue;
+    const parentOrRoot = String(conv.rootConversationId || conv.parentConversationId || '')
+      .trim()
+      .toLowerCase();
+    const priority =
+      targetReqLower && cidLower === targetReqLower
+        ? 0
+        : targetReqLower && parentOrRoot === targetReqLower
+          ? 1
+          : 2;
+    candidates.push({ conv, cid, cidLower, priority });
+  }
+  if (candidates.length === 0) return results;
+
+  candidates.sort((a, b) => {
+    if (a.priority !== b.priority) return a.priority - b.priority;
+    return Number(b.conv.lastModifiedMs || 0) - Number(a.conv.lastModifiedMs || 0);
+  });
+  const selected = candidates.slice(0, LOCAL_LIVE_TAIL_MAX_CONVS);
+
+  await Promise.all(
+    selected.map(async ({ conv, cid, cidLower }) => {
+      if (localLiveTailUnsupportedEndpoints.has(endpointKey)) return;
+      const cached = typeof getEntry === 'function' ? getEntry(cid) : null;
+      const baseStepCount = Math.max(
+        0,
+        Math.floor(Number(conv.rawStepCount || 0)),
+        Math.floor(Number(cached?.rawStepCount || 0))
+      );
+      const stepOffset = Math.max(0, baseStepCount - LOCAL_LIVE_TAIL_LOOKBACK_STEPS);
+      try {
+        const res = await rpcInvoker(
+          'GetCascadeTrajectorySteps',
+          { cascadeId: cid, stepOffset },
+          LOCAL_LIVE_TAIL_TIMEOUT_MS,
+          null
+        );
+        const rawTailSteps = Array.isArray(res?.steps) ? res.steps : [];
+        if (rawTailSteps.length === 0) return;
+        const firstOriginCid = String(
+          rawTailSteps[0]?.metadata?.sourceTrajectoryStepInfo?.cascadeId || ''
+        )
+          .trim()
+          .toLowerCase();
+        const firstExplicitIdx =
+          !firstOriginCid || firstOriginCid === cidLower
+            ? rawTailSteps[0]?.metadata?.sourceTrajectoryStepInfo?.stepIndex
+            : undefined;
+        const serverIgnoredOffset =
+          stepOffset >= 8 &&
+          ((firstExplicitIdx !== undefined &&
+            Number.isFinite(Number(firstExplicitIdx)) &&
+            Number(firstExplicitIdx) < stepOffset - 1) ||
+            (baseStepCount > 0 && rawTailSteps.length >= baseStepCount) ||
+            rawTailSteps.length > LOCAL_LIVE_TAIL_MAX_STEPS);
+        if (serverIgnoredOffset) {
+          localLiveTailUnsupportedEndpoints.add(endpointKey);
+          return;
+        }
+        const normalized = [];
+        for (let localIdx = 0; localIdx < rawTailSteps.length; localIdx += 1) {
+          const st = rawTailSteps[localIdx];
+          if (!st || typeof st !== 'object') continue;
+          const originCid = String(st?.metadata?.sourceTrajectoryStepInfo?.cascadeId || '')
+            .trim()
+            .toLowerCase();
+          if (originCid && originCid !== cidLower) continue;
+          const existingDirect = st.step_index ?? st.stepIndex;
+          if (existingDirect !== undefined && existingDirect !== null) {
+            const numIdx = Number(existingDirect);
+            normalized.push(
+              st.idx !== undefined || !Number.isFinite(numIdx) ? st : { ...st, idx: numIdx }
+            );
+            continue;
+          }
+          const explicitMetaIdx = st?.metadata?.sourceTrajectoryStepInfo?.stepIndex;
+          const globalIdx =
+            explicitMetaIdx !== undefined && Number.isFinite(Number(explicitMetaIdx))
+              ? Number(explicitMetaIdx)
+              : stepOffset + localIdx;
+          normalized.push({
+            ...st,
+            stepIndex: globalIdx,
+            idx: globalIdx,
+          });
+        }
+        if (normalized.length > 0) {
+          results.set(cidLower, normalized);
+        }
+      } catch (err) {
+        const msg = String(err?.message || err || '');
+        if (/\b501\b|unimplemented|unknown method/i.test(msg)) {
+          localLiveTailUnsupportedEndpoints.add(endpointKey);
+        } else {
+          recordLocalLiveTailCooldown(cidLower, nowMs);
+        }
+      }
+    })
+  );
+
+  return results;
+}
 
 export function recordSqliteReconciledInputSig(cidLower, dbPath, inputSig, finalSig) {
   if (!cidLower || !dbPath || !inputSig || !finalSig) return;
@@ -631,11 +829,13 @@ export function buildSeedRemoteIncrementalCursorFromCachedEntry(prev, conv = nul
   };
 }
 
+const LIVE_ACTIVITY_SCORE_ACTIVE_TOOL = 5;
+
 function scoreLiveActivitySpecificity(act) {
   if (!act || typeof act !== 'object') return 0;
   const sig = String(act.signature || '');
   if (sig.startsWith('compacting:') || sig.startsWith('compacting-done:')) {
-    return 5;
+    return 6;
   }
   if (
     sig.startsWith('planner-tool:') ||
@@ -643,7 +843,7 @@ function scoreLiveActivitySpecificity(act) {
     sig.startsWith('pending-tool:') ||
     sig.startsWith('bg-task:')
   ) {
-    return 4;
+    return LIVE_ACTIVITY_SCORE_ACTIVE_TOOL;
   }
   if (
     sig.startsWith('responding:') ||
@@ -651,6 +851,9 @@ function scoreLiveActivitySpecificity(act) {
     sig.startsWith('responding-done:') ||
     sig.startsWith('thinking-done:')
   ) {
+    return 4;
+  }
+  if (sig.startsWith('waiting-ttft:')) {
     return 3;
   }
   if (
@@ -707,7 +910,7 @@ export function resolveBestLiveActivity(
       transStepIdx >= 0 && hasUserTurnAfter(rpcRawSteps, transStepIdx);
 
     // 0. SQLite/RPC 确认后台任务运行中时，不因 transcript 尾部已写入本轮结束回复（responding-done）而覆盖后台任务状态
-    if (rpcIsBgTask && transScore < 4 && !transcriptHasNewUserTurn) {
+    if (rpcIsBgTask && transScore < LIVE_ACTIVITY_SCORE_ACTIVE_TOOL && !transcriptHasNewUserTurn) {
       return attachTaskSteps(rpcAct, transcriptAct.taskSteps, fallbackTaskSteps);
     }
 

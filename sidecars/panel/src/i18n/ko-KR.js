@@ -1326,6 +1326,7 @@ export const I18N_MESSAGES_KO_KR = Object.freeze({
   "live.act.mcp_tool": "MCP 도구 호출",
   "live.act.tool_call": "도구 호출",
   "live.act.thinking": "추론 중",
+  "live.act.waiting_response": "응답 대기 중",
   "live.act.compacting": "컨텍스트 압축 중",
   "live.act.responding": "응답 출력 중",
   "live.act.waiting_subagent": "서브에이전트 대기 중",

@@ -1369,6 +1369,7 @@ export const I18N_MESSAGES_VI_VN = Object.freeze({
   'live.act.mcp_tool': 'Gọi MCP Tool',
   'live.act.tool_call': 'Gọi Tool',
   'live.act.thinking': 'Đang suy luận',
+  'live.act.waiting_response': 'Đang chờ phản hồi',
   'live.act.compacting': 'Đang nén Context',
   'live.act.responding': 'Đang phản hồi',
   'live.act.waiting_subagent': 'Đang chờ Subagent',
