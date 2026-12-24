@@ -614,3 +614,475 @@ export function decompressCcProxyBody(zlib, buf, encoding) {
   if (enc.includes('br')) return zlib.brotliDecompressSync(buf);
   return buf;
 }
+
+const CC_UPLOAD_MAX_ACTIVE = 16;
+const CC_UPLOAD_SNIFF_LIMIT_BYTES = 16 * 1024;
+const CC_UPLOAD_SPEED_WINDOW_MS = 1500;
+const CC_UPLOAD_STALE_MS = 10 * 60_000;
+const CC_UPLOAD_UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const CC_UPLOAD_BODY_UUID_RE =
+  /"(?:cascade_id|cascadeId|session_id|sessionId|user_prompt_id)"\s*:\s*"([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})"/i;
+
+function ccUploadReadHeaderCascadeId(headers) {
+  if (!headers || typeof headers !== 'object') return '';
+  const keys = ['x-cascade-id', 'x-session-id', 'x-goog-session-id', 'x-antigravity-cascade-id'];
+  for (const key of keys) {
+    const raw = String(headers[key] || '').trim();
+    if (raw && CC_UPLOAD_UUID_RE.test(raw)) {
+      return raw.toLowerCase();
+    }
+  }
+  return '';
+}
+
+export function formatCloudCodeUploadBytes(rawBytes) {
+  const bytes = Math.max(0, Number(rawBytes || 0));
+  if (!Number.isFinite(bytes) || bytes < 1024) {
+    return `${Math.round(bytes)} B`;
+  }
+  if (bytes < 1024 * 1024) {
+    const kb = bytes / 1024;
+    return `${kb >= 100 ? Math.round(kb) : kb.toFixed(1)} KB`;
+  }
+  if (bytes < 1024 * 1024 * 1024) {
+    const mb = bytes / (1024 * 1024);
+    return `${mb >= 100 ? Math.round(mb) : mb.toFixed(mb >= 10 ? 1 : 2)} MB`;
+  }
+  return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
+}
+
+export function createCloudCodeUploadTracker({
+  sampleIntervalMs = 250,
+  staleTimeoutMs = CC_UPLOAD_STALE_MS,
+  nowFn = () => Date.now(),
+  setIntervalFn = typeof setInterval === 'function' ? setInterval : null,
+  clearIntervalFn = typeof clearInterval === 'function' ? clearInterval : null,
+} = {}) {
+  const activeMap = new Map();
+  let seq = 0;
+  let sampleTimer = null;
+
+  function stopTimerIfIdle() {
+    if (activeMap.size === 0 && sampleTimer) {
+      if (typeof clearIntervalFn === 'function') {
+        clearIntervalFn(sampleTimer);
+      }
+      sampleTimer = null;
+    }
+  }
+
+  function sampleEntry(entry, now) {
+    if (!entry || entry.finished) return;
+    if (entry.phase !== 'uploading') return;
+    const sock = entry.socket;
+    if (!sock) return;
+
+    if (!entry.headerBytes && typeof entry.upReq?._header === 'string' && entry.upReq._header) {
+      entry.headerBytes = Buffer.byteLength(entry.upReq._header, 'utf8');
+    }
+    const rawWritten = Math.max(
+      0,
+      Number(sock.bytesWritten || 0) - entry.socketStartBytesWritten
+    );
+    const parentQueued =
+      sock._parent && sock._parent !== sock
+        ? Math.max(0, Number(sock._parent.writableLength || 0))
+        : 0;
+    const pendingQueue =
+      Math.max(0, Number(sock.writableLength || 0)) +
+      parentQueued +
+      Math.max(0, Number(entry.upReq?.writableLength || 0));
+    const flushed = Math.max(0, rawWritten - entry.headerBytes - pendingQueue);
+    const capped = entry.totalBytes != null ? Math.min(entry.totalBytes, flushed) : flushed;
+    entry.uploadedBytes = Math.max(entry.uploadedBytes, capped);
+
+    const lastSample = entry.samples[entry.samples.length - 1];
+    if (!lastSample || now > lastSample.ts) {
+      entry.samples.push({ ts: now, bytes: entry.uploadedBytes });
+    } else {
+      lastSample.bytes = entry.uploadedBytes;
+    }
+    const cutoff = now - CC_UPLOAD_SPEED_WINDOW_MS;
+    while (entry.samples.length > 2 && entry.samples[1].ts <= cutoff) {
+      entry.samples.shift();
+    }
+    const anchor = entry.samples[0];
+    const dtSec = anchor ? (now - anchor.ts) / 1000 : 0;
+    if (dtSec >= 0.15) {
+      entry.speedBytesPerSec = Math.max(
+        0,
+        Math.round((entry.uploadedBytes - anchor.bytes) / dtSec)
+      );
+    }
+
+    if (entry.upReqFinished && pendingQueue === 0 && (entry.inboundEnded || entry.totalBytes != null)) {
+      if (entry.totalBytes != null) {
+        entry.uploadedBytes = entry.totalBytes;
+      } else if (entry.inboundBytes > 0) {
+        entry.totalBytes = entry.inboundBytes;
+        entry.uploadedBytes = entry.inboundBytes;
+      }
+      entry.phase = 'ttft';
+      entry.uploadDoneAtMs = now;
+      entry.speedBytesPerSec = 0;
+    }
+  }
+
+  function cleanupEntry(entry) {
+    if (!entry || entry.finished) return;
+    entry.finished = true;
+    if (entry.socket && entry.onSocketDrain) {
+      try {
+        entry.socket.off?.('drain', entry.onSocketDrain);
+      } catch {}
+    }
+    entry.onSocketDrain = null;
+    entry.socket = null;
+    entry.upReq = null;
+    entry.sniffedHead = '';
+    activeMap.delete(entry.id);
+    stopTimerIfIdle();
+  }
+
+  function sampleAll(now = nowFn()) {
+    for (const entry of Array.from(activeMap.values())) {
+      if (now - entry.startedAtMs > staleTimeoutMs) {
+        cleanupEntry(entry);
+        continue;
+      }
+      sampleEntry(entry, now);
+    }
+  }
+
+  function ensureTimerStarted() {
+    if (
+      sampleTimer ||
+      activeMap.size === 0 ||
+      !(sampleIntervalMs > 0) ||
+      typeof setIntervalFn !== 'function'
+    ) {
+      return;
+    }
+    sampleTimer = setIntervalFn(() => {
+      sampleAll(nowFn());
+    }, sampleIntervalMs);
+    sampleTimer?.unref?.();
+  }
+
+  function startUpload({ endpointName = 'streamGenerateContent', contentLength = null, headers = null } = {}) {
+    const startMs = nowFn();
+    while (activeMap.size >= CC_UPLOAD_MAX_ACTIVE) {
+      const oldest = activeMap.values().next().value;
+      if (!oldest) break;
+      cleanupEntry(oldest);
+    }
+    const parsedTotal = Number(contentLength);
+    const totalBytes = Number.isFinite(parsedTotal) && parsedTotal > 0 ? Math.floor(parsedTotal) : null;
+    const reqEncoding = String(headers?.['content-encoding'] || '').trim().toLowerCase();
+    const initialCid = ccUploadReadHeaderCascadeId(headers);
+    const id = `up_${++seq}`;
+    const entry = {
+      id,
+      endpoint: String(endpointName || 'streamGenerateContent'),
+      phase: 'uploading',
+      startedAtMs: startMs,
+      uploadDoneAtMs: 0,
+      totalBytes,
+      inboundBytes: 0,
+      inboundEnded: false,
+      uploadedBytes: 0,
+      speedBytesPerSec: 0,
+      cascadeId: initialCid,
+      sniffedHead: '',
+      sniffDone: Boolean(initialCid) || Boolean(reqEncoding && reqEncoding !== 'identity'),
+      socket: null,
+      upReq: null,
+      onSocketDrain: null,
+      socketStartBytesWritten: 0,
+      headerBytes: 0,
+      upReqFinished: false,
+      samples: [{ ts: startMs, bytes: 0 }],
+      finished: false,
+    };
+    activeMap.set(id, entry);
+    ensureTimerStarted();
+
+    return {
+      id,
+      onInboundChunk(chunk) {
+        if (entry.finished || !chunk) return;
+        const len = Buffer.isBuffer(chunk) ? chunk.length : Buffer.byteLength(String(chunk), 'utf8');
+        entry.inboundBytes += len;
+        if (!entry.sniffDone) {
+          const text = Buffer.isBuffer(chunk) ? chunk.toString('utf8') : String(chunk);
+          entry.sniffedHead += text.slice(0, CC_UPLOAD_SNIFF_LIMIT_BYTES - entry.sniffedHead.length);
+          const m = CC_UPLOAD_BODY_UUID_RE.exec(entry.sniffedHead);
+          if (m && m[1]) {
+            entry.cascadeId = m[1].toLowerCase();
+            entry.sniffDone = true;
+            entry.sniffedHead = '';
+          } else if (entry.sniffedHead.length >= CC_UPLOAD_SNIFF_LIMIT_BYTES) {
+            entry.sniffDone = true;
+            entry.sniffedHead = '';
+          }
+        }
+      },
+      onInboundEnd() {
+        if (entry.finished) return;
+        entry.inboundEnded = true;
+        entry.sniffDone = true;
+        entry.sniffedHead = '';
+        if (entry.totalBytes == null && entry.inboundBytes > 0) {
+          entry.totalBytes = entry.inboundBytes;
+        }
+        sampleEntry(entry, nowFn());
+      },
+      attachUpstreamSocket(sock, upReq) {
+        if (entry.finished || !sock) return;
+        if (entry.socket && entry.onSocketDrain) {
+          try {
+            entry.socket.off?.('drain', entry.onSocketDrain);
+          } catch {}
+        }
+        entry.socket = sock;
+        entry.upReq = upReq || entry.upReq;
+        entry.socketStartBytesWritten = Math.max(0, Number(sock.bytesWritten || 0));
+        entry.onSocketDrain = () => sampleEntry(entry, nowFn());
+        sock.on?.('drain', entry.onSocketDrain);
+        sampleEntry(entry, nowFn());
+      },
+      onUpstreamFinish() {
+        if (entry.finished) return;
+        entry.upReqFinished = true;
+        sampleEntry(entry, nowFn());
+      },
+      onUpstreamResponseHeaders(statusCode = 200) {
+        if (entry.finished) return;
+        if (Number(statusCode || 0) >= 400) {
+          cleanupEntry(entry);
+          return;
+        }
+        entry.upReqFinished = true;
+        if (entry.totalBytes != null) {
+          entry.uploadedBytes = entry.totalBytes;
+        } else if (entry.inboundBytes > 0) {
+          entry.totalBytes = entry.inboundBytes;
+          entry.uploadedBytes = entry.inboundBytes;
+        }
+        entry.phase = 'ttft';
+        if (!entry.uploadDoneAtMs) entry.uploadDoneAtMs = nowFn();
+        entry.speedBytesPerSec = 0;
+      },
+      onFirstResponseChunk() {
+        cleanupEntry(entry);
+      },
+      finish() {
+        cleanupEntry(entry);
+      },
+    };
+  }
+
+  function getSnapshot(now = nowFn()) {
+    sampleAll(now);
+    const list = [];
+    for (const entry of activeMap.values()) {
+      const percent =
+        entry.phase === 'ttft'
+          ? 100
+          : entry.totalBytes != null && entry.totalBytes > 0
+            ? Math.min(99, Math.max(0, Math.floor((entry.uploadedBytes / entry.totalBytes) * 100)))
+            : null;
+      list.push({
+        id: entry.id,
+        endpoint: entry.endpoint,
+        phase: entry.phase,
+        uploadedBytes: entry.uploadedBytes,
+        totalBytes: entry.totalBytes,
+        percent,
+        speedBytesPerSec: entry.phase === 'uploading' ? entry.speedBytesPerSec : 0,
+        startedAtMs: entry.startedAtMs,
+        uploadDoneAtMs: entry.uploadDoneAtMs || 0,
+        ...(entry.cascadeId ? { cascadeId: entry.cascadeId } : {}),
+      });
+    }
+    list.sort((a, b) => a.startedAtMs - b.startedAtMs);
+    return list;
+  }
+
+  function clear() {
+    for (const entry of Array.from(activeMap.values())) {
+      cleanupEntry(entry);
+    }
+    stopTimerIfIdle();
+  }
+
+  return {
+    startUpload,
+    sampleAll,
+    getSnapshot,
+    clear,
+  };
+}
+
+function ccUploadCanOverlayActivity(act) {
+  if (!act || typeof act !== 'object') return true;
+  if (act.phase === 'tool' || act.phase === 'waiting' || act.phase === 'compacting') {
+    return false;
+  }
+  const sig = String(act.signature || '');
+  if (sig.startsWith('responding:')) return false;
+  if (sig.startsWith('thinking:') && String(act.detail || '').trim().length > 0) {
+    return false;
+  }
+  return true;
+}
+
+export function buildUploadProgressLiveActivity(upload, prevActivity = null) {
+  if (!upload || typeof upload !== 'object') return prevActivity;
+  const taskSteps =
+    prevActivity?.taskSteps && Number(prevActivity.taskSteps.total) > 0
+      ? prevActivity.taskSteps
+      : null;
+  const uploadedBytes = Math.max(0, Number(upload.uploadedBytes || 0));
+  const totalBytes =
+    upload.totalBytes != null && Number.isFinite(Number(upload.totalBytes)) && Number(upload.totalBytes) > 0
+      ? Math.floor(Number(upload.totalBytes))
+      : null;
+  const speedBps = Math.max(0, Number(upload.speedBytesPerSec || 0));
+  const percent =
+    upload.phase === 'ttft'
+      ? 100
+      : totalBytes != null
+        ? Math.min(99, Math.max(0, Math.floor((uploadedBytes / totalBytes) * 100)))
+        : null;
+  const uploadProgress = {
+    phase: upload.phase === 'ttft' ? 'ttft' : 'uploading',
+    uploadedBytes,
+    totalBytes,
+    percent,
+    speedBytesPerSec: upload.phase === 'ttft' ? 0 : speedBps,
+  };
+  const startedAtMs = Math.floor(Number(upload.startedAtMs || prevActivity?.startedAtMs || 0));
+
+  if (upload.phase === 'ttft') {
+    const doneBytes = totalBytes || uploadedBytes;
+    const base = {
+      phase: 'thinking',
+      actionKey: 'waiting_response',
+      waitingApproval: false,
+      detailKey: doneBytes > 0 ? 'upload_completed' : '',
+      label: '等待响应',
+      detail: doneBytes > 0 ? `已传 ${formatCloudCodeUploadBytes(doneBytes)}` : '',
+      stepProgress: '',
+      startedAtMs,
+      uploadProgress,
+      signature: `upload-ttft:${upload.id}:${doneBytes}`,
+    };
+    return taskSteps ? { ...base, taskSteps } : base;
+  }
+
+  const sizePart =
+    totalBytes != null
+      ? `${formatCloudCodeUploadBytes(uploadedBytes)} / ${formatCloudCodeUploadBytes(totalBytes)}`
+      : formatCloudCodeUploadBytes(uploadedBytes);
+  const speedPart = speedBps > 0 ? ` · ${formatCloudCodeUploadBytes(speedBps)}/s` : '';
+  const bytesBucket = Math.floor(uploadedBytes / 16384);
+  const speedBucket = Math.floor(speedBps / 4096);
+  const base = {
+    phase: 'thinking',
+    actionKey: 'uploading',
+    waitingApproval: false,
+    detailKey: '',
+    label: '上传中',
+    detail: `${sizePart}${speedPart}`,
+    stepProgress: percent != null ? `${percent}%` : '',
+    startedAtMs,
+    uploadProgress,
+    signature: `uploading:${upload.id}:${percent ?? 'u'}:${bytesBucket}:${speedBucket}`,
+  };
+  return taskSteps ? { ...base, taskSteps } : base;
+}
+
+export function applyActiveUploadsToRunningViews(
+  runningConversations,
+  activeUploads,
+  activeConversation = null
+) {
+  if (!Array.isArray(runningConversations) || runningConversations.length === 0) return;
+  if (!Array.isArray(activeUploads) || activeUploads.length === 0) return;
+
+  const targets = [];
+  const targetsByLower = new Map();
+  for (const conv of runningConversations) {
+    if (!conv) continue;
+    if (conv.isMainRunning) {
+      const cidLower = String(conv.cascadeId || '').toLowerCase();
+      const target = {
+        cidLower,
+        isSelected: Boolean(conv.isCurrentSelected),
+        lastModifiedMs: Number(conv.lastModifiedMs || 0),
+        getAct: () => conv.mainActivity,
+        setAct: (next) => {
+          conv.mainActivity = next;
+          if (
+            activeConversation &&
+            String(activeConversation.cascadeId || '').toLowerCase() === cidLower
+          ) {
+            activeConversation.liveActivity = next;
+          }
+        },
+        matched: false,
+      };
+      targets.push(target);
+      if (cidLower) targetsByLower.set(cidLower, target);
+    }
+    for (const sub of conv.subagents || []) {
+      if (!sub || !sub.isRunning) continue;
+      const subLower = String(sub.cascadeId || '').toLowerCase();
+      const target = {
+        cidLower: subLower,
+        isSelected: false,
+        lastModifiedMs: Number(sub.lastModifiedMs || 0),
+        getAct: () => sub.liveActivity,
+        setAct: (next) => {
+          sub.liveActivity = next;
+        },
+        matched: false,
+      };
+      targets.push(target);
+      if (subLower) targetsByLower.set(subLower, target);
+    }
+  }
+  if (targets.length === 0) return;
+
+  const remainingUploads = [];
+  for (const upload of activeUploads) {
+    const cidLower = String(upload?.cascadeId || '').trim().toLowerCase();
+    const exact = cidLower ? targetsByLower.get(cidLower) : null;
+    if (exact && !exact.matched && ccUploadCanOverlayActivity(exact.getAct())) {
+      exact.matched = true;
+      exact.setAct(buildUploadProgressLiveActivity(upload, exact.getAct()));
+    } else {
+      remainingUploads.push(upload);
+    }
+  }
+  if (remainingUploads.length === 0) return;
+
+  const eligibleTargets = targets
+    .filter((t) => !t.matched && ccUploadCanOverlayActivity(t.getAct()))
+    .sort((a, b) => {
+      const aWait = String(a.getAct()?.signature || '').startsWith('waiting-ttft:') ? 0 : 1;
+      const bWait = String(b.getAct()?.signature || '').startsWith('waiting-ttft:') ? 0 : 1;
+      if (aWait !== bWait) return aWait - bWait;
+      if (a.isSelected !== b.isSelected) return a.isSelected ? -1 : 1;
+      return b.lastModifiedMs - a.lastModifiedMs;
+    });
+
+  const pairCount = Math.min(remainingUploads.length, eligibleTargets.length);
+  for (let i = 0; i < pairCount; i += 1) {
+    const target = eligibleTargets[i];
+    target.matched = true;
+    target.setAct(buildUploadProgressLiveActivity(remainingUploads[i], target.getAct()));
+  }
+}

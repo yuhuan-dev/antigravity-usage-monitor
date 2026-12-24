@@ -6,8 +6,18 @@ import net from 'node:net';
 import test from 'node:test';
 import tls from 'node:tls';
 import vm from 'node:vm';
-import { createContextWindowSyncExpression } from '../backend/settings/schema.mjs';
-import { createCloudCodeProxyController, extractUpstreamCheckpointDefaults, isValidUpstreamCloudCodeUrl, rewriteFetchAvailableModelsPayload } from '../backend/bridge/cloudcode-proxy.mjs';
+import { createContextWindowSyncExpression, normalizeFullSettings } from '../backend/settings/schema.mjs';
+import {
+  applyActiveUploadsToRunningViews,
+  buildUploadProgressLiveActivity,
+  createCloudCodeProxyController,
+  createCloudCodeUploadTracker,
+  extractUpstreamCheckpointDefaults,
+  isValidUpstreamCloudCodeUrl,
+  rewriteFetchAvailableModelsPayload,
+} from '../backend/bridge/cloudcode-proxy.mjs';
+import { formatLiveActivityDetail, formatLiveActivityLabel } from '../src/domain/agentPresentation.js';
+import { setI18nLanguage } from '../src/i18n/index.js';
 import { detectSystemHttpsProxy, normalizeCcProxyCandidateUrl, openCcProxyTunnelSocket, shouldCcProxyBypassHost } from '../backend/upstream/proxy-transport.mjs';
 import { createWindowBridgeController } from '../backend/bridge/controller.mjs';
 import { backendHarness } from './backend-harness.mjs';
@@ -724,10 +734,20 @@ test('SettingsOtherTab renders independent Main Agent and Subagents/Swarm switch
   };
 
   try {
-    const [{ setI18nLanguage }, { SettingsOtherTab }] = await Promise.all([
+    const [{ setI18nLanguage }, { SettingsOtherTab }, { telemetryStore }] = await Promise.all([
       import('../src/i18n/index.js'),
       import('../src/views/settings/SettingsOtherTab.js'),
+      import('../src/store/telemetryState.js'),
     ]);
+    const prevTelemetryState = telemetryStore.getState();
+    telemetryStore.setState({
+      telemetry: {
+        settings: {
+          developerModeEnabled: true,
+          riskyFeaturesEnabled: true,
+        },
+      },
+    });
     setI18nLanguage('zh-CN');
     const tab = SettingsOtherTab({ onLayoutChange: () => {} });
     const mockModels = [
@@ -822,6 +842,44 @@ test('SettingsOtherTab renders independent Main Agent and Subagents/Swarm switch
     );
     assert.equal(statusEl.hasAttribute('hidden'), true);
 
+    // Upload progress toggle is mounted strictly inside the High-Risk sub-features container
+    const uploadRow = tab.refs.riskySubFeaturesBox.querySelector('.settings-risky-upload-row');
+    assert.ok(uploadRow, 'trackUploadProgress row lives inside riskySubFeaturesBox');
+    assert.equal(tab.refs.riskySubFeaturesBox.hasAttribute('hidden'), false);
+    telemetryStore.setState({
+      telemetry: {
+        settings: {
+          developerModeEnabled: true,
+          riskyFeaturesEnabled: true,
+        },
+      },
+    });
+    const uploadOnBtn = tab.refs.trackUploadProgressToggle.el.querySelectorAll('button')[0];
+    uploadOnBtn.dispatchEvent({
+      type: 'click',
+      target: uploadOnBtn,
+      currentTarget: uploadOnBtn,
+      stopPropagation() {},
+      preventDefault() {},
+    });
+    await new Promise((r) => setTimeout(r, 15));
+    assert.deepEqual(savedPatches[savedPatches.length - 1], { trackUploadProgress: true });
+
+    // Turning High-Risk off hides the sub-features box (including upload progress)
+    tab.refs.renderSettings(
+      {
+        developerModeEnabled: true,
+        riskyFeaturesEnabled: false,
+        trackUploadProgress: false,
+      },
+      mockModels,
+      { state: 'active' },
+      'win32',
+      { state: 'disabled', active: false, ruleCount: 0, error: '' }
+    );
+    assert.equal(tab.refs.riskySubFeaturesBox.hasAttribute('hidden'), true);
+
+    telemetryStore.setState(prevTelemetryState);
     tab.destroy();
   } finally {
     globalThis.document = origDocument;
@@ -1247,5 +1305,317 @@ test('cloudcode-proxy handles socks5:// and authenticated HTTP/HTTPS proxies, en
       new Promise((r) => httpProxyServer.close(() => r())),
       new Promise((r) => hungProxyServer.close(() => r())),
     ]);
+  }
+});
+
+test('createCloudCodeUploadTracker measures true outbound flushed socket bytes, computes rolling speed, transitions to ttft, and cleans up timers/listeners', () => {
+  let fakeNow = 10_000;
+  let activeIntervals = 0;
+  let lastIntervalId = 0;
+  const tracker = createCloudCodeUploadTracker({
+    sampleIntervalMs: 250,
+    nowFn: () => fakeNow,
+    setIntervalFn: (fn) => {
+      activeIntervals += 1;
+      lastIntervalId += 1;
+      return { id: lastIntervalId, fn, unref() {} };
+    },
+    clearIntervalFn: () => {
+      activeIntervals = Math.max(0, activeIntervals - 1);
+    },
+  });
+
+  const drainListeners = new Set();
+  const mockSock = {
+    bytesWritten: 50_000, // reused keep-alive socket baseline
+    writableLength: 400_000, // queued in TLS/TCP buffer, NOT flushed yet
+    _parent: { writableLength: 100_000 },
+    on(ev, fn) {
+      if (ev === 'drain') drainListeners.add(fn);
+    },
+    off(ev, fn) {
+      if (ev === 'drain') drainListeners.delete(fn);
+    },
+  };
+  const mockUpReq = {
+    _header: 'POST /v1internal:streamGenerateContent HTTP/1.1\r\nHost: example.com\r\n\r\n',
+    writableLength: 0,
+  };
+  const headerLen = Buffer.byteLength(mockUpReq._header, 'utf8');
+  const totalBytes = 1024 * 1024; // 1 MiB
+
+  const handle = tracker.startUpload({
+    endpointName: 'streamGenerateContent',
+    contentLength: String(totalBytes),
+    headers: { 'content-type': 'application/json' },
+  });
+  assert.equal(activeIntervals, 1);
+
+  // Even if loopback inbound receives the entire 1 MiB instantly, outbound bytes must NOT fake 100%
+  handle.onInboundChunk(
+    Buffer.from('{"request":{"session_id":"11111111-2222-4333-8444-555555555555","contents":[]}}')
+  );
+  handle.onInboundChunk(Buffer.alloc(totalBytes - 79, 0x61));
+  handle.onInboundEnd();
+  handle.attachUpstreamSocket(mockSock, mockUpReq);
+  assert.equal(drainListeners.size, 1);
+
+  // Advance 500ms: socket wrote 900_000 bytes + headers, still 500_000 queued -> flushed = 400_000
+  fakeNow += 500;
+  mockSock.bytesWritten = 50_000 + headerLen + 900_000;
+  const snap1 = tracker.getSnapshot(fakeNow);
+  assert.equal(snap1.length, 1);
+  assert.equal(snap1[0].phase, 'uploading');
+  assert.equal(snap1[0].cascadeId, '11111111-2222-4333-8444-555555555555');
+  assert.equal(snap1[0].uploadedBytes, 400_000);
+  assert.equal(snap1[0].totalBytes, totalBytes);
+  assert.equal(snap1[0].percent, 38);
+  assert.equal(snap1[0].speedBytesPerSec, 800_000);
+
+  // Advance another 500ms: upReq emits finish while socket STILL has pending queue -> remains uploading
+  fakeNow += 500;
+  mockSock.bytesWritten = 50_000 + headerLen + totalBytes;
+  mockSock.writableLength = 48_576;
+  mockSock._parent.writableLength = 0;
+  handle.onUpstreamFinish();
+  const snap2 = tracker.getSnapshot(fakeNow);
+  assert.equal(snap2[0].phase, 'uploading');
+  assert.equal(snap2[0].uploadedBytes, totalBytes - 48_576);
+  assert.ok(snap2[0].percent <= 99);
+
+  // Socket drains completely -> transitions cleanly to ttft
+  fakeNow += 250;
+  mockSock.writableLength = 0;
+  for (const fn of drainListeners) fn();
+  const snap3 = tracker.getSnapshot(fakeNow);
+  assert.equal(snap3[0].phase, 'ttft');
+  assert.equal(snap3[0].uploadedBytes, totalBytes);
+  assert.equal(snap3[0].percent, 100);
+  assert.equal(snap3[0].speedBytesPerSec, 0);
+
+  // First response chunk clears upload, removes drain listener, and stops shared interval
+  handle.onFirstResponseChunk();
+  assert.deepEqual(tracker.getSnapshot(fakeNow), []);
+  assert.equal(drainListeners.size, 0);
+  assert.equal(activeIntervals, 0);
+});
+
+test('applyActiveUploadsToRunningViews overlays upload & ttft onto eligible running sessions, preserves taskSteps, and formats i18n cleanly', () => {
+  const taskSteps = {
+    done: 2,
+    total: 4,
+    inProgress: 1,
+    failed: 0,
+    skipped: 0,
+    currentTitle: 'Upload payload',
+    items: [],
+  };
+  const running = [
+    {
+      cascadeId: '11111111-2222-4333-8444-555555555555',
+      isCurrentSelected: true,
+      isMainRunning: true,
+      lastModifiedMs: 2000,
+      mainActivity: {
+        phase: 'thinking',
+        actionKey: 'thinking',
+        label: '推理中',
+        detail: '',
+        signature: 'waiting-ttft:12',
+        taskSteps,
+      },
+      subagents: [
+        {
+          cascadeId: 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee',
+          isRunning: true,
+          lastModifiedMs: 2100,
+          liveActivity: {
+            phase: 'tool',
+            actionKey: 'run_command',
+            label: '执行命令',
+            detail: 'npm test',
+            signature: 'step-run:5',
+          },
+        },
+      ],
+    },
+  ];
+  const activeConv = {
+    cascadeId: '11111111-2222-4333-8444-555555555555',
+    liveActivity: running[0].mainActivity,
+  };
+  const uploads = [
+    {
+      id: 'up_1',
+      endpoint: 'streamGenerateContent',
+      phase: 'uploading',
+      uploadedBytes: 1500 * 1024,
+      totalBytes: 4 * 1024 * 1024,
+      percent: 36,
+      speedBytesPerSec: 300 * 1024,
+      startedAtMs: 1000,
+      uploadDoneAtMs: 0,
+      cascadeId: '11111111-2222-4333-8444-555555555555',
+    },
+    {
+      id: 'up_2',
+      endpoint: 'streamGenerateContent',
+      phase: 'ttft',
+      uploadedBytes: 2 * 1024 * 1024,
+      totalBytes: 2 * 1024 * 1024,
+      percent: 100,
+      speedBytesPerSec: 0,
+      startedAtMs: 1100,
+      uploadDoneAtMs: 1500,
+      cascadeId: 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee',
+    },
+  ];
+
+  applyActiveUploadsToRunningViews(running, uploads, activeConv);
+  assert.equal(running[0].mainActivity.actionKey, 'uploading');
+  assert.equal(running[0].mainActivity.stepProgress, '36%');
+  assert.equal(running[0].mainActivity.taskSteps?.total, 4);
+  assert.equal(activeConv.liveActivity.actionKey, 'uploading');
+  // Subagent currently executing local tool must NOT be overwritten by upload overlay
+  assert.equal(running[0].subagents[0].liveActivity.actionKey, 'run_command');
+
+  // Verify frontend presentation formatting in zh-CN and en-US
+  setI18nLanguage('zh-CN');
+  assert.equal(formatLiveActivityLabel(running[0].mainActivity), '上传中');
+  assert.equal(formatLiveActivityDetail(running[0].mainActivity), '1.46 MB / 4.00 MB · 300 KB/s');
+  const ttftAct = buildUploadProgressLiveActivity(uploads[1], null);
+  assert.equal(formatLiveActivityLabel(ttftAct), '等待响应');
+  assert.equal(formatLiveActivityDetail(ttftAct), '已传 2.00 MB');
+
+  setI18nLanguage('en-US');
+  assert.equal(formatLiveActivityLabel(running[0].mainActivity), 'Uploading');
+  assert.equal(formatLiveActivityLabel(ttftAct), 'Waiting for response');
+  assert.equal(formatLiveActivityDetail(ttftAct), 'Uploaded 2.00 MB');
+  setI18nLanguage('zh-CN');
+
+  // Verify setting normalization requires developerModeEnabled + riskyFeaturesEnabled gate and cascades off cleanly
+  assert.equal(normalizeFullSettings({}).trackUploadProgress, false);
+  assert.equal(normalizeFullSettings({ trackUploadProgress: true }).trackUploadProgress, false);
+  assert.equal(
+    normalizeFullSettings({ developerModeEnabled: true, trackUploadProgress: true }).trackUploadProgress,
+    false
+  );
+  assert.equal(
+    normalizeFullSettings({
+      developerModeEnabled: true,
+      riskyFeaturesEnabled: true,
+      trackUploadProgress: true,
+    }).trackUploadProgress,
+    true
+  );
+  assert.equal(
+    normalizeFullSettings({
+      developerModeEnabled: true,
+      riskyFeaturesEnabled: false,
+      trackUploadProgress: true,
+    }).trackUploadProgress,
+    false
+  );
+  assert.equal(
+    normalizeFullSettings({
+      developerModeEnabled: true,
+      riskyFeaturesEnabled: true,
+      trackUploadProgress: 'yes',
+    }).trackUploadProgress,
+    false
+  );
+});
+
+test('createCloudCodeProxyController activates standalone for trackUploadProgress, exposes active ttft upload until first chunk, and shuts down cleanly', async () => {
+  let releaseFirstChunk = null;
+  const upstreamReqReceived = new Promise((resolve) => {
+    releaseFirstChunk = resolve;
+  });
+  let sendSseChunk = null;
+  const upstreamServer = http.createServer((req, res) => {
+    const chunks = [];
+    req.on('data', (c) => chunks.push(c));
+    req.on('end', () => {
+      res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+      res.flushHeaders?.();
+      releaseFirstChunk();
+      sendSseChunk = () => {
+        res.write('data: {"candidates":[]}\n\n');
+        res.end();
+      };
+    });
+  });
+  await new Promise((resolve) => upstreamServer.listen(0, '127.0.0.1', resolve));
+  const upstreamUrl = `http://127.0.0.1:${upstreamServer.address().port}`;
+  const rpcCalls = [];
+  const proxy = createCloudCodeProxyController({
+    allowHttpUpstream: true,
+    allowTestEndpoint: true,
+    detectUpstreamFn: () => upstreamUrl,
+    detectProxyFn: async () => '',
+    getEndpointFn: () => ({ addr: '127.0.0.1:45555', baseUrl: 'http://127.0.0.1:45555', csrfToken: 'tok-up' }),
+    callRpcFn: async (method, body) => {
+      rpcCalls.push({ method, body });
+      return {};
+    },
+  });
+
+  try {
+    const st = await proxy.reconcile({
+      enabled: true,
+      rulesByModelId: {},
+      developerOverrides: {},
+      trackUploadProgress: true,
+    });
+    assert.equal(st.state, 'active');
+    assert.equal(st.trackUploadProgress, true);
+    assert.equal(rpcCalls.length, 1);
+    assert.equal(rpcCalls[0].method, 'SetCloudCodeURL');
+
+    const bodyText = JSON.stringify({
+      request: {
+        cascade_id: '22222222-3333-4444-8555-666666666666',
+        contents: [{ text: 'x'.repeat(32768) }],
+      },
+    });
+    const reqPromise = fetch(`${st.localUrl}/v1internal:streamGenerateContent?alt=sse`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: bodyText,
+    });
+
+    await upstreamReqReceived;
+    // Wait a tick for proxy response headers callback
+    await new Promise((r) => setTimeout(r, 40));
+    const activeMid = proxy.getActiveUploads();
+    assert.equal(activeMid.length, 1);
+    assert.equal(activeMid[0].phase, 'ttft');
+    assert.equal(activeMid[0].totalBytes, Buffer.byteLength(bodyText, 'utf8'));
+    assert.equal(activeMid[0].percent, 100);
+    assert.equal(activeMid[0].cascadeId, '22222222-3333-4444-8555-666666666666');
+
+    // First SSE response chunk arrives -> activeUploads clears immediately
+    sendSseChunk();
+    const res = await reqPromise;
+    assert.equal(res.status, 200);
+    const respBody = await res.text();
+    assert.match(respBody, /candidates/);
+    assert.deepEqual(proxy.getActiveUploads(), []);
+
+    // Disabling trackUploadProgress restores upstream SetCloudCodeURL & stops proxy
+    const stOff = await proxy.reconcile({
+      enabled: false,
+      rulesByModelId: {},
+      developerOverrides: {},
+      trackUploadProgress: false,
+    });
+    assert.equal(stOff.state, 'disabled');
+    assert.equal(stOff.trackUploadProgress, false);
+    assert.equal(rpcCalls.length, 2);
+    assert.equal(rpcCalls[1].body.url, upstreamUrl);
+  } finally {
+    await proxy.stop();
+    upstreamServer.closeAllConnections?.();
+    await new Promise((r) => upstreamServer.close(() => r()));
   }
 });

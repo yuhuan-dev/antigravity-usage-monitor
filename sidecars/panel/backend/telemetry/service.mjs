@@ -81,8 +81,8 @@ import {
   getPricingPhaseEpoch,
   pricingCatalogRevision,
 } from '../pricing/catalog.mjs';
-import { getContextWindowGroups, getContextWindowModels } from '../settings/schema.mjs';
-import { getDefaultCloudCodeProxyStatus } from '../bridge/cloudcode-proxy.mjs';
+import { getContextWindowGroups, getContextWindowModels, isUploadProgressFeatureActive } from '../settings/schema.mjs';
+import { applyActiveUploadsToRunningViews, getDefaultCloudCodeActiveUploads, getDefaultCloudCodeProxyStatus } from '../bridge/cloudcode-proxy.mjs';
 import { getDefaultWindowBridgeStatus } from '../bridge/controller.mjs';
 import {
   getDeveloperRadarTelemetrySummary,
@@ -873,7 +873,7 @@ export async function buildTelemetryPayloadInternal(
       cacheStore,
     }
   );
-
+  if (!isRemote && isUploadProgressFeatureActive(settings)) applyActiveUploadsToRunningViews(runningConversations, getDefaultCloudCodeActiveUploads(), activeConversationWithSafety);
   maybeScheduleBackgroundDeveloperRadarCheck(settings, isRemote ? endpoint : null);
 
   const finalPayload = {
