@@ -8,7 +8,8 @@ import {
   QR_EXTERNAL_SCAN_LAG_RECONCILE_MS, QR_EXTERNAL_SOLO_DRIFT_FLOOR_PCT, QR_IDLE_CONFIRM_REFUND_MS,
   QR_LEASE_REJECT_SURPLUS_RATIO, QR_LOCAL_ACTIVITY_GRACE_MS, QR_MAX_ACTIVE_LEASES,
   QR_MIN_DISPLAY_RESERVED_PCT, QR_MIN_JUMP_EXCESS_PCT, QR_MODEL_RATE_MIN_UI_SAMPLES, QR_PENDING_COST_TTL_MS,
-  QR_PENDING_DROP_GRAY_TIMEOUT_MS, QR_PENDING_DROP_SIGNIFICANT_PCT, QR_RATE_BOUNCE_COOLDOWN_MS,
+  QR_PENDING_DROP_GRAY_TIMEOUT_MS, QR_PENDING_DROP_SIGNIFICANT_PCT, QR_PURE_RAY_R0_MAX_GAP_MS,
+  QR_RATE_BOUNCE_COOLDOWN_MS, QR_RAY_ACTIVE_LEASE_MATCH_REL_TOL,
   QR_RAY_SEG_MAX_BOUNDARY_SHARE, QR_RAY_SEG_MAX_GAP_MS, QR_RAY_SEG_MIN_COST_USD,
   QR_RECAL_MAX_RATE_SHIFT_RATIO, QR_REFUND_CONFIRM_MIN_SAMPLES, QR_REFUND_CONFIRM_WINDOW_MS,
   QR_REFUND_EPSILON_PCT, QR_REPLICA_BOUNCE_MEMORY_MS, QR_SAFETY_MAX_USD_PER_HEAVY_EVENT,
@@ -26,7 +27,7 @@ import {
   qrSanitizeModelTokens, qrSumLeases, qrUpdateSlopeSamples,
 } from './reservation-math.mjs';
 import {
-  qrComputeBaselineExternalPct, qrComputeCycleUnexplained, qrReconcileExpiredTentativeLeases,
+  qrComputeBaselineExternalPct, qrComputeCycleUnexplained, qrComputeModelUncertainty, qrReconcileExpiredTentativeLeases,
   qrReconcileExternalUsageBound, qrResolveSafetyBillingRate, qrTrimSurplusSharedLeases,
 } from './reservation-estimates.mjs';
 
@@ -108,6 +109,7 @@ function qrSampleHighBurnRayStep(
   {
     isPureSingleModelStep, dominantModelKey, dominantModelDeltaUsd, rawDeltaCost, deltaOfficial,
     pendingValid, isOnPoolRay, externalActiveRecently, recordedDirectSample, sampleOpts, nowMs,
+    modelOnly = false, maxRelDiff = 0.12, maxAllowedRate = null, allowRaySeg = true,
   }
 ) {
   const curModelId = isPureSingleModelStep ? dominantModelKey : '__pool__';
@@ -116,17 +118,27 @@ function qrSampleHighBurnRayStep(
   const prevTickValid = Boolean(prevTick && prevTick.modelKey === curModelId && nowMs >= prevTick.tsMs && nowMs - prevTick.tsMs <= QR_DUAL_PHASE_LAG_MAX_MS);
   const r0 = !pendingValid && curStepCost >= 0.04 ? deltaOfficial / curStepCost : null;
   const r1 = prevTickValid && prevTick.cost >= 0.04 ? deltaOfficial / prevTick.cost : null;
+  const isRateAllowed = (val) =>
+    val !== null && Number.isFinite(val) && val > 0 &&
+    (maxAllowedRate === null || val <= maxAllowedRate);
+  const r0ByModel = st.lastPureRayR0ByModel && typeof st.lastPureRayR0ByModel === 'object'
+    ? st.lastPureRayR0ByModel
+    : (st.lastPureRayR0ByModel = {});
+  const prevModelR0 = isPureSingleModelStep ? r0ByModel[curModelId] || null : null;
+  const prevModelR0Valid = Boolean(
+    prevModelR0 && nowMs >= prevModelR0.tsMs && nowMs - prevModelR0.tsMs <= QR_PURE_RAY_R0_MAX_GAP_MS
+  );
 
   const recordVerifiedRate = (verifiedRate, backfillRate = null) => {
     if (backfillRate !== null) {
-      qrRecordRateSample(sampleTarget, backfillRate, sampleOpts);
+      if (!modelOnly) qrRecordRateSample(sampleTarget, backfillRate, sampleOpts);
       if (isPureSingleModelStep) {
         const mr = qrGetOrCreateModelRate(sampleTarget, dominantModelKey, nowMs);
         qrRecordRateSample(mr, backfillRate, sampleOpts);
         mr.lastSeenMs = nowMs;
       }
     }
-    qrRecordRateSample(sampleTarget, verifiedRate, sampleOpts);
+    if (!modelOnly) qrRecordRateSample(sampleTarget, verifiedRate, sampleOpts);
     if (isPureSingleModelStep) {
       const mr = qrGetOrCreateModelRate(sampleTarget, dominantModelKey, nowMs);
       qrRecordRateSample(mr, verifiedRate, sampleOpts);
@@ -136,17 +148,33 @@ function qrSampleHighBurnRayStep(
 
   let recordedByDualPhase = false;
   if (!recordedDirectSample && prevTickValid) {
-    if (r0 !== null && prevTick.r0 !== null && Math.abs(r0 - prevTick.r0) / Math.max(r0, prevTick.r0) <= 0.12) {
+    if (isRateAllowed(r0) && isRateAllowed(prevTick.r0) && Math.abs(r0 - prevTick.r0) / Math.max(r0, prevTick.r0) <= maxRelDiff) {
       recordVerifiedRate(r0, prevTick.recorded ? null : prevTick.r0);
       recordedByDualPhase = true;
-    } else if (r1 !== null && prevTick.r1 !== null && Math.abs(r1 - prevTick.r1) / Math.max(r1, prevTick.r1) <= 0.12) {
+    } else if (isRateAllowed(r1) && isRateAllowed(prevTick.r1) && Math.abs(r1 - prevTick.r1) / Math.max(r1, prevTick.r1) <= maxRelDiff) {
       recordVerifiedRate(r1, prevTick.recorded ? null : prevTick.r1);
       recordedByDualPhase = true;
     }
   }
+  if (!recordedDirectSample && !recordedByDualPhase && prevModelR0Valid && isRateAllowed(r0) && isRateAllowed(prevModelR0.r0)) {
+    if (Math.abs(r0 - prevModelR0.r0) / Math.max(r0, prevModelR0.r0) <= maxRelDiff) {
+      recordVerifiedRate(r0, prevModelR0.recorded ? null : prevModelR0.r0);
+      recordedByDualPhase = true;
+    }
+  }
   st.lastPureRayTick = { tsMs: nowMs, modelKey: curModelId, cost: curStepCost, r0, r1, recorded: recordedDirectSample || recordedByDualPhase };
+  if (isPureSingleModelStep && isRateAllowed(r0)) {
+    const keys = Object.keys(r0ByModel);
+    for (let i = 0; i < keys.length; i += 1) {
+      const k = keys[i];
+      if (k !== curModelId && nowMs - (Number(r0ByModel[k]?.tsMs) || 0) > QR_PURE_RAY_R0_MAX_GAP_MS) {
+        delete r0ByModel[k];
+      }
+    }
+    r0ByModel[curModelId] = { tsMs: nowMs, r0, recorded: recordedDirectSample || recordedByDualPhase };
+  }
 
-  if (isOnPoolRay) {
+  if (isOnPoolRay && allowRaySeg) {
     let seg = st.raySeg;
     if (!seg || seg.modelKey !== curModelId || nowMs - seg.lastTsMs > QR_RAY_SEG_MAX_GAP_MS) {
       seg = {
@@ -226,6 +254,7 @@ export function createQuotaBucketObserver({ ensureHydrated, getOrCreateBucket, a
     };
     const clearRaySamplingTrackers = () => {
       st.lastPureRayTick = null;
+      st.lastPureRayR0ByModel = {};
       st.raySeg = null;
     };
 
@@ -874,7 +903,8 @@ export function createQuotaBucketObserver({ ensureHydrated, getOrCreateBucket, a
               const remainingLeaseSum = qrSumLeases(st.activeLeases, { includeTentative: true });
               const safetyReviewPct = Math.max(0, Number(st.safetyReviewUsedPct) || 0);
               const effectiveUnexplained = effectiveLocalExp !== null ? Math.max(0, safeUsed - remainingLeaseSum - safetyReviewPct - effectiveLocalExp) : null;
-              const leaseRejectTol = Math.max(QR_EXTERNAL_SOLO_DRIFT_FLOOR_PCT, Math.max(0, Number(effectiveLocalExp) || 0) * QR_LEASE_REJECT_SURPLUS_RATIO);
+              const { modelUncertPct: rejectModelUncertPct } = qrComputeModelUncertainty(st, safeCost, safeModelCosts, syntheticModelRates);
+              const leaseRejectTol = Math.max(QR_EXTERNAL_SOLO_DRIFT_FLOOR_PCT, Math.max(0, Number(effectiveLocalExp) || 0) * QR_LEASE_REJECT_SURPLUS_RATIO) + rejectModelUncertPct;
               if (allowExternal && !localScanIncomplete && safeUnpriced === 0 && st.ratePctPerUsd !== null &&
                   (lease.tentative || isSurplusSharedLease || !hadOtherConfirmedLease) && effectiveUnexplained !== null && effectiveUnexplained >= leaseRejectTol) {
                 const addableExt = Math.min(droppedPct, Math.max(0, effectiveUnexplained - Math.max(0, Number(st.externalUsedPct) || 0)));
@@ -938,12 +968,40 @@ export function createQuotaBucketObserver({ ensureHydrated, getOrCreateBucket, a
         }
 
         const noModelBreakdown = Object.keys(safeModelCosts).length === 0;
-        if (!hasSafetyInterference && !rejectedLease && !suspiciousExternalInflation && st.activeLeases.length === 0 &&
+        const dominantModelSamples = isPureSingleModelStep
+          ? Number(sampleTarget.modelRates?.[dominantModelKey]?.rateSamples) || 0
+          : 0;
+        const isUncalibratedSingleModel = Boolean(
+          isPureSingleModelStep && dominantModelSamples < QR_MODEL_RATE_MIN_UI_SAMPLES
+        );
+        const canStandardRaySample = Boolean(
+          !hasSafetyInterference && !rejectedLease && !suspiciousExternalInflation && st.activeLeases.length === 0 &&
             outsideBounceCooldown && deltaUnpriced === 0 && deltaOfficial > 0.005 && (isPureSingleModelStep || noModelBreakdown) &&
-            (isOnPoolRay || !dualWindowAvailable)) {
+            (isOnPoolRay || !dualWindowAvailable)
+        );
+        const canStrictModelRaySample = Boolean(
+          !canStandardRaySample && !hasSafetyInterference && !rejectedLease &&
+            outsideBounceCooldown && deltaUnpriced === 0 && deltaOfficial > 0.005 &&
+            isPureSingleModelStep && isOnPoolRay &&
+            (!suspiciousExternalInflation || isUncalibratedSingleModel)
+        );
+        if (canStandardRaySample) {
           qrSampleHighBurnRayStep(st, sampleTarget, {
             isPureSingleModelStep, dominantModelKey, dominantModelDeltaUsd, rawDeltaCost, deltaOfficial,
             pendingValid, isOnPoolRay, externalActiveRecently, recordedDirectSample, sampleOpts, nowMs,
+          });
+        } else if (canStrictModelRaySample) {
+          const poolAlreadyCalibrated = Boolean(
+            sampleTarget.ratePctPerUsd !== null &&
+              Math.max(sampleTarget.rateWindow?.length || 0, Number(sampleTarget.rateSamples) || 0) >= QR_MODEL_RATE_MIN_UI_SAMPLES
+          );
+          qrSampleHighBurnRayStep(st, sampleTarget, {
+            isPureSingleModelStep, dominantModelKey, dominantModelDeltaUsd, rawDeltaCost, deltaOfficial,
+            pendingValid, isOnPoolRay, externalActiveRecently, recordedDirectSample, sampleOpts, nowMs,
+            modelOnly: suspiciousExternalInflation || poolAlreadyCalibrated,
+            maxRelDiff: QR_RAY_ACTIVE_LEASE_MATCH_REL_TOL,
+            maxAllowedRate: suspiciousExternalInflation && rate !== null ? rate * QR_RECAL_MAX_RATE_SHIFT_RATIO : null,
+            allowRaySeg: false,
           });
         } else if (hasSafetyInterference || suspiciousExternalInflation) {
           clearRaySamplingTrackers();

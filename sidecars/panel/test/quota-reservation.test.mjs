@@ -6841,3 +6841,286 @@ test('quota-reservation: tightly calibrated weekly external usage survives high 
   assert.equal(bounceTracker._buckets.get(bounceKey).replicaFlipSpikePct, 0);
   void R5;
 });
+
+
+test('quota-reservation: learns uncalibrated 3x Carbon on 2D ray despite active leases, interleaved models, and recent external activity while catching >6x spikes', () => {
+  let t = T0;
+  const k5 = 'local::carbon-learn@example.com::Gemini::5h';
+  const kw = 'local::carbon-learn@example.com::Gemini::weekly';
+  const makeInitialState = ({ withExternal = false, externalPct5h = 0, externalPctWk = 0 } = {}) => ({
+    version: 2,
+    savedAt: new Date(t).toISOString(),
+    buckets: {
+      [k5]: {
+        planTier: 'ultra-5x',
+        resetTimeMs: RESET_5H,
+        lastQuotaTs: t,
+        lastOfficialUsedPct: 50.0,
+        lastCycleCostUsd: 31.8,
+        lastCycleCalls: 260,
+        lastUnpricedCalls: 0,
+        lastModelCostsUsd: { 'Gemini Neon': 9.52, 'Gemini Carbon': 22.28 },
+        ratePctPerUsd: 0.66667,
+        rateSamples: 40,
+        rateWindow: [0.6667, 0.6666, 0.6667, 0.6667, 0.6667],
+        modelRates: {
+          'Gemini Neon': {
+            ratePctPerUsd: 0.66667,
+            rateSamples: 40,
+            rateWindow: [0.6667, 0.6666, 0.6667, 0.6667, 0.6667],
+            lastSeenMs: t - 30_000,
+          },
+        },
+        activeLeases: [
+          { amountPct: 0.65, remainingPct: 0.58, createdAtMs: t - 120_000, lastTouchedMs: t - 60_000, sessionCount: 4, confirmed: true, tentative: false },
+          { amountPct: 0.62, remainingPct: 0.62, createdAtMs: t - 90_000, lastTouchedMs: t - 90_000, sessionCount: 4, confirmed: false, tentative: false },
+        ],
+        hasExternalUsage: withExternal,
+        lastExternalUsageAtMs: withExternal ? t - 60_000 : 0,
+        externalUsedPct: externalPct5h,
+        externalEvents: withExternal ? 3 : 0,
+      },
+      [kw]: {
+        planTier: 'ultra-5x',
+        resetTimeMs: RESET_WK,
+        lastQuotaTs: t,
+        lastOfficialUsedPct: 44.9,
+        lastCycleCostUsd: 221.63,
+        lastCycleCalls: 2400,
+        lastUnpricedCalls: 0,
+        lastModelCostsUsd: { 'Gemini Neon': 199.35, 'Gemini Carbon': 22.28 },
+        ratePctPerUsd: 0.16667,
+        rateSamples: 40,
+        rateWindow: [0.1667, 0.1666, 0.1667, 0.1667, 0.1667],
+        modelRates: {
+          'Gemini Neon': {
+            ratePctPerUsd: 0.16667,
+            rateSamples: 40,
+            rateWindow: [0.1667, 0.1666, 0.1667, 0.1667, 0.1667],
+            lastSeenMs: t - 30_000,
+          },
+        },
+        activeLeases: [
+          { amountPct: 0.60, remainingPct: 0.55, createdAtMs: t - 120_000, lastTouchedMs: t - 60_000, sessionCount: 4, confirmed: false, tentative: false },
+        ],
+        hasExternalUsage: withExternal,
+        lastExternalUsageAtMs: withExternal ? t - 60_000 : 0,
+        externalUsedPct: externalPctWk,
+        externalEvents: withExternal ? 3 : 0,
+      },
+    },
+    events: [],
+  });
+
+  // A. Active leases + recent false external activity + interleaved Neon tick still learns 3x Carbon and self-heals externalUsedPct
+  const tracker = createQuotaReservationTracker({
+    loadState: () => makeInitialState({ withExternal: true, externalPct5h: 10.5, externalPctWk: 7.4 }),
+  });
+  let u5 = 50.0;
+  let uw = 44.9;
+  const m5 = { 'Gemini Neon': 9.52, 'Gemini Carbon': 22.28 };
+  const mw = { 'Gemini Neon': 199.35, 'Gemini Carbon': 22.28 };
+  let calls5 = 260;
+  let callsW = 2400;
+  const push = ({ du5 = 0, duw = 0, model = '', dc = 0, dtMs = 15_000 } = {}) => {
+    t += dtMs;
+    u5 = +(u5 + du5).toFixed(6);
+    uw = +(uw + duw).toFixed(6);
+    if (model && dc > 0) {
+      m5[model] = +((m5[model] || 0) + dc).toFixed(6);
+      mw[model] = +((mw[model] || 0) + dc).toFixed(6);
+      calls5 += 1;
+      callsW += 1;
+    }
+    const c5 = +Object.values(m5).reduce((a, b) => a + b, 0).toFixed(6);
+    const cw = +Object.values(mw).reduce((a, b) => a + b, 0).toFixed(6);
+    const pools = new Map([
+      [
+        'Gemini',
+        {
+          poolKey: 'Gemini',
+          poolLabel: 'Gemini',
+          family: 'Gemini',
+          has5h: true,
+          hasWeekly: true,
+          remainingFraction: (100 - u5) / 100,
+          usedPct: +u5.toFixed(1),
+          resetTime: new Date(RESET_5H).toISOString(),
+          weeklyRemainingFraction: (100 - uw) / 100,
+          weeklyUsedPct: +uw.toFixed(1),
+          weeklyResetTime: new Date(RESET_WK).toISOString(),
+        },
+      ],
+    ]);
+    const stats = new Map([
+      [
+        'Gemini',
+        {
+          cycle5h: { costUsd: c5, calls: calls5, unpricedCalls: 0 },
+          cycleWeekly: { costUsd: cw, calls: callsW, unpricedCalls: 0 },
+          exactCost5hUsd: c5,
+          exactCostWeeklyUsd: cw,
+          modelCosts5h: { ...m5 },
+          modelCostsWeekly: { ...mw },
+          recent10m: { lastActivityMs: t, activeSessionCount: 3, costUsd: 1.5 },
+        },
+      ],
+    ]);
+    tracker.updatePools({
+      endpointId: 'local',
+      accountScope: 'carbon-learn@example.com',
+      planTier: 'ultra-5x',
+      quotaPoolsMap: pools,
+      poolCycleStats: stats,
+      runningPoolKeys: new Set(['Gemini']),
+      quotaFetchedAtMs: t,
+      nowMs: t,
+    });
+    return pools.get('Gemini');
+  };
+
+  // Tick 1: pure Carbon ($0.12 -> +0.24% 5h, +0.06% wk) must NOT be hijacked as external_usage
+  push({ du5: 0.24, duw: 0.06, model: 'Gemini Carbon', dc: 0.12, dtMs: 15_000 });
+  const lastEv1 = tracker.getLogSnapshot().events.at(-1);
+  assert.notEqual(lastEv1?.event, 'external_usage', 'plausible 3x uncalibrated Carbon step must not be hijacked as external_usage');
+
+  // Tick 2: interleaved Neon step ($0.09 -> +0.06% 5h, +0.015% wk) must not wipe Carbon r0 memory
+  push({ du5: 0.06, duw: 0.015, model: 'Gemini Neon', dc: 0.09, dtMs: 12_000 });
+
+  // Tick 3: pure Carbon ($0.18 -> +0.36% 5h, +0.09% wk) matches Tick 1 within 8%, learns Carbon (2 samples) and self-heals false external usage
+  const g3 = push({ du5: 0.36, duw: 0.09, model: 'Gemini Carbon', dc: 0.18, dtMs: 18_000 });
+  const st5 = tracker._buckets.get(k5);
+  const stw = tracker._buckets.get(kw);
+  assert.equal(st5.modelRates['Gemini Carbon']?.rateSamples, 2);
+  assert.ok(Math.abs(st5.modelRates['Gemini Carbon'].ratePctPerUsd - 2.0) < 0.02);
+  assert.equal(stw.modelRates['Gemini Carbon']?.rateSamples, 2);
+  assert.ok(Math.abs(stw.modelRates['Gemini Carbon'].ratePctPerUsd - 0.5) < 0.01);
+  assert.ok(Math.abs(st5.ratePctPerUsd - 0.66667) < 0.01, 'modelOnly ray calibration preserves pool Neon baseline');
+  assert.equal(g3.externalUsedPct, 0, '5h false external usage self-heals immediately once Carbon 3x rate is learned');
+  assert.equal(g3.weeklyExternalUsedPct, 0, 'weekly false external usage self-heals immediately once Carbon 3x rate is learned');
+
+  // Tick 4: 3rd pure Carbon tick reaches UI threshold (3 samples) and exposes 3x/1x multipliers
+  const g4 = push({ du5: 0.30, duw: 0.075, model: 'Gemini Carbon', dc: 0.15, dtMs: 15_000 });
+  const carbonUi = g4.rateEstimate?.models?.find((m) => m.model === 'Gemini Carbon');
+  const neonUi = g4.rateEstimate?.models?.find((m) => m.model === 'Gemini Neon');
+  assert.ok(carbonUi && neonUi, 'rateEstimate exposes both Carbon and Neon');
+  assert.equal(carbonUi.multiplier, 3);
+  assert.equal(neonUi.multiplier, 1);
+
+  // B. Adversarial guard: during externalActiveRecently, a giant >6x spike paired with a tiny uncalibrated model step is STILL caught as external_usage
+  let t2 = T0 + 600_000;
+  const spikeTracker = createQuotaReservationTracker({
+    loadState: () => {
+      const s = makeInitialState({ withExternal: true, externalPct5h: 5.0, externalPctWk: 2.0 });
+      s.buckets[k5].lastQuotaTs = t2;
+      s.buckets[k5].lastExternalUsageAtMs = t2 - 30_000;
+      s.buckets[kw].lastQuotaTs = t2;
+      s.buckets[kw].lastExternalUsageAtMs = t2 - 30_000;
+      return s;
+    },
+  });
+  t2 += 15_000;
+  const spikePools = new Map([
+    [
+      'Gemini',
+      {
+        poolKey: 'Gemini',
+        poolLabel: 'Gemini',
+        family: 'Gemini',
+        has5h: true,
+        hasWeekly: true,
+        remainingFraction: (100 - 54.0) / 100,
+        usedPct: 54.0,
+        resetTime: new Date(RESET_5H).toISOString(),
+        weeklyRemainingFraction: (100 - 45.9) / 100,
+        weeklyUsedPct: 45.9,
+        weeklyResetTime: new Date(RESET_WK).toISOString(),
+      },
+    ],
+  ]);
+  const spikeStats = new Map([
+    [
+      'Gemini',
+      {
+        cycle5h: { costUsd: 31.83, calls: 261, unpricedCalls: 0 },
+        cycleWeekly: { costUsd: 221.66, calls: 2401, unpricedCalls: 0 },
+        exactCost5hUsd: 31.83,
+        exactCostWeeklyUsd: 221.66,
+        modelCosts5h: { 'Gemini Neon': 9.52, 'Gemini Carbon': 22.28, 'Gemini Argon': 0.03 },
+        modelCostsWeekly: { 'Gemini Neon': 199.35, 'Gemini Carbon': 22.28, 'Gemini Argon': 0.03 },
+        recent10m: { lastActivityMs: t2, activeSessionCount: 1, costUsd: 0.03 },
+      },
+    ],
+  ]);
+  spikeTracker.updatePools({
+    endpointId: 'local',
+    accountScope: 'carbon-learn@example.com',
+    planTier: 'ultra-5x',
+    quotaPoolsMap: spikePools,
+    poolCycleStats: spikeStats,
+    runningPoolKeys: new Set(['Gemini']),
+    quotaFetchedAtMs: t2,
+    nowMs: t2,
+  });
+  assert.ok(spikeTracker._buckets.get(k5).externalUsedPct > 8.0, 'giant >6x external spike during tiny uncalibrated step is still caught as external_usage');
+  assert.equal(spikeTracker._buckets.get(k5).modelRates['Gemini Argon'], undefined, 'giant external spike never contaminates uncalibrated model rate');
+
+  // C. Expiring tentative lease under large uncalibrated 3x Carbon spend respects modelUncertPct and does not falsely flag external usage
+  let t3 = T0 + 1_200_000;
+  const tentTracker = createQuotaReservationTracker({
+    loadState: () => {
+      const s = makeInitialState({ withExternal: false, externalPct5h: 0, externalPctWk: 0 });
+      s.buckets[k5].lastQuotaTs = t3;
+      s.buckets[k5].activeLeases = [
+        { amountPct: 0.8, remainingPct: 0.8, createdAtMs: t3 - 200_000, lastTouchedMs: t3 - 200_000, sessionCount: 1, confirmed: false, tentative: true },
+      ];
+      s.buckets[kw].lastQuotaTs = t3;
+      s.buckets[kw].activeLeases = [];
+      return s;
+    },
+  });
+  const tentPools = new Map([
+    [
+      'Gemini',
+      {
+        poolKey: 'Gemini',
+        poolLabel: 'Gemini',
+        family: 'Gemini',
+        has5h: true,
+        hasWeekly: true,
+        remainingFraction: (100 - 50.0) / 100,
+        usedPct: 50.0,
+        resetTime: new Date(RESET_5H).toISOString(),
+        weeklyRemainingFraction: (100 - 44.9) / 100,
+        weeklyUsedPct: 44.9,
+        weeklyResetTime: new Date(RESET_WK).toISOString(),
+      },
+    ],
+  ]);
+  const tentStats = new Map([
+    [
+      'Gemini',
+      {
+        cycle5h: { costUsd: 31.8, calls: 260, unpricedCalls: 0 },
+        cycleWeekly: { costUsd: 221.63, calls: 2400, unpricedCalls: 0 },
+        exactCost5hUsd: 31.8,
+        exactCostWeeklyUsd: 221.63,
+        modelCosts5h: { 'Gemini Neon': 9.52, 'Gemini Carbon': 22.28 },
+        modelCostsWeekly: { 'Gemini Neon': 199.35, 'Gemini Carbon': 22.28 },
+        recent10m: { lastActivityMs: t3 - 120_000, activeSessionCount: 1, costUsd: 0.5 },
+      },
+    ],
+  ]);
+  tentTracker.updatePools({
+    endpointId: 'local',
+    accountScope: 'carbon-learn@example.com',
+    planTier: 'ultra-5x',
+    quotaPoolsMap: tentPools,
+    poolCycleStats: tentStats,
+    runningPoolKeys: new Set(),
+    quotaFetchedAtMs: t3,
+    nowMs: t3,
+  });
+  assert.equal(tentTracker._buckets.get(k5).hasExternalUsage, false, 'expired tentative lease does not falsely attribute uncalibrated 3x Carbon spend as external usage');
+  assert.equal(tentTracker._buckets.get(k5).externalUsedPct, 0);
+});

@@ -86,6 +86,8 @@ export const QR_CLEAN_LIVE_RESET_MAX_GAP_MS = 15 * 60 * 1000;
 export const QR_PENDING_DROP_SIGNIFICANT_PCT = 0.15;
 export const QR_PENDING_DROP_GRAY_TIMEOUT_MS = 60 * 1000;
 export const QR_DUAL_PHASE_LAG_MAX_MS = 30 * 1000;
+export const QR_PURE_RAY_R0_MAX_GAP_MS = 120 * 1000;
+export const QR_RAY_ACTIVE_LEASE_MATCH_REL_TOL = 0.08;
 export const QR_RAY_SEG_MAX_GAP_MS = 60 * 1000;
 export const QR_RAY_SEG_MIN_COST_USD = 0.15;
 export const QR_RAY_SEG_MAX_BOUNDARY_SHARE = 0.1;
@@ -132,7 +134,7 @@ export function qrCreateEmptyBucketState() {
     idleUnexplainedAccumPct: 0, carryOverCostUsd: 0, carryOverAtMs: 0, carryOverModelCostsUsd: {},
     recentAbsorbedLagPct: 0, lastAbsorbedLagAtMs: 0, lastAbsorbedLeaseMeta: null,
     expiredLeaseBufferPct: 0, expiredLeaseAtMs: 0, replicaFlipSpikePct: 0, replicaFlipAtMs: 0,
-    cleanLiveResetAtMs: 0, lastPureRayTick: null, raySeg: null,
+    cleanLiveResetAtMs: 0, lastPureRayTick: null, lastPureRayR0ByModel: {}, raySeg: null,
   };
 }
 

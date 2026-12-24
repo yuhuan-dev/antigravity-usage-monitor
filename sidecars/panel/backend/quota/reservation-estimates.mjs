@@ -145,6 +145,7 @@ export function qrResetBucketForRegimeChange(st, { nextPlanTier = '', resetBasel
   st.replicaFlipAtMs = 0;
   st.cleanLiveResetAtMs = 0;
   st.lastPureRayTick = null;
+  st.lastPureRayR0ByModel = {};
   st.raySeg = null;
 }
 
@@ -692,15 +693,22 @@ export function qrDetectProportionalExternalJump(
   if (hasRunningLocalSession && !externalActiveRecently && p5.effectiveDeltaCost <= 1e-6 && pw.effectiveDeltaCost <= 1e-6) {
     return false;
   }
-  if (!externalActiveRecently) {
-    const newModels = new Set([...Object.keys(p5.rawDeltaModelCosts || {}), ...Object.keys(pw.rawDeltaModelCosts || {})]);
-    for (const mKey of newModels) {
-      const dCost = Math.max(Number(p5.rawDeltaModelCosts?.[mKey]) || 0, Number(pw.rawDeltaModelCosts?.[mKey]) || 0);
-      if (dCost < 0.02) continue;
-      if ((Number(st5h?.modelRates?.[mKey]?.rateSamples) || 0) < 2 && (Number(stWk?.modelRates?.[mKey]?.rateSamples) || 0) < 2) {
-        return false;
-      }
-    }
+  const newModels = new Set([...Object.keys(p5.rawDeltaModelCosts || {}), ...Object.keys(pw.rawDeltaModelCosts || {})]);
+  for (const mKey of newModels) {
+    const dCost5 = Number(p5.rawDeltaModelCosts?.[mKey]) || 0;
+    const dCostW = Number(pw.rawDeltaModelCosts?.[mKey]) || 0;
+    const dCost = Math.max(dCost5, dCostW);
+    if (dCost < 0.02) continue;
+    const isUncalibratedModel =
+      (Number(st5h?.modelRates?.[mKey]?.rateSamples) || 0) < 2 &&
+      (Number(stWk?.modelRates?.[mKey]?.rateSamples) || 0) < 2;
+    if (!isUncalibratedModel) continue;
+    if (!externalActiveRecently) return false;
+    const effCost5 = Math.max(dCost5, Number(p5.effectiveDeltaCost) || 0);
+    const effCostW = Math.max(dCostW, Number(pw.effectiveDeltaCost) || 0);
+    const plausible5 = effCost5 >= 0.04 && p5.deltaOfficial / effCost5 <= p5.rate * QR_RECAL_MAX_RATE_SHIFT_RATIO;
+    const plausibleW = effCostW >= 0.04 && pw.deltaOfficial / effCostW <= pw.rate * QR_RECAL_MAX_RATE_SHIFT_RATIO;
+    if (plausible5 && plausibleW) return false;
   }
   if (p5.rate / pw.rate < QR_CO_MOVE_MIN_RATE_RATIO) return false;
   const rBase5 = qrResolveSafetyBillingRate(st5h, p5.rate);
@@ -748,7 +756,8 @@ export function qrReconcileExpiredTentativeLeases(
     const unexplainedTotal = Math.max(0, safeUsed - remainingLeaseSum - safetyReviewPct - localExpectedPct);
     const maxAddable = Math.max(0, unexplainedTotal - curExtPct);
     const tightRateRelSpread = qrResolveTightModelCalibrationSpread(st, safeCost, safeModelCosts, safeUnpriced, syntheticModelRates);
-    if (unexplainedTotal > qrResolveSoloDriftTolerance(localExpectedPct, { tightRateRelSpread }) && maxAddable >= QR_MIN_DISPLAY_RESERVED_PCT) {
+    const { modelUncertPct } = qrComputeModelUncertainty(st, safeCost, safeModelCosts, syntheticModelRates);
+    if (unexplainedTotal > qrResolveSoloDriftTolerance(localExpectedPct, { tightRateRelSpread }) + modelUncertPct && maxAddable >= QR_MIN_DISPLAY_RESERVED_PCT) {
       attrPct = Math.min(expiredTentativePct, maxAddable);
     }
   } else if (st.hasExternalUsage && safeCost < QR_EXTERNAL_BASELINE_MAX_LOCAL_COST_USD) {
@@ -805,7 +814,7 @@ export function qrTrimSurplusSharedLeases(
   return { trimmedCount, trimmedAttributedPct };
 }
 
-function qrComputeModelUncertainty(st, safeCost, safeModelCosts, syntheticModelRates = null) {
+export function qrComputeModelUncertainty(st, safeCost, safeModelCosts, syntheticModelRates = null) {
   const fallbackRate = st?.ratePctPerUsd;
   if (!st || !Number.isFinite(fallbackRate) || fallbackRate <= 0 || safeCost <= 0) return { uncalibratedCostShare: 0, modelUncertPct: 0 };
   const entries = safeModelCosts && typeof safeModelCosts === 'object' ? Object.entries(safeModelCosts) : [];
