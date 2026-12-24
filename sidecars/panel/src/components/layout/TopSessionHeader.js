@@ -18,6 +18,7 @@ import { telemetryStore } from '../../store/telemetryState.js';
 import { triggerPluginUpdate } from '../../store/maintenanceActions.js';
 import { navigateToPluginUpdateFailure, uiStore } from '../../store/uiStore.js';
 import { CustomSelect } from '../ui/CustomSelect.js';
+import { isStandaloneOffline } from './OfflineBanner.js';
 
 const INLINE_UUID_RE =
   /(?<![0-9a-f-])([0-9a-f]{8})-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?![0-9a-f-])/gi;
@@ -335,18 +336,23 @@ export const TopSessionHeader = defineComponent({
         telemetry?.settings?.autoUpdatePlugin
       );
       const showUpdate = Boolean(cloudStatus?.updateAvailable) && updateMode !== 'off';
+      const updatingNow = isHeaderUpdating || Boolean(cloudStatus?.isUpdating);
       patchAttr(updateBtn, 'hidden', !showUpdate);
+      patchAttr(updateBtn, 'disabled', updatingNow);
       if (showUpdate && !isHeaderUpdating) {
         patchText(
           updateBtnText,
-          cloudStatus?.latestPluginVersion
-            ? t('header.upgradeToVer', { ver: cloudStatus.latestPluginVersion })
-            : t('header.hasUpdate')
+          cloudStatus?.isUpdating
+            ? t('header.upgrading')
+            : cloudStatus?.latestPluginVersion
+              ? t('header.upgradeToVer', { ver: cloudStatus.latestPluginVersion })
+              : t('header.hasUpdate')
         );
       }
 
       const isSyncing = telSt.syncState === 'syncing';
       const isSynced = telSt.syncState === 'synced';
+      const showOffline = !isSyncing && isStandaloneOffline(telSt);
       const isError = telSt.syncState === 'error';
       const isRunning = Boolean(aggregated?.isRunning || telemetry?.activeConversation?.isRunning);
       const quotaMeta = telemetry?.quotas?.meta;
@@ -354,6 +360,8 @@ export const TopSessionHeader = defineComponent({
 
       patchClasses(refreshBtn, { 'is-spinning': isSyncing });
       patchAttr(refreshBtn, 'disabled', isSyncing);
+      patchClasses(statusTag, { 'state-offline': showOffline });
+      patchAttr(statusTag, 'title', showOffline ? t('header.statusOfflineTitle') : null);
 
       if (isSyncing) {
         patchSvgIcon(statusIcon, 'refresh');
@@ -369,6 +377,14 @@ export const TopSessionHeader = defineComponent({
         patchClasses(statusTag, {
           'state-running': false,
           'state-synced': true,
+          'state-warn': false,
+        });
+      } else if (showOffline) {
+        patchSvgIcon(statusIcon, 'wifi-off');
+        patchText(statusText, t('header.statusOffline'));
+        patchClasses(statusTag, {
+          'state-running': false,
+          'state-synced': false,
           'state-warn': false,
         });
       } else if (isError) {
@@ -417,6 +433,7 @@ export const TopSessionHeader = defineComponent({
         selectedConversationId: st.selectedConversationId,
         hostRouteConversationId: st.hostRouteConversationId,
         syncState: st.syncState,
+        offline: isStandaloneOffline(st),
         telemetry: st.telemetry,
       }),
       (slice) => {

@@ -662,6 +662,31 @@
   color: var(--text-inverse);
 }
 
+:root[data-color-scheme="light"] .preview-capsule-bar.is-dual-stage,
+:host([data-color-scheme="light"]) .preview-capsule-bar.is-dual-stage,
+[data-color-scheme="light"] .preview-capsule-bar.is-dual-stage {
+  background: var(--surface-bg);
+}
+
+:root[data-color-scheme="light"] .preview-composer-card,
+:host([data-color-scheme="light"]) .preview-composer-card,
+[data-color-scheme="light"] .preview-composer-card {
+  background: var(--modern-surface-card);
+}
+
+:root[data-color-scheme="light"] .preview-capsule-bar.is-dual-stage.is-drop-hover-composer .preview-composer-card,
+:host([data-color-scheme="light"]) .preview-capsule-bar.is-dual-stage.is-drop-hover-composer .preview-composer-card,
+[data-color-scheme="light"] .preview-capsule-bar.is-dual-stage.is-drop-hover-composer .preview-composer-card {
+  background: color-mix(in srgb, var(--accent-primary) 5%, var(--modern-surface-card));
+}
+
+:root[data-color-scheme="light"] .preview-composer-send.is-v239,
+:host([data-color-scheme="light"]) .preview-composer-send.is-v239,
+[data-color-scheme="light"] .preview-composer-send.is-v239 {
+  background: var(--text-primary);
+  color: var(--modern-surface-card);
+}
+
 .preview-zone-slot {
   position: relative;
   display: inline-flex;
@@ -940,6 +965,8 @@
 .cli-status-preview.is-cli-reorderable .cli-preview-slot,
 .is-modules-reorderable > .is-reorderable-module,
 .telemetry-matrix.is-metrics-reorderable .matrix-cell,
+.cons-overview-grid.is-cells-reorderable .is-cons-metric-editable,
+.cons-preview-time-strip.is-slots-reorderable .cons-preview-time-chip,
 .step-table-preview-host.is-col-reorderable .steps-data-table th.is-col-reorderable {
   position: relative;
   cursor: grab;
@@ -963,6 +990,8 @@
 .cli-status-preview.is-cli-clickable:not(.is-cli-reorderable) .cli-preview-slot,
 .is-modules-clickable:not(.is-modules-reorderable) > .is-clickable-module,
 .telemetry-matrix.is-metrics-clickable:not(.is-metrics-reorderable) .matrix-cell,
+.cons-overview-grid.is-cells-clickable:not(.is-cells-reorderable) .is-cons-metric-editable,
+.cons-preview-time-strip.is-slots-clickable:not(.is-slots-reorderable) .cons-preview-time-chip,
 .step-table-preview-host.is-col-clickable:not(.is-col-reorderable) .steps-data-table th.is-col-clickable {
   cursor: pointer;
 }
@@ -1024,6 +1053,8 @@
 .cli-status-preview.is-cli-reorderable .cli-preview-slot.is-drag-sibling,
 .is-modules-reorderable > .is-module-drag-sibling,
 .telemetry-matrix.is-metrics-reorderable .matrix-cell.is-cell-drag-sibling,
+.cons-overview-grid.is-cells-reorderable .is-cons-metric-editable.is-cell-drag-sibling,
+.cons-preview-time-strip.is-slots-reorderable .cons-preview-time-chip.is-slot-drag-sibling,
 .step-table-preview-host.is-col-reorderable .steps-data-table .is-col-drag-sibling {
   transition:
     transform 210ms cubic-bezier(0.22, 1, 0.36, 1),
@@ -1034,7 +1065,9 @@
 }
 
 .is-modules-reorderable > .is-module-dragging,
-.telemetry-matrix.is-metrics-reorderable .matrix-cell.is-cell-dragging {
+.telemetry-matrix.is-metrics-reorderable .matrix-cell.is-cell-dragging,
+.cons-overview-grid.is-cells-reorderable .is-cons-metric-editable.is-cell-dragging,
+.cons-preview-time-strip.is-slots-reorderable .cons-preview-time-chip.is-slot-dragging {
   z-index: 45;
   background: color-mix(in srgb, var(--accent-primary) 15%, var(--modern-surface-card));
   box-shadow: var(--shadow-popover), 0 0 0 1.5px var(--accent-primary-border);
@@ -1061,6 +1094,8 @@
 .cli-status-preview.is-cli-reorderable .cli-preview-slot.is-settling,
 .is-modules-reorderable > .is-module-settling,
 .telemetry-matrix.is-metrics-reorderable .matrix-cell.is-settling,
+.cons-overview-grid.is-cells-reorderable .is-cons-metric-editable.is-settling,
+.cons-preview-time-strip.is-slots-reorderable .cons-preview-time-chip.is-slot-settling,
 .step-table-preview-host.is-col-reorderable .steps-data-table .is-col-settling {
   position: relative;
   z-index: 42;
@@ -1083,6 +1118,11 @@
   .is-modules-reorderable > .is-module-settling,
   .telemetry-matrix.is-metrics-reorderable .matrix-cell.is-cell-drag-sibling,
   .telemetry-matrix.is-metrics-reorderable .matrix-cell.is-settling,
+  .cons-overview-grid.is-cells-reorderable .is-cons-metric-editable.is-cell-drag-sibling,
+  .cons-overview-grid.is-cells-reorderable .is-cons-metric-editable.is-settling,
+  .cons-overview-grid.is-flip-animating > .cons-col.is-flip-moving,
+  .cons-preview-time-strip.is-slots-reorderable .cons-preview-time-chip.is-slot-drag-sibling,
+  .cons-preview-time-strip.is-slots-reorderable .cons-preview-time-chip.is-slot-settling,
   .step-table-preview-host.is-col-reorderable .steps-data-table .is-col-drag-sibling,
   .step-table-preview-host.is-col-reorderable .steps-data-table .is-col-settling {
     transition: none !important;
@@ -1104,6 +1144,18 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
+}
+
+.settings-risky-subfeatures:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 2px 0 2px 12px;
+  border-left: 2px solid color-mix(in srgb, var(--text-primary) 12%, transparent);
+}
+
+.settings-risky-subfeatures > .settings-action-block.settings-risky-subrow {
+  padding-top: 0;
 }
 
 .settings-subsection-title {
@@ -2860,7 +2912,8 @@
 .smgr-action-right {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 6px 10px;
   min-width: 0;
 }
 
@@ -3079,6 +3132,7 @@
   inset-inline: 0;
   height: var(--session-row-height);
   box-sizing: border-box;
+  overflow: hidden;
 }
 .session-row-canvas.is-virtual .smgr-item-tags {
   flex-wrap: nowrap;
@@ -3272,6 +3326,78 @@
   background: var(--surface-subtle);
   color: var(--text-muted);
   font-weight: 500;
+}
+
+.smgr-fts-hit {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding-top: 1px;
+}
+
+.smgr-fts-tag {
+  flex-shrink: 0;
+  font-size: var(--fs-2xs);
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.smgr-fts-tag.is-prompt {
+  color: var(--accent-primary);
+}
+
+.smgr-fts-tag.is-artifact {
+  color: var(--metric-ok);
+}
+
+.smgr-fts-snippet {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--fs-xs);
+  line-height: 1.35;
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.smgr-fts-mark {
+  background: var(--metric-warn-soft);
+  color: var(--text-primary);
+  border-radius: 2px;
+  padding: 0 2px;
+  font-weight: 600;
+}
+
+.smgr-fts-open-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: auto;
+  padding: 1px 5px;
+  border: none;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: var(--fs-2xs);
+  font-weight: 500;
+  line-height: 1.3;
+  white-space: nowrap;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition:
+    background-color var(--dur-instant) var(--ease-fast),
+    color var(--dur-instant) var(--ease-fast);
+}
+
+.smgr-fts-open-btn:hover,
+.smgr-fts-open-btn:focus-visible {
+  background: var(--modern-surface-hover);
+  color: var(--accent-primary);
+  outline: none;
 }
 
 /* --- 布局预设单行下拉控件 (StructurePresetBar，收纳于常规 -> 界面与外观) --- */
@@ -3669,7 +3795,7 @@
 }
 
 .canvas-slot-menu.is-wide-menu .canvas-menu-options-scroll-host {
-  flex: 0 1 auto;
+  flex: 0 0 auto;
   max-height: 156px;
 }
 
@@ -3821,15 +3947,6 @@
   font-size: var(--fs-xs);
   font-weight: 600;
   color: var(--text-primary);
-}
-
-.stage-rule-global-tag {
-  padding: 0 4px;
-  border-radius: var(--radius-xs);
-  background: var(--accent-primary-soft);
-  color: var(--accent-primary);
-  font-size: var(--fs-2xs);
-  font-weight: 600;
 }
 
 .stage-rule-rows {
@@ -4151,46 +4268,6 @@
   color: var(--metric-danger);
 }
 
-.proxy-status-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  min-width: 0;
-  max-width: 100%;
-  font-size: var(--fs-xs);
-  line-height: 1.4;
-  color: var(--text-muted);
-  font-variant-numeric: tabular-nums;
-}
-
-.proxy-status-pill.is-active,
-.proxy-status-pill.is-warn {
-  color: var(--text-secondary);
-}
-
-.proxy-status-pill-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: color-mix(in srgb, var(--text-muted) 60%, transparent);
-  flex-shrink: 0;
-}
-
-.proxy-status-pill.is-active .proxy-status-pill-dot {
-  background: var(--metric-ok);
-}
-
-.proxy-status-pill.is-warn .proxy-status-pill-dot {
-  background: var(--metric-warn);
-}
-
-.proxy-status-pill-text {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .proxy-field-group {
   display: flex;
   flex-direction: column;
@@ -4295,12 +4372,6 @@
   padding-top: 2px;
 }
 
-.proxy-actions-row .proxy-status-pill {
-  flex: 1 1 120px;
-  justify-content: flex-end;
-  margin-left: auto;
-}
-
 .proxy-actions-row .btn-secondary,
 .proxy-actions-row .btn-primary {
   flex-shrink: 0;
@@ -4314,6 +4385,220 @@
   white-space: nowrap;
 }
 
+/* --- 宽屏控制中心（只在独立窗口 ≥1200px）：
+ *     顶栏与控制中心左右边线完全对齐（不再做内层缩进）；
+ *     左侧固定 204px 纵向目录（含结构 / 会话 / 开发者子项），取代三层横向胶囊叠罗汉；
+ *     右侧正文区：常规与其他等宽两栏，结构页保持自然上下卡片流并收敛在舒适阅读宽度 --- */
+.settings-col {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.settings-side-rail {
+  display: none;
+}
+
+@media (min-width: 1200px) {
+  html[data-standalone="true"] .settings-view-root {
+    display: grid;
+    grid-template-columns: 204px minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+    column-gap: var(--space-5);
+    row-gap: 0;
+    align-items: stretch;
+  }
+
+  html[data-standalone="true"] .settings-view-root > .settings-subnav-bar,
+  html[data-standalone="true"] .settings-view-root > .settings-thirdnav-bar {
+    display: none;
+  }
+
+  html[data-standalone="true"] .settings-view-root > .settings-side-rail {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    grid-column: 1;
+    grid-row: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 2px var(--space-3) var(--space-3) 0;
+    border-right: 1px solid var(--surface-secondary-fill);
+  }
+
+  html[data-standalone="true"] .settings-view-root > .view-pane {
+    grid-column: 2;
+    grid-row: 1;
+    min-width: 0;
+  }
+
+  html[data-standalone="true"] .settings-rail-group:not([hidden]) {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  html[data-standalone="true"] .settings-rail-item {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    width: 100%;
+    min-height: calc(32px * var(--ui-font-scale, 1));
+    padding: 5px 10px;
+    border: none;
+    border-radius: var(--radius-xs);
+    background: transparent;
+    color: var(--text-secondary);
+    font-size: var(--fs-base);
+    font-weight: 500;
+    text-align: left;
+    cursor: pointer;
+    transition:
+      background-color var(--dur-instant) var(--ease-fast),
+      color var(--dur-instant) var(--ease-fast);
+  }
+
+  html[data-standalone="true"] .settings-rail-item:hover {
+    background: var(--modern-surface-hover);
+    color: var(--text-primary);
+  }
+
+  html[data-standalone="true"] .settings-rail-item.is-active {
+    background: var(--accent-primary-soft);
+    color: var(--accent-primary);
+    font-weight: 600;
+  }
+
+  html[data-standalone="true"] .settings-rail-item:focus-visible,
+  html[data-standalone="true"] .settings-rail-subitem:focus-visible {
+    outline: none;
+    box-shadow: var(--focus-ring);
+  }
+
+  html[data-standalone="true"] .settings-rail-label,
+  html[data-standalone="true"] .settings-rail-sub-label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  html[data-standalone="true"] .settings-rail-sublist:not([hidden]) {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    margin: 2px 0 6px 16px;
+    padding-left: 10px;
+    border-left: 1px solid var(--surface-secondary-fill);
+  }
+
+  html[data-standalone="true"] .settings-rail-subitem:not([hidden]) {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    width: 100%;
+    min-height: calc(28px * var(--ui-font-scale, 1));
+    padding: 4px 9px;
+    border: none;
+    border-radius: var(--radius-xs);
+    background: transparent;
+    color: var(--text-muted);
+    font-size: var(--fs-base-sm);
+    font-weight: 500;
+    text-align: left;
+    cursor: pointer;
+    transition:
+      background-color var(--dur-instant) var(--ease-fast),
+      color var(--dur-instant) var(--ease-fast);
+  }
+
+  html[data-standalone="true"] .settings-rail-subitem:hover {
+    background: var(--modern-surface-hover);
+    color: var(--text-primary);
+  }
+
+  html[data-standalone="true"] .settings-rail-subitem.is-active {
+    background: var(--modern-surface-subtle);
+    color: var(--text-primary);
+    font-weight: 600;
+  }
+
+  html[data-standalone="true"] .settings-tab-stack.has-wide-cols {
+    display: grid;
+    align-items: start;
+    gap: var(--space-3);
+  }
+
+  html[data-standalone="true"] .settings-tab-stack.is-general-cols,
+  html[data-standalone="true"] .settings-tab-stack.is-other-cols {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  /* 结构页回归自然上下卡片流，控制在 800px 舒适阅读区，上下各卡片视觉语言统一且不裁切不拉散 */
+  html[data-standalone="true"] .settings-structure-stack {
+    max-width: 800px;
+  }
+
+  html[data-standalone="true"] .settings-structure-stack .wm-hover-tip.is-preview {
+    align-self: center;
+    width: 100%;
+    max-width: 460px;
+  }
+}
+
+/* --- 宽屏会话页（只在独立窗口 ≥1200px，V4）：删除确认、迁移结果出现时挪到面板右侧 384px 一栏，
+ *     列表和表单留在左侧；收起后恢复全宽。迁移面板自身会纵向滚动，结果栏以不滚动的外层为定位基准，
+ *     面板滚动时结果栏不跟着移出可视区 --- */
+@media (min-width: 1200px) {
+  html[data-standalone="true"] .smgr-panel:has(> .smgr-confirm-box:not([hidden])),
+  html[data-standalone="true"] .sessions-migrate-wrap:has(> .smig-panel > .smig-result:not([hidden])) {
+    position: relative;
+  }
+
+  html[data-standalone="true"] .smgr-panel:has(> .smgr-confirm-box:not([hidden])),
+  html[data-standalone="true"] .smig-panel:has(> .smig-result:not([hidden])) {
+    padding-right: calc(384px + var(--space-5) * 2);
+  }
+
+  html[data-standalone="true"] .smgr-panel > .smgr-confirm-box:not([hidden]),
+  html[data-standalone="true"] .smig-panel > .smig-result:not([hidden]) {
+    position: absolute;
+    top: var(--space-4);
+    right: var(--space-5);
+    bottom: var(--space-4);
+    width: 384px;
+    max-height: none;
+    overflow-y: auto;
+  }
+}
+
+/* --- 宽屏账号页（只在独立窗口 ≥1200px）：左栏当前账号 + 额度变化，右栏工具条 + 备份账号，比例均衡 --- */
+@media (min-width: 1200px) {
+  html[data-standalone="true"] .settings-account-root {
+    display: grid;
+    grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    align-items: start;
+    gap: var(--space-3);
+  }
+
+  html[data-standalone="true"] .settings-account-root > .account-cards-stack,
+  html[data-standalone="true"] .settings-account-root > .account-empty-panel {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  html[data-standalone="true"] .settings-account-root > .account-quota-trend-panel {
+    grid-column: 1;
+    grid-row: 2;
+  }
+
+  html[data-standalone="true"] .settings-account-root > .ctx-risk-stage {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+  }
+}
 .cloud-update-alert {
   display: flex;
   align-items: flex-start;
@@ -4398,19 +4683,37 @@
 .prompt-cache-config-box {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  margin-top: 2px;
-  padding: 4px 0 2px 12px;
+  gap: 10px;
+  margin: 2px 0 4px;
+  padding: 4px 0 4px 12px;
   background: transparent;
-  border-left: 2px solid var(--border-subtle);
+  border-left: 2px solid color-mix(in srgb, var(--text-primary) 12%, transparent);
 }
 
 .prompt-cache-config-box[hidden] {
   display: none !important;
 }
 
-.prompt-cache-config-box > .settings-action-block.prompt-cache-subrow {
-  padding-top: 2px;
+.prompt-cache-config-box .settings-inline-row > .form-label {
+  font-size: var(--fs-md);
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.prompt-cache-config-box > .settings-action-block.prompt-cache-subrow,
+.prompt-cache-auto-compact-headrow {
+  padding-top: 0;
+}
+
+.prompt-cache-section-divider {
+  height: 1px;
+  width: 100%;
+  background: color-mix(in srgb, var(--text-primary) 7%, transparent);
+  margin: 2px 0;
+}
+
+.prompt-cache-section-divider[hidden] {
+  display: none !important;
 }
 
 .prompt-cache-target-select {
@@ -4418,9 +4721,68 @@
   max-width: 240px;
 }
 
-.prompt-cache-estimate-hint {
-  margin-top: 2px;
-  line-height: 1.45;
+.prompt-cache-auto-compact-section:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.prompt-cache-auto-compact-section .ctx-controls-body {
+  gap: 10px;
+}
+
+.prompt-cache-auto-compact-section .settings-inline-row[hidden] {
+  display: none !important;
+}
+
+.prompt-cache-auto-compact-title {
+  font-size: var(--fs-base-sm);
+  font-weight: 600;
+  color: var(--text-primary);
+  min-width: 0;
+}
+
+.prompt-cache-auto-compact-status:not([hidden]) {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+  font-size: var(--fs-xs);
+  line-height: 1.4;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.prompt-cache-status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--text-muted) 65%, transparent);
+  flex-shrink: 0;
+}
+
+.prompt-cache-auto-compact-status.is-ok .prompt-cache-status-dot {
+  background: var(--metric-ok);
+}
+
+.prompt-cache-auto-compact-status.is-active .prompt-cache-status-dot {
+  background: var(--accent-primary);
+}
+
+.prompt-cache-auto-compact-status.is-error {
+  color: var(--metric-warn);
+}
+
+.prompt-cache-auto-compact-status.is-error .prompt-cache-status-dot {
+  background: var(--metric-warn);
+}
+
+.prompt-cache-status-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* --- Developer Tab (Native Control Center Styles) --- */
@@ -4685,4 +5047,131 @@
   font-size: var(--fs-2xs);
   line-height: 1.4;
   overflow-wrap: anywhere;
+}
+
+/* --- 用量统计 1:1 画布直编增强 --- */
+.cons-structure-canvas .cons-content-stack {
+  padding-bottom: 0;
+}
+
+.cons-structure-canvas .cons-modules-host.is-preview > .panel,
+.cons-structure-canvas .cons-standalone-toolbar.has-preview-module-menu {
+  position: relative;
+}
+
+.cons-structure-canvas .cons-modules-host.is-preview > .panel.has-preview-module-menu > .panel-header,
+.cons-structure-canvas .cons-modules-host.is-preview > .panel.has-preview-module-menu > .cons-overview-toolbar-slot .cons-overview-head,
+.cons-structure-canvas .cons-standalone-toolbar.has-preview-module-menu .cons-overview-head {
+  padding-right: 26px;
+}
+
+.cons-structure-canvas .mcr-cell {
+  cursor: inherit;
+}
+
+.cons-preview-time-wrap {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-width: 0;
+}
+
+.cons-preview-time-strip {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 2px;
+  overflow: visible;
+}
+
+.cons-preview-time-strip .cons-preview-time-chip {
+  border-radius: var(--radius-xs);
+}
+
+.cons-preview-time-strip.has-glider .cons-preview-time-chip.is-canvas-menu-open {
+  background: color-mix(in srgb, var(--accent-primary) 13%, transparent);
+  box-shadow:
+    0 0 0 2px color-mix(in srgb, var(--accent-primary) 18%, transparent),
+    0 0 0 3px var(--accent-primary-border);
+}
+
+.cons-preview-time-strip.is-dragging-slots > .seg-glider {
+  opacity: 0;
+  transition: none;
+}
+
+.cons-preview-time-strip.is-dragging-slots.has-glider .cons-preview-time-chip.is-active:not(.is-slot-dragging) {
+  background: var(--modern-glider-bg);
+  box-shadow: var(--modern-glider-shadow);
+}
+
+.cons-preview-time-strip.is-dragging-slots .cons-preview-time-chip:not(.is-active):not(.is-slot-dragging):hover {
+  background: transparent;
+  box-shadow: none;
+}
+
+.cons-time-add-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: calc(22px * var(--ui-font-scale, 1));
+  height: calc(22px * var(--ui-font-scale, 1));
+  padding: 0;
+  border-radius: var(--radius-xs);
+  border: 1px dashed color-mix(in srgb, var(--border-strong) 55%, transparent);
+  background: color-mix(in srgb, var(--modern-surface-subtle) 52%, transparent);
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: color var(--dur-instant) var(--ease-fast),
+    border-color var(--dur-instant) var(--ease-fast),
+    background-color var(--dur-instant) var(--ease-fast);
+}
+
+.cons-time-add-chip:hover,
+.cons-time-add-chip:focus-visible,
+.cons-time-add-chip.is-canvas-menu-open {
+  color: var(--modern-active-accent);
+  border-color: var(--accent-primary-border);
+  background: color-mix(in srgb, var(--accent-primary) 10%, var(--modern-surface-subtle));
+  outline: none;
+}
+
+.cons-time-add-chip[hidden] {
+  display: none !important;
+}
+
+.cons-structure-canvas .cons-overview-grid {
+  position: relative;
+  overflow: visible;
+}
+
+.cons-overview-grid.is-flip-animating > .cons-col.is-flip-moving {
+  will-change: transform;
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.cons-overview-grid .is-cons-metric-editable {
+  padding: 4px 6px;
+  margin: -2px -4px;
+  border-radius: var(--radius-xs);
+}
+
+.cons-overview-grid.is-dragging-cells .is-cons-metric-editable:hover {
+  background: transparent;
+  box-shadow: none;
+}
+
+.cons-overview-add-cell {
+  min-height: calc(24px * var(--ui-font-scale, 1));
+  font-size: var(--fs-xs);
+}
+
+.cons-preview-export-btn[hidden] {
+  display: none !important;
+}
+
+.cons-toolbar-restore-bar {
+  margin-top: 0;
 }

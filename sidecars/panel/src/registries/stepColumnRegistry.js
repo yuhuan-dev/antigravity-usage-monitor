@@ -5,10 +5,10 @@
  * speed reason sub-lines, token combo tooltips, and high-cost highlights.
  */
 
-import { applyStageColorVars, h, patchAttr, patchText } from '../core/domPatch.js';
+import { applyStageColorVars, h, patchAttr, patchClasses, patchText } from '../core/domPatch.js';
 import { formatCachePct, formatMetric, formatSpeedMetric, formatTokens, formatUsd, resolveMetricStageStyle } from '../core/formatters.js';
 import { resolveModelDisplayInfo } from '../domain/modelPresentation.js';
-import { formatStreamSpeedHoverTip, speedReasonText } from '../domain/stepDiagnostics.js';
+import { formatStreamSpeedHoverTip, hasStepCacheDiagnosis, speedReasonText } from '../domain/stepDiagnostics.js';
 import { t } from '../i18n/index.js';
 import {
   DEFAULT_STEP_TABLE_COLUMNS,
@@ -111,16 +111,17 @@ function resolveSegmentDisplay(seg, parts, st) {
   }
 }
 
-function formatStepClockTime(createdAtMs) {
+function formatStepClockTime(createdAtMs, { compact = false } = {}) {
   const ms = Number(createdAtMs || 0);
   if (!(ms > 0) || !Number.isFinite(ms)) {
     return { text: '—', title: '' };
   }
   const d = new Date(ms);
   const pad = (n) => String(n).padStart(2, '0');
-  const hhmmss = `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+  const hhmm = `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  const hhmmss = `${hhmm}:${pad(d.getSeconds())}`;
   const full = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${hhmmss}`;
-  return { text: hhmmss, title: full };
+  return { text: compact ? hhmm : hhmmss, title: full };
 }
 
 export function isCompactionStepItem(st) {
@@ -135,15 +136,17 @@ export const STEP_COLUMN_REGISTRY = Object.freeze({
     key: 'step',
     thLabel: () => t('stepCol.step.th'),
     optLabel: () => t('stepCol.step.opt'),
-    sigPart: (st) => `${st.stepIndex}`,
+    sigPart: (st, ctx) => `${st.stepIndex}:${buildStepColStageSig(ctx, 'step', '')}`,
     sortValue: (st) => finiteSortNum(st?.stepIndex),
     createCell: () => {
       const valEl = h('span');
       const td = h('td', {}, [valEl]);
       return { td, refs: { td, valEl } };
     },
-    updateCell: (refs, st) => {
-      patchText(refs.valEl, `#${Number(st.stepIndex)}`);
+    updateCell: (refs, st, ctx) => {
+      const colCfg = ctx?.displaySettings?.stepColumnConfigs?.step;
+      const stepNum = Number(st.stepIndex);
+      patchText(refs.valEl, colCfg?.density === 'compact' ? `${stepNum}` : `#${stepNum}`);
     },
   },
 
@@ -151,15 +154,18 @@ export const STEP_COLUMN_REGISTRY = Object.freeze({
     key: 'time',
     thLabel: () => t('stepCol.time.th'),
     optLabel: () => t('stepCol.time.opt'),
-    sigPart: (st) => `${st.createdAtMs || 0}`,
+    sigPart: (st, ctx) => `${st.createdAtMs || 0}:${buildStepColStageSig(ctx, 'time', '')}`,
     sortValue: (st) => finiteSortNum(st?.createdAtMs, { allowZero: false }),
     createCell: () => {
       const valEl = h('span');
       const td = h('td', { className: 'text-muted' }, [valEl]);
       return { td, refs: { td, valEl } };
     },
-    updateCell: (refs, st) => {
-      const { text, title } = formatStepClockTime(st.createdAtMs);
+    updateCell: (refs, st, ctx) => {
+      const colCfg = ctx?.displaySettings?.stepColumnConfigs?.time;
+      const { text, title } = formatStepClockTime(st.createdAtMs, {
+        compact: colCfg?.density === 'compact',
+      });
       patchText(refs.valEl, text);
       patchAttr(refs.td, 'title', title || null);
     },
@@ -172,7 +178,7 @@ export const STEP_COLUMN_REGISTRY = Object.freeze({
     defaultSortDir: 'asc',
     sigPart: (st, ctx) => {
       const disp = resolveModelDisplayInfo(st, ctx.displaySettings, { fallback: '—' });
-      return `${disp.baseText}:${disp.title}`;
+      return `${disp.baseText}:${disp.title}:${st?.modelSource === 'inferred_compaction'}`;
     },
     sortValue: (st, ctx) => {
       const disp = resolveModelDisplayInfo(st, ctx?.displaySettings, { fallback: '' });
@@ -180,14 +186,21 @@ export const STEP_COLUMN_REGISTRY = Object.freeze({
     },
     createCell: () => {
       const nameEl = h('span', { className: 'step-model-name' });
-      const wrapEl = h('span', { className: 'step-model-cell' }, [nameEl]);
+      const inferredEl = h('span', { className: 'step-model-inferred', hidden: true });
+      const wrapEl = h('span', { className: 'step-model-cell' }, [nameEl, inferredEl]);
       const td = h('td', {}, [wrapEl]);
-      return { td, refs: { td, wrapEl, nameEl } };
+      return { td, refs: { td, wrapEl, nameEl, inferredEl } };
     },
     updateCell: (refs, st, ctx) => {
       const modelDisplay = resolveModelDisplayInfo(st, ctx.displaySettings, { fallback: '—' });
       patchText(refs.nameEl, modelDisplay.baseText);
       patchAttr(refs.td, 'title', modelDisplay.title);
+      const inferred = st?.modelSource === 'inferred_compaction';
+      patchAttr(refs.inferredEl, 'hidden', !inferred);
+      if (inferred) {
+        patchText(refs.inferredEl, t('steps.modelInferred'));
+        patchAttr(refs.inferredEl, 'title', t('steps.modelInferredTip'));
+      }
     },
   },
 
@@ -527,7 +540,7 @@ export const STEP_COLUMN_REGISTRY = Object.freeze({
     thLabel: () => t('stepCol.cache.th'),
     optLabel: () => t('stepCol.cache.opt'),
     sigPart: (st, ctx) =>
-      `${st.isFailedAttemptStep ? 1 : 0}:${st.cacheHitPct ?? ''}:${(st.inputTokens || 0) + (st.cacheReadTokens || 0) > 0 ? 1 : 0}:${buildStepColStageSig(ctx, 'cache', 'cache')}`,
+      `${st.isFailedAttemptStep ? 1 : 0}:${st.cacheHitPct ?? ''}:${(st.inputTokens || 0) + (st.cacheReadTokens || 0) > 0 ? 1 : 0}:${st.cacheDiagnosisSig || ''}:${buildStepColStageSig(ctx, 'cache', 'cache')}`,
     sortValue: (st) => {
       if (st?.isFailedAttemptStep || st?.cacheHitPct == null) return null;
       const prompt = Number(st?.inputTokens || 0) + Number(st?.cacheReadTokens || 0);
@@ -545,6 +558,7 @@ export const STEP_COLUMN_REGISTRY = Object.freeze({
         patchText(refs.valEl, '—');
         patchAttr(refs.valEl, 'class', 'cell-value step-cell-metric tone-muted');
         applyStageColorVars(refs.valEl, '');
+        patchClasses(refs.td, { 'has-cache-diag': false });
         return;
       }
       const colCfg = ctx?.displaySettings?.stepColumnConfigs?.cache;
@@ -566,6 +580,7 @@ export const STEP_COLUMN_REGISTRY = Object.freeze({
         tone ? `cell-value step-cell-metric ${tone}` : 'cell-value step-cell-metric'
       );
       applyStageColorVars(refs.valEl, colorEnabled ? stage?.customHex || '' : '');
+      patchClasses(refs.td, { 'has-cache-diag': hasStepCacheDiagnosis(st) });
     },
   },
 

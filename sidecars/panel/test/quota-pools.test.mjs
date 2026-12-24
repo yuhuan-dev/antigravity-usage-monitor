@@ -1559,6 +1559,191 @@ test('Issue #104: getCliFallbackQuotaSummary provides non-blocking single-flight
   assert.equal(refreshedCalls, 1);
 });
 
+test('Issue #208: Desktop/local-LS never falls back to agy /usage on network blips, and pure-CLI fallback enforces exponential backoff and timeout/OAuth circuit-breaker', async (t) => {
+  const { probeCliUsageQuotaSummary } = await import('../backend/upstream/discovery.mjs');
+  const {
+    canUseCliQuotaFallback,
+    getCliFallbackQuotaSummary,
+    getLocalQuotaFallbackWhenUserStatusMissing,
+    resetCliFallbackQuotaCache,
+  } = await import('../backend/upstream/rpc.mjs');
+  const { quotaSummaryCache } = await import('../backend/core/environment.mjs');
+
+  const prevQuotaCache = { ...quotaSummaryCache };
+  t.after(() => {
+    resetCliFallbackQuotaCache();
+    Object.assign(quotaSummaryCache, prevQuotaCache);
+  });
+  resetCliFallbackQuotaCache();
+
+  // 1. Desktop / IDE / discovered local LS must block CLI fallback completely
+  assert.equal(
+    canUseCliQuotaFallback({
+      env: {},
+      lsEndpoint: { addr: '127.0.0.1:41234', baseUrl: 'http://127.0.0.1:41234' },
+    }),
+    false
+  );
+  assert.equal(
+    canUseCliQuotaFallback({
+      env: { ANTIGRAVITY_EXECUTABLE_DATA_DIR: 'C:\\Users\\demo\\.gemini\\antigravity\\sidecar_data' },
+      lsEndpoint: { addr: '', baseUrl: '' },
+    }),
+    false
+  );
+  assert.equal(
+    canUseCliQuotaFallback({
+      env: { ANTIGRAVITY_LS_ADDRESS: '127.0.0.1:41234' },
+      lsEndpoint: { addr: '', baseUrl: '' },
+    }),
+    false
+  );
+  assert.equal(
+    canUseCliQuotaFallback({
+      env: {},
+      lsEndpoint: { addr: '', baseUrl: '' },
+    }),
+    true
+  );
+
+  // 2. When local Desktop LS exists and GetUserStatus fails transiently, preserve stale official cache without invoking agy
+  let desktopProbeCalls = 0;
+  const cachedDesktopQuota = {
+    groups: [
+      {
+        displayName: 'Gemini Models',
+        buckets: [{ bucketId: 'gemini-5h', window: '5h', remainingFraction: 0.72 }],
+      },
+    ],
+  };
+  quotaSummaryCache.data = cachedDesktopQuota;
+  quotaSummaryCache.ts = 1_700_000_000_000;
+  quotaSummaryCache.error = 'TLS handshake timeout';
+
+  const desktopFallback = await getLocalQuotaFallbackWhenUserStatusMissing(false, {
+    env: {},
+    lsEndpoint: { addr: '127.0.0.1:41234', baseUrl: 'http://127.0.0.1:41234' },
+    probeFn: async () => {
+      desktopProbeCalls += 1;
+      return { ok: true, data: cachedDesktopQuota };
+    },
+  });
+  assert.equal(desktopProbeCalls, 0, 'Desktop LS transient outage must never invoke agy /usage');
+  assert.equal(desktopFallback?.data?.groups?.[0]?.buckets?.[0]?.remainingFraction, 0.72);
+  assert.equal(desktopFallback?.isStale, true);
+  assert.equal(desktopFallback?.refreshFailed, true);
+
+  quotaSummaryCache.data = null;
+  const desktopColdFallback = await getLocalQuotaFallbackWhenUserStatusMissing(false, {
+    env: { ANTIGRAVITY_EXECUTABLE_DATA_DIR: '/home/demo/.gemini/antigravity/sidecar_data' },
+    lsEndpoint: { addr: '', baseUrl: '' },
+    probeFn: async () => {
+      desktopProbeCalls += 1;
+      return { ok: true, data: cachedDesktopQuota };
+    },
+  });
+  assert.equal(desktopProbeCalls, 0, 'Embedded Desktop sidecar must never invoke agy /usage even before LS connects');
+  assert.equal(desktopColdFallback, null);
+
+  // 3. probeCliUsageQuotaSummary flags timeout kills and OAuth auth errors explicitly
+  const timeoutProbe = await probeCliUsageQuotaSummary({
+    agyBin: '/usr/local/bin/agy',
+    env: {},
+    execFileFn: async () => {
+      const err = new Error('Command failed: agy -p /usage');
+      err.killed = true;
+      err.signal = 'SIGTERM';
+      throw err;
+    },
+  });
+  assert.equal(timeoutProbe.ok, false);
+  assert.equal(timeoutProbe.timedOut, true);
+
+  const authProbe = await probeCliUsageQuotaSummary({
+    agyBin: '/usr/local/bin/agy',
+    env: {},
+    execFileFn: async () => {
+      const err = new Error('Print mode: triggering interactive OAuth');
+      throw err;
+    },
+  });
+  assert.equal(authProbe.ok, false);
+  assert.equal(authProbe.authRequired, true);
+
+  // 4. Generic failures in pure headless/CLI mode back off exponentially (2m -> 5m -> 15m)
+  resetCliFallbackQuotaCache();
+  let genericCalls = 0;
+  const genericFailProbe = async () => {
+    genericCalls += 1;
+    return { ok: false, error: 'temporary upstream 502' };
+  };
+  let now = 1_700_002_000_000;
+  await getCliFallbackQuotaSummary(false, { probeFn: genericFailProbe, cacheFilePath: '', nowMs: now, waitForRefresh: true });
+  assert.equal(genericCalls, 1);
+  // Within 2m -> skipped
+  await getCliFallbackQuotaSummary(false, { probeFn: genericFailProbe, cacheFilePath: '', nowMs: now + 119_000, waitForRefresh: true });
+  assert.equal(genericCalls, 1);
+  // At 2m -> 2nd failure sets 5m cooldown
+  now += 120_000;
+  await getCliFallbackQuotaSummary(false, { probeFn: genericFailProbe, cacheFilePath: '', nowMs: now, waitForRefresh: true });
+  assert.equal(genericCalls, 2);
+  // 4m later -> still in 5m cooldown
+  await getCliFallbackQuotaSummary(false, { probeFn: genericFailProbe, cacheFilePath: '', nowMs: now + 4 * 60_000, waitForRefresh: true });
+  assert.equal(genericCalls, 2, '2nd consecutive failure must back off to 5m instead of flat 2m');
+  // 5m later -> 3rd failure sets 15m cooldown
+  now += 5 * 60_000;
+  await getCliFallbackQuotaSummary(false, { probeFn: genericFailProbe, cacheFilePath: '', nowMs: now, waitForRefresh: true });
+  assert.equal(genericCalls, 3);
+  await getCliFallbackQuotaSummary(false, { probeFn: genericFailProbe, cacheFilePath: '', nowMs: now + 14 * 60_000, waitForRefresh: true });
+  assert.equal(genericCalls, 3, '3rd consecutive failure must back off to 15m');
+
+  // 5. Timeout / interactive OAuth failure pauses background auto-retries until manual forceRefresh succeeds
+  resetCliFallbackQuotaCache();
+  let oauthCalls = 0;
+  let recoverOnManual = false;
+  const oauthHangProbe = async () => {
+    oauthCalls += 1;
+    if (recoverOnManual) {
+      return { ok: true, data: cachedDesktopQuota };
+    }
+    return { ok: false, timedOut: true, error: 'Command timed out waiting for OAuth' };
+  };
+  const t0 = 1_700_010_000_000;
+  await getLocalQuotaFallbackWhenUserStatusMissing(false, {
+    env: {},
+    lsEndpoint: { addr: '', baseUrl: '' },
+    probeFn: oauthHangProbe,
+    cacheFilePath: '',
+    nowMs: t0,
+    waitForRefresh: true,
+  });
+  assert.equal(oauthCalls, 1);
+  // Even 8 hours later, background polling must NOT re-spawn agy / pop browser tabs
+  await getLocalQuotaFallbackWhenUserStatusMissing(false, {
+    env: {},
+    lsEndpoint: { addr: '', baseUrl: '' },
+    probeFn: oauthHangProbe,
+    cacheFilePath: '',
+    nowMs: t0 + 8 * 3600_000,
+    waitForRefresh: true,
+  });
+  assert.equal(oauthCalls, 1, 'Timeout/OAuth failure must pause background retries overnight');
+
+  // Manual forceRefresh bypasses pause and restores normal operation on success
+  recoverOnManual = true;
+  const recovered = await getLocalQuotaFallbackWhenUserStatusMissing(true, {
+    env: {},
+    lsEndpoint: { addr: '', baseUrl: '' },
+    probeFn: oauthHangProbe,
+    cacheFilePath: '',
+    nowMs: t0 + 8 * 3600_000 + 30_000,
+    waitForRefresh: true,
+  });
+  assert.equal(oauthCalls, 2);
+  assert.equal(recovered?.data?.groups?.[0]?.buckets?.[0]?.remainingFraction, 0.72);
+  assert.equal(recovered?.refreshFailed, false);
+});
+
 test('Issue #149: external proxy models passing API_PROVIDER_GOOGLE_GEMINI resolve true family, stay out of official quota pools, and remain in Consumption', async () => {
   const EXT_GPT = 'MODEL_PLACEHOLDER_M1207';
   const NEON = 'MODEL_PLACEHOLDER_M37';
@@ -2067,6 +2252,71 @@ test('Gemini API BYOK and Vertex AI ADC channels isolate live steps, persist in 
   assert.equal(vertexCh.total.tokens, 5_500);
 });
 
+function externalUsageFixture(options) {
+  const h = backendHarness({
+    summaries: { conv: { stepCount: 1 } },
+    trajectories: { conv: { trajectory: { steps: [makeStep(1, FLASH)] } } },
+    ...options,
+  });
+  return {
+    state: h.state,
+    async read() {
+      const payload = await h.buildTelemetryPayloadInternal('conv', true);
+      return payload.quotas.externalChannels?.[0];
+    },
+  };
+}
+
+test('Gemini API totals survive missing host and key status but reset after confirmed deactivation', async () => {
+  const user = { email: 'byok@example.com', isUsingLocalGeminiApiKey: true };
+  const key = { active: true, savedKeySuffix: '9xQz', savedKeyLength: 39 };
+  const { state, read } = externalUsageFixture({ userStatus: user, geminiApiKeyStatus: key });
+  assert.equal((await read()).total.tokens, 5_500);
+
+  state.geminiApiKeyStatus = new Error('key status timeout');
+  assert.equal((await read()).total.tokens, 5_500);
+  state.userStatus = { email: user.email };
+  assert.equal((await read()).total.tokens, 5_500);
+  state.userStatus = null;
+  assert.equal(await read(), undefined);
+  state.userStatus = user;
+  state.geminiApiKeyStatus = { active: true, savedKeySuffix: key.savedKeySuffix };
+  assert.equal((await read()).total.tokens, 5_500);
+  state.geminiApiKeyStatus = key;
+  const recovered = await read();
+  assert.equal(recovered.sinceMs, 0);
+  assert.equal(recovered.total.tokens, 5_500);
+
+  state.userStatus = { email: user.email, isUsingLocalGeminiApiKey: false };
+  state.geminiApiKeyStatus = { active: false };
+  assert.equal(await read(), undefined);
+  state.userStatus = user;
+  state.geminiApiKeyStatus = key;
+  assert.equal((await read()).total.tokens, 0);
+});
+
+test('Vertex AI totals survive missing host or account details but reset on an ADC account switch', async () => {
+  const user = { email: 'adc@example.com', isAdc: true };
+  const { state, read } = externalUsageFixture({
+    userStatus: user,
+    availableModels: {
+      'custom-gemini': { model: 'custom-gemini', displayName: 'Gemini · Vertex AI' },
+    },
+  });
+  assert.equal((await read()).total.tokens, 5_500);
+  state.userStatus = null;
+  assert.equal(await read(), undefined);
+  state.userStatus = { isAdc: true };
+  assert.equal((await read()).total.tokens, 5_500);
+  state.userStatus = user;
+  const recovered = await read();
+  assert.equal(recovered.sinceMs, 0);
+  assert.equal(recovered.total.tokens, 5_500);
+
+  state.userStatus = { ...user, email: 'another@example.com' };
+  assert.ok((await read()).sinceMs > 0);
+});
+
 test('QuotaPoolsWidget renders external channel rows strictly on demand, suppresses them in single-pool filter mode, and reconciles externalChannels updates', async () => {
   const [{ createMockDom }, { QuotaPoolsWidget }, { i18nStore, setI18nLanguage }] = await Promise.all([
     import('./mock-dom.mjs'),
@@ -2170,5 +2420,319 @@ test('QuotaPoolsWidget renders external channel rows strictly on demand, suppres
   } finally {
     setI18nLanguage(prevLocale);
     globalThis.document = prevDoc;
+  }
+});
+
+test('Issue #188: quota_current combines current model 5h + weekly into one dynamic slot across capsule, Pro Argon fallback, CLI statusLine, and host DOM model switch', async () => {
+  const {
+    TOPBAR_SLOT_KEYS,
+    getDefaultCapsuleSlotConfig,
+    getDefaultCliSlotConfig,
+    normalizeCliStatusLineSlots,
+    normalizeTopbarCapsuleSlots,
+    resolveMetricStageFamilyForKey,
+  } = await import('../shared/settings-normalization.mjs');
+  const {
+    applyHostSelectedModelToQuotas,
+    resolveCapsuleQuotaSlotPct,
+    resolveCurrentModelQuotaPair,
+    resolveQuotaPoolKeyFromModelText,
+    resolveQuotaSlotWindowCapabilities,
+  } = await import('../shared/telemetry-display-rules.mjs');
+  const {
+    normalizeCapsuleSlotConfigs,
+    normalizeCliSlotConfigs,
+    resolveCapsuleSlotConfig,
+    resolveCliSlotConfig,
+  } = await import('../shared/settings-normalization.mjs');
+  const { getCapsuleMetricOptions, resolveCapsuleMetricPresentation } = await import(
+    '../src/registries/metricRegistry.js'
+  );
+  const { formatCliPreviewSlot } = await import(
+    '../src/features/settings/cliStatuslinePreview.js'
+  );
+  const { formatCliStatusLineCapsule } = await import('../backend/cli/render.mjs');
+  const { readHostComposerSelectedModel } = await import(
+    '../src/components/layout/overlayHostAnchors.js'
+  );
+  const { createMockDom } = await import('./mock-dom.mjs');
+  const { setI18nLanguage } = await import('../src/i18n/index.js');
+
+  const prevLocale = 'zh-CN';
+  setI18nLanguage('zh-CN');
+
+  // 1. Registry & normalization registration for unified quota slots (quota_current, gemini_quota, claude_quota, argon_weekly)
+  assert.equal(TOPBAR_SLOT_KEYS.includes('quota_current'), true);
+  assert.equal(TOPBAR_SLOT_KEYS.includes('gemini_quota'), true);
+  assert.equal(TOPBAR_SLOT_KEYS.includes('claude_quota'), true);
+  assert.equal(TOPBAR_SLOT_KEYS.includes('quota_5h'), false);
+  assert.equal(TOPBAR_SLOT_KEYS.includes('quota_weekly'), false);
+  assert.deepEqual(
+    normalizeTopbarCapsuleSlots(['tps', 'quota_current', 'gemini_quota', 'claude_quota', 'context']),
+    ['tps', 'quota_current', 'gemini_quota', 'claude_quota', 'context']
+  );
+  assert.deepEqual(
+    normalizeCliStatusLineSlots(['tps', 'quota_current', 'gemini_quota', 'claude_quota']),
+    ['tps', 'quota_current', 'gemini_quota', 'claude_quota']
+  );
+  assert.equal(resolveMetricStageFamilyForKey('quota_current'), 'quota');
+  assert.equal(resolveMetricStageFamilyForKey('gemini_quota'), 'quota');
+  assert.equal(resolveMetricStageFamilyForKey('claude_quota'), 'quota');
+  assert.equal(getDefaultCapsuleSlotConfig('quota_current').graphic, 'ring');
+  assert.equal(getDefaultCapsuleSlotConfig('quota_current').quotaWindow, 'both');
+  assert.equal(getDefaultCapsuleSlotConfig('gemini_quota').quotaWindow, 'both');
+  assert.equal(getDefaultCapsuleSlotConfig('claude_quota').quotaWindow, 'both');
+  assert.equal(getDefaultCliSlotConfig('quota_current').graphic, 'pill');
+  assert.equal(getDefaultCliSlotConfig('quota_current').quotaWindow, 'both');
+
+  // Per-slot quotaWindow persists in capsuleSlotConfigs and cliSlotConfigs when non-default
+  const normCapCfg = normalizeCapsuleSlotConfigs({
+    quota_current: { density: 'full', graphic: 'ring', quotaWindow: '5h' },
+    gemini_quota: { density: 'full', graphic: 'ring', quotaWindow: 'weekly' },
+    claude_quota: { density: 'full', graphic: 'ring', quotaWindow: 'both' },
+  });
+  assert.equal(normCapCfg.quota_current.quotaWindow, '5h');
+  assert.equal(normCapCfg.gemini_quota.quotaWindow, 'weekly');
+  assert.equal(normCapCfg.claude_quota, undefined, 'default both config omits redundant entry');
+  assert.equal(
+    resolveCapsuleSlotConfig('quota_current', { capsuleSlotConfigs: normCapCfg }).quotaWindow,
+    '5h'
+  );
+  const normCliCfg = normalizeCliSlotConfigs({
+    gemini_quota: { density: 'full', graphic: 'pill', quotaWindow: '5h' },
+  });
+  assert.equal(resolveCliSlotConfig('gemini_quota', { cliSlotConfigs: normCliCfg }).quotaWindow, '5h');
+
+  const geminiPool = {
+    poolKey: 'Gemini',
+    poolLabel: 'Gemini',
+    family: 'Gemini',
+    isAvailable: true,
+    has5h: true,
+    hasWeekly: true,
+    remainingPct: 88,
+    weeklyRemainingPct: 64,
+  };
+  const claudePool = {
+    poolKey: 'Claude & GPT',
+    poolLabel: 'Claude & GPT',
+    family: 'Claude & GPT',
+    isAvailable: true,
+    has5h: true,
+    hasWeekly: true,
+    remainingPct: 32,
+    weeklyRemainingPct: 59,
+  };
+  const argonWeeklyOnlyPool = {
+    poolKey: 'Argon',
+    poolLabel: 'Gemini 4 Argon',
+    family: 'Argon',
+    isAvailable: true,
+    has5h: false,
+    hasWeekly: true,
+    remainingPct: null,
+    weeklyRemainingPct: 42,
+  };
+
+  const ultraQuotas = { activePool: geminiPool, pools: [geminiPool, claudePool] };
+  const proQuotas = {
+    activePool: geminiPool,
+    pools: [geminiPool, argonWeeklyOnlyPool, claudePool],
+  };
+
+  // Picker exposes unified quota_current, gemini_quota, claude_quota and hides legacy split keys unless selected
+  const opts = getCapsuleMetricOptions({ quotas: ultraQuotas });
+  assert.equal(opts.some((o) => o.value === 'quota_current'), true);
+  assert.equal(opts.some((o) => o.value === 'gemini_quota'), true);
+  assert.equal(opts.some((o) => o.value === 'claude_quota'), true);
+  assert.equal(opts.some((o) => o.value === 'gemini_5h'), false);
+  assert.equal(opts.some((o) => o.value === 'claude_weekly'), false);
+  const optsWithLegacy = getCapsuleMetricOptions({
+    quotas: ultraQuotas,
+    selectedSlots: ['gemini_5h'],
+  });
+  assert.equal(optsWithLegacy.some((o) => o.value === 'gemini_5h'), true);
+
+  // Dynamic multi-window capability detection: only pools with both 5h & weekly expose window selector
+  assert.deepEqual(resolveQuotaSlotWindowCapabilities('quota_current', proQuotas), {
+    has5h: true,
+    hasWeekly: true,
+    hasMultipleWindows: true,
+  });
+  assert.deepEqual(resolveQuotaSlotWindowCapabilities('gemini_quota', proQuotas), {
+    has5h: true,
+    hasWeekly: true,
+    hasMultipleWindows: true,
+  });
+  assert.deepEqual(resolveQuotaSlotWindowCapabilities('claude_quota', proQuotas), {
+    has5h: true,
+    hasWeekly: true,
+    hasMultipleWindows: true,
+  });
+  assert.deepEqual(resolveQuotaSlotWindowCapabilities('argon_weekly', proQuotas), {
+    has5h: false,
+    hasWeekly: true,
+    hasMultipleWindows: false,
+  });
+  // Weekly-only account suppresses window selector on quota_current as well
+  const weeklyOnlyQuotas = { activePool: argonWeeklyOnlyPool, pools: [argonWeeklyOnlyPool] };
+  assert.deepEqual(resolveQuotaSlotWindowCapabilities('quota_current', weeklyOnlyQuotas), {
+    has5h: false,
+    hasWeekly: true,
+    hasMultipleWindows: false,
+  });
+
+  // Per-slot quotaWindow switches between both / 5h / weekly on quota_current, gemini_quota, claude_quota
+  const claudeView = applyHostSelectedModelToQuotas(ultraQuotas, 'Claude Opus 5.5');
+  const c5hSingle = resolveCapsuleMetricPresentation(
+    'quota_current',
+    { hasTelemetry: true, quotas: claudeView },
+    32.67,
+    { slotConfig: { density: 'full', graphic: 'ring', quotaWindow: '5h' } }
+  );
+  const cWkSingle = resolveCapsuleMetricPresentation(
+    'quota_current',
+    { hasTelemetry: true, quotas: claudeView },
+    32.67,
+    { slotConfig: { density: 'full', graphic: 'ring', quotaWindow: 'weekly' } }
+  );
+  assert.equal(c5hSingle.prefix, 'C5h');
+  assert.equal(c5hSingle.text, '32%');
+  assert.equal(cWkSingle.prefix, 'C周');
+  assert.equal(cWkSingle.text, '59%');
+
+  const gemBoth = resolveCapsuleMetricPresentation(
+    'gemini_quota',
+    { hasTelemetry: true, quotas: claudeView },
+    32.67,
+    { slotConfig: { density: 'full', graphic: 'ring', quotaWindow: 'both' } }
+  );
+  assert.equal(gemBoth.prefix, 'G5h');
+  assert.equal(gemBoth.text, '88% · 周 64%');
+  const gemWkOnly = resolveCapsuleMetricPresentation(
+    'gemini_quota',
+    { hasTelemetry: true, quotas: claudeView },
+    32.67,
+    { slotConfig: { density: 'full', graphic: 'ring', quotaWindow: 'weekly' } }
+  );
+  assert.equal(gemWkOnly.prefix, 'G周');
+  assert.equal(gemWkOnly.text, '64%');
+
+  // 2. Active Gemini -> single slot "G5h 88% · 周 64%", compact text "88/64", ring uses tighter pct (64)
+  const gFull = resolveCapsuleMetricPresentation(
+    'quota_current',
+    { hasTelemetry: true, quotas: ultraQuotas },
+    32.67
+  );
+  assert.equal(gFull.prefix, 'G5h');
+  assert.equal(gFull.text, '88% · 周 64%');
+  assert.equal(gFull.barPct, 64);
+
+  const gCompactText = resolveCapsuleMetricPresentation(
+    'quota_current',
+    { hasTelemetry: true, quotas: ultraQuotas },
+    32.67,
+    { slotConfig: { density: 'compact', graphic: 'text' } }
+  );
+  assert.equal(gCompactText.prefix, '');
+  assert.equal(gCompactText.text, '88/64');
+
+  // 3. Switching host Composer model selector to Claude / GPT flips to "C5h 32% · 周 59%" without mutating original pools
+  assert.notEqual(claudeView, ultraQuotas);
+  assert.equal(ultraQuotas.activePool, geminiPool, 'original quotas object must remain untouched');
+  assert.equal(claudeView.pools, ultraQuotas.pools, 'full pools list preserved for hover preview');
+  const cFull = resolveCapsuleMetricPresentation(
+    'quota_current',
+    { hasTelemetry: true, quotas: claudeView },
+    32.67
+  );
+  assert.equal(cFull.prefix, 'C5h');
+  assert.equal(cFull.text, '32% · 周 59%');
+  assert.equal(cFull.barPct, 32);
+  assert.equal(resolveQuotaPoolKeyFromModelText('GPT-5.4', ultraQuotas), 'Claude & GPT');
+
+  // Same-pool model selection returns exact same reference (zero redundant allocation)
+  assert.equal(applyHostSelectedModelToQuotas(ultraQuotas, 'Gemini 4 Neon Extra High'), ultraQuotas);
+
+  // 4. Pro Argon weekly-only pool: never fabricates 5h; even if quotaWindow is 'both' or '5h', cleanly shows A周 42%
+  const proArgonView = applyHostSelectedModelToQuotas(proQuotas, 'Gemini 4 Argon');
+  assert.equal(proArgonView.activePool.poolKey, 'Argon');
+  const pFullBoth = resolveCapsuleMetricPresentation(
+    'quota_current',
+    { hasTelemetry: true, quotas: proArgonView },
+    32.67,
+    { slotConfig: { density: 'full', graphic: 'ring', quotaWindow: 'both' } }
+  );
+  assert.equal(pFullBoth.prefix, 'A周');
+  assert.equal(pFullBoth.text, '42%');
+  assert.equal(pFullBoth.barPct, 42);
+  const pFull5hFallback = resolveCapsuleMetricPresentation(
+    'quota_current',
+    { hasTelemetry: true, quotas: proArgonView },
+    32.67,
+    { slotConfig: { density: 'full', graphic: 'ring', quotaWindow: '5h' } }
+  );
+  assert.equal(pFull5hFallback.prefix, 'A周');
+  assert.equal(pFull5hFallback.text, '42%');
+
+  // Ultra account without separate Argon pool maps Argon to shared Gemini pool
+  assert.equal(resolveQuotaPoolKeyFromModelText('Gemini 4 Argon', ultraQuotas), 'Gemini');
+
+  // 5. Empty/Unknown active pool gracefully falls back to first available pool
+  const emptyActiveQuotas = {
+    activePool: { poolKey: 'Unknown', isAvailable: false, remainingPct: null, weeklyRemainingPct: null },
+    pools: [geminiPool, claudePool],
+  };
+  assert.equal(resolveCapsuleQuotaSlotPct(emptyActiveQuotas, 'quota_current'), 64);
+  assert.equal(resolveCurrentModelQuotaPair(emptyActiveQuotas).d5h.roundedPct, 88);
+  assert.equal(resolveCurrentModelQuotaPair(emptyActiveQuotas).dWk.roundedPct, 64);
+
+  // 6. CLI statusLine terminal renderer + Settings CLI preview respect per-slot quotaWindow
+  const cliGemini = formatCliStatusLineCapsule(
+    { hasTelemetry: true, stepCount: 2, tps: 50, usedPct: 25, quotas: ultraQuotas },
+    { slots: ['quota_current'], language: 'zh-CN', color: false }
+  );
+  assert.match(cliGemini, /G5h 88% · 周 64%/);
+
+  const cliClaudeWk = formatCliStatusLineCapsule(
+    { hasTelemetry: true, stepCount: 2, tps: 50, usedPct: 25, quotas: claudeView },
+    {
+      slots: ['quota_current'],
+      language: 'zh-CN',
+      color: false,
+      settings: { cliSlotConfigs: { quota_current: { density: 'full', graphic: 'pill', quotaWindow: 'weekly' } } },
+    }
+  );
+  assert.match(cliClaudeWk, /C周 59%/);
+
+  const cliPreview = formatCliPreviewSlot('quota_current', {
+    quotas: claudeView,
+    settings: { cliSlotConfigs: { quota_current: { density: 'full', graphic: 'pill', quotaWindow: '5h' } } },
+  });
+  assert.equal(cliPreview.prefix, 'C5h ');
+  assert.equal(cliPreview.text, '32%');
+
+  // 7. Host DOM model-selector-trigger live reader + O(1) cached button fast path
+  const prevDoc = globalThis.document;
+  const dom = createMockDom();
+  globalThis.document = dom.document;
+  try {
+    const triggerBtn = dom.document.createElement('button');
+    triggerBtn.setAttribute('data-testid', 'model-selector-trigger');
+    triggerBtn.textContent = 'Gemini 4 Neon Extra High';
+    dom.document.body.appendChild(triggerBtn);
+
+    const firstRead = readHostComposerSelectedModel(null, null, null);
+    assert.equal(firstRead.text, 'Gemini 4 Neon Extra High');
+    assert.equal(firstRead.btn, triggerBtn);
+
+    // Mutate button text as if user selected Claude in Composer dropdown
+    triggerBtn.textContent = 'Claude Opus 5.5';
+    const secondRead = readHostComposerSelectedModel(null, null, firstRead.btn);
+    assert.equal(secondRead.text, 'Claude Opus 5.5');
+    assert.equal(secondRead.btn, triggerBtn);
+  } finally {
+    globalThis.document = prevDoc;
+    setI18nLanguage(prevLocale);
   }
 });

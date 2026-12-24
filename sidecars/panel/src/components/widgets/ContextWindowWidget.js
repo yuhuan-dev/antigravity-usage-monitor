@@ -17,6 +17,7 @@ import {
 import {
   formatPctNumber,
   formatTokens,
+  getEffectiveTokenUnitSig,
   resolveMetricStageStyle,
 } from '../../core/formatters.js';
 import { CustomScrollbar } from '../ui/CustomScrollbar.js';
@@ -186,6 +187,28 @@ export const CTX_CHANNEL_DEFS = [
   },
 ];
 
+/**
+ * 格式化上下文窗口图例项的占比百分比文本。
+ * 数值或总量为 0 / 非正数 / 非法值时返回空串（由调用方隐藏）；
+ * 占比大于 0 且小于 0.1% 时返回 `<0.1%`；其余复用 `formatPctNumber`。
+ *
+ * @param {number} val
+ * @param {number} total
+ * @returns {string}
+ */
+export function formatContextLegendPct(val, total) {
+  const v = Number(val);
+  const tot = Number(total);
+  if (!Number.isFinite(v) || !Number.isFinite(tot) || v <= 0 || tot <= 0) {
+    return '';
+  }
+  const pct = Math.min(100, (v / tot) * 100);
+  if (pct < 0.1) {
+    return '<0.1%';
+  }
+  return formatPctNumber(pct, { withSymbol: true });
+}
+
 function formatCtxDetailScopeTag(item) {
   if (!item) return '';
   if (Number(item.toolCount) > 0) {
@@ -207,7 +230,7 @@ function buildCtxDetailSig(chKey, val, pct, details, locale) {
   const list = Array.isArray(details) ? details : [];
   const head = list[0] ? `${list[0].name}:${list[0].tokens}` : '';
   const tail = list.length > 1 ? `${list[list.length - 1].name}:${list[list.length - 1].tokens}` : '';
-  return `${locale}|${chKey}|${val}|${pct.toFixed(2)}|${list.length}|${head}|${tail}`;
+  return `${locale}|${getEffectiveTokenUnitSig(locale)}|${chKey}|${val}|${pct.toFixed(2)}|${list.length}|${head}|${tail}`;
 }
 
 function buildCtxSegmentHoverContent({ ch, val, pct, details }) {
@@ -315,6 +338,8 @@ export const ContextWindowWidget = defineComponent({
     const hoverInteractive = Boolean(props.hoverInteractive);
     const interactiveInspector = props.interactiveInspector !== false;
     const enableRichHover = interactiveInspector || preview || hoverInteractive;
+    const isVisibleFn =
+      typeof props.isVisibleFn === 'function' ? props.isVisibleFn : () => true;
     const onClickSubElement =
       typeof props.onClickSubElement === 'function' ? props.onClickSubElement : null;
     const onRestoreSubElement =
@@ -579,12 +604,13 @@ export const ContextWindowWidget = defineComponent({
     const ctxChannels = CTX_CHANNEL_DEFS.map((ch, idx) => {
       const swatchEl = h('span', { className: `swatch ${ch.segClass}` });
       const labelEl = h('span', { className: 'legend-label', text: ch.label });
-      const valEl = h('strong', { className: 'text-mono', text: '0' });
+      const valEl = h('strong', { className: 'legend-val text-mono', text: '0' });
+      const pctEl = h('span', { className: 'legend-pct text-mono', hidden: true });
       const itemEl = h('div', { className: 'legend-item', 'data-ch-key': ch.key }, [
         h('span', { className: 'legend-left' }, [swatchEl, labelEl]),
-        valEl,
+        h('span', { className: 'legend-right' }, [valEl, pctEl]),
       ]);
-      const entry = { ch, defaultOrder: idx, swatchEl, labelEl, valEl, itemEl };
+      const entry = { ch, defaultOrder: idx, swatchEl, labelEl, valEl, pctEl, itemEl };
       bindSubEditable(itemEl, 'legendItem', () => ({ channelKey: ch.key, label: ch.label }));
       if (hoverPopover) {
         // 严格仅在文字标签本身触发，避免经过整行空白区域误弹出遮挡界面
@@ -613,11 +639,15 @@ export const ContextWindowWidget = defineComponent({
     };
     const freeSwatchEl = h('span', { className: 'swatch seg-free' });
     const freeLabelEl = h('span', { className: 'legend-label', text: t('ctx.ch.free') });
-    const freeValEl = h('strong', { className: 'text-mono', text: '0' });
+    const freeValEl = h('strong', { className: 'legend-val text-mono', text: '0' });
+    const freePctEl = h('span', { className: 'legend-pct text-mono', hidden: true });
     const freeItemEl = h(
       'div',
       { className: 'legend-item is-free-item', 'data-ch-key': 'free', hidden: true },
-      [h('span', { className: 'legend-left' }, [freeSwatchEl, freeLabelEl]), freeValEl]
+      [
+        h('span', { className: 'legend-left' }, [freeSwatchEl, freeLabelEl]),
+        h('span', { className: 'legend-right' }, [freeValEl, freePctEl]),
+      ]
     );
     bindSubEditable(freeItemEl, 'legendItem', () => ({ channelKey: 'free', label: t('ctx.ch.free') }));
 
@@ -1069,24 +1099,25 @@ export const ContextWindowWidget = defineComponent({
 
       const limitTokens = Number(ctx.compactionLimitTokens || ctx.limitTokens || 256000);
       const totalTokens = Number(ctx.totalTokens || 0);
-      const usedPct =
-        limitTokens > 0 ? Math.min(100, +((totalTokens / limitTokens) * 100).toFixed(1)) : 0;
+      const rawPct = limitTokens > 0 ? +((totalTokens / limitTokens) * 100).toFixed(1) : 0;
+      const usedPct = Math.min(100, rawPct);
+      const isOver = limitTokens > 0 && totalTokens > limitTokens;
       latestCtxSnapshot = ctx;
       latestLimitTokens = limitTokens;
       const ctxStage = resolveMetricStageStyle('context', usedPct, data.settings);
       const ctxToneCls = ctxStage.toneClass || '';
 
-      patchAttr(ctxSummaryText, 'class', ctxToneCls ? `text-mono ${ctxToneCls}` : 'text-mono');
+      patchAttr(ctxSummaryText, 'class', `text-mono${ctxToneCls ? ` ${ctxToneCls}` : ''}${isOver ? ' is-over' : ''}`);
       applyStageColorVars(ctxSummaryText, ctxStage.customHex);
       patchAttr(ctxCapSpan, 'hidden', !showCapacity);
       patchAttr(ctxSummarySep, 'hidden', !(showCapacity && showPct));
       patchAttr(ctxPctSpan, 'hidden', !showPct);
       patchText(ctxCapSpan, `${formatTokens(totalTokens)} / ${formatTokens(limitTokens)}`);
-      patchText(ctxPctSpan, showCapacity ? `(${usedPct}%)` : `${usedPct}%`);
+      patchText(ctxPctSpan, showCapacity ? `(${rawPct}%)` : `${rawPct}%`);
 
       patchAttr(ctxSegmentBar.el, 'hidden', !showBar);
       ctxSegmentBar.setProps({
-        context: { ...ctx, limitTokens, usedPct },
+        context: { ...ctx, limitTokens, totalTokens, usedPct },
         channelColors,
       });
 
@@ -1098,10 +1129,12 @@ export const ContextWindowWidget = defineComponent({
       });
 
       if (!hideLegend) {
+        const showLegendPct = Boolean(cfg.showLegendPct);
         const localeChanged = curLocale !== lastLocale;
         lastLocale = curLocale;
         const scored = ctxChannels.map((entry) => {
           const val = entry.ch.getValue(ctx);
+          const pctText = showLegendPct ? formatContextLegendPct(val, limitTokens) : '';
           const hasDetails =
             enableRichHover &&
             val > 0 &&
@@ -1115,6 +1148,8 @@ export const ContextWindowWidget = defineComponent({
           patchAttr(entry.itemEl, 'hidden', isChHidden);
           patchClasses(entry.labelEl, { 'has-detail': hasDetails });
           patchText(entry.valEl, formatTokens(val));
+          patchText(entry.pctEl, pctText);
+          patchAttr(entry.pctEl, 'hidden', !pctText);
           applyContextChannelColorVar(entry.swatchEl, channelColors[entry.ch.key] || '');
           return { entry, val };
         });
@@ -1129,6 +1164,8 @@ export const ContextWindowWidget = defineComponent({
           }
         }
         if (showFreeRow) {
+          const freeVal = freeDetailedCh.getValue(ctx, limitTokens);
+          const freePctText = showLegendPct ? formatContextLegendPct(freeVal, limitTokens) : '';
           patchAttr(freeItemEl, 'hidden', false);
           if (freeItemEl.parentNode !== ctxLegendGrid) {
             ctxLegendGrid.appendChild(freeItemEl);
@@ -1136,7 +1173,9 @@ export const ContextWindowWidget = defineComponent({
             ctxLegendGrid.appendChild(freeItemEl);
           }
           patchText(freeLabelEl, freeDetailedCh.label);
-          patchText(freeValEl, formatTokens(freeDetailedCh.getValue(ctx, limitTokens)));
+          patchText(freeValEl, formatTokens(freeVal));
+          patchText(freePctEl, freePctText);
+          patchAttr(freePctEl, 'hidden', !freePctText);
           applyContextChannelColorVar(freeSwatchEl, channelColors.free || '');
         } else {
           patchAttr(freeItemEl, 'hidden', true);

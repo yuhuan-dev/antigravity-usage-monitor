@@ -41,6 +41,10 @@
       "wave": 1,
       "loader": "native"
     },
+    "backend/metrics/cache-attribution.mjs": {
+      "wave": 1,
+      "loader": "native"
+    },
     "backend/metrics/context.mjs": {
       "wave": 1,
       "loader": "native"
@@ -82,6 +86,10 @@
       "loader": "vm"
     },
     "backend/storage/ledger/read.mjs": {
+      "wave": 2,
+      "loader": "vm"
+    },
+    "backend/storage/ledger/search.mjs": {
       "wave": 2,
       "loader": "vm"
     },
@@ -501,6 +509,10 @@
       "wave": 11,
       "loader": "vm"
     },
+    "backend/telemetry/prefix.mjs": {
+      "wave": 11,
+      "loader": "vm"
+    },
     "backend/telemetry/steps.mjs": {
       "wave": 11,
       "loader": "vm"
@@ -549,11 +561,19 @@
       "wave": 12,
       "loader": "vm"
     },
+    "backend/api/display-lists.mjs": {
+      "wave": 12,
+      "loader": "vm"
+    },
     "backend/api/telemetry.mjs": {
       "wave": 12,
       "loader": "vm"
     },
     "backend/runtime/account-switch-posix-worker.mjs": {
+      "wave": 0,
+      "loader": "native"
+    },
+    "backend/runtime/mcp-app-bridge.mjs": {
       "wave": 0,
       "loader": "native"
     },
@@ -829,6 +849,7 @@
     "backend/storage/ledger/codec.mjs",
     "backend/storage/cache/json-files.mjs",
     "backend/storage/ledger/read.mjs",
+    "backend/storage/ledger/search.mjs",
     "backend/storage/ledger/store.mjs",
     "backend/storage/cache/store.mjs",
     "backend/storage/cache/local-store.mjs",
@@ -906,6 +927,7 @@
     "backend/accounts/login.mjs",
     "backend/accounts/vault-store.mjs",
     "backend/accounts/actions.mjs",
+    "backend/telemetry/prefix.mjs",
     "backend/telemetry/steps.mjs",
     "backend/telemetry/agents.mjs",
     "backend/telemetry/views.mjs",
@@ -913,6 +935,7 @@
     "backend/telemetry/service.mjs",
     "backend/updater/staged-apply.mjs",
     "backend/updater/plugin-updater.mjs",
+    "backend/api/display-lists.mjs",
     "backend/api/telemetry.mjs",
     "backend/api/accounts.mjs",
     "backend/api/settings.mjs",
@@ -934,12 +957,14 @@
     "backend/api/local-files.mjs",
     "backend/host/vscode-support.mjs",
     "backend/metrics/activity.mjs",
+    "backend/metrics/cache-attribution.mjs",
     "backend/metrics/context.mjs",
     "backend/metrics/measurement.mjs",
     "backend/metrics/model-evidence.mjs",
     "backend/metrics/model-steps.mjs",
     "backend/metrics/tool-summary.mjs",
     "backend/runtime/account-switch-posix-worker.mjs",
+    "backend/runtime/mcp-app-bridge.mjs",
     "backend/runtime/session-page-worker.mjs",
     "backend/runtime/sidecar-worker.mjs",
     "backend/sidecar-worker.mjs",

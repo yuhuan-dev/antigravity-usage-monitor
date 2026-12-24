@@ -1,6 +1,6 @@
 /**
  * @fileoverview Decoupled Overview & Hover Widget Registry (`widgetRegistry.js`).
- * Maps module keys (`metrics`, `context`, `quotas`, `live_tasks`) to standalone
+ * Maps module keys (`metrics`, `context`, `quotas`, `live_tasks`, `usage_summary`) to standalone
  * widget components and provides `createDynamicWidgetHost` for zero-hardcode mounting,
  * live reordering, and clean instance disposal.
  */
@@ -19,6 +19,7 @@ import { ContextWindowWidget } from '../components/widgets/ContextWindowWidget.j
 import { LiveActivityWidget } from '../components/widgets/LiveActivityWidget.js';
 import { MetricMatrixWidget } from '../components/widgets/MetricMatrixWidget.js';
 import { QuotaPoolsWidget } from '../components/widgets/QuotaPoolsWidget.js';
+import { UsageSummaryWidget } from '../components/widgets/UsageSummaryWidget.js';
 import { t } from '../i18n/index.js';
 import { uiStore } from '../store/uiStore.js';
 import { selectConversation } from '../store/telemetryActions.js';
@@ -177,6 +178,11 @@ export const OVERVIEW_WIDGET_REGISTRY = Object.freeze({
           void selectConversation(cascadeId);
         },
       }),
+  },
+  usage_summary: {
+    key: 'usage_summary',
+    labelKey: 'module.usage_summary',
+    create: () => UsageSummaryWidget(),
   },
 });
 

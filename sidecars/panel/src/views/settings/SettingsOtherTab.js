@@ -10,9 +10,18 @@ import { SettingRow } from '../../components/settings/SettingRow.js';
 import { captureEndpointContext } from '../../store/telemetryActions.js';
 import { defineComponent } from '../../core/component.js';
 import { h, patchAttr, patchClasses, patchText } from '../../core/domPatch.js';
+import { setTokenUnitMode } from '../../core/formatters.js';
 import { createSvgIcon } from '../../icons/SvgIcon.js';
 import { setI18nLanguage, t } from '../../i18n/index.js';
-import { isRiskyFeaturesGateOpen } from '../../../shared/settings-normalization.mjs';
+import {
+  isRiskyAccountEntryOpen,
+  isRiskyAutoCompactEntryOpen,
+  isRiskyContextWindowEntryOpen,
+  normalizeAutoConfigureLaunch as normalizeClientAutoConfigureLaunch,
+  normalizeEnableRemoteSshTelemetry as normalizeClientEnableRemoteSshTelemetry,
+  normalizeEnableVsCodeIntegration as normalizeClientEnableVsCodeIntegration,
+  normalizeExperimentalQuotaReservation as normalizeClientExperimentalQuotaReservation,
+} from '../../../shared/settings-normalization.mjs';
 import {
   buildExportableSettingsJson,
   parseImportedSettingsJson,
@@ -22,18 +31,14 @@ import {
   exportTextFileWithFeedback,
 } from '../../core/fileExportClient.js';
 import { fetchQuotaReservationLog } from '../../store/sessionActions.js';
-import {
-  normalizeAutoConfigureLaunch as normalizeClientAutoConfigureLaunch,
-  normalizeEnableRemoteSshTelemetry as normalizeClientEnableRemoteSshTelemetry,
-  normalizeExperimentalQuotaReservation as normalizeClientExperimentalQuotaReservation,
-  normalizeModelDisplayMode as normalizeClientModelDisplayMode,
-} from '../../../shared/settings-normalization.mjs';
 import { rebuildTrajectoryCache, triggerBridgeHostRelaunch } from '../../store/maintenanceActions.js';
 import { resetAllSettings, saveModelContextWindow, saveSettingsPatch } from '../../store/settingsActions.js';
 import { CustomSelect } from '../../components/ui/CustomSelect.js';
 import { ToggleSwitch } from '../../components/ui/ToggleSwitch.js';
 import { BridgeStatusNotice } from '../../components/settings/BridgeStatusNotice.js';
+import { ModelDisplayCard } from '../../components/settings/ModelDisplayCard.js';
 import { NetworkProxyCard } from '../../components/settings/NetworkProxyCard.js';
+import { createSettingsWideColumns } from './settingsWideColumns.js';
 import { PromptCacheAlertConfig } from '../../components/settings/PromptCacheAlertConfig.js';
 import { lockDeepDeveloperMode } from '../../store/uiStore.js';
 
@@ -53,26 +58,21 @@ function formatQuotaReservationLogForClipboard(snapshot) {
   ].join('\n');
 }
 
-function getStepModelDisplayOptions() {
-  return [
-    { value: 'short', label: t('settings.oth.modelShort') },
-    { value: 'upstream', label: t('settings.oth.modelUpstream') },
-    { value: 'upstream_compact', label: t('settings.oth.modelUpstreamCompact') },
-  ];
-}
-
 export const SettingsOtherTab = defineComponent({
   name: 'SettingsOtherTab',
   setup({ onCleanup, getProps }) {
     let disposed = false;
-    let draftModelDisplayMode = 'short';
     let draftAutoConfigureLaunch = true;
+    let draftEnableVsCodeIntegration = true;
     let draftEnableRemoteSshTelemetry = true;
     let draftDetectExternalQuotaUsage = false;
     let draftEnableCliUsageHook = false;
     let draftExperimentalQuotaReservation = true;
     let draftDeveloperModeEnabled = false;
     let draftRiskyFeaturesEnabled = false;
+    let draftRiskyContextWindowEnabled = false;
+    let draftRiskyAutoCompactEnabled = false;
+    let draftRiskyAccountEnabled = false;
     let savingDeveloperGate = false;
     let draftContextRiskAccepted = false;
     let acceptingContextRisk = false;
@@ -154,31 +154,12 @@ export const SettingsOtherTab = defineComponent({
     }
 
     // --- Card 1: 模型标识显示 ---
-    const modelCardTitleEl = h('span', { text: t('settings.oth.modelTitle') });
-
-    const stepModelSelect = CustomSelect({
-      ariaLabel: t('settings.oth.modelTitle'),
-      modelValue: 'short',
-      icon: 'table',
-      options: getStepModelDisplayOptions(),
-      onUpdateModelValue: async (val) => {
-        const nextMode = normalizeClientModelDisplayMode(val);
-        draftModelDisplayMode = nextMode;
-        stepModelSelect.setValue(nextMode);
-        await savePreferencePatch({
-            modelDisplayMode: nextMode,
-            showUpstreamModel: nextMode !== 'short',
-          }, showModelFeedback);
-      },
+    const modelDisplayCard = ModelDisplayCard({
+      statusEl: modelStatusText,
+      onSavePatch: (patch) => savePreferencePatch(patch, showModelFeedback),
     });
-
-    const modelPanel = Panel({
-      title: [createSvgIcon('sliders', { size: 13 }), modelCardTitleEl],
-      actions: modelStatusText,
-      content: [
-        stepModelSelect.el,
-      ],
-    }).el;
+    const modelPanel = modelDisplayCard.el;
+    const stepModelSelect = modelDisplayCard.refs.stepModelSelect;
 
     // --- Card 1.5: 宿主启动自愈与 IDE Remote-SSH ---
     const hostPanelTitleEl = h('span', { text: t('settings.oth.hostTitle') });
@@ -199,6 +180,26 @@ export const SettingsOtherTab = defineComponent({
         draftAutoConfigureLaunch = nextEnabled;
         autoLaunchToggle.setProps({ modelValue: nextEnabled ? 'on' : 'off' });
         await savePreferencePatch({ autoConfigureLaunch: nextEnabled }, showHostFeedback);
+      },
+    });
+
+    const vsCodeIntegrationLabelEl = h('span', {
+      className: 'settings-action-title',
+      text: t('settings.oth.vsCodeIntegrationLabel'),
+    });
+    const vsCodeIntegrationDescEl = h('span', {
+      className: 'settings-action-desc',
+      text: t('settings.oth.vsCodeIntegrationDesc'),
+    });
+    const vsCodeIntegrationToggle = ToggleSwitch({
+      modelValue: 'on',
+      ariaLabelKey: 'settings.oth.vsCodeIntegrationLabel',
+      preset: 'enable',
+      onUpdateModelValue: async (val) => {
+        const nextEnabled = val === 'on';
+        draftEnableVsCodeIntegration = nextEnabled;
+        vsCodeIntegrationToggle.setProps({ modelValue: nextEnabled ? 'on' : 'off' });
+        await savePreferencePatch({ enableVsCodeIntegration: nextEnabled }, showHostFeedback);
       },
     });
 
@@ -374,6 +375,13 @@ export const SettingsOtherTab = defineComponent({
           autoLaunchToggle.el,
         ]),
         h('div', { className: 'settings-action-block' }, [
+          h('div', { className: 'settings-action-info' }, [
+            vsCodeIntegrationLabelEl,
+            vsCodeIntegrationDescEl,
+          ]),
+          vsCodeIntegrationToggle.el,
+        ]),
+        h('div', { className: 'settings-action-block' }, [
           h('div', { className: 'settings-action-info' }, [remoteSshLabelEl, remoteSshDescEl]),
           remoteSshToggle.el,
         ]),
@@ -509,6 +517,30 @@ export const SettingsOtherTab = defineComponent({
       className: 'settings-action-desc',
       text: t('settings.oth.riskyFeaturesDesc'),
     });
+    const riskyContextLabelEl = h('span', {
+      className: 'form-label',
+      text: t('settings.oth.riskyContextLabel'),
+    });
+    const riskyContextDescEl = h('span', {
+      className: 'settings-action-desc',
+      text: t('settings.oth.riskyContextDesc'),
+    });
+    const riskyAutoCompactLabelEl = h('span', {
+      className: 'form-label',
+      text: t('settings.oth.riskyAutoCompactLabel'),
+    });
+    const riskyAutoCompactDescEl = h('span', {
+      className: 'settings-action-desc',
+      text: t('settings.oth.riskyAutoCompactDesc'),
+    });
+    const riskyAccountLabelEl = h('span', {
+      className: 'form-label',
+      text: t('settings.oth.riskyAccountLabel'),
+    });
+    const riskyAccountDescEl = h('span', {
+      className: 'settings-action-desc',
+      text: t('settings.oth.riskyAccountDesc'),
+    });
 
     const developerModeToggle = ToggleSwitch({
       modelValue: 'off',
@@ -519,6 +551,9 @@ export const SettingsOtherTab = defineComponent({
         const nextDev = val === 'on';
         const prevDev = draftDeveloperModeEnabled;
         const prevRisky = draftRiskyFeaturesEnabled;
+        const prevRiskyCtx = draftRiskyContextWindowEnabled;
+        const prevRiskyAuto = draftRiskyAutoCompactEnabled;
+        const prevRiskyAcc = draftRiskyAccountEnabled;
         const prevCtxRisk = draftContextRiskAccepted;
         const prevSwarm = draftContextSwarmEnabled;
         const prevSettings = latestSettings;
@@ -527,23 +562,32 @@ export const SettingsOtherTab = defineComponent({
         if (!nextDev) {
           lockDeepDeveloperMode({ fallbackSubTab: 'other' });
           draftRiskyFeaturesEnabled = false;
+          draftRiskyContextWindowEnabled = false;
+          draftRiskyAutoCompactEnabled = false;
+          draftRiskyAccountEnabled = false;
           draftContextRiskAccepted = false;
           draftContextSwarmEnabled = false;
           latestSettings = {
             ...(latestSettings || {}),
             developerModeEnabled: false,
             riskyFeaturesEnabled: false,
+            riskyAccountEnabled: false,
+            riskyContextWindowEnabled: false,
+            riskyAutoCompactEnabled: false,
             accountSwitchRiskAccepted: false,
             accountAutoSwitchThreshold: 0,
             contextWindowRiskAccepted: false,
             contextWindowSwarmEnabled: false,
             developerExperimentRiskAccepted: false,
+            promptCacheAutoCompactRiskAccepted: false,
+            promptCacheAutoCompactEnabled: false,
           };
         } else {
           latestSettings = { ...(latestSettings || {}), developerModeEnabled: true };
         }
         renderDeveloperOptions();
         renderContextWindows();
+        promptCacheConfig.refs.update({ settings: latestSettings });
         showDevFeedback(t('settings.saving'), 0);
         try {
           await saveSettingsPatch({ developerModeEnabled: nextDev });
@@ -554,6 +598,129 @@ export const SettingsOtherTab = defineComponent({
           if (disposed) return;
           draftDeveloperModeEnabled = prevDev;
           draftRiskyFeaturesEnabled = prevRisky;
+          draftRiskyContextWindowEnabled = prevRiskyCtx;
+          draftRiskyAutoCompactEnabled = prevRiskyAuto;
+          draftRiskyAccountEnabled = prevRiskyAcc;
+          draftContextRiskAccepted = prevCtxRisk;
+          draftContextSwarmEnabled = prevSwarm;
+          latestSettings = prevSettings;
+          showDevFeedback(t('settings.saveFailed'), 2500);
+        } finally {
+          if (!disposed) {
+            savingDeveloperGate = false;
+            renderDeveloperOptions();
+            renderContextWindows();
+            promptCacheConfig.refs.update({ settings: latestSettings });
+          }
+        }
+      },
+    });
+
+    const riskyFeaturesToggle = ToggleSwitch({
+      modelValue: 'off',
+      ariaLabelKey: 'settings.oth.riskyFeaturesLabel',
+      preset: 'enable',
+      onUpdateModelValue: async (val) => {
+        if (savingDeveloperGate || !draftDeveloperModeEnabled) return;
+        const nextRisky = val === 'on';
+        const prevRisky = draftRiskyFeaturesEnabled;
+        const prevRiskyCtx = draftRiskyContextWindowEnabled;
+        const prevRiskyAuto = draftRiskyAutoCompactEnabled;
+        const prevRiskyAcc = draftRiskyAccountEnabled;
+        const prevCtxRisk = draftContextRiskAccepted;
+        const prevSwarm = draftContextSwarmEnabled;
+        const prevSettings = latestSettings;
+        savingDeveloperGate = true;
+        draftRiskyFeaturesEnabled = nextRisky;
+        if (!nextRisky) {
+          draftRiskyContextWindowEnabled = false;
+          draftRiskyAutoCompactEnabled = false;
+          draftRiskyAccountEnabled = false;
+          draftContextRiskAccepted = false;
+          draftContextSwarmEnabled = false;
+          latestSettings = {
+            ...(latestSettings || {}),
+            riskyFeaturesEnabled: false,
+            riskyAccountEnabled: false,
+            riskyContextWindowEnabled: false,
+            riskyAutoCompactEnabled: false,
+            accountSwitchRiskAccepted: false,
+            accountAutoSwitchThreshold: 0,
+            contextWindowRiskAccepted: false,
+            contextWindowSwarmEnabled: false,
+            developerExperimentRiskAccepted: false,
+            promptCacheAutoCompactRiskAccepted: false,
+            promptCacheAutoCompactEnabled: false,
+          };
+        } else {
+          latestSettings = { ...(latestSettings || {}), riskyFeaturesEnabled: true };
+        }
+        renderDeveloperOptions();
+        renderContextWindows();
+        promptCacheConfig.refs.update({ settings: latestSettings });
+        showDevFeedback(t('settings.saving'), 0);
+        try {
+          await saveSettingsPatch({ riskyFeaturesEnabled: nextRisky });
+          if (disposed) return;
+          showDevFeedback(t('settings.saved'), 1500);
+        } catch (error) {
+          console.error('Risky features save failed', error);
+          if (disposed) return;
+          draftRiskyFeaturesEnabled = prevRisky;
+          draftRiskyContextWindowEnabled = prevRiskyCtx;
+          draftRiskyAutoCompactEnabled = prevRiskyAuto;
+          draftRiskyAccountEnabled = prevRiskyAcc;
+          draftContextRiskAccepted = prevCtxRisk;
+          draftContextSwarmEnabled = prevSwarm;
+          latestSettings = prevSettings;
+          showDevFeedback(t('settings.saveFailed'), 2500);
+        } finally {
+          if (!disposed) {
+            savingDeveloperGate = false;
+            renderDeveloperOptions();
+            renderContextWindows();
+            promptCacheConfig.refs.update({ settings: latestSettings });
+          }
+        }
+      },
+    });
+
+    const riskyContextWindowToggle = ToggleSwitch({
+      modelValue: 'off',
+      ariaLabelKey: 'settings.oth.riskyContextLabel',
+      preset: 'enable',
+      onUpdateModelValue: async (val) => {
+        if (savingDeveloperGate || !draftDeveloperModeEnabled || !draftRiskyFeaturesEnabled) return;
+        const nextVal = val === 'on';
+        const prevVal = draftRiskyContextWindowEnabled;
+        const prevCtxRisk = draftContextRiskAccepted;
+        const prevSwarm = draftContextSwarmEnabled;
+        const prevSettings = latestSettings;
+        savingDeveloperGate = true;
+        draftRiskyContextWindowEnabled = nextVal;
+        if (!nextVal) {
+          draftContextRiskAccepted = false;
+          draftContextSwarmEnabled = false;
+          latestSettings = {
+            ...(latestSettings || {}),
+            riskyContextWindowEnabled: false,
+            contextWindowRiskAccepted: false,
+            contextWindowSwarmEnabled: false,
+          };
+        } else {
+          latestSettings = { ...(latestSettings || {}), riskyContextWindowEnabled: true };
+        }
+        renderDeveloperOptions();
+        renderContextWindows();
+        showDevFeedback(t('settings.saving'), 0);
+        try {
+          await saveSettingsPatch({ riskyContextWindowEnabled: nextVal });
+          if (disposed) return;
+          showDevFeedback(t('settings.saved'), 1500);
+        } catch (error) {
+          console.error('Risky context window entry save failed', error);
+          if (disposed) return;
+          draftRiskyContextWindowEnabled = prevVal;
           draftContextRiskAccepted = prevCtxRisk;
           draftContextSwarmEnabled = prevSwarm;
           latestSettings = prevSettings;
@@ -568,54 +735,86 @@ export const SettingsOtherTab = defineComponent({
       },
     });
 
-    const riskyFeaturesToggle = ToggleSwitch({
+    const riskyAutoCompactToggle = ToggleSwitch({
       modelValue: 'off',
-      ariaLabelKey: 'settings.oth.riskyFeaturesLabel',
+      ariaLabelKey: 'settings.oth.riskyAutoCompactLabel',
       preset: 'enable',
       onUpdateModelValue: async (val) => {
-        if (savingDeveloperGate || !draftDeveloperModeEnabled) return;
-        const nextRisky = val === 'on';
-        const prevRisky = draftRiskyFeaturesEnabled;
-        const prevCtxRisk = draftContextRiskAccepted;
-        const prevSwarm = draftContextSwarmEnabled;
+        if (savingDeveloperGate || !draftDeveloperModeEnabled || !draftRiskyFeaturesEnabled) return;
+        const nextVal = val === 'on';
+        const prevVal = draftRiskyAutoCompactEnabled;
         const prevSettings = latestSettings;
         savingDeveloperGate = true;
-        draftRiskyFeaturesEnabled = nextRisky;
-        if (!nextRisky) {
-          draftContextRiskAccepted = false;
-          draftContextSwarmEnabled = false;
-          latestSettings = {
-            ...(latestSettings || {}),
-            riskyFeaturesEnabled: false,
-            accountSwitchRiskAccepted: false,
-            accountAutoSwitchThreshold: 0,
-            contextWindowRiskAccepted: false,
-            contextWindowSwarmEnabled: false,
-            developerExperimentRiskAccepted: false,
-          };
-        } else {
-          latestSettings = { ...(latestSettings || {}), riskyFeaturesEnabled: true };
-        }
+        draftRiskyAutoCompactEnabled = nextVal;
+        latestSettings = nextVal
+          ? { ...(latestSettings || {}), riskyAutoCompactEnabled: true }
+          : {
+              ...(latestSettings || {}),
+              riskyAutoCompactEnabled: false,
+              promptCacheAutoCompactRiskAccepted: false,
+              promptCacheAutoCompactEnabled: false,
+            };
         renderDeveloperOptions();
-        renderContextWindows();
+        promptCacheConfig.refs.update({ settings: latestSettings });
+        if (nextVal) {
+          promptCacheConfig.refs.expandForAutoCompact?.();
+        }
         showDevFeedback(t('settings.saving'), 0);
         try {
-          await saveSettingsPatch({ riskyFeaturesEnabled: nextRisky });
+          await saveSettingsPatch({ riskyAutoCompactEnabled: nextVal });
           if (disposed) return;
           showDevFeedback(t('settings.saved'), 1500);
         } catch (error) {
-          console.error('Risky features save failed', error);
+          console.error('Risky auto-compact entry save failed', error);
           if (disposed) return;
-          draftRiskyFeaturesEnabled = prevRisky;
-          draftContextRiskAccepted = prevCtxRisk;
-          draftContextSwarmEnabled = prevSwarm;
+          draftRiskyAutoCompactEnabled = prevVal;
           latestSettings = prevSettings;
           showDevFeedback(t('settings.saveFailed'), 2500);
         } finally {
           if (!disposed) {
             savingDeveloperGate = false;
             renderDeveloperOptions();
-            renderContextWindows();
+            promptCacheConfig.refs.update({ settings: latestSettings });
+          }
+        }
+      },
+    });
+
+    const riskyAccountToggle = ToggleSwitch({
+      modelValue: 'off',
+      ariaLabelKey: 'settings.oth.riskyAccountLabel',
+      preset: 'enable',
+      onUpdateModelValue: async (val) => {
+        if (savingDeveloperGate || !draftDeveloperModeEnabled || !draftRiskyFeaturesEnabled) return;
+        const nextVal = val === 'on';
+        const prevVal = draftRiskyAccountEnabled;
+        const prevSettings = latestSettings;
+        savingDeveloperGate = true;
+        draftRiskyAccountEnabled = nextVal;
+        latestSettings = nextVal
+          ? { ...(latestSettings || {}), riskyAccountEnabled: true }
+          : {
+              ...(latestSettings || {}),
+              riskyAccountEnabled: false,
+              accountSwitchRiskAccepted: false,
+              accountAutoSwitchThreshold: 0,
+            };
+        renderDeveloperOptions();
+        showDevFeedback(t('settings.saving'), 0);
+        try {
+          await saveSettingsPatch({ riskyAccountEnabled: nextVal });
+          if (disposed) return;
+          showDevFeedback(t('settings.saved'), 1500);
+        } catch (error) {
+          console.error('Risky account entry save failed', error);
+          if (disposed) return;
+          draftRiskyAccountEnabled = prevVal;
+          latestSettings = prevSettings;
+          showDevFeedback(t('settings.saveFailed'), 2500);
+        } finally {
+          if (!disposed) {
+            savingDeveloperGate = false;
+            renderDeveloperOptions();
           }
         }
       },
@@ -636,14 +835,61 @@ export const SettingsOtherTab = defineComponent({
         riskyFeaturesToggle.el,
       ]
     );
+    const riskyContextWindowRow = h(
+      'div',
+      { className: 'settings-action-block settings-risky-subrow settings-risky-context-row' },
+      [
+        h('div', { className: 'settings-action-info' }, [riskyContextLabelEl, riskyContextDescEl]),
+        riskyContextWindowToggle.el,
+      ]
+    );
+    const riskyAutoCompactRow = h(
+      'div',
+      { className: 'settings-action-block settings-risky-subrow settings-risky-autocompact-row' },
+      [
+        h('div', { className: 'settings-action-info' }, [
+          riskyAutoCompactLabelEl,
+          riskyAutoCompactDescEl,
+        ]),
+        riskyAutoCompactToggle.el,
+      ]
+    );
+    const riskyAccountRow = h(
+      'div',
+      { className: 'settings-action-block settings-risky-subrow settings-risky-account-row' },
+      [
+        h('div', { className: 'settings-action-info' }, [riskyAccountLabelEl, riskyAccountDescEl]),
+        riskyAccountToggle.el,
+      ]
+    );
+    const riskySubFeaturesBox = h(
+      'div',
+      { className: 'settings-risky-subfeatures', hidden: true },
+      [riskyContextWindowRow, riskyAutoCompactRow, riskyAccountRow]
+    );
 
+    let lastDevLayoutSig = '';
     function renderDeveloperOptions() {
       const devEnabled = Boolean(draftDeveloperModeEnabled);
       const riskyEnabled = devEnabled && Boolean(draftRiskyFeaturesEnabled);
       developerModeToggle.setProps({ modelValue: devEnabled ? 'on' : 'off' });
       riskyFeaturesToggle.setProps({ modelValue: riskyEnabled ? 'on' : 'off' });
+      riskyContextWindowToggle.setProps({
+        modelValue: riskyEnabled && draftRiskyContextWindowEnabled ? 'on' : 'off',
+      });
+      riskyAutoCompactToggle.setProps({
+        modelValue: riskyEnabled && draftRiskyAutoCompactEnabled ? 'on' : 'off',
+      });
+      riskyAccountToggle.setProps({
+        modelValue: riskyEnabled && draftRiskyAccountEnabled ? 'on' : 'off',
+      });
       patchAttr(riskyFeaturesRow, 'hidden', !devEnabled);
-      getProps().onLayoutChange?.();
+      patchAttr(riskySubFeaturesBox, 'hidden', !riskyEnabled);
+      const nextDevLayoutSig = `${devEnabled ? 1 : 0}|${riskyEnabled ? 1 : 0}`;
+      if (nextDevLayoutSig !== lastDevLayoutSig) {
+        lastDevLayoutSig = nextDevLayoutSig;
+        getProps().onLayoutChange?.();
+      }
     }
 
     const developerSection = h('div', { className: 'settings-developer-section' }, [
@@ -651,6 +897,7 @@ export const SettingsOtherTab = defineComponent({
       devTitleEl,
       devModeRow,
       riskyFeaturesRow,
+      riskySubFeaturesBox,
     ]);
 
     // --- Card 1.2: 插件代理（常规设置，位于运行设置上方） ---
@@ -812,9 +1059,10 @@ export const SettingsOtherTab = defineComponent({
           if (
             acceptingContextRisk ||
             draftContextRiskAccepted ||
-            !isRiskyFeaturesGateOpen({
+            !isRiskyContextWindowEntryOpen({
               developerModeEnabled: draftDeveloperModeEnabled,
               riskyFeaturesEnabled: draftRiskyFeaturesEnabled,
+              riskyContextWindowEnabled: draftRiskyContextWindowEnabled,
             })
           ) {
             return;
@@ -862,10 +1110,12 @@ export const SettingsOtherTab = defineComponent({
     );
     const ctxRiskStage = h('div', { className: 'ctx-risk-stage' }, [ctxControlsBody, ctxRiskMask]);
 
+    let lastCtxLayoutSig = '';
     function renderContextWindows() {
-      const gateOpen = isRiskyFeaturesGateOpen({
+      const gateOpen = isRiskyContextWindowEntryOpen({
         developerModeEnabled: draftDeveloperModeEnabled,
         riskyFeaturesEnabled: draftRiskyFeaturesEnabled,
+        riskyContextWindowEnabled: draftRiskyContextWindowEnabled,
       });
       patchAttr(baselinePanel, 'hidden', !gateOpen);
       const unlocked = gateOpen && Boolean(draftContextRiskAccepted);
@@ -990,7 +1240,11 @@ export const SettingsOtherTab = defineComponent({
       patchText(ctxHint, [t(`settings.oth.${hint}`), reported &&
         t('settings.oth.ctxReported', { name: formatLimit(String(reported)) })].filter(Boolean).join(' '));
       patchText(ctxStatus, contextFeedback ? t(contextFeedback) : '');
-      getProps().onLayoutChange?.();
+      const nextCtxLayoutSig = `${gateOpen ? 1 : 0}|${unlocked ? 1 : 0}|${models.size > 0 ? 1 : 0}|${contextModelId ? 1 : 0}|${syncErrorText ? 1 : 0}`;
+      if (nextCtxLayoutSig !== lastCtxLayoutSig) {
+        lastCtxLayoutSig = nextCtxLayoutSig;
+        getProps().onLayoutChange?.();
+      }
     }
 
     const baselinePanel = Panel({
@@ -1063,7 +1317,7 @@ export const SettingsOtherTab = defineComponent({
           }
         },
       },
-      [createSvgIcon('refresh', { size: 12 }), rebuildBtnText]
+      [rebuildBtnText]
     );
 
     function syncRebuildButtonState() {
@@ -1137,6 +1391,7 @@ export const SettingsOtherTab = defineComponent({
             const res = await resetAllSettings();
             if (disposed) return;
             setI18nLanguage(res?.settings?.language || 'auto');
+            setTokenUnitMode(res?.settings?.tokenUnitMode);
             showMaintFeedback(t('settings.oth.resetAllDone'), 2800);
           } catch (error) {
             console.error('Settings reset failed', error);
@@ -1180,6 +1435,9 @@ export const SettingsOtherTab = defineComponent({
         if (disposed) return true;
         if (parsed.patch.language) {
           setI18nLanguage(parsed.patch.language);
+        }
+        if (parsed.patch.tokenUnitMode) {
+          setTokenUnitMode(parsed.patch.tokenUnitMode);
         }
         showMaintFeedback(
           t('settings.oth.importDone', { count: parsed.appliedCount }),
@@ -1293,6 +1551,13 @@ export const SettingsOtherTab = defineComponent({
       baselinePanel,
       maintPanel,
     ]);
+    // 宽屏两栏：左栏模型标识显示与运行设置，右栏应用代理、缓存与重置（含开发者选项）及条件项，两栏高度均衡
+    const wideColumns = createSettingsWideColumns(rootEl, {
+      main: [modelPanel, hostIntegrationPanel],
+      side: [networkProxyCard.el, maintPanel, experimentalPanel, baselinePanel],
+      layoutClass: 'is-other-cols',
+      onLayoutChange: () => getProps().onLayoutChange?.(),
+    });
 
     function renderSettings(
       settings,
@@ -1303,7 +1568,9 @@ export const SettingsOtherTab = defineComponent({
       cacheRebuild = latestCacheRebuild,
       networkProxy = latestNetworkProxy,
       cliStatusLine = latestCliStatusLine,
-      cliUsageHook = latestCliUsageHook
+      cliUsageHook = latestCliUsageHook,
+      activePromptCache = undefined,
+      endpoint = undefined
     ) {
       if (!settings) return;
       latestSettings = settings;
@@ -1316,11 +1583,11 @@ export const SettingsOtherTab = defineComponent({
       if (cliStatusLine !== undefined) latestCliStatusLine = cliStatusLine;
       if (cliUsageHook !== undefined) latestCliUsageHook = cliUsageHook;
       syncRebuildButtonState();
-      draftModelDisplayMode = normalizeClientModelDisplayMode(
-        settings.modelDisplayMode,
-        settings.showUpstreamModel
-      );
+      modelDisplayCard.refs.renderSettings(settings);
       draftAutoConfigureLaunch = normalizeClientAutoConfigureLaunch(settings.autoConfigureLaunch);
+      draftEnableVsCodeIntegration = normalizeClientEnableVsCodeIntegration(
+        settings.enableVsCodeIntegration
+      );
       draftEnableRemoteSshTelemetry = normalizeClientEnableRemoteSshTelemetry(
         settings.enableRemoteSshTelemetry
       );
@@ -1333,11 +1600,15 @@ export const SettingsOtherTab = defineComponent({
         draftDeveloperModeEnabled = settings.developerModeEnabled === true;
         draftRiskyFeaturesEnabled =
           draftDeveloperModeEnabled && settings.riskyFeaturesEnabled === true;
+        draftRiskyContextWindowEnabled = isRiskyContextWindowEntryOpen(settings);
+        draftRiskyAutoCompactEnabled = isRiskyAutoCompactEntryOpen(settings);
+        draftRiskyAccountEnabled = isRiskyAccountEntryOpen(settings);
       }
       if (!acceptingContextRisk) {
         draftContextRiskAccepted =
           draftDeveloperModeEnabled &&
           draftRiskyFeaturesEnabled &&
+          draftRiskyContextWindowEnabled &&
           Boolean(settings.contextWindowRiskAccepted);
       }
       if (!savingContextScope) {
@@ -1345,15 +1616,14 @@ export const SettingsOtherTab = defineComponent({
         draftContextSwarmEnabled =
           draftDeveloperModeEnabled &&
           draftRiskyFeaturesEnabled &&
+          draftRiskyContextWindowEnabled &&
           settings.contextWindowSwarmEnabled === true;
       }
-      stepModelSelect.setProps({
-        ariaLabel: t('settings.oth.modelTitle'),
-        modelValue: draftModelDisplayMode,
-        options: getStepModelDisplayOptions(),
-      });
       autoLaunchToggle.setProps({
         modelValue: draftAutoConfigureLaunch ? 'on' : 'off',
+      });
+      vsCodeIntegrationToggle.setProps({
+        modelValue: draftEnableVsCodeIntegration ? 'on' : 'off',
       });
       remoteSshToggle.setProps({
         modelValue: draftEnableRemoteSshTelemetry ? 'on' : 'off',
@@ -1364,7 +1634,12 @@ export const SettingsOtherTab = defineComponent({
       cliUsageHookToggle.setProps({
         modelValue: draftEnableCliUsageHook ? 'on' : 'off',
       });
-      promptCacheConfig.refs.update({ settings, models: contextWindowModels });
+      promptCacheConfig.refs.update({
+        settings,
+        models: contextWindowModels,
+        ...(activePromptCache !== undefined ? { promptCache: activePromptCache } : {}),
+        ...(endpoint !== undefined ? { endpoint } : {}),
+      });
       syncHostIntegrationRows();
       quotaReserveToggle.setProps({
         modelValue: draftExperimentalQuotaReservation ? 'on' : 'off',
@@ -1378,10 +1653,12 @@ export const SettingsOtherTab = defineComponent({
     }
 
     function refreshLabels() {
-      patchText(modelCardTitleEl, t('settings.oth.modelTitle'));
+      modelDisplayCard.refs.refreshLabels();
       patchText(hostPanelTitleEl, t('settings.oth.hostTitle'));
       patchText(autoLaunchLabelEl, t('settings.oth.autoLaunchLabel'));
       patchText(autoLaunchDescEl, t('settings.oth.autoLaunchDesc'));
+      patchText(vsCodeIntegrationLabelEl, t('settings.oth.vsCodeIntegrationLabel'));
+      patchText(vsCodeIntegrationDescEl, t('settings.oth.vsCodeIntegrationDesc'));
       patchText(remoteSshLabelEl, t('settings.oth.remoteSshLabel'));
       patchText(remoteSshDescEl, t('settings.oth.remoteSshDesc'));
       patchText(detectExternalQuotaLabelEl, t('settings.oth.detectExternalQuotaLabel'));
@@ -1392,6 +1669,9 @@ export const SettingsOtherTab = defineComponent({
       patchText(macWrapperRemoveBtnText, t('settings.oth.macRemoveWrapperBtn'));
       autoLaunchToggle.setProps({
         modelValue: draftAutoConfigureLaunch ? 'on' : 'off',
+      });
+      vsCodeIntegrationToggle.setProps({
+        modelValue: draftEnableVsCodeIntegration ? 'on' : 'off',
       });
       remoteSshToggle.setProps({
         modelValue: draftEnableRemoteSshTelemetry ? 'on' : 'off',
@@ -1418,6 +1698,12 @@ export const SettingsOtherTab = defineComponent({
       patchText(devModeLabelEl, t('settings.oth.devModeLabel'));
       patchText(riskyFeaturesLabelEl, t('settings.oth.riskyFeaturesLabel'));
       patchText(riskyFeaturesDescEl, t('settings.oth.riskyFeaturesDesc'));
+      patchText(riskyContextLabelEl, t('settings.oth.riskyContextLabel'));
+      patchText(riskyContextDescEl, t('settings.oth.riskyContextDesc'));
+      patchText(riskyAutoCompactLabelEl, t('settings.oth.riskyAutoCompactLabel'));
+      patchText(riskyAutoCompactDescEl, t('settings.oth.riskyAutoCompactDesc'));
+      patchText(riskyAccountLabelEl, t('settings.oth.riskyAccountLabel'));
+      patchText(riskyAccountDescEl, t('settings.oth.riskyAccountDesc'));
       renderDeveloperOptions();
       networkProxyCard.refs.refreshLabels();
       patchText(baselineTitleEl, t('settings.oth.baselineTitle'));
@@ -1439,19 +1725,15 @@ export const SettingsOtherTab = defineComponent({
           resetConfirmArmed ? t('settings.oth.resetConfirmBtn') : t('settings.oth.resetAllBtn')
         );
       }
-
-      stepModelSelect.setProps({
-        ariaLabel: t('settings.oth.modelTitle'),
-        modelValue: draftModelDisplayMode,
-        options: getStepModelDisplayOptions(),
-      });
     }
 
     onCleanup(() => {
+      wideColumns.destroy();
       disposed = true;
       if (resetConfirmTimer) clearTimeout(resetConfirmTimer);
-      stepModelSelect.destroy();
+      modelDisplayCard.destroy();
       autoLaunchToggle.destroy();
+      vsCodeIntegrationToggle.destroy();
       remoteSshToggle.destroy();
       detectExternalQuotaToggle.destroy();
       promptCacheConfig.destroy();
@@ -1459,6 +1741,9 @@ export const SettingsOtherTab = defineComponent({
       quotaReserveToggle.destroy();
       developerModeToggle.destroy();
       riskyFeaturesToggle.destroy();
+      riskyContextWindowToggle.destroy();
+      riskyAutoCompactToggle.destroy();
+      riskyAccountToggle.destroy();
       networkProxyCard.destroy();
       ctxBridgeNotice.destroy();
       ctxMainToggle.destroy();
@@ -1471,10 +1756,13 @@ export const SettingsOtherTab = defineComponent({
       el: rootEl,
       refs: {
         stepModelSelect,
+        modelDisplayCard,
         autoLaunchToggle,
+        vsCodeIntegrationToggle,
         remoteSshToggle,
         detectExternalQuotaToggle,
         promptCacheConfig,
+        promptCacheAutoCompactCard: promptCacheConfig.refs.autoCompactSection,
         cliUsageHookRow,
         cliUsageHookToggle,
         cliUsageHookDescEl,
@@ -1485,6 +1773,10 @@ export const SettingsOtherTab = defineComponent({
         developerSection,
         developerModeToggle,
         riskyFeaturesToggle,
+        riskySubFeaturesBox,
+        riskyContextWindowToggle,
+        riskyAutoCompactToggle,
+        riskyAccountToggle,
         networkProxyCard,
         baselinePanel,
         ctxBridgeNotice,

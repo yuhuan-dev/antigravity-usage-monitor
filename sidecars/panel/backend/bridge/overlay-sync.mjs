@@ -348,9 +348,14 @@ export function createWindowOverlayPass({
               if (snap.visible !== false) {
                 sawVisibleCdpTransport = true;
               }
-              const rpcResults = await executeRpcBatch(snap.rpcBatch, targetEndpointId);
-              relayedRpcCount += rpcResults.length;
-              await deliverRpcResultsToTarget(wsUrl, rpcResults);
+              const rpcResults = await executeRpcBatch(snap.rpcBatch, targetEndpointId, {
+                onDeferredResult: (deferredItem) =>
+                  deliverRpcResultsToTarget(wsUrl, [deferredItem]).catch(() => {}),
+              });
+              if (rpcResults.length > 0) {
+                relayedRpcCount += rpcResults.length;
+                await deliverRpcResultsToTarget(wsUrl, rpcResults);
+              }
             }
             return {
               alive: true,
@@ -372,7 +377,7 @@ export function createWindowOverlayPass({
           readAssetFn('styles.css'),
           readAssetFn('app.js'),
         ]);
-        cachedAssets = { stylesCss, appJs };
+        cachedAssets = { stylesCss, appJs, stylesJson: JSON.stringify({ stylesCss }).slice(1, -1) };
       }
 
       let initialTelemetry = null;
@@ -398,7 +403,7 @@ export function createWindowOverlayPass({
         // 预取首帧遥测异常不阻塞注入本身
       }
 
-      const bridgeConfigJson = JSON.stringify({
+      const bridgeOptions = JSON.stringify({
         port,
         token,
         bundleVersion,
@@ -412,9 +417,9 @@ export function createWindowOverlayPass({
         endpointLabel: targetEndpointLabel,
         [WINDOW_BRIDGE_ROUTE_KEY]: ideRouteId || '',
         isIdeChatFrame: Boolean(isIdeChatFrame),
-        stylesCss: cachedAssets.stylesCss,
-        initialTelemetry,
       });
+      const css = cachedAssets.stylesJson ? `,${cachedAssets.stylesJson}` : '';
+      const bridgeConfigJson = `${bridgeOptions.slice(0, -1)}${css},"initialTelemetry":${JSON.stringify(initialTelemetry)}}`;
       const injectionScript = buildOverlayInjectionExpression(isIdeChatFrame, bridgeConfigJson, cachedAssets);
       let evalRes;
       try {
@@ -464,7 +469,14 @@ export function createWindowOverlayPass({
       for (const t of targets) {
         const tMode = resolveTargetMountMode(t);
         const targetAllowed = !t.skipOverlayInjection && (enabled || t.isVsCodeHost);
-        if (tMode === 'composer' && targetAllowed) {
+        const keepIdeDualChatFrames =
+          hasSplitComposerZones &&
+          tMode === 'dual' &&
+          t.isIdeWorkbench &&
+          !t.isVsCodeHost &&
+          targetAllowed &&
+          !forceReinject;
+        if ((tMode === 'composer' && targetAllowed) || keepIdeDualChatFrames) {
           continue;
         }
         if (Array.isArray(t.ideChatTargets)) {

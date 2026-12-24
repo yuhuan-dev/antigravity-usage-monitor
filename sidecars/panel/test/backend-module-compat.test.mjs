@@ -36,7 +36,7 @@ function fixture(t) {
 
 test('backend Wave 13 exact graph, original VM injection and native-only boundaries pass', () => {
   const result = checkBackend();
-  assert.deepEqual(result, { wave: 13, modules: 157, vmModules: 115, nativeModules: 36, remainingLegacyFiles: 0, expectedLegacyImports: 0 });
+  assert.deepEqual(result, { wave: 13, modules: 162, vmModules: 118, nativeModules: 38, remainingLegacyFiles: 0, expectedLegacyImports: 0 });
   const harness = readFileSync(new URL('./backend-harness.mjs', import.meta.url), 'utf8');
   const files = readHarnessModuleFiles(harness);
   assert.ok(files.includes('backend/core/paths.mjs'));
@@ -62,7 +62,8 @@ test('backend Wave 13 exact graph, original VM injection and native-only boundar
   }
   for (const file of ['scanner/local-sources', 'scanner/transcript-recovery', 'scanner/trajectory-steps', 'scanner/incremental-activity',
     'scanner/trajectory-refresh', 'scanner/conversation-family', 'scanner/background-drain', 'scanner/scan-conversations',
-    'usage/calculation', 'usage/snapshots', 'usage/full', 'usage/selected']) {
+    'usage/calculation', 'usage/snapshots',
+    'usage/full', 'usage/selected', 'api/display-lists', 'telemetry/prefix']) {
     assert.ok(files.includes('backend/' + file + '.mjs'), file);
   }
   for (const file of ['accounts/credentials', 'accounts/keyring', 'accounts/vault-store', 'accounts/login', 'accounts/oauth/native-clients', 'accounts/oauth/requests', 'accounts/actions']) {
@@ -284,7 +285,12 @@ test('metrics VM bindings contain the original public API plus roundMetric and s
     'inferCompactionStepModels', 'normalizeCachedStep', 'speedMetric', 'streamSpeedMetric', 'createSpeedAccumulator',
     'accumulateSpeed', 'finishSpeed', 'summarizeSpeed', 'summarizeTtft', 'extractLatestTaskSteps', 'summarizeToolCall',
     'getMaxMeaningfulStepIndex', 'isDaemonBackgroundTaskStep', 'extractActiveBackgroundTasks', 'extractLiveActivity',
-    'parseSwarmWorkerRole', 'isParkedOnSwarmWait', 'extractSwarmMetaFromSteps', 'roundMetric'];
+    'parseSwarmWorkerRole', 'isParkedOnSwarmWait', 'extractSwarmMetaFromSteps', 'roundMetric',
+    'CACHE_MISS_REASON_KEYS', 'CACHE_MISS_MIN_PROMPT_TOKENS', 'CACHE_MISS_MIN_UNCACHED_INPUT_TOKENS',
+    'CACHE_MISS_LOW_HIT_RATE_PCT', 'CACHE_MISS_DROP_PP', 'CACHE_STATIC_CHANNEL_FIELDS',
+    'formatCacheDiagnosisSig', 'diagnoseStepCacheMiss', 'createCacheAttributionTracker',
+    'createCacheMissAccumulator', 'accumulateCacheDiagnosis', 'finalizeCacheMissSummary',
+    'mergeCacheMissSummaries', 'annotateStepsWithCacheDiagnosis'];
   assert.deepEqual(Object.keys(DEFAULT_METRICS_BINDINGS).sort(), names.sort());
   let calls = 0;
   const now = Date.now(), createdAt = new Date(now - 4000).toISOString(), completedAt = new Date(now - 2000).toISOString();
@@ -431,7 +437,7 @@ test('pricing catalog owns live revision and shared state while telemetry owns r
 test('non-cache imports stay lightweight while cache consumers initialize one shared default store', async t => {
   const panel = fixture(t), dataDir = join(panel, '.data');
   const lightweight = ['runtime/standalone-server', 'core/paths', 'core/environment', 'core/fs-atomic', 'core/http-helpers', 'core/runtime-version', 'settings/schema', 'settings/store', 'proxy/system-proxy', 'proxy/tunnel', 'pricing/catalog', 'pricing/model-pricing', 'pricing/fx-rates',
-    'storage/cache/store', 'storage/cache/json-files',
+    'storage/cache/store', 'storage/cache/json-files', 'storage/ledger/search',
     'cli/install', 'cli/terminal', 'cli/render', 'cli/local-session', 'cli/statusline',
     'host/bundle-fingerprint', 'host/devtools-port-probe', 'host/theme-store', 'host/vscode-support', 'launcher/common', 'launcher/windows', 'launcher/posix', 'launcher/configure', 'launcher/ide-argv',
     'host-i18n/http-fetch', 'host-i18n/rules', 'host-i18n/pack-manager', 'host-i18n/runtime-translator', 'host-i18n/service', 'api/local-files', 'updater/staged-apply', 'updater/plugin-updater', 'upstream/discovery', 'upstream/proxy-transport', 'remote/ide-ssh', 'remote/ssh-probe',

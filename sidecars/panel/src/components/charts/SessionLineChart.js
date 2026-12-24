@@ -3,9 +3,15 @@
  */
 
 import { h, patchAttr, patchClasses, patchStyleVar, patchText } from '../../core/domPatch.js';
-import { formatMetric, formatSpeedMetric, formatTokens, formatUsd } from '../../core/formatters.js';
+import {
+  POPOVER_WIDTH_SETTLED_EVENT,
+  findWidthMorphingPopover,
+  resolvePopoverMorphWidthDelta,
+} from '../../core/geometry.js';
+import { formatMetric, formatSpeedMetric, formatTokens, formatUsd, getEffectiveTokenUnitSig } from '../../core/formatters.js';
 import { formatStepAnomalyInlineSummary, speedReasonText } from '../../domain/stepDiagnostics.js';
 import { resolveModelDisplayInfo } from '../../domain/modelPresentation.js';
+import { buildModelDisplaySettingsSig } from '../../../shared/settings-normalization.mjs';
 import { SVG_NS } from '../../icons/SvgIcon.js';
 import { getEffectiveLocale, t } from '../../i18n/index.js';
 import { MODEL_COLOR_VARS, buildSplinePath, computeStepTickIndices, downsampleStepPointsForPlot, evalStepSplineYAtX, formatChartMetricCompact, formatChartMetricValue, formatStepAxisTag, getStepModelGroupKey } from './stepChartMath.js';
@@ -19,12 +25,16 @@ let sessionChartUid = 0;
  */
 export function createSessionLineChart() {
   const DEFAULT_VIEW_W = 460;
-  const VIEW_H = 106;
+  const DEFAULT_VIEW_H = 106;
   const TOP_Y = 18;
-  const BOTTOM_Y = 94;
-  const SPAN_Y = BOTTOM_Y - TOP_Y;
+  const DEFAULT_BOTTOM_Y = 94;
+  const BOTTOM_PAD = DEFAULT_VIEW_H - DEFAULT_BOTTOM_Y;
 
   let viewW = DEFAULT_VIEW_W;
+  // 纵向尺寸跟随 SVG 实际高度，底部留白固定。
+  let viewH = DEFAULT_VIEW_H;
+  let bottomY = DEFAULT_BOTTOM_Y;
+  let spanY = bottomY - TOP_Y;
 
   function resolvePlotBounds(w) {
     const leftX = 1;
@@ -33,7 +43,7 @@ export function createSessionLineChart() {
   }
 
   const svg = document.createElementNS(SVG_NS, 'svg');
-  svg.setAttribute('viewBox', `0 0 ${viewW} ${VIEW_H}`);
+  svg.setAttribute('viewBox', `0 0 ${viewW} ${viewH}`);
   svg.setAttribute('class', 'sstep-svg');
   svg.setAttribute('aria-hidden', 'true');
 
@@ -61,7 +71,7 @@ export function createSessionLineChart() {
   const gridGroup = document.createElementNS(SVG_NS, 'g');
   gridGroup.setAttribute('class', 'trend-grid');
   const gridLines = [];
-  for (const y of [TOP_Y, Math.round((TOP_Y + BOTTOM_Y) / 2), BOTTOM_Y]) {
+  for (const y of [TOP_Y, Math.round((TOP_Y + bottomY) / 2), bottomY]) {
     const line = document.createElementNS(SVG_NS, 'line');
     line.setAttribute('x1', '0');
     line.setAttribute('y1', String(y));
@@ -99,7 +109,7 @@ export function createSessionLineChart() {
   const hoverLine = document.createElementNS(SVG_NS, 'line');
   hoverLine.setAttribute('class', 'trend-hover-line');
   hoverLine.setAttribute('y1', '10');
-  hoverLine.setAttribute('y2', String(BOTTOM_Y));
+  hoverLine.setAttribute('y2', String(bottomY));
   hoverLine.setAttribute('hidden', 'true');
   svg.appendChild(hoverLine);
 
@@ -163,12 +173,18 @@ export function createSessionLineChart() {
   let lastPointer = null;
   let tickElsByIdx = new Map();
   let lastSig = '';
-  let lastPreSig = '';
+  let lastInputKey = '';
+  let lastLegendDataSig = '';
+  let cachedPrepared = null;
+  let lastRenderedViewW = 0;
+  let lastRenderedViewH = 0;
   let lastSummaryBadge = '';
   let lastUpdateParams = null;
   let cachedPlotSvgRect = null;
   let lastLineMode = '';
   let lastSingleLineKey = '';
+  let morphPopoverEl = null;
+  let morphPendingResize = false;
   const multiSeriesNodesByKey = new Map();
   const anomalyDotElsByKey = new Map();
 
@@ -181,7 +197,7 @@ export function createSessionLineChart() {
     defaultTipWidth: 212,
     defaultTipHeight: 86,
     defaultViewWidth: DEFAULT_VIEW_W,
-    defaultViewHeight: VIEW_H,
+    defaultViewHeight: DEFAULT_VIEW_H,
   });
 
   function invalidatePlotSvgRect() {
@@ -189,23 +205,144 @@ export function createSessionLineChart() {
     lineTooltipCtrl.invalidateRects();
   }
 
-  function syncViewWidth() {
-    const measured = Math.round(
+  function syncViewSize({ preferTargetMorphWidth = false } = {}) {
+    const rawMeasured = Math.round(
       plotStage.clientWidth ||
         svg.clientWidth ||
         plotStage.getBoundingClientRect?.()?.width ||
         0
     );
-    if (measured >= 160 && measured !== viewW) {
-      viewW = measured;
-      svg.setAttribute('viewBox', `0 0 ${viewW} ${VIEW_H}`);
-      for (const line of gridLines) {
-        line.setAttribute('x1', '0');
-        line.setAttribute('x2', String(viewW));
+    let measuredW = rawMeasured;
+    if (preferTargetMorphWidth && rawMeasured >= 160) {
+      const delta = resolvePopoverMorphWidthDelta(plotStage);
+      if (delta !== 0) {
+        measuredW = Math.max(160, Math.round(rawMeasured + delta));
       }
-      return true;
     }
-    return false;
+    const measuredHeight = Math.round(svg.clientHeight || svg.getBoundingClientRect?.()?.height || 0);
+    const nextViewW = measuredW >= 160 ? measuredW : viewW;
+    const nextViewH = measuredHeight >= DEFAULT_VIEW_H ? measuredHeight : DEFAULT_VIEW_H;
+    if (nextViewW === viewW && nextViewH === viewH) return false;
+
+    viewW = nextViewW;
+    viewH = nextViewH;
+    bottomY = viewH - BOTTOM_PAD;
+    spanY = bottomY - TOP_Y;
+    svg.setAttribute('viewBox', `0 0 ${viewW} ${viewH}`);
+    const gridYs = [TOP_Y, Math.round((TOP_Y + bottomY) / 2), bottomY];
+    gridLines.forEach((line, index) => {
+      patchAttr(line, 'x1', '0');
+      patchAttr(line, 'x2', String(viewW));
+      patchAttr(line, 'y1', String(gridYs[index]));
+      patchAttr(line, 'y2', String(gridYs[index]));
+    });
+    patchAttr(hoverLine, 'y2', String(bottomY));
+    return true;
+  }
+
+  function clearMorphStretch() {
+    if (svg.hasAttribute('preserveAspectRatio')) {
+      svg.removeAttribute('preserveAspectRatio');
+    }
+    if (morphPopoverEl) {
+      morphPopoverEl.removeEventListener?.(POPOVER_WIDTH_SETTLED_EVENT, onPopoverWidthSettled);
+      morphPopoverEl = null;
+    }
+    morphPendingResize = false;
+  }
+
+  function onPopoverWidthSettled() {
+    const hadPending = morphPendingResize;
+    clearMorphStretch();
+    invalidatePlotSvgRect();
+    const sizeChanged = syncViewSize();
+    if ((sizeChanged || hadPending) && cachedPrepared && (lastRenderedViewW !== viewW || lastRenderedViewH !== viewH)) {
+      renderProjectedFromPrepared(cachedPrepared, { skipMorph: true });
+    } else if (sizeChanged && lastUpdateParams) {
+      lastSig = '';
+      lastInputKey = '';
+      update({ ...lastUpdateParams, _skipMorph: true });
+    }
+  }
+
+  function bindPopoverWidthMorph(popEl) {
+    if (!popEl) return;
+    if (morphPopoverEl !== popEl) {
+      if (morphPopoverEl) {
+        morphPopoverEl.removeEventListener?.(POPOVER_WIDTH_SETTLED_EVENT, onPopoverWidthSettled);
+      }
+      morphPopoverEl = popEl;
+      popEl.addEventListener?.(POPOVER_WIDTH_SETTLED_EVENT, onPopoverWidthSettled);
+    }
+    patchAttr(svg, 'preserveAspectRatio', 'none');
+  }
+
+  function ensurePointTooltipFields(pt) {
+    if (pt._tipReady) return;
+    pt._tipReady = true;
+    const st = pt.st;
+    const metric = pt._metric;
+    let secondaryRight = '';
+    let subDetail = '';
+    let ioParts = null;
+
+    if (metric === 'totalTokens') {
+      secondaryRight = t('chart.step.stepAdd', { tokens: formatTokens(pt._stepTotalTok) });
+      ioParts = {
+        inTok: formatTokens(pt._inTok),
+        cacheTok: formatTokens(pt._cacheTok),
+        outTok: formatTokens(pt._outTok),
+      };
+      subDetail = t('chart.step.ioSplit', ioParts);
+    } else if (metric === 'context') {
+      if (pt._hasPrevCtx) {
+        const sign = pt._ctxDelta >= 0 ? '+' : '-';
+        secondaryRight = `${sign}${formatTokens(Math.abs(pt._ctxDelta))}`;
+      } else {
+        secondaryRight = t('chart.step.cacheShort', { pct: Number(st.cacheHitPct ?? 0) });
+      }
+      subDetail = st.isCompactionStep
+        ? t('chart.step.compactionCheckpoint')
+        : t('chart.step.cacheHitOut', {
+            pct: Number(st.cacheHitPct ?? 0),
+            outTok: formatTokens(pt._outTok),
+          });
+    } else if (metric === 'tps') {
+      secondaryRight = Number.isFinite(st.ttftSec)
+        ? t('chart.step.ttftShort', { sec: formatMetric(st.ttftSec, '') })
+        : '';
+      subDetail = pt.valid
+        ? t('chart.step.outAndCtx', {
+            outTok: formatTokens(pt._outTok),
+            ctxTok: formatTokens(pt._ctxTok),
+          })
+        : speedReasonText(st.selectedSpeedReason) ||
+          (st.isCompactionStep ? t('chart.step.compactionStep') : t('chart.step.noSpeedSample'));
+    } else if (metric === 'ttft') {
+      secondaryRight = Number.isFinite(st.tokPerSec) ? formatSpeedMetric(st.tokPerSec, ' tok/s') : '';
+      subDetail = pt.valid
+        ? t('chart.step.ctxAndCache', {
+            ctxTok: formatTokens(pt._ctxTok),
+            pct: Number(st.cacheHitPct ?? 0),
+          })
+        : st.isCompactionStep
+          ? t('chart.step.compactionStep')
+          : t('chart.step.noTtftSample');
+    } else if (metric === 'cost') {
+      secondaryRight = t('chart.step.cumCost', {
+        cost: formatUsd(pt._shownCumCost, {
+          precise: pt._shownCumCost > 0 && pt._shownCumCost < 0.1,
+        }),
+      });
+      subDetail = t('chart.step.cacheAndStepTok', {
+        pct: Number(st.cacheHitPct ?? 0),
+        tokens: formatTokens(pt._stepTotalTok),
+      });
+    }
+
+    pt.secondaryRight = secondaryRight;
+    pt.subDetail = subDetail;
+    pt.ioParts = ioParts;
   }
 
   function showHoverAt(idx, pointer = null, { forceRefresh = false } = {}) {
@@ -220,6 +357,7 @@ export function createSessionLineChart() {
       lastPointer = pointer;
     }
     const pt = currentPoints[idx];
+    ensurePointTooltipFields(pt);
     const hasIoParts = Boolean(pt.ioParts);
 
     if (changedIdx) {
@@ -283,7 +421,7 @@ export function createSessionLineChart() {
       pointer: pointer || lastPointer,
       trackedDots: [hoverDot],
       viewWidth: viewW,
-      viewHeight: VIEW_H,
+      viewHeight: viewH,
       sizeKey: `${hasIoParts ? 'io' : pt.subDetail ? 'sub' : 'min'}:${pt.anomalySummary ? 'a' : '0'}`,
     });
   }
@@ -336,30 +474,53 @@ export function createSessionLineChart() {
   if (typeof ResizeObserver === 'function') {
     resizeObs = new ResizeObserver(() => {
       invalidatePlotSvgRect();
-      if (syncViewWidth() && lastUpdateParams) {
-        lastSig = '';
-        lastPreSig = '';
-        update({ ...lastUpdateParams, _skipMorph: true });
+      const morphPop = findWidthMorphingPopover(plotStage);
+      if (morphPop) {
+        bindPopoverWidthMorph(morphPop);
+        morphPendingResize = true;
+        return;
+      }
+      if (syncViewSize()) {
+        if (cachedPrepared) {
+          renderProjectedFromPrepared(cachedPrepared, { skipMorph: true });
+        } else if (lastUpdateParams) {
+          lastSig = '';
+          lastInputKey = '';
+          update({ ...lastUpdateParams, _skipMorph: true });
+        }
       }
     });
     resizeObs.observe(plotStage);
+    resizeObs.observe(svg);
   } else if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
     onWinResize = () => {
-      if (syncViewWidth() && lastUpdateParams) {
-        lastSig = '';
-        update({ ...lastUpdateParams, _skipMorph: true });
+      const morphPop = findWidthMorphingPopover(plotStage);
+      if (morphPop) {
+        bindPopoverWidthMorph(morphPop);
+        morphPendingResize = true;
+        return;
+      }
+      if (syncViewSize()) {
+        if (cachedPrepared) {
+          renderProjectedFromPrepared(cachedPrepared, { skipMorph: true });
+        } else if (lastUpdateParams) {
+          lastSig = '';
+          update({ ...lastUpdateParams, _skipMorph: true });
+        }
       }
     };
     window.addEventListener('resize', onWinResize);
   }
 
   function destroy() {
+    clearMorphStretch();
     singleCurveMorphCtrl.cancel();
     multiCurveMorphCtrl.cancel();
     peakReadyArmer.cancel();
     lineTooltipCtrl.destroy();
     resizeObs?.disconnect();
     resizeObs = null;
+    cachedPrepared = null;
     if (onWinResize && typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
       window.removeEventListener('resize', onWinResize);
       onWinResize = null;
@@ -388,6 +549,7 @@ export function createSessionLineChart() {
     displaySettings = {},
     _skipMorph = false,
   } = {}) {
+    const previousSteps = lastUpdateParams?.steps;
     lastUpdateParams = {
       steps,
       modelGroupKey,
@@ -398,7 +560,13 @@ export function createSessionLineChart() {
       displaySettings,
     };
     currentMetric = metric;
-    syncViewWidth();
+    const morphPop = findWidthMorphingPopover(plotStage);
+    if (morphPop) {
+      bindPopoverWidthMorph(morphPop);
+    } else {
+      clearMorphStretch();
+    }
+    syncViewSize({ preferTargetMorphWidth: Boolean(morphPop) });
 
     const accentColor = 'var(--ctx-cached)';
     patchAttr(stop1, 'stop-color', accentColor);
@@ -416,6 +584,20 @@ export function createSessionLineChart() {
     const targetKeySet = new Set(targetKeys);
     const isMultiCompare = !isPooledAll && targetKeys.length >= 2;
 
+    const locale = getEffectiveLocale();
+    const tokenUnitSig = getEffectiveTokenUnitSig(locale);
+    const inputKey = JSON.stringify([steps.length, locale, tokenUnitSig, metric, showAgentPrefix,
+      buildModelDisplaySettingsSig(displaySettings), targetKeys, modelColorByGroup && [...modelColorByGroup]]);
+    if (cachedPrepared && inputKey === lastInputKey &&
+        (previousSteps === steps || (previousSteps?.length === steps.length &&
+          steps.every((step, i) => step === previousSteps[i])))) {
+      if (lastRenderedViewW !== viewW || lastRenderedViewH !== viewH) {
+        renderProjectedFromPrepared(cachedPrepared, { skipMorph: _skipMorph });
+      }
+      return { summaryBadge: cachedPrepared.summaryBadge };
+    }
+    lastInputKey = inputKey;
+
     const matchedSteps = steps.filter(
       (st) =>
         st &&
@@ -426,9 +608,13 @@ export function createSessionLineChart() {
     patchText(emptyHintEl, t('chart.step.empty'));
     if (!matchedSteps.length) {
       currentPoints = [];
+      cachedPrepared = null;
+      lastRenderedViewW = 0;
+      lastRenderedViewH = 0;
       patchClasses(rootEl, { 'is-dense': false });
       lastSig = 'empty';
-      lastPreSig = '';
+      lastInputKey = '';
+      lastLegendDataSig = '';
       lastLineMode = '';
       lastSingleLineKey = '';
       singleCurveMorphCtrl.reset();
@@ -447,22 +633,6 @@ export function createSessionLineChart() {
       patchAttr(peakPill, 'hidden', true);
       patchAttr(emptyHintEl, 'hidden', false);
       clearHover();
-      return { summaryBadge: lastSummaryBadge };
-    }
-
-    const locale = getEffectiveLocale();
-    const extColorSig = modelColorByGroup
-      ? Array.from(modelColorByGroup.entries())
-          .map(([k, v]) => `${k}=${v}`)
-          .join(',')
-      : '';
-    let preStepParts = `${matchedSteps.length}:`;
-    for (let i = 0; i < matchedSteps.length; i += 1) {
-      const s = matchedSteps[i];
-      preStepParts += `${s.stepIndex ?? i},${s.agentIndex ?? 0},${s.modelKey || s.modelShort || ''},${s.inputTokens || 0},${s.cacheReadTokens || 0},${s.outputTokens || 0},${s.contextTokens || 0},${s.tokPerSec ?? ''},${s.ttftSec ?? ''},${s.costUsd ?? ''},${s.anomalySig || ''};`;
-    }
-    const preSig = `${locale}|${viewW}|${metric}|${showAgentPrefix}|${displaySettings?.modelDisplayMode || ''}|${Boolean(displaySettings?.showUpstreamModel)}|${targetKeys.join(',')}|${extColorSig}|${preStepParts}`;
-    if (preSig === lastPreSig && lastSummaryBadge) {
       return { summaryBadge: lastSummaryBadge };
     }
 
@@ -502,6 +672,7 @@ export function createSessionLineChart() {
     const perModelRunningCost = new Map();
     const perModelPrevCtx = new Map();
     const perModelStats = new Map();
+    const modelDispCache = new Map();
 
     const rawItems = matchedSteps.map((st, idx) => {
       const gk = getStepModelGroupKey(st);
@@ -540,74 +711,31 @@ export function createSessionLineChart() {
       const hasPrevCtx = isMultiCompare ? hasPrevModelCtx : idx > 0;
       const ctxDelta = isMultiCompare ? ctxTok - prevSameModelCtx : idx > 0 ? ctxTok - prevGlobalCtx : 0;
 
-      const disp = resolveModelDisplayInfo(st, displaySettings, { fallback: '—' });
+      const dispKey = `${st.modelKey || ''}|${st.baseModelShort || st.modelShort || ''}|${st.baseModelLabel || st.modelLabel || ''}|${st.baseModelUpstream || st.modelUpstream || st.upstreamModel || ''}|${st.responseModel || ''}|${st.isCompactionStep ? 1 : 0}`;
+      let disp = modelDispCache.get(dispKey);
+      if (!disp) {
+        disp = resolveModelDisplayInfo(st, displaySettings, { fallback: '—' });
+        modelDispCache.set(dispKey, disp);
+      }
       const stepTag = formatStepAxisTag(st, showAgentPrefix);
 
       let valid = true;
       let value = 0;
-      let secondaryRight = '';
-      let subDetail = '';
-      let ioParts = null;
+      const shownCumCost = isMultiCompare ? modelCumCost : runningCost;
 
       if (metric === 'totalTokens') {
         value = isMultiCompare ? modelCumTok : runningTokens;
-        secondaryRight = t('chart.step.stepAdd', { tokens: formatTokens(stepTotalTok) });
-        ioParts = {
-          inTok: formatTokens(inTok),
-          cacheTok: formatTokens(cacheTok),
-          outTok: formatTokens(outTok),
-        };
-        subDetail = t('chart.step.ioSplit', ioParts);
       } else if (metric === 'context') {
         value = ctxTok;
-        if (hasPrevCtx) {
-          const sign = ctxDelta >= 0 ? '+' : '-';
-          secondaryRight = `${sign}${formatTokens(Math.abs(ctxDelta))}`;
-        } else {
-          secondaryRight = t('chart.step.cacheShort', { pct: Number(st.cacheHitPct ?? 0) });
-        }
-        subDetail = st.isCompactionStep
-          ? t('chart.step.compactionCheckpoint')
-          : t('chart.step.cacheHitOut', {
-              pct: Number(st.cacheHitPct ?? 0),
-              outTok: formatTokens(outTok),
-            });
       } else if (metric === 'tps') {
         valid = !st.isCompactionStep && Number.isFinite(st.tokPerSec) && st.tokPerSec > 0;
         value = valid ? Number(st.tokPerSec) : 0;
-        secondaryRight = Number.isFinite(st.ttftSec)
-          ? t('chart.step.ttftShort', { sec: formatMetric(st.ttftSec, '') })
-          : '';
-        subDetail = valid
-          ? t('chart.step.outAndCtx', {
-              outTok: formatTokens(outTok),
-              ctxTok: formatTokens(ctxTok),
-            })
-          : speedReasonText(st.selectedSpeedReason) ||
-            (st.isCompactionStep ? t('chart.step.compactionStep') : t('chart.step.noSpeedSample'));
       } else if (metric === 'ttft') {
         valid = !st.isCompactionStep && Number.isFinite(st.ttftSec) && st.ttftSec >= 0;
         value = valid ? Number(st.ttftSec) : 0;
-        secondaryRight = Number.isFinite(st.tokPerSec) ? formatSpeedMetric(st.tokPerSec, ' tok/s') : '';
-        subDetail = valid
-          ? t('chart.step.ctxAndCache', {
-              ctxTok: formatTokens(ctxTok),
-              pct: Number(st.cacheHitPct ?? 0),
-            })
-          : st.isCompactionStep
-            ? t('chart.step.compactionStep')
-            : t('chart.step.noTtftSample');
       } else if (metric === 'cost') {
         valid = stepCost !== null;
         value = valid ? stepCost : 0;
-        const shownCumCost = isMultiCompare ? modelCumCost : runningCost;
-        secondaryRight = t('chart.step.cumCost', {
-          cost: formatUsd(shownCumCost, { precise: shownCumCost > 0 && shownCumCost < 0.1 }),
-        });
-        subDetail = t('chart.step.cacheAndStepTok', {
-          pct: Number(st.cacheHitPct ?? 0),
-          tokens: formatTokens(stepTotalTok),
-        });
       }
 
       if (valid) {
@@ -627,7 +755,7 @@ export function createSessionLineChart() {
       }
 
       const dotColor = modelColorMap.get(gk) || accentColor;
-      const anomalySummary = formatStepAnomalyInlineSummary(st.anomaly);
+      const anomalySummary = st.anomaly ? formatStepAnomalyInlineSummary(st.anomaly) : '';
       return {
         idx,
         st,
@@ -638,9 +766,19 @@ export function createSessionLineChart() {
         hoverColor: isMultiCompare ? dotColor : accentColor,
         valid,
         value,
-        secondaryRight,
-        subDetail,
-        ioParts,
+        secondaryRight: '',
+        subDetail: '',
+        ioParts: null,
+        _tipReady: false,
+        _metric: metric,
+        _inTok: inTok,
+        _cacheTok: cacheTok,
+        _outTok: outTok,
+        _stepTotalTok: stepTotalTok,
+        _ctxTok: ctxTok,
+        _hasPrevCtx: hasPrevCtx,
+        _ctxDelta: ctxDelta,
+        _shownCumCost: shownCumCost,
         anomalySummary,
         anomalySeverity: st.anomaly?.severity || '',
       };
@@ -654,33 +792,128 @@ export function createSessionLineChart() {
         peakIdx = i;
       }
     }
+    const denom = maxVal > 0 ? maxVal : 1;
+    for (let i = 0; i < rawItems.length; i += 1) {
+      const item = rawItems[i];
+      const ratio = item.valid && maxVal > 0 ? item.value / denom : 0;
+      item.y = item.valid ? bottomY - ratio * spanY : bottomY;
+    }
+
+    const colorSig = Array.from(modelColorMap.entries())
+      .map(([k, v]) => `${k}=${v}`)
+      .join(',');
+    const dataSig =
+      `${locale}|${tokenUnitSig}|${metric}|${showAgentPrefix}|${isMultiCompare ? 'multi' : 'single'}:${targetKeys.join(',')}|${colorSig}|` +
+      rawItems
+        .map(
+          (p) =>
+            `${p.stepTag}:${p.modelText}:${p.valid ? p.value.toFixed(4) : 'x'}:${p.st?.anomalySig || ''}`
+        )
+        .join('|');
+
+    let summaryBadge = t('chart.step.stepsCount', { count: matchedSteps.length });
+    const activeCompareCount = isMultiCompare ? targetKeys.length : 1;
+    const multiPrefix = isMultiCompare
+      ? t('chart.step.multiPrefix', { count: activeCompareCount })
+      : '';
+    if (metric === 'totalTokens') {
+      summaryBadge = t('chart.step.sumTokens', {
+        prefix: multiPrefix,
+        tokens: formatTokens(runningTokens),
+      });
+    } else if (metric === 'context') {
+      const lastCtx = rawItems[rawItems.length - 1]?.value || 0;
+      summaryBadge = isMultiCompare
+        ? t('chart.step.peakTokens', { prefix: multiPrefix, tokens: formatTokens(maxVal) })
+        : t('chart.step.currentCtx', { tokens: formatTokens(lastCtx) });
+    } else if (metric === 'tps') {
+      summaryBadge =
+        validCount > 0
+          ? t('chart.step.meanTps', {
+              prefix: multiPrefix,
+              val: (validSum / validCount).toFixed(1),
+            })
+          : t('chart.step.noValidSamples');
+    } else if (metric === 'ttft') {
+      summaryBadge =
+        validCount > 0
+          ? t('chart.step.meanSec', {
+              prefix: multiPrefix,
+              val: (validSum / validCount).toFixed(1),
+            })
+          : t('chart.step.noValidSamples');
+    } else if (metric === 'cost') {
+      summaryBadge = t('chart.step.sumCost', {
+        prefix: multiPrefix,
+        cost: formatUsd(runningCost, { precise: runningCost > 0 && runningCost < 0.1 }),
+      });
+    }
+
+    cachedPrepared = {
+      rawItems,
+      maxVal,
+      peakIdx,
+      isMultiCompare,
+      isPooledAll,
+      targetKeys,
+      modelColorMap,
+      modelLabelByGroup,
+      perModelStats,
+      metric,
+      accentColor,
+      dataSig,
+      summaryBadge,
+    };
+    lastSummaryBadge = summaryBadge;
+    renderProjectedFromPrepared(cachedPrepared, { skipMorph: _skipMorph });
+    return { summaryBadge };
+  }
+
+  function renderProjectedFromPrepared(prepared, { skipMorph = false } = {}) {
+    const {
+      rawItems,
+      maxVal,
+      peakIdx,
+      isMultiCompare,
+      isPooledAll,
+      targetKeys,
+      modelColorMap,
+      modelLabelByGroup,
+      perModelStats,
+      metric,
+      accentColor,
+      dataSig,
+    } = prepared;
     currentMaxVal = maxVal;
 
     const { leftX, rightX, spanX } = resolvePlotBounds(viewW);
     const maxPlotPoints = Math.max(128, Math.min(256, Math.floor(spanX / 2.1)));
-    const denom = maxVal > 0 ? maxVal : 1;
     const isSingle = rawItems.length === 1;
-    const points = rawItems.map((item, i) => {
-      const x = isSingle
-        ? (leftX + rightX) / 2
-        : leftX + (i / Math.max(1, rawItems.length - 1)) * spanX;
+    const denom = maxVal > 0 ? maxVal : 1;
+    const xStep = rawItems.length > 1 ? spanX / (rawItems.length - 1) : 0;
+    const validPoints = [];
+    for (let i = 0; i < rawItems.length; i += 1) {
+      const item = rawItems[i];
+      item.x = isSingle ? (leftX + rightX) / 2 : leftX + i * xStep;
       const ratio = item.valid && maxVal > 0 ? item.value / denom : 0;
-      const y = item.valid ? BOTTOM_Y - ratio * SPAN_Y : BOTTOM_Y;
-      return { ...item, x, y };
-    });
+      item.y = item.valid ? bottomY - ratio * spanY : bottomY;
+      if (item.valid) validPoints.push(item);
+    }
+    const points = rawItems;
 
-    const validPoints = points.filter((p) => p.valid);
     let hoverPoints = points;
+    const sampledByGroup = new Map();
     if (isMultiCompare) {
-      if (points.length > maxPlotPoints * targetKeys.length) {
-        const merged = [];
-        for (const gk of targetKeys) {
-          const rawSeries = points.filter((p) => p.modelGroupKey === gk && p.valid);
-          merged.push(...downsampleStepPointsForPlot(rawSeries, maxPlotPoints));
-        }
-        merged.sort((a, b) => a.idx - b.idx);
-        if (merged.length > 0) hoverPoints = merged;
+      const groups = new Map(targetKeys.map(key => [key, []]));
+      for (const point of validPoints) groups.get(point.modelGroupKey)?.push(point);
+      const merged = [];
+      const dense = points.length > maxPlotPoints * targetKeys.length;
+      for (const [key, series] of groups) {
+        const sampled = downsampleStepPointsForPlot(series, maxPlotPoints);
+        sampledByGroup.set(key, sampled);
+        if (dense) merged.push(...sampled);
       }
+      if (merged.length > 0) hoverPoints = merged.sort((a, b) => a.idx - b.idx);
     } else if (validPoints.length > maxPlotPoints) {
       hoverPoints = downsampleStepPointsForPlot(validPoints, maxPlotPoints);
     }
@@ -692,17 +925,7 @@ export function createSessionLineChart() {
     });
     patchAttr(emptyHintEl, 'hidden', validPoints.length > 0);
 
-    const colorSig = Array.from(modelColorMap.entries())
-      .map(([k, v]) => `${k}=${v}`)
-      .join(',');
-    const sig =
-      `${locale}|${viewW}|${metric}|${showAgentPrefix}|${isMultiCompare ? 'multi' : 'single'}:${targetKeys.join(',')}|${colorSig}|` +
-      points
-        .map(
-          (p) =>
-            `${p.stepTag}:${p.modelText}:${p.valid ? p.value.toFixed(4) : 'x'}:${p.st?.anomalySig || ''}`
-        )
-        .join('|');
+    const sig = `${viewW}|${viewH}|${dataSig}`;
 
     if (sig !== lastSig) {
       lastSig = sig;
@@ -740,8 +963,7 @@ export function createSessionLineChart() {
 
         for (const gk of targetKeys) {
           const seriesColor = modelColorMap.get(gk) || accentColor;
-          const rawSeriesPts = points.filter((p) => p.modelGroupKey === gk && p.valid);
-          const seriesPts = downsampleStepPointsForPlot(rawSeriesPts, maxPlotPoints);
+          const seriesPts = sampledByGroup.get(gk);
           if (seriesPts.length === 0) continue;
           plottedSeriesByKey.set(gk, seriesPts);
 
@@ -773,11 +995,11 @@ export function createSessionLineChart() {
             const seriesLineD = buildSplinePath(seriesPts);
             const firstX = seriesPts[0].x.toFixed(1);
             const lastX = seriesPts[seriesPts.length - 1].x.toFixed(1);
-            const seriesAreaD = `${seriesLineD} L ${lastX} ${BOTTOM_Y} L ${firstX} ${BOTTOM_Y} Z`;
+            const seriesAreaD = `${seriesLineD} L ${lastX} ${bottomY} L ${firstX} ${bottomY} Z`;
 
             morphItems.push({
               key: gk,
-              nextSegs: pointsToNormalizedCubicSegs(seriesPts, BOTTOM_Y, {
+              nextSegs: pointsToNormalizedCubicSegs(seriesPts, bottomY, {
                 leftX,
                 spanX,
               }),
@@ -803,8 +1025,8 @@ export function createSessionLineChart() {
           items: morphItems,
           leftX,
           spanX,
-          bottomY: BOTTOM_Y,
-          skipMorph: _skipMorph,
+          bottomY,
+          skipMorph,
           allowBaselineEntry: true,
         });
       } else {
@@ -834,37 +1056,37 @@ export function createSessionLineChart() {
           const yVal = plotValidPoints[0].y;
           const yStr = yVal.toFixed(1);
           const lineD = `M ${leftX.toFixed(1)} ${yStr} L ${rightX.toFixed(1)} ${yStr}`;
-          const areaD = `${lineD} L ${rightX.toFixed(1)} ${BOTTOM_Y} L ${leftX.toFixed(1)} ${BOTTOM_Y} Z`;
+          const areaD = `${lineD} L ${rightX.toFixed(1)} ${bottomY} L ${leftX.toFixed(1)} ${bottomY} Z`;
           const flatPts = [
             { x: leftX, y: yVal },
             { x: rightX, y: yVal },
           ];
           singleCurveMorphCtrl.morphTo({
-            nextSegs: pointsToNormalizedCubicSegs(flatPts, BOTTOM_Y, { leftX, spanX }),
+            nextSegs: pointsToNormalizedCubicSegs(flatPts, bottomY, { leftX, spanX }),
             leftX,
             spanX,
-            bottomY: BOTTOM_Y,
+            bottomY,
             linePath,
             areaPath,
             finalLineD: lineD,
             finalAreaD: areaD,
-            skipMorph: _skipMorph,
+            skipMorph,
           });
         } else {
           const lineD = buildSplinePath(plotValidPoints);
           const firstX = plotValidPoints[0].x.toFixed(1);
           const lastX = plotValidPoints[plotValidPoints.length - 1].x.toFixed(1);
-          const areaD = `${lineD} L ${lastX} ${BOTTOM_Y} L ${firstX} ${BOTTOM_Y} Z`;
+          const areaD = `${lineD} L ${lastX} ${bottomY} L ${firstX} ${bottomY} Z`;
           singleCurveMorphCtrl.morphTo({
-            nextSegs: pointsToNormalizedCubicSegs(plotValidPoints, BOTTOM_Y, { leftX, spanX }),
+            nextSegs: pointsToNormalizedCubicSegs(plotValidPoints, bottomY, { leftX, spanX }),
             leftX,
             spanX,
-            bottomY: BOTTOM_Y,
+            bottomY,
             linePath,
             areaPath,
             finalLineD: lineD,
             finalAreaD: areaD,
-            skipMorph: _skipMorph,
+            skipMorph,
           });
         }
       }
@@ -953,49 +1175,52 @@ export function createSessionLineChart() {
         tickElsByIdx.set(tIdx, tickEl);
       }
 
-      while (modelLegendEl.firstChild) modelLegendEl.removeChild(modelLegendEl.firstChild);
-      if (isMultiCompare) {
-        patchAttr(modelLegendEl, 'hidden', false);
-        for (const gk of targetKeys) {
-          const colorVar = modelColorMap.get(gk) || accentColor;
-          const swatch = h('span', { className: 'sstep-legend-line' });
-          patchStyleVar(swatch, '--swatch-bg', colorVar);
-          const stStat = perModelStats.get(gk);
-          const baseLabel = modelLabelByGroup.get(gk) || gk;
-          let summarySuffix = t('chart.step.noSamples');
-          if (stStat && stStat.count > 0) {
-            if (metric === 'totalTokens') {
-              summarySuffix = formatTokens(stStat.cumTok);
-            } else if (metric === 'context') {
-              summarySuffix = t('chart.step.peakShort', { val: formatTokens(stStat.max) });
-            } else if (metric === 'tps' || metric === 'ttft') {
-              summarySuffix = formatChartMetricCompact(metric, stStat.sum / stStat.count);
-            } else if (metric === 'cost') {
-              summarySuffix = formatUsd(stStat.cumCost, {
-                precise: stStat.cumCost > 0 && stStat.cumCost < 0.1,
-              });
-            }
-          }
-          modelLegendEl.appendChild(
-            h('span', { className: 'sstep-legend-item' }, [
-              swatch,
-              h('span', { text: `${baseLabel} (${summarySuffix})` }),
-            ])
-          );
-        }
-      } else {
-        const showPooledDotLegend = points.length <= 64 && modelColorMap.size > 1;
-        patchAttr(modelLegendEl, 'hidden', !showPooledDotLegend);
-        if (showPooledDotLegend) {
-          for (const [gk, colorVar] of modelColorMap.entries()) {
-            const swatch = h('span', { className: 'sstep-legend-dot' });
+      if (dataSig !== lastLegendDataSig) {
+        lastLegendDataSig = dataSig;
+        while (modelLegendEl.firstChild) modelLegendEl.removeChild(modelLegendEl.firstChild);
+        if (isMultiCompare) {
+          patchAttr(modelLegendEl, 'hidden', false);
+          for (const gk of targetKeys) {
+            const colorVar = modelColorMap.get(gk) || accentColor;
+            const swatch = h('span', { className: 'sstep-legend-line' });
             patchStyleVar(swatch, '--swatch-bg', colorVar);
+            const stStat = perModelStats.get(gk);
+            const baseLabel = modelLabelByGroup.get(gk) || gk;
+            let summarySuffix = t('chart.step.noSamples');
+            if (stStat && stStat.count > 0) {
+              if (metric === 'totalTokens') {
+                summarySuffix = formatTokens(stStat.cumTok);
+              } else if (metric === 'context') {
+                summarySuffix = t('chart.step.peakShort', { val: formatTokens(stStat.max) });
+              } else if (metric === 'tps' || metric === 'ttft') {
+                summarySuffix = formatChartMetricCompact(metric, stStat.sum / stStat.count);
+              } else if (metric === 'cost') {
+                summarySuffix = formatUsd(stStat.cumCost, {
+                  precise: stStat.cumCost > 0 && stStat.cumCost < 0.1,
+                });
+              }
+            }
             modelLegendEl.appendChild(
               h('span', { className: 'sstep-legend-item' }, [
                 swatch,
-                h('span', { text: modelLabelByGroup.get(gk) || gk }),
+                h('span', { text: `${baseLabel} (${summarySuffix})` }),
               ])
             );
+          }
+        } else {
+          const showPooledDotLegend = points.length <= 64 && modelColorMap.size > 1;
+          patchAttr(modelLegendEl, 'hidden', !showPooledDotLegend);
+          if (showPooledDotLegend) {
+            for (const [gk, colorVar] of modelColorMap.entries()) {
+              const swatch = h('span', { className: 'sstep-legend-dot' });
+              patchStyleVar(swatch, '--swatch-bg', colorVar);
+              modelLegendEl.appendChild(
+                h('span', { className: 'sstep-legend-item' }, [
+                  swatch,
+                  h('span', { text: modelLabelByGroup.get(gk) || gk }),
+                ])
+              );
+            }
           }
         }
       }
@@ -1024,48 +1249,8 @@ export function createSessionLineChart() {
     } else if (hoveredIdx >= 0) {
       showHoverAt(hoveredIdx, lastPointer, { forceRefresh: true });
     }
-
-    let summaryBadge = t('chart.step.stepsCount', { count: matchedSteps.length });
-    const activeCompareCount = isMultiCompare ? targetKeys.length : 1;
-    const multiPrefix = isMultiCompare
-      ? t('chart.step.multiPrefix', { count: activeCompareCount })
-      : '';
-    if (metric === 'totalTokens') {
-      summaryBadge = t('chart.step.sumTokens', {
-        prefix: multiPrefix,
-        tokens: formatTokens(runningTokens),
-      });
-    } else if (metric === 'context') {
-      const lastCtx = points[points.length - 1]?.value || 0;
-      summaryBadge = isMultiCompare
-        ? t('chart.step.peakTokens', { prefix: multiPrefix, tokens: formatTokens(maxVal) })
-        : t('chart.step.currentCtx', { tokens: formatTokens(lastCtx) });
-    } else if (metric === 'tps') {
-      summaryBadge =
-        validCount > 0
-          ? t('chart.step.meanTps', {
-              prefix: multiPrefix,
-              val: (validSum / validCount).toFixed(1),
-            })
-          : t('chart.step.noValidSamples');
-    } else if (metric === 'ttft') {
-      summaryBadge =
-        validCount > 0
-          ? t('chart.step.meanSec', {
-              prefix: multiPrefix,
-              val: (validSum / validCount).toFixed(1),
-            })
-          : t('chart.step.noValidSamples');
-    } else if (metric === 'cost') {
-      summaryBadge = t('chart.step.sumCost', {
-        prefix: multiPrefix,
-        cost: formatUsd(runningCost, { precise: runningCost > 0 && runningCost < 0.1 }),
-      });
-    }
-
-    lastPreSig = preSig;
-    lastSummaryBadge = summaryBadge;
-    return { summaryBadge };
+    lastRenderedViewW = viewW;
+    lastRenderedViewH = viewH;
   }
 
   return { el: rootEl, update, destroy };

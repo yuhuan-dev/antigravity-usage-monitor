@@ -2,6 +2,69 @@
 
 All notable changes to **Antigravity Usage & Speed Monitor** are documented in this file.
 
+## [1.6.6] - 2026-12
+
+### Added
+- **Independent Standard VS Code Integration Toggle (#212 / @Souma-Sumire, #215)**: Added a dedicated **Standard VS Code Integration** toggle under **Control Center → Other → Runtime Settings** so users can disable standard VS Code `argv.json` management and capsule injection without affecting Antigravity Desktop / IDE or Remote-SSH telemetry, automatically rolling back managed entries and detaching overlays on disable, and clarified runtime setting descriptions across all 10 locales.
+
+### Changed & Optimized
+- **Incremental Frozen Historical Usage Aggregation & Lower Memory Footprint (#209 / @treerobin06)**: Introduced zero-strong-reference cold history freezing, O(1) window boundary tracking (eliminating 3-minute cache thrashing on clamped/compaction steps), and settled directory listing caching for significantly faster range switching, conversation switching, and steady-state polling on large histories.
+- **Telemetry Delta Transport, Storage Hydration, FTS5 Search & Frontend Render Speedup (#206)**: Added `displayDelta=1&listPatches=1` negotiation with exact single-interval step/list patches and multi-range history cache isolation, `WeakRef` active conversation tail checkpoints, ordered batch SQLite ledger hydration, selective Protobuf decoding, bounded FTS5 backfill with cache-clear cancellation, frontend table/chart/overlay memoization, and lossless 10-locale dictionary key deduplication.
+- **Gemini Helium Series Pricing (#203)**: Added official pricing entries for the Gemini Helium model family.
+
+### Fixed
+- **Merged Renamed Gemini Element Models After Official `"4"` Removal (#213 / @AkiyamaMakoto, #214)**: Unified historical `"Gemini 4 <Element>"` and current `"Gemini <Element>"` entries for all 6 official element codenames (`Argon`, `Carbon`, `Neon`, `Hydrogen`, `Helium`, `Helix`) across backend rankings, trends, monthly stacks, congestion radar, quota calibration, CLI reports, and frontend step filters/charts, added missing unversioned `Carbon` / `Argon` pricing, and fixed `sameStableDynamicModelMap` to compare JS `Map` instances accurately.
+- **Antigravity 2.42+ Unified Session Account Switch Rebound & Capture Mismatch (#205 / @zzz1465720680)**: Added full dual-slot support for Antigravity 2.42+ unified session credentials (`gemini:antigravity-unified` + `antigravity-unified-session` flag) and official OAuth client ranking across Windows, macOS, Linux, and WSL2 (including Windows-side unified flag sync under `wsl-wincred`) with atomic rollback.
+- **Desktop Network-Blip OAuth Browser Popup Loop (#208 / @JinSheng-oam, #211)**: Blocked Desktop / IDE / local LS environments from falling back to `agy -p "/usage"` during transient network blips (preserving stale official quota cache instead), and added exponential backoff (`2m → 60m`) plus timeout/OAuth circuit-breaking for pure headless CLI environments.
+- **Desktop Pending New-Session Residual Metrics (#202 / @paul-chiu-2486, #204 / @mikessslxxx)**: Kept newly opened Desktop conversations isolated until their summaries reach local SQLite by querying Hub on demand with stepped backoff and cloud-summary filtering instead of falling back to the previous conversation's metrics.
+
+## [1.6.5] - 2026-12
+
+### Added
+- **Full Consumption Page Layout Customization (#194)**: Added add, remove, hide-all, and drag-reorder customization for every module and metric card in **Control Center → Structure → Consumption**, automatically skipping backend aggregation for hidden cards.
+- **Prompt Cache Auto `/compact` Extension & Per-Feature High-Risk Gating (#137 / @Gruu6y, #198)**: Added optional local idle main-session auto `/compact` before prompt cache expiry (with per-cycle skip support) unlocked individually under **Control Center → Other → High-Risk Features**, split high-risk controls into independent sub-toggles (context override, auto-compact, account credentials), and separated prompt cache visual alerts into independent **Chat Edge Glow** (theme-colored) and **Composer Banner** switches.
+- **Configurable Token Usage Units (#187 / @FireLv)**: Added **Token Usage Units** under **Control Center → General** supporting compact SI (`k / M / B`), CJK (`万 / 亿`), or locale-following units across views, charts, and exported reports in real time.
+- **Current-Model Dynamic Quota Capsule Slot (#188 / @li-orbit, #199)**: Added a **Current Model Quota** capsule slot that dynamically tracks the active model's quota pool, with per-pool window mode switching (`5h + Week`, `5h`, or `Week`) for multi-window pools.
+
+### Changed & Optimized
+- **Per-Slot Responsive Capsule Folding in Narrow Sidebars (#196)**: Measured true available width in the chat toolbar and progressively folded trailing capsule slots with hysteresis instead of collapsing prematurely to minimal mode, restoring slots immediately on resize.
+- **Reduced Background SQLite Ledger & Snapshot Disk Writes (#186 / @geng628)**: Streamlined SQLite ledger search-signature checks and snapshot persistence to cut background WAL write amplification during long sessions.
+- **Light-Theme Mount Preview & Settings Polish (#200)**: Fixed light-theme composer border rendering in mount-location previews and removed redundant setting badges, verbose FX suffixes, and excess button chrome.
+
+### Fixed
+- **Local VS Code Extension Quota Discrepancy & Hub Isolation (#195)**: Isolated local VS Code independent Hub ledgers from the Antigravity host, restored weekly quota totals, and fixed understated quota balances that only grew when browsing older VS Code conversations.
+- **Multi-Subagent Concurrent Quota Reservation Lockout (#193 / @xiaoxuyaojiu, #197)**: Fixed speculative reservation eviction and dual-replica rebound misdetection under concurrent subagents (such as Carbon 3x) so leases no longer lock into non-self attribution.
+- **Remote-Window Updater CDP Timeouts, Stale Locks & CRLF False-Dirty Recovery (#180, #181 / @yythinking)**: Switched plugin updates to asynchronous HTTP 202 execution with cross-window status sync, replaced stale-lock waits with heartbeat and dead-worker recovery, and tolerated Windows CRLF line-ending differences during worktree checks.
+- **Windows Partial-Clone Update Timeouts (#184 / @remph99, #192)**: Batch-prefetched missing partial-clone blobs prior to update checkout and terminated timed-out Git process trees cleanly.
+- **Multi-Window Desktop SSH Quota & Trajectory Cross-Talk (#183 / @BOY332, #191)**: Isolated endpoint identification across overlapping or maximized Desktop SSH windows so separate hosts and accounts no longer bleed into each other.
+- **Truncated Long-Conversation Tail Steps & Multi-Endpoint Cache Thrashing (#201 / @heiheiha798)**: Paginated truncated `GetCascadeTrajectory` tail responses to recover full step history in very long conversations, and isolated multi-endpoint cache slots to eliminate thrashing.
+- **Completed CLI Sessions Lingering as Running (#179 / @StveHok, #190)**: Fixed completed CLI sessions remaining stuck in Live Activity when stale summary records stayed in running state.
+- **Windows Prompt-Cache Desktop Alert Early-Fire Drop**: Guarded one-shot prompt-cache alert and auto-compact timers against Windows 15.6ms timer quantization so notifications no longer drop when waking milliseconds ahead of wall-clock boundaries.
+
+## [1.6.4] - 2026-12
+
+### Added
+- **Native macOS Menu Bar Companion App (#96 / @whw2808)**: Added a zero-dependency native Swift menu bar companion (`UsageMonitorBar.app`) compiled locally via `swiftc` with a pure Node.js installer/status/uninstaller CLI (`sidecars/panel/macos-menubar.mjs`), featuring a live status ring, frosted-glass popover (compact/standard/wide sizes), pin-on-top, launch-at-login, and automatic sidecar recovery for macOS native `Gemini.app` and non-CDP setups.
+- **Calls Detail By-Turn Rollup Review View (#169)**: Added a **Turns** tab alongside **Steps** and **Summary** in Calls Detail, grouping calls by user prompt turn with step count, elapsed time, net context delta, cache hit rate, cost, anomalies, and compaction indicators, expandable in place with variable-height virtual scrolling.
+- **Single-Step Prompt Cache Miss Attribution & Anomaly Consolidation (#174)**: Added per-step cache cliff diagnosis across 5 deterministic causes (`compaction`, `model_switch`, `ttl_expired`, `prefix_changed`, `upstream_miss`) with hover breakdown of missed tokens and estimated extra cost, consolidated cache miss counts into the Summary anomaly bar, and replaced the low-cache quick filter with **Cache Anomaly**.
+- **Per-Model Hourly Congestion Radar & Collapsible Model Ranking (#171)**: Added an hourly **Congestion Radar** matrix card in Consumption aligned with the active time range and each model's P50 TTFT baseline plus error/429 rates, and added expand/collapse folding for long Model Ranking lists.
+- **Shareable Usage & Session Summary Card Export (#170)**: Added native-styled **Usage Overview** and **Session Overview** card export in Consumption and Calls Detail export menus with live dark/light preview, default-on project/title hiding, clipboard image copy, and 2x PNG / SVG download.
+- **Local SQLite FTS5 Session Search & CLI Search Command (#172)**: Added a lightweight SQLite FTS5 full-text index across conversation titles, prompt text, workspace paths, and `brain/` artifact filenames, integrated into **Control Center → Session Management** (with a one-click jump to step details) and `cli-usage.mjs search "<query>"`.
+- **Redesigned Model Display Settings (#165)**: Replaced the single dropdown under **Control Center → Other** with two base formats (**Official Name** default / **Raw Model ID**) combined with three independent modifiers (**Raw Model Code**: off / append / code-only, **Hide Vendor Prefix**, **Hide Reasoning Effort**), with automatic migration for legacy settings.
+- **Context Window Legend Percentage Toggle (#160 / @NicholasLea)**: Added an optional **Show Legend %** toggle under context window structure settings (default off) to display each channel's share of the context window next to its token count.
+- **Compact Step Index & Time Column Density (#164)**: Added full/compact display toggles for the `step` (`#24` → `24`) and `time` (`HH:mm:ss` → `HH:mm`) columns in **Control Center → Structure → Step Table**.
+- **GPT-6.2 & GPT-6.3 Pricing Support & Antigravity 2.40.0 Host UI Language Packs**: Added pricing entries for `gpt-6.3-astra`, `gpt-6.2-astra`, and `gpt-6.2-sol`, and synced all 6 host UI language packs (`zh-CN`, `zh-TW`, `ja-JP`, `ko-KR`, `de-DE`, `fr-FR`) to Antigravity 2.40.0 (`v1.1.2`).
+
+### Changed & Optimized
+- **Reduced State & Snapshot Disk Writes (#173 / @CiaoBye, #176)**: Switched high-churn state and CLI snapshot JSON files to compact serialization, added dual-track throttling for CLI status snapshots and trailing-debounce persistence with clean shutdown flushes, and pruned expired safety log cursors to curb SSD write amplification and macOS `disk writes` warnings.
+- **Whole-Plugin Backend, Storage & Rendering Performance Pass (#175, #169)**: Eliminated redundant 2-second SQLite rescans and repeated dual-zone IDE overlay reinjections, negotiated incremental usage-series polling, paginated CLI SQLite queries, pooled chart SVG nodes, reduced streaming DOM layout thrashing, and eliminated chart rebuild stutter during floating popover width transitions between **Steps** / **Turns** and **Summary**.
+
+### Fixed
+- **External Billing Channel Cumulative Usage Reset on Transient Host Drop (#162 / @mikessslxxx)**: Preserved the last confirmed Gemini API key or Vertex AI ADC binding across transient status timeouts, partial metadata responses, and offline cache reads while still resetting cleanly on genuine credential switches.
+- **Stale Cancelled or Restarted Background Tasks Remaining Active (#177, #178 / @yythinking)**: Cross-checked trajectory `manage_task` kill/cancel completions and service restart system notifications so terminated background tasks no longer linger in Live Activity while genuine long-running tasks stay tracked.
+- **Step Table Column Style Cache Refresh & Chart Tooltip Scroll Offset (#164, #171)**: Invalidated step table render cache when column display density changes without step array mutation, and invalidated cached floating chart tooltip bounding rects on scroll.
+- **Isolated Panel Test Fixtures From Host State (#161 / @mikessslxxx)**: Isolated temporary Gemini/plugin data directories, macOS app path resolution, and `NO_COLOR` assertions in the test suite so tests never mutate host snapshots.
+
 ## [1.6.3] - 2026-12
 
 ### Added

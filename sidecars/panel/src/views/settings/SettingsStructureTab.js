@@ -1,6 +1,6 @@
 /**
  * @fileoverview Preferences Tab 2: `SettingsStructureTab.js` ("结构").
- * Organizes the 4 structure settings panes under a dedicated 3rd-level menu bar,
+ * Organizes structure settings in wide columns or under a dedicated 3rd-level menu bar,
  * renders live 1:1 previews powered by the decoupled real UI components
  * (`CapsuleBarWidget`, `createDynamicWidgetHost` in `hover` / `overview` modes,
  * `StepTableWidget`, and CLI statusline preview) with pure-canvas direct editing:
@@ -13,6 +13,7 @@ import { MountSettingsSection } from '../../features/settings/MountSettingsSecti
 import { CliStatuslineSection } from '../../features/settings/CliStatuslineSection.js';
 import { HoverSettingsSection } from '../../features/settings/HoverSettingsSection.js';
 import { OverviewSettingsSection } from '../../features/settings/OverviewSettingsSection.js';
+import { ConsumptionSettingsSection } from '../../features/settings/ConsumptionSettingsSection.js';
 import { StepColumnsSection } from '../../features/settings/StepColumnsSection.js';
 import { defineComponent } from '../../core/component.js';
 import {
@@ -38,12 +39,13 @@ const STRUCTURE_THIRD_TABS = Object.freeze([
   { key: 'mount', icon: 'dock', labelKey: 'settings.str.tabMount' },
   { key: 'hover', icon: 'layers', labelKey: 'settings.str.tabHover' },
   { key: 'overview', icon: 'pulse', labelKey: 'settings.str.tabOverview' },
+  { key: 'consumption', icon: 'chart-bar', labelKey: 'settings.str.tabConsumption' },
   { key: 'steps', icon: 'table', labelKey: 'settings.str.tabSteps' },
 ]);
 
 function normalizeStructureTabKey(raw) {
   const k = String(raw || '').trim();
-  return k === 'hover' || k === 'overview' || k === 'steps' ? k : 'mount';
+  return k === 'hover' || k === 'overview' || k === 'consumption' || k === 'steps' ? k : 'mount';
 }
 
 export const SettingsStructureTab = defineComponent({
@@ -70,7 +72,11 @@ export const SettingsStructureTab = defineComponent({
       return getVisibleMonitorView(st) === 'settings' && st.settingsSubTab === 'structure';
     }
 
-    function buildDraftTelemetry() {
+    function isThirdTabShown(key) {
+      return activeThirdTab === key;
+    }
+
+    function buildDraftTelemetry(extraOptions = null) {
       const mountDraft = mountSettings.getDraftSettings();
       const cliDraft = cliSettings.getDraftSettings();
       const effectiveCliSlots = cliSettings.getEffectiveSlots();
@@ -81,10 +87,14 @@ export const SettingsStructureTab = defineComponent({
         ...cliDraft,
         ...hoverSettings.getDraftSettings(),
         ...overviewSettings.getDraftSettings(),
+        ...consumptionSettings.getDraftSettings(),
         ...stepColumns.getDraftSettings(),
         metricStageRules: draftMetricStageRules,
         contextChannelColors: draftContextChannelColors,
-      }, { includeArgonPool });
+      }, {
+        includeArgonPool,
+        ...(extraOptions && typeof extraOptions === 'object' ? extraOptions : {}),
+      });
     }
 
     const sectionSaveEpochs = new WeakMap();
@@ -164,6 +174,7 @@ export const SettingsStructureTab = defineComponent({
       },
       [thirdNavGlider, ...thirdNavBtns]
     );
+    patchStyleVar(thirdNavBar, '--thirdnav-count', STRUCTURE_THIRD_TABS.length);
     patchStyleVar(
       thirdNavBar,
       '--active-third-index',
@@ -178,6 +189,7 @@ export const SettingsStructureTab = defineComponent({
       syncCliSectionMeta();
       syncHoverSectionMeta();
       syncOverviewSectionMeta();
+      syncConsumptionSectionMeta();
       syncStepsSectionMeta();
     }
 
@@ -224,7 +236,7 @@ export const SettingsStructureTab = defineComponent({
       canvasMenu, closeCanvasMenu, buildDraftTelemetry, persistStructurePatch,
       onLayoutChange: props.onLayoutChange,
       getTopbarDraft: () => mountSettings.getDraftSettings(),
-      isMountSelected: () => activeThirdTab === 'mount',
+      isMountSelected: () => isThirdTabShown('mount'),
       onStatusResult: (result) => {
         if (result?.cliStatusLine) latestCliStatusLine = result.cliStatusLine;
         if (result?.settings) latestSettings = { ...latestSettings, ...result.settings };
@@ -271,6 +283,20 @@ export const SettingsStructureTab = defineComponent({
     const syncHoverSectionMeta = hoverSettings.sync;
     const refreshHoverPreview = hoverSettings.refreshPreview;
 
+    const consumptionSettings = ConsumptionSettingsSection({
+      canvasMenu, closeCanvasMenu, buildDraftTelemetry, isStructureVisible, persistStructurePatch,
+      onLayoutChange: props.onLayoutChange,
+      sharedStyleBus,
+    });
+    const consumptionSection = consumptionSettings.section;
+    const {
+      previewHost: consumptionPreviewHost,
+      moduleAddSlot: consumptionModuleAddSlot,
+      defaultRangeSelect: consumptionDefaultRangeSelect,
+    } = consumptionSettings.refs;
+    const refreshConsumptionPreview = consumptionSettings.refreshPreview;
+    const syncConsumptionSectionMeta = consumptionSettings.sync;
+
     const stepColumns = StepColumnsSection({
       canvasMenu, closeCanvasMenu, buildDraftTelemetry, isStructureVisible, persistStructurePatch,
       onLayoutChange: props.onLayoutChange,
@@ -283,19 +309,31 @@ export const SettingsStructureTab = defineComponent({
 
     function syncPreviewTickers() {
       const visible = isStructureVisible();
-      hoverSettings.syncTickers(visible && activeThirdTab === 'hover');
-      overviewSettings.syncTickers(visible && activeThirdTab === 'overview');
-      if (!visible || activeThirdTab !== 'steps') {
+      hoverSettings.syncTickers(visible && isThirdTabShown('hover'));
+      overviewSettings.syncTickers(visible && isThirdTabShown('overview'));
+      if (!visible || !isThirdTabShown('steps')) {
         stepColumns.pause();
       }
     }
 
     function refreshActivePreview() {
       if (!isStructureVisible()) return;
-      if (activeThirdTab === 'mount') refreshMountPreview();
-      else if (activeThirdTab === 'hover') refreshHoverPreview();
-      else if (activeThirdTab === 'overview') refreshOverviewPreview();
-      else if (activeThirdTab === 'steps') refreshStepsPreview();
+      if (isThirdTabShown('mount')) refreshMountPreview();
+      if (isThirdTabShown('hover')) refreshHoverPreview();
+      if (isThirdTabShown('overview')) refreshOverviewPreview();
+      if (isThirdTabShown('consumption')) refreshConsumptionPreview();
+      if (isThirdTabShown('steps')) refreshStepsPreview();
+    }
+
+    function syncThirdTabVisibility() {
+      mountSettings.setVisible(isThirdTabShown('mount'));
+      syncCliSectionVisibility();
+      hoverSettings.setVisible(isThirdTabShown('hover'));
+      overviewSettings.setVisible(isThirdTabShown('overview'));
+      consumptionSettings.setVisible(isThirdTabShown('consumption'));
+      stepColumns.setVisible(isThirdTabShown('steps'));
+      refreshActivePreview();
+      syncPreviewTickers();
     }
 
     function applyActiveThirdTab(nextRawTab) {
@@ -312,13 +350,7 @@ export const SettingsStructureTab = defineComponent({
         patchClasses(entry.btn, { 'is-active': isActive });
         patchAttr(entry.btn, 'aria-selected', isActive ? 'true' : 'false');
       }
-      mountSettings.setVisible(nextTab === 'mount');
-      syncCliSectionVisibility();
-      hoverSettings.setVisible(nextTab === 'hover');
-      overviewSettings.setVisible(nextTab === 'overview');
-      stepColumns.setVisible(nextTab === 'steps');
-      refreshActivePreview();
-      syncPreviewTickers();
+      syncThirdTabVisibility();
       props.onLayoutChange?.();
     }
 
@@ -327,6 +359,7 @@ export const SettingsStructureTab = defineComponent({
       cliSection.el,
       hoverSection.el,
       overviewSection.el,
+      consumptionSection.el,
       stepsSection.el,
       canvasMenu.el,
     ]);
@@ -351,6 +384,7 @@ export const SettingsStructureTab = defineComponent({
       cliSettings.renderSettings(settings, { cliStatusLine: latestCliStatusLine, quotas: latestQuotas });
       overviewSettings.renderSettings(settings);
       hoverSettings.renderSettings(settings);
+      consumptionSettings.renderSettings(settings);
       stepColumns.renderSettings(settings);
 
       syncAllStructureSections();
@@ -368,12 +402,14 @@ export const SettingsStructureTab = defineComponent({
 
       hoverSettings.refreshLabels();
       overviewSettings.refreshLabels();
+      consumptionSettings.refreshLabels();
       stepColumns.refreshLabels();
 
       syncMountSectionMeta();
       syncCliSectionMeta();
       syncHoverSectionMeta();
       syncOverviewSectionMeta();
+      syncConsumptionSectionMeta();
       syncStepsSectionMeta();
     }
 
@@ -407,6 +443,7 @@ export const SettingsStructureTab = defineComponent({
     syncCliSectionMeta();
     syncHoverSectionMeta();
     syncOverviewSectionMeta();
+    syncConsumptionSectionMeta();
     syncStepsSectionMeta();
     applyActiveThirdTab(activeThirdTab);
 
@@ -415,6 +452,7 @@ export const SettingsStructureTab = defineComponent({
       unsubUi();
       canvasMenu.destroy();
       stepColumns.destroy();
+      consumptionSettings.destroy();
       overviewSettings.destroy();
       hoverSettings.destroy();
       cliSettings.destroy();
@@ -464,6 +502,10 @@ export const SettingsStructureTab = defineComponent({
         mountSection,
         hoverSection,
         overviewSection,
+        consumptionSection,
+        consumptionPreviewHost,
+        consumptionModuleAddSlot,
+        consumptionDefaultRangeSelect,
         stepsSection,
         renderSettings,
         refreshLabels,

@@ -68,6 +68,180 @@
   padding-bottom: 2px;
 }
 
+/* 宽屏独立网页版：与顶栏完全等宽对齐的双栏仪表盘——顶部 KPI 矩阵提级字号、实时任务条与用量概览全宽舒展、上下文与可用额度左右 50/50 齐底并排；结构页预览保持单列 */
+@media (min-width: 1200px) {
+  html[data-standalone="true"] .overview-modules-host:not(.is-preview),
+  html[data-standalone="true"] .overview-skeleton {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: stretch;
+    gap: var(--space-3);
+  }
+
+  html[data-standalone="true"] .overview-modules-host:not(.is-preview) > *,
+  html[data-standalone="true"] .overview-skeleton > * {
+    min-width: 0;
+  }
+
+  html[data-standalone="true"] .overview-modules-host:not(.is-preview) > .telemetry-matrix,
+  html[data-standalone="true"] .overview-modules-host:not(.is-preview) > .live-activity-list,
+  html[data-standalone="true"] .overview-modules-host:not(.is-preview) > .usage-summary-panel,
+  html[data-standalone="true"] .overview-skeleton > .overview-skeleton-metrics {
+    grid-column: 1 / -1;
+  }
+
+  /* 若上下文窗口或可用额度只剩单个可见卡片，自动占满整行避免右侧留白 */
+  html[data-standalone="true"] .overview-modules-host:not(.is-preview):not(:has(> section.panel:not(.usage-summary-panel):not([hidden]) ~ section.panel:not(.usage-summary-panel):not([hidden]))) > section.panel:not(.usage-summary-panel) {
+    grid-column: 1 / -1;
+  }
+
+  html[data-standalone="true"] .overview-modules-host:not(.is-preview) > .telemetry-matrix {
+    --matrix-gap: var(--space-3);
+    --metric-row-h: calc(28px + 60px * var(--ui-font-scale, 1));
+  }
+
+  html[data-standalone="true"] .overview-modules-host:not(.is-preview) > .telemetry-matrix > .matrix-cell:not(.is-trend-card) {
+    padding: 14px 18px;
+    gap: 6px;
+  }
+
+  html[data-standalone="true"] .overview-modules-host:not(.is-preview) > .telemetry-matrix > .matrix-cell:not(.is-trend-card) .cell-label {
+    font-size: var(--fs-base-sm);
+  }
+
+  html[data-standalone="true"] .overview-modules-host:not(.is-preview) > .telemetry-matrix > .matrix-cell:not(.is-trend-card) .cell-value {
+    font-size: var(--fs-2xl);
+    letter-spacing: -0.02em;
+  }
+
+  html[data-standalone="true"] .overview-modules-host:not(.is-preview) > .telemetry-matrix > .matrix-cell:not(.is-trend-card) .cell-value-unit {
+    font-size: var(--fs-sm);
+  }
+
+  html[data-standalone="true"] .overview-modules-host:not(.is-preview) .ctx-legend-grid:not(.is-vertical-list) {
+    column-gap: 28px;
+    row-gap: 9px;
+    padding-top: 4px;
+  }
+
+  html[data-standalone="true"] .overview-modules-host:not(.is-preview) .quota-pool-row {
+    gap: 10px;
+  }
+
+  /* 多个会话同时运行时，实时活动卡自适应双列网格，单会话保持舒展通栏条 */
+  html[data-standalone="true"] .overview-modules-host:not(.is-preview) > .live-activity-list .live-activity-cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(460px, 1fr));
+    gap: var(--space-3);
+  }
+
+  html[data-standalone="true"] .overview-modules-host:not(.is-preview) > .live-activity-list .live-task-card {
+    padding: 12px 16px;
+  }
+}
+
+/* V4 实时监控骨架屏：首次加载、尚无遥测数据时代替一屏 0 值；对应 4 格指标 + 上下文窗口 + 额度列表 */
+.overview-modules-host[hidden],
+.overview-skeleton[hidden] {
+  display: none;
+}
+
+.overview-skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+  padding-bottom: 2px;
+}
+
+.overview-skeleton-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.overview-skeleton-card {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  min-width: 0;
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--modern-surface-card);
+  box-shadow: var(--modern-card-shadow);
+}
+
+.overview-skeleton-card.is-ctx,
+.overview-skeleton-card.is-rows {
+  gap: 11px;
+  padding: var(--space-4) var(--space-5);
+  background: var(--panel-bg);
+  box-shadow: var(--panel-shadow);
+}
+
+.overview-skeleton .skel {
+  display: block;
+  flex: none;
+  height: 8px;
+  border-radius: 6px;
+  background: var(--surface-secondary-fill);
+  animation: anim-skel-pulse 1.6s ease-in-out infinite;
+}
+
+.overview-skeleton .skel-label { width: 46%; height: 10px; }
+.overview-skeleton .skel-value { width: 70%; height: 20px; }
+.overview-skeleton .skel-sub { width: 34%; }
+.overview-skeleton .skel-title { width: 32%; height: 12px; }
+.overview-skeleton .skel-bar { width: 100%; height: 6px; border-radius: var(--radius-pill); }
+
+.overview-skeleton-legend {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 9px 22px;
+}
+
+.overview-skeleton-legend > .skel-line:nth-child(1) { width: 72%; }
+.overview-skeleton-legend > .skel-line:nth-child(2) { width: 58%; }
+.overview-skeleton-legend > .skel-line:nth-child(3) { width: 66%; }
+.overview-skeleton-legend > .skel-line:nth-child(4) { width: 50%; }
+.overview-skeleton-legend > .skel-line:nth-child(5) { width: 62%; }
+.overview-skeleton-legend > .skel-line:nth-child(6) { width: 54%; }
+
+.overview-skeleton-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 20px;
+}
+
+.overview-skeleton .skel-chip { width: 24px; height: 14px; }
+.overview-skeleton .skel-end { width: 12%; margin-left: auto; }
+.overview-skeleton-row:nth-of-type(1) > .skel-line { width: 56%; }
+.overview-skeleton-row:nth-of-type(2) > .skel-line { width: 44%; }
+.overview-skeleton-row:nth-of-type(3) > .skel-line { width: 60%; }
+.overview-skeleton-row:nth-of-type(4) > .skel-line { width: 40%; }
+
+.app-shell.is-offline .overview-skeleton .skel {
+  animation: none;
+}
+
+@keyframes anim-skel-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.55; }
+}
+
+@media (max-width: 640px) {
+  .overview-skeleton-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .overview-skeleton .skel {
+    animation: none;
+  }
+}
+
 .live-activity-list {
   display: flex;
   flex-direction: column;
@@ -1471,6 +1645,43 @@
   background: color-mix(in srgb, var(--metric-warn) 92%, var(--text-primary) 8%);
 }
 
+/* V4：上下文超过上限时，彩色段压在上限线以内，超出部分用危险色斜纹画在上限线之后（不再钳到 100%） */
+.progress-track.ctx-segment-meter.is-over {
+  box-sizing: border-box;
+  padding-right: calc(100% - var(--ctx-limit-pos, 100%) + 2px);
+}
+
+.ctx-meter-over,
+.ctx-meter-limit {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: var(--ctx-limit-pos, 100%);
+  pointer-events: none;
+}
+
+.ctx-meter-over[hidden],
+.ctx-meter-limit[hidden] {
+  display: none;
+}
+
+.ctx-meter-over {
+  right: 0;
+  background: repeating-linear-gradient(-45deg, var(--metric-danger) 0 2px, transparent 2px 4px);
+}
+
+.ctx-meter-limit {
+  z-index: 2;
+  width: 2px;
+  transform: translateX(-50%);
+  background: var(--text-primary);
+}
+
+.is-over > .ctx-header-pct {
+  color: var(--metric-danger);
+  font-weight: 600;
+}
+
 .progress-seg {
   height: 100%;
   width: var(--seg-w, 0%);
@@ -2159,9 +2370,32 @@
   min-width: 0;
 }
 
+.legend-item .legend-left {
+  overflow: hidden;
+}
+
 .legend-label {
   display: inline-block;
   line-height: 1.25;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.legend-right {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  white-space: nowrap;
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.legend-pct {
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  color: var(--text-muted);
+  line-height: 1.2;
 }
 
 /* 仅当该上下文通道解析出实际注入项明细时，在下方文字呈现细腻点状虚线提示可悬停（严格仅文字本身触发） */
@@ -2327,6 +2561,7 @@
   height: 7px;
   border-radius: 1px;
   display: inline-block;
+  flex-shrink: 0;
 }
 
 .swatch.seg-assistant { background: var(--ctx-assistant); }
@@ -2479,6 +2714,91 @@
   background: var(--metric-ok-soft);
 }
 
+/* --- 实时监控「用量概览」模块：总量三格 + 输入/缓存/输出比例条 + 趋势面积图 --- */
+.usage-summary-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-3) var(--space-5);
+  min-width: 0;
+}
+
+.usage-summary-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-5);
+  min-width: 0;
+}
+
+.usage-summary-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.usage-summary-label {
+  font-size: var(--fs-md);
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.usage-summary-baseline {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+.usage-summary-value {
+  font-size: var(--fs-hero);
+  font-weight: 700;
+  color: var(--text-primary);
+  letter-spacing: -0.02em;
+}
+
+.usage-summary-value.is-cost {
+  color: var(--accent-primary);
+}
+
+.usage-summary-value.is-cache {
+  color: var(--ctx-cached);
+}
+
+.usage-summary-sub {
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+
+.usage-summary-mix {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 0 1 380px;
+  min-width: min(100%, 240px);
+}
+
+.usage-summary-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px var(--space-3);
+  font-size: var(--fs-sm);
+  color: var(--text-secondary);
+}
+
+.usage-summary-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+.usage-summary-legend-item b {
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
 @media (max-width: 390px) {
   .telemetry-matrix.is-bento:not([data-cols="1"]):not([data-cols="2"]) {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -2543,6 +2863,7 @@
 .ctx-inspector-bar[hidden],
 .ctx-legend-grid[hidden],
 .legend-item[hidden],
+.legend-pct[hidden],
 .progress-track[hidden],
 .quota-rate-help-btn[hidden],
 .quota-win-usage[hidden],

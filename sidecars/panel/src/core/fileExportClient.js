@@ -7,14 +7,14 @@
 
 import { t } from '../i18n/index.js';
 import { showUiToast } from '../store/uiStore.js';
-import { isWindowOverlayMode } from './httpClient.js';
+import { isMcpAppMode, isWindowOverlayMode } from './httpClient.js';
 import { requestLocalFileExport, requestExportReveal } from '../api/exportApi.js';
 import { triggerBlobDownload, copyPlainTextToClipboard } from './browserIO.js';
 import { uint8ArrayToBase64 } from './xlsxBuilder.js';
 
 function isHostEmbeddedWebview() {
   if (typeof window === 'undefined') return false;
-  return Boolean(window.sidecar?.fetch) || isWindowOverlayMode();
+  return Boolean(window.sidecar?.fetch) || isWindowOverlayMode() || isMcpAppMode();
 }
 
 function getPickerTypesForFilename(filename, mimeType) {
@@ -28,6 +28,12 @@ function getPickerTypesForFilename(filename, mimeType) {
         },
       },
     ];
+  }
+  if (lower.endsWith('.png') || String(mimeType || '').includes('image/png')) {
+    return [{ description: 'PNG Image', accept: { 'image/png': ['.png'] } }];
+  }
+  if (lower.endsWith('.svg') || String(mimeType || '').includes('svg')) {
+    return [{ description: 'SVG Image', accept: { 'image/svg+xml': ['.svg'] } }];
   }
   if (lower.endsWith('.csv') || String(mimeType || '').includes('csv')) {
     return [{ description: 'CSV', accept: { 'text/csv': ['.csv'] } }];

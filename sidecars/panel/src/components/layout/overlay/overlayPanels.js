@@ -5,6 +5,7 @@
 import { createDisposableScope } from '../../../core/disposableScope.js';
 import { App } from '../../../App.js';
 import { h, patchAttr, patchClasses, patchText } from '../../../core/domPatch.js';
+import { POPOVER_WIDTH_SETTLED_EVENT } from '../../../core/geometry.js';
 import { t } from '../../../i18n/index.js';
 import { createSvgIcon } from '../../../icons/SvgIcon.js';
 import { CustomScrollbar } from '../../ui/CustomScrollbar.js';
@@ -143,6 +144,9 @@ export function createOverlayPanels({ capsuleBtn, multiBtn, topbarUpdateBtn, zon
     if (slotKey === 'context' || slotKey === 'cache_ttl') return 'ctx';
     if (
       slotKey === 'quota_auto' ||
+      slotKey === 'quota_current' ||
+      slotKey === 'gemini_quota' ||
+      slotKey === 'claude_quota' ||
       slotKey === 'gemini_5h' ||
       slotKey === 'gemini_weekly' ||
       slotKey === 'argon_weekly' ||
@@ -155,8 +159,12 @@ export function createOverlayPanels({ capsuleBtn, multiBtn, topbarUpdateBtn, zon
   }
 
   function mapSlotToQuotaFamily(slotKey) {
-    if (slotKey === 'gemini_5h' || slotKey === 'gemini_weekly') return 'gemini';
-    if (slotKey === 'claude_5h' || slotKey === 'claude_weekly') return 'claude';
+    if (slotKey === 'gemini_quota' || slotKey === 'gemini_5h' || slotKey === 'gemini_weekly') {
+      return 'gemini';
+    }
+    if (slotKey === 'claude_quota' || slotKey === 'claude_5h' || slotKey === 'claude_weekly') {
+      return 'claude';
+    }
     if (slotKey === 'argon_weekly') return 'argon';
     return '';
   }
@@ -603,9 +611,13 @@ export function createOverlayPanels({ capsuleBtn, multiBtn, topbarUpdateBtn, zon
   function ensureAppMounted() {
     if (!appInstance) {
       appInstance = App({
-        onLayoutChange: () => {
+        onLayoutChange: (meta) => {
           if (!isDisposed() && popoverOpen) {
-            schedulePopoverLayoutSync();
+            if (meta?.sync) {
+              positionFloatingElements();
+            } else {
+              schedulePopoverLayoutSync();
+            }
           }
         },
       });
@@ -631,9 +643,16 @@ export function createOverlayPanels({ capsuleBtn, multiBtn, topbarUpdateBtn, zon
     } else if (activeView === 'consumption') {
       refs?.consumptionView?.refs?.viewScrollbar?.refresh();
     } else if (activeView === 'steps') {
-      refs?.stepsView?.refs?.refreshStepTableViewport?.();
-      refs?.stepsView?.refs?.stepsScroll?.refresh();
-      refs?.stepsView?.refs?.modelsScroll?.refresh();
+      const subTab = uiStore.getState().stepsSubTab;
+      if (subTab === 'models') {
+        refs?.stepsView?.refs?.modelsScroll?.refresh();
+      } else if (subTab === 'turns') {
+        refs?.stepsView?.refs?.turnsList?.refreshViewport?.();
+        refs?.stepsView?.refs?.turnsScroll?.refresh?.();
+      } else {
+        refs?.stepsView?.refs?.refreshStepTableViewport?.();
+        refs?.stepsView?.refs?.stepsScroll?.refresh();
+      }
     } else if (activeView === 'settings') {
       refs?.settingsView?.refs?.viewScrollbar?.refresh();
     }
@@ -649,6 +668,7 @@ export function createOverlayPanels({ capsuleBtn, multiBtn, topbarUpdateBtn, zon
     frameId = requestAnimationFrame(() => {
       layoutFrames.delete(frameId);
       if (isDisposed() || (refreshScrollbars && !popoverOpen)) return;
+      if (refreshScrollbars && popoverEl.classList?.contains?.('is-width-morphing')) return;
       positionFloatingElements();
       if (multiOpen) multiScrollbar.refresh();
       if (refreshScrollbars) refreshActiveViewScrollbars();
@@ -873,8 +893,19 @@ export function createOverlayPanels({ capsuleBtn, multiBtn, topbarUpdateBtn, zon
     }
     uiStore.setState({ monitorVisible: popoverOpen && !document.hidden }, { sync: true });
     if (popoverOpen) {
-      positionFloatingElements();
+      positionFloatingElements({ isInitialPopoverOpen: true });
       queueLayoutSync(true);
+    } else {
+      const wasMorphing = Boolean(popoverEl.classList?.contains?.('is-width-morphing'));
+      patchClasses(popoverEl, { 'is-width-morphing': false });
+      patchAttr(popoverEl, 'data-target-popover-w', null);
+      if (wasMorphing && typeof popoverEl.dispatchEvent === 'function') {
+        const evt =
+          typeof CustomEvent === 'function'
+            ? new CustomEvent(POPOVER_WIDTH_SETTLED_EVENT)
+            : { type: POPOVER_WIDTH_SETTLED_EVENT };
+        popoverEl.dispatchEvent(evt);
+      }
     }
   }
 

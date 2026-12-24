@@ -6,7 +6,10 @@ import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { LOCAL_ENDPOINT_ID, detectVsCodeVariantFromUrl, isVsCodeHostUrl } from '../../shared/window-bridge-protocol.mjs';
 import { parseIdeRemoteAuthority, parseIdeWslAuthority } from '../../shared/workspace-uri.mjs';
-import { normalizeEnableRemoteSshTelemetry } from '../settings/schema.mjs';
+import {
+  normalizeEnableRemoteSshTelemetry,
+  normalizeEnableVsCodeIntegration,
+} from '../settings/schema.mjs';
 import { resolveVsCodeDevToolsPortCandidates } from '../host/vscode-support.mjs';
 import { lsRuntimeEndpoint } from '../core/environment.mjs';
 import { fetchLocalCdpJsonList, rememberAllowedDynamicOrigin } from './transports.mjs';
@@ -526,7 +529,11 @@ export function resolveDesktopSshHostFromWindows(sshWindows, windowBounds = null
   for (const item of sshWindows) {
     const host = String(item?.host || '').trim();
     if (!host) continue;
-    validEntries.push({ host, bounds: item?.bounds && typeof item.bounds === 'object' ? item.bounds : null });
+    validEntries.push({
+      host,
+      unreliableBounds: item.isMaximized || item.isFullScreen,
+      bounds: item.bounds && typeof item.bounds === 'object' ? item.bounds : null,
+    });
     uniqueHosts.add(host.toLowerCase());
   }
   if (validEntries.length === 0) return '';
@@ -541,26 +548,21 @@ export function resolveDesktopSshHostFromWindows(sshWindows, windowBounds = null
     return '';
   }
   let bestHost = '';
-  let bestDist = Infinity;
+  if (![wx, wy].every(Number.isFinite)) return '';
   for (const entry of validEntries) {
     const b = entry.bounds;
-    if (!b) continue;
+    if (!b || entry.unreliableBounds || b.isMaximized || b.isFullScreen) return '';
     const bx = Number(b.x);
     const by = Number(b.y);
     const bw = Number(b.width);
     const bh = Number(b.height);
-    if (!Number.isFinite(bw) || !Number.isFinite(bh)) continue;
-    const dist =
-      (Number.isFinite(wx) && Number.isFinite(bx) ? Math.abs(wx - bx) : 0) +
-      (Number.isFinite(wy) && Number.isFinite(by) ? Math.abs(wy - by) : 0) +
-      Math.abs(ww - bw) +
-      Math.abs(wh - bh);
-    if (dist < bestDist) {
-      bestDist = dist;
-      bestHost = entry.host;
-    }
+    if (![bx, by, bw, bh].every(Number.isFinite) || bw <= 0 || bh <= 0) return '';
+    const dist = Math.abs(wx - bx) + Math.abs(wy - by) + Math.abs(ww - bw) + Math.abs(wh - bh);
+    if (dist > 120) continue;
+    if (bestHost && bestHost.toLowerCase() !== entry.host.toLowerCase()) return '';
+    bestHost = entry.host;
   }
-  return bestDist <= 120 ? bestHost : '';
+  return bestHost;
 }
 
 export function readDesktopSshWindowsMetadata(
@@ -605,6 +607,8 @@ export function readDesktopSshWindowsMetadata(
           if (w && typeof w === 'object' && String(w.host || '').trim()) {
             fileWindows.push({
               host: String(w.host).trim(),
+              ...(w.isMaximized ? { isMaximized: true } : {}),
+              ...(w.isFullScreen ? { isFullScreen: true } : {}),
               bounds: w.bounds && typeof w.bounds === 'object' ? w.bounds : null,
             });
           }
@@ -839,6 +843,11 @@ export function classifyWindowTargetEndpoint({
   const resolvedDesktopSshHost =
     remoteMeta.stableHostKey ||
     resolveDesktopSshHostFromWindows(desktopSshWindows, probedInfo?.windowBounds || null);
+  // Bounds may help label a window but cannot identify a ledger after windows swap positions.
+  const stableDesktopHost = remoteMeta.stableHostKey ||
+    (Array.isArray(desktopSshWindows) && desktopSshWindows.every(
+      w => String(w?.host || '').trim().toLowerCase() === resolvedDesktopSshHost.toLowerCase()
+    ) ? resolvedDesktopSshHost : '');
   const hasDifferentCsrf = Boolean(csrfToken && localCsrfTokens.size > 0 && !localCsrfTokens.has(csrfToken));
   if (remoteMeta.hasExplicitRemoteFlag || hasDifferentCsrf) {
     return {
@@ -846,7 +855,7 @@ export function classifyWindowTargetEndpoint({
       origin,
       originPort,
       csrfToken,
-      stableHostKey: resolvedDesktopSshHost,
+      stableHostKey: stableDesktopHost,
       hostLabel:
         remoteMeta.hostLabel ||
         resolvedDesktopSshHost ||
@@ -865,7 +874,7 @@ export function classifyWindowTargetEndpoint({
       origin,
       originPort,
       csrfToken,
-      stableHostKey: resolvedDesktopSshHost,
+      stableHostKey: stableDesktopHost,
       hostLabel: remoteMeta.hostLabel || resolvedDesktopSshHost || `SSH:${originPort}`,
     };
   }
@@ -896,12 +905,14 @@ export function createWindowTargetDiscovery({
     const remoteSshEnabled = normalizeEnableRemoteSshTelemetry(
       curSettings.enableRemoteSshTelemetry
     );
+    const vsCodeEnabled = normalizeEnableVsCodeIntegration(curSettings.enableVsCodeIntegration);
     const primaryCandidates = resolveDevToolsPortCandidates(env, platform, homeDir);
     const vsCodeCandidates = includeVsCode
       ? Array.from(
           new Set([
             ...resolveVsCodeDevToolsPortCandidates(env, platform, homeDir, null, {
               enableRemoteSsh: remoteSshEnabled,
+              enableVsCode: vsCodeEnabled,
             }),
             ...rememberedVsCodePortFiles,
           ])

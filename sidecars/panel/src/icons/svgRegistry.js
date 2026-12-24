@@ -22,10 +22,26 @@ export const SVG_ICON_DEFS = Object.freeze({
     { tag: 'path', attrs: { d: 'M8 6.2v3.4' } },
     { tag: 'circle', attrs: { cx: '8', cy: '11.5', r: '0.6', fill: 'currentColor', stroke: 'none' } },
   ],
+  'wifi-off': [
+    { tag: 'path', attrs: { d: 'M2 2l12 12' } },
+    { tag: 'path', attrs: { d: 'M5.7 11a3.3 3.3 0 0 1 4.6 0' } },
+    { tag: 'path', attrs: { d: 'M3.3 8.3a6.7 6.7 0 0 1 2.8-1.5' } },
+    { tag: 'path', attrs: { d: 'M9.9 6.8a6.7 6.7 0 0 1 2.8 1.5' } },
+    { tag: 'circle', attrs: { cx: '8', cy: '13.3', r: '0.7', fill: 'currentColor', stroke: 'none' } },
+  ],
   'help-circle': [
     { tag: 'circle', attrs: { cx: '8', cy: '8', r: '6' } },
     { tag: 'path', attrs: { d: 'M6.2 6.3a1.9 1.9 0 0 1 3.6.7c0 1.15-1.8 1.35-1.8 2.5' } },
     { tag: 'circle', attrs: { cx: '8', cy: '11.8', r: '0.65', fill: 'currentColor', stroke: 'none' } },
+  ],
+  'search-x': [
+    { tag: 'circle', attrs: { cx: '7.2', cy: '7.2', r: '4.7' } },
+    { tag: 'path', attrs: { d: 'M13.5 13.5l-2.9-2.9' } },
+    { tag: 'path', attrs: { d: 'M5.6 5.6l3.2 3.2M8.8 5.6L5.6 8.8' } },
+  ],
+  inbox: [
+    { tag: 'path', attrs: { d: 'M14.5 8.3h-4l-1.3 2H6.8l-1.3-2h-4' } },
+    { tag: 'path', attrs: { d: 'M3.8 3.4L1.5 8.3v3.9a1.3 1.3 0 0 0 1.3 1.3h10.4a1.3 1.3 0 0 0 1.3-1.3V8.3l-2.3-4.9a1.3 1.3 0 0 0-1.2-.8H5a1.3 1.3 0 0 0-1.2.8z' } },
   ],
   'chevron-down': [
     { tag: 'path', attrs: { d: 'M4 6.2l4 4 4-4' } },
@@ -205,5 +221,14 @@ export const SVG_ICON_DEFS = Object.freeze({
   sparkles: [
     { tag: 'path', attrs: { d: 'M8 2l1.3 3.7L13 7l-3.7 1.3L8 12l-1.3-3.7L3 7l3.7-1.3L8 2z' } },
     { tag: 'path', attrs: { d: 'M12.8 10.6l.5 1.4 1.4.5-1.4.5-.5 1.4-.5-1.4-1.4-.5 1.4-.5.5-1.4z' } },
+  ],
+  'share-card': [
+    { tag: 'rect', attrs: { x: '2', y: '2.8', width: '12', height: '10.4', rx: '1.8' } },
+    { tag: 'path', attrs: { d: 'M4.5 10.2l2.3-2.5 2 1.8 2.7-3.3' } },
+    { tag: 'circle', attrs: { cx: '5.3', cy: '5.7', r: '0.8', fill: 'currentColor', stroke: 'none' } },
+  ],
+  receipt: [
+    { tag: 'path', attrs: { d: 'M3.2 2.2h9.6v11.6l-1.6-1.1-1.6 1.1L8 12.7l-1.6 1.1-1.6-1.1-1.6 1.1V2.2z' } },
+    { tag: 'path', attrs: { d: 'M5.5 5.4h5M5.5 7.9h5M5.5 10.2h3.2' } },
   ],
 });

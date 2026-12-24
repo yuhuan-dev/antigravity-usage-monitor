@@ -6,7 +6,7 @@
  */
 
 import { defineComponent } from '../core/component.js';
-import { h } from '../core/domPatch.js';
+import { h, patchAttr } from '../core/domPatch.js';
 import { i18nStore } from '../i18n/index.js';
 import { createDynamicWidgetHost } from '../registries/widgetRegistry.js';
 import {
@@ -15,6 +15,7 @@ import {
 } from '../../shared/settings-normalization.mjs';
 import { telemetryStore } from '../store/telemetryState.js';
 import { getVisibleMonitorView, uiStore } from '../store/uiStore.js';
+import { OverviewSkeleton } from '../components/layout/OverviewSkeleton.js';
 import { CustomScrollbar } from '../components/ui/CustomScrollbar.js';
 
 export { CTX_CHANNEL_DEFS } from '../components/widgets/ContextWindowWidget.js';
@@ -40,8 +41,9 @@ export const LiveOverviewView = defineComponent({
       initialModuleKeys: DEFAULT_CLIENT_OVERVIEW_MODULES,
     });
 
+    const skeleton = OverviewSkeleton();
     const viewScrollbar = CustomScrollbar({
-      contentEl: overviewInner,
+      contentEl: h('div', {}, [skeleton.el, overviewInner]),
       className: 'view-pane',
     });
 
@@ -87,6 +89,10 @@ export const LiveOverviewView = defineComponent({
       (st) => ({ telemetry: st.telemetry, minuteTick: st.minuteTick }),
       ({ telemetry: data }) => {
         latestData = data;
+        const loading = data === null;
+        patchAttr(skeleton.el, 'hidden', !loading);
+        patchAttr(overviewInner, 'hidden', loading);
+        if (loading) viewScrollbar.refresh();
         if (getVisibleMonitorView() !== 'overview') {
           const stillRunning =
             (Array.isArray(data?.runningConversations) && data.runningConversations.length > 0) ||
@@ -137,23 +143,9 @@ export const LiveOverviewView = defineComponent({
       () => {
         if (getVisibleMonitorView() !== 'overview') {
           isDirty = true;
-          // Refresh initial skeleton labels even before telemetry arrives
-          if (!latestData) {
-            widgetHost.update({
-              moduleKeys: DEFAULT_CLIENT_OVERVIEW_MODULES,
-              data: null,
-            });
-          }
           return;
         }
-        if (latestData) {
-          renderData(latestData);
-        } else {
-          widgetHost.update({
-            moduleKeys: DEFAULT_CLIENT_OVERVIEW_MODULES,
-            data: null,
-          });
-        }
+        renderData(latestData);
       }
     );
 
@@ -162,6 +154,7 @@ export const LiveOverviewView = defineComponent({
       unsubTelemetry();
       unsubView();
       unsubI18n();
+      skeleton.destroy();
       widgetHost.destroy();
       viewScrollbar.destroy();
     });
