@@ -3259,32 +3259,68 @@ html[data-standalone="true"] .app-shell {
 }
 
 .live-steps-progress-active,
+.live-steps-progress-pulse,
 .live-steps-progress-fill {
   position: absolute;
   top: 0;
-  left: 0;
   bottom: 0;
   border-radius: var(--radius-pill);
   transition:
+    left 320ms var(--ease-modern),
     width 320ms var(--ease-modern),
     background-color 200ms var(--ease-modern),
     opacity 180ms var(--ease-modern);
 }
 
 .live-steps-progress-active {
+  left: 0;
   width: var(--steps-active-pct, 0%);
-  background: color-mix(in srgb, var(--accent-primary) 34%, transparent);
+  background: color-mix(in srgb, var(--accent-primary) 26%, transparent);
   opacity: 0;
+  z-index: 1;
 }
 
 .live-steps-track.has-active .live-steps-progress-active {
   opacity: 1;
-  animation: live-steps-active-pulse 2.2s ease-in-out infinite;
+}
+
+.live-steps-progress-pulse {
+  left: var(--steps-done-pct, 0%);
+  width: var(--steps-pulse-pct, 0%);
+  overflow: hidden;
+  opacity: 0;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.live-steps-track.has-active .live-steps-progress-pulse {
+  opacity: 1;
+}
+
+.live-steps-progress-pulse::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    color-mix(in srgb, var(--accent-primary) 82%, transparent) 52%,
+    transparent 100%
+  );
+  transform: translateX(-100%);
+  opacity: 0;
+}
+
+.live-steps-track.has-active .live-steps-progress-pulse::after {
+  animation: live-steps-active-pulse 5s cubic-bezier(0.4, 0, 0.2, 1) infinite;
 }
 
 .live-steps-progress-fill {
+  left: 0;
   width: var(--steps-done-pct, 0%);
   background: var(--accent-primary);
+  z-index: 2;
 }
 
 .live-steps-track.is-done .live-steps-progress-fill {
@@ -3296,16 +3332,34 @@ html[data-standalone="true"] .app-shell {
 }
 
 .live-steps-track.is-failed .live-steps-progress-active {
-  background: color-mix(in srgb, var(--metric-danger) 30%, transparent);
+  background: color-mix(in srgb, var(--metric-danger) 24%, transparent);
+}
+
+.live-steps-track.is-failed .live-steps-progress-pulse::after {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    color-mix(in srgb, var(--metric-danger) 78%, transparent) 52%,
+    transparent 100%
+  );
 }
 
 @keyframes live-steps-active-pulse {
-  0%,
-  100% {
-    opacity: 0.45;
+  0% {
+    transform: translateX(-100%);
+    opacity: 0;
   }
-  50% {
-    opacity: 0.92;
+  5% {
+    opacity: 1;
+  }
+  24% {
+    transform: translateX(100%);
+    opacity: 1;
+  }
+  28%,
+  100% {
+    transform: translateX(100%);
+    opacity: 0;
   }
 }
 

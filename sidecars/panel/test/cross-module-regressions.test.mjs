@@ -2616,6 +2616,10 @@ test('Running sessions 3-way mode, update_steps forwarding/UI, bracketless progr
       stepsBox.querySelector('.live-steps-progress-active').style.getPropertyValue('--steps-active-pct'),
       '66.67%'
     );
+    assert.equal(
+      stepsBox.querySelector('.live-steps-progress-pulse').style.getPropertyValue('--steps-pulse-pct'),
+      '33.34%'
+    );
     assert.equal(stepsBox.querySelector('.live-steps-count').textContent, '1/3');
     assert.equal(stepsBox.querySelector('.live-steps-current').textContent, 'Fix progress pill alignment');
     assert.equal(stepsBox.querySelector('.live-steps-list').hasAttribute('hidden'), true, 'Steps list collapsed by default');

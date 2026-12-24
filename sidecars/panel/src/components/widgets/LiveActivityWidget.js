@@ -439,6 +439,10 @@ export const LiveActivityWidget = defineComponent({
         className: 'live-steps-progress-active',
         'aria-hidden': 'true',
       });
+      const stepsPulseEl = h('span', {
+        className: 'live-steps-progress-pulse',
+        'aria-hidden': 'true',
+      });
       const stepsDoneFillEl = h('span', {
         className: 'live-steps-progress-fill',
         'aria-hidden': 'true',
@@ -449,7 +453,7 @@ export const LiveActivityWidget = defineComponent({
           className: 'live-steps-track',
           'aria-hidden': 'true',
         },
-        [stepsActiveFillEl, stepsDoneFillEl]
+        [stepsActiveFillEl, stepsPulseEl, stepsDoneFillEl]
       );
       const stepsCurrentEl = h('span', {
         className: 'live-steps-current',
@@ -526,6 +530,7 @@ export const LiveActivityWidget = defineComponent({
           stepsBoxEl,
           stepsTrackEl,
           stepsActiveFillEl,
+          stepsPulseEl,
           stepsDoneFillEl,
           stepsSummaryBtn,
           stepsCountBadge,
@@ -958,6 +963,7 @@ export const LiveActivityWidget = defineComponent({
               +(((stepsDone + stepsInProgress) / stepsTotal) * 100).toFixed(2)
             );
             const hasActiveTail = stepsInProgress > 0 && activePct > donePct;
+            const pulseSpanPct = hasActiveTail ? Math.max(0, +(activePct - donePct).toFixed(2)) : 0;
             const stepItems = Array.isArray(taskSteps.items) ? taskSteps.items : [];
             const canExpandSteps = interactive && stepItems.length > 0;
             const stepsExpanded = canExpandSteps && Boolean(manualStepsExpandMap.get(item.cascadeId));
@@ -968,6 +974,8 @@ export const LiveActivityWidget = defineComponent({
               '--steps-active-pct',
               `${hasActiveTail ? activePct : donePct}%`
             );
+            patchStyleVar(refs.stepsPulseEl, '--steps-done-pct', `${donePct}%`);
+            patchStyleVar(refs.stepsPulseEl, '--steps-pulse-pct', `${pulseSpanPct}%`);
             patchClasses(refs.stepsTrackEl, {
               'is-done': allDone,
               'is-failed': hasFailed,
