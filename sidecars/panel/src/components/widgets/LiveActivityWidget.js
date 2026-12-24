@@ -547,26 +547,14 @@ export const LiveActivityWidget = defineComponent({
       };
     }
 
-    function createStepStatusGlyph(status) {
-      if (status === 'done') {
-        return createSvgIcon('check', { size: 10, className: 'live-step-glyph is-done' });
-      }
-      if (status === 'failed') {
-        return createSvgIcon('close', { size: 9, className: 'live-step-glyph is-failed' });
-      }
-      if (status === 'skipped') {
-        return createSvgIcon('minus', { size: 9, className: 'live-step-glyph is-skipped' });
-      }
-      return h('span', { className: 'live-step-dot', 'aria-hidden': 'true' });
-    }
-
     function createLiveStepItemRow() {
-      const statusEl = h('span', { className: 'live-step-status', 'aria-hidden': 'true' });
+      const dotEl = h('span', { className: 'live-step-dot', 'aria-hidden': 'true' });
+      const statusEl = h('span', { className: 'live-step-status', 'aria-hidden': 'true' }, [dotEl]);
       const titleEl = h('span', { className: 'live-step-title', text: '' });
       const rowEl = h('div', { className: 'live-step-item' }, [statusEl, titleEl]);
       return {
         el: rowEl,
-        refs: { rowEl, statusEl, glyphEl: null, titleEl, lastStatus: '' },
+        refs: { rowEl, statusEl, dotEl, titleEl },
       };
     }
 
@@ -1135,13 +1123,6 @@ export const LiveActivityWidget = defineComponent({
                     'is-skipped': normStatus === 'skipped',
                     'is-pending': normStatus === 'pending',
                   });
-                  if (stepRefs.lastStatus !== normStatus) {
-                    stepRefs.lastStatus = normStatus;
-                    stepRefs.glyphEl?.remove?.();
-                    const nextGlyph = createStepStatusGlyph(normStatus);
-                    stepRefs.statusEl.appendChild(nextGlyph);
-                    stepRefs.glyphEl = nextGlyph;
-                  }
                   patchText(stepRefs.titleEl, st?.title || '');
                 },
               });

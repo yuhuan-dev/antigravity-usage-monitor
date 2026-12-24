@@ -2629,7 +2629,8 @@ test('Running sessions 3-way mode, update_steps forwarding/UI, bracketless progr
     const stepRows = stepsBox.querySelectorAll('.live-step-item');
     assert.equal(stepRows.length, 3);
     assert.equal(stepRows[0].classList.contains('is-done'), true);
-    assert.ok(stepRows[0].querySelector('.live-step-glyph.is-done'));
+    assert.ok(stepRows[0].querySelector('.live-step-dot'));
+    assert.equal(stepRows[0].querySelector('svg'), null, 'Completed step stays clean without checkmark SVG');
     assert.equal(stepRows[1].classList.contains('is-in-progress'), true);
     assert.ok(stepRows[1].querySelector('.live-step-dot'));
     assert.equal(stepRows[2].classList.contains('is-pending'), true);

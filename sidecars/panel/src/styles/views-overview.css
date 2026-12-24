@@ -570,11 +570,6 @@
   flex-shrink: 0;
 }
 
-.live-step-glyph {
-  display: block;
-  flex-shrink: 0;
-}
-
 .live-step-dot {
   width: 5px;
   height: 5px;
@@ -602,16 +597,20 @@
   color: var(--text-muted);
 }
 
-.live-step-item.is-done .live-step-status {
-  color: var(--metric-ok);
+.live-step-item.is-done .live-step-dot {
+  border-color: var(--metric-ok);
+  background: var(--metric-ok);
+  opacity: 0.82;
 }
 
 .live-step-item.is-failed {
   color: var(--metric-danger);
 }
 
-.live-step-item.is-failed .live-step-status {
-  color: var(--metric-danger);
+.live-step-item.is-failed .live-step-dot {
+  border-color: var(--metric-danger);
+  background: var(--metric-danger);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--metric-danger) 18%, transparent);
 }
 
 .live-step-item.is-skipped {
@@ -620,8 +619,9 @@
   opacity: 0.72;
 }
 
-.live-step-item.is-skipped .live-step-status {
-  color: var(--text-muted);
+.live-step-item.is-skipped .live-step-dot {
+  border-color: color-mix(in srgb, var(--text-muted) 45%, transparent);
+  background: transparent;
 }
 
 .live-step-item.is-pending {
