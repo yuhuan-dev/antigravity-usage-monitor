@@ -472,7 +472,6 @@
 }
 
 @starting-style {
-  .cons-view-stage.is-ready .progress-seg,
   .cons-view-stage.is-ready .progress-fill,
   .models-analytics-pane .progress-seg,
   .account-cards-stack .progress-fill {
@@ -482,20 +481,6 @@
 
 .trend-peak-pill.is-ready {
   transition: left 240ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-@keyframes anim-cons-bar-grow {
-  from {
-    transform: scaleX(0);
-  }
-  to {
-    transform: scaleX(1);
-  }
-}
-
-.cons-item-list.is-bars-revealing .progress-track {
-  transform-origin: left center;
-  animation: anim-cons-bar-grow 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -510,9 +495,6 @@
   .sstep-hover-raw-dot.is-tracking,
   .sstep-anomaly-dot {
     transition: none !important;
-  }
-  .cons-item-list.is-bars-revealing .progress-track {
-    animation: none !important;
   }
 }
 

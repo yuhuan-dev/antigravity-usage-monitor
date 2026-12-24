@@ -970,3 +970,253 @@ test('ConsumptionView >90d heatmap replaces static hint with Day/Week/Month/Tota
   assert.equal(telemetryStore.getState().selectedTimeRange, 'custom');
   assert.equal(telemetryStore.getState().customStartMs, firstMondayMs + 14 * dayMs);
 });
+
+test('ConsumptionRankingPanel morphs progress bars continuously from current slot widths across all 7 tab and sort switches without zero-reset', async (t) => {
+  const prevLocale = i18nStore.getState().locale;
+  const prevDoc = globalThis.document;
+  const prevWin = globalThis.window;
+  const prevFetch = globalThis.fetch;
+  const prevTelState = { ...telemetryStore.getState() };
+  const prevUiState = { ...uiStore.getState() };
+
+  const { document } = createMockDom();
+  const animateCalls = [];
+  let cancelledCount = 0;
+  let reducedMotion = false;
+
+  // Instrument mock DOM elements with WAAPI animate() capture.
+  const rawCreateElement = document.createElement.bind(document);
+  document.createElement = (tag) => {
+    const el = rawCreateElement(tag);
+    el.animate = (keyframes, options) => {
+      const record = { el, keyframes, options, cancelled: false };
+      animateCalls.push(record);
+      return {
+        cancel() {
+          if (!record.cancelled) {
+            record.cancelled = true;
+            cancelledCount += 1;
+          }
+        },
+        addEventListener() {},
+      };
+    };
+    return el;
+  };
+
+  globalThis.document = document;
+  globalThis.window = {
+    location: { pathname: '/' },
+    addEventListener() {},
+    removeEventListener() {},
+    requestAnimationFrame: (cb) => {
+      cb();
+      return 1;
+    },
+    cancelAnimationFrame() {},
+    getComputedStyle: () => ({}),
+    matchMedia: (q) => ({ matches: q.includes('prefers-reduced-motion') ? reducedMotion : false }),
+  };
+  globalThis.fetch = () => Promise.reject(new Error('offline in test'));
+
+  let view = null;
+  t.after(() => {
+    if (view) view.destroy();
+    setI18nLanguage(prevLocale);
+    telemetryStore.setState(prevTelState, { sync: true });
+    uiStore.setState(prevUiState, { sync: true });
+    globalThis.document = prevDoc;
+    globalThis.window = prevWin;
+    globalThis.fetch = prevFetch;
+  });
+
+  setI18nLanguage('zh-CN');
+  uiStore.setState({ monitorVisible: true, activeView: 'consumption', settingsOpen: false }, { sync: true });
+  telemetryStore.setState(
+    {
+      selectedTimeRange: 'today',
+      telemetry: {
+        modelBreakdown: [
+          {
+            label: 'Gemini 4 Carbon',
+            shortName: '4-carbon',
+            totalTokens: 100000,
+            inputTokens: 20000,
+            cacheReadTokens: 70000,
+            responseTokens: 8000,
+            thinkingTokens: 2000,
+            costUsd: 1.5,
+            calls: 20,
+            avgTokPerSec: 80,
+            avgTtftSec: 1.2,
+          },
+          {
+            label: 'Claude Sonnet 4.6',
+            shortName: 'sonnet-4-6',
+            totalTokens: 50000,
+            inputTokens: 10000,
+            cacheReadTokens: 35000,
+            responseTokens: 4000,
+            thinkingTokens: 1000,
+            costUsd: 2.0,
+            calls: 30,
+            avgTokPerSec: 120,
+            avgTtftSec: 0.8,
+          },
+        ],
+        consumption: {
+          revision: 1,
+          selectedRange: { key: 'today', label: '今天', startMs: 1700000000000, endMs: 1700086400000 },
+          account: {
+            totalTokens: 150000,
+            inputTokens: 30000,
+            cacheReadTokens: 105000,
+            responseTokens: 12000,
+            thinkingTokens: 3000,
+            costUsd: 3.5,
+            calls: 50,
+          },
+          topConversations: [
+            {
+              cascadeId: 'c1',
+              title: 'Conv 1',
+              totalTokens: 90000,
+              costUsd: 2.8,
+              calls: 30,
+              models: [{ label: 'Gemini 4 Carbon', shortName: '4-carbon', totalTokens: 90000, calls: 30 }],
+            },
+            {
+              cascadeId: 'c2',
+              title: 'Conv 2',
+              totalTokens: 60000,
+              costUsd: 0.7,
+              calls: 20,
+              models: [{ label: 'Claude Sonnet 4.6', shortName: 'sonnet-4-6', totalTokens: 60000, calls: 20 }],
+            },
+          ],
+          topWorkspaces: [
+            {
+              workspaceKey: 'w1',
+              label: 'Repo A',
+              sessionCount: 2,
+              totalTokens: 120000,
+              costUsd: 2.45,
+              calls: 35,
+              models: [{ label: 'Gemini 4 Carbon', shortName: '4-carbon', totalTokens: 120000, calls: 35 }],
+            },
+            {
+              workspaceKey: 'w2',
+              label: 'Repo B',
+              sessionCount: 1,
+              totalTokens: 30000,
+              costUsd: 1.05,
+              calls: 15,
+              models: [{ label: 'Claude Sonnet 4.6', shortName: 'sonnet-4-6', totalTokens: 30000, calls: 15 }],
+            },
+          ],
+          sourcesBreakdown: [],
+          monthlySeries: [],
+          trendSeries: [],
+        },
+        settings: {},
+      },
+    },
+    { sync: true }
+  );
+
+  view = ConsumptionView({});
+  document.body.appendChild(view.el);
+  assert.equal(animateCalls.length, 0, 'Initial draw must not fire switch morph animations');
+
+  const clickRankingBtn = (val) => {
+    const btn = view.el
+      .querySelectorAll('.cons-ranking-panel .seg-btn')
+      .find((b) => b.getAttribute('data-seg-value') === val && !b.parentNode?.hasAttribute?.('hidden'));
+    assert.ok(btn, `expected visible ranking button for ${val}`);
+    btn.dispatchEvent({ type: 'click', stopPropagation() {}, preventDefault() {} });
+  };
+
+  const assertPctClose = (actualStr, expectedNum, label) => {
+    const actualNum = Number.parseFloat(String(actualStr || ''));
+    assert.ok(
+      Number.isFinite(actualNum) && Math.abs(actualNum - expectedNum) <= 0.05,
+      `${label}: expected ~${expectedNum}%, got ${actualStr}`
+    );
+  };
+
+  // 1. Token (~66.67%, ~33.33%) -> Cost (57.14%, 42.86%): morphs directly from current fill without zero-reset
+  clickRankingBtn('cost');
+  assert.equal(animateCalls.length, 2);
+  assertPctClose(animateCalls[0].keyframes[0].width, 66.67, 'cost row0 from');
+  assertPctClose(animateCalls[0].keyframes[1].width, 57.14, 'cost row0 to');
+  assertPctClose(animateCalls[1].keyframes[0].width, 33.33, 'cost row1 from');
+  assertPctClose(animateCalls[1].keyframes[1].width, 42.86, 'cost row1 to');
+  for (const list of view.el.querySelectorAll('.cons-ranking-panel .cons-item-list')) {
+    assert.equal(list.classList.contains('is-bars-revealing'), false);
+  }
+
+  // 2. Cost (57.14%, 42.86%) -> Speed (100%, 66.67%): cancels prior anims and morphs from previous slot fills
+  const prevCancelled = cancelledCount;
+  animateCalls.length = 0;
+  clickRankingBtn('speed');
+  assert.ok(cancelledCount > prevCancelled, 'Subsequent switch cancels in-flight bar animations');
+  assert.equal(animateCalls.length, 2);
+  assertPctClose(animateCalls[0].keyframes[0].width, 57.14, 'speed row0 from');
+  assertPctClose(animateCalls[0].keyframes[1].width, 100.0, 'speed row0 to');
+  assertPctClose(animateCalls[1].keyframes[0].width, 42.86, 'speed row1 from');
+  assertPctClose(animateCalls[1].keyframes[1].width, 66.67, 'speed row1 to');
+
+  // 3. Speed -> Calls (60%, 40%)
+  animateCalls.length = 0;
+  clickRankingBtn('calls');
+  assert.equal(animateCalls.length, 2);
+  assertPctClose(animateCalls[0].keyframes[0].width, 100.0, 'calls row0 from');
+  assertPctClose(animateCalls[0].keyframes[1].width, 60.0, 'calls row0 to');
+  assertPctClose(animateCalls[1].keyframes[0].width, 66.67, 'calls row1 from');
+  assertPctClose(animateCalls[1].keyframes[1].width, 40.0, 'calls row1 to');
+
+  // 4. Calls (60%, 40%) -> Token (4 segments per row summing to ~66.67% / ~33.33%):
+  //    proportional start widths sum to 60% (row 0) and 40% (row 1), never 0%!
+  animateCalls.length = 0;
+  clickRankingBtn('tokens');
+  assert.equal(animateCalls.length, 8);
+  const row0FromSum = animateCalls
+    .slice(0, 4)
+    .reduce((acc, rec) => acc + Number.parseFloat(rec.keyframes[0].width), 0);
+  const row0ToSum = animateCalls
+    .slice(0, 4)
+    .reduce((acc, rec) => acc + Number.parseFloat(rec.keyframes[1].width), 0);
+  assert.ok(Math.abs(row0FromSum - 60) < 0.1, `expected row0 start ~60%, got ${row0FromSum}`);
+  assert.ok(Math.abs(row0ToSum - 66.67) < 0.1, `expected row0 end ~66.67%, got ${row0ToSum}`);
+
+  // 5. Models (~66.67%, ~33.33%) -> Workspaces (cost: 70%, 30%) -> Sessions (cost: 80%, 20%) -> Sessions Token (60%, 40%)
+  animateCalls.length = 0;
+  clickRankingBtn('workspaces');
+  assert.equal(animateCalls.length, 2);
+  assertPctClose(animateCalls[0].keyframes[0].width, 66.67, 'ws row0 from');
+  assertPctClose(animateCalls[0].keyframes[1].width, 70.0, 'ws row0 to');
+  assertPctClose(animateCalls[1].keyframes[0].width, 33.33, 'ws row1 from');
+  assertPctClose(animateCalls[1].keyframes[1].width, 30.0, 'ws row1 to');
+
+  animateCalls.length = 0;
+  clickRankingBtn('sessions');
+  assert.equal(animateCalls.length, 2);
+  assertPctClose(animateCalls[0].keyframes[0].width, 70.0, 'sess row0 from');
+  assertPctClose(animateCalls[0].keyframes[1].width, 80.0, 'sess row0 to');
+  assertPctClose(animateCalls[1].keyframes[0].width, 30.0, 'sess row1 from');
+  assertPctClose(animateCalls[1].keyframes[1].width, 20.0, 'sess row1 to');
+
+  animateCalls.length = 0;
+  clickRankingBtn('tokens');
+  assert.equal(animateCalls.length, 2);
+  assertPctClose(animateCalls[0].keyframes[0].width, 80.0, 'sess tok row0 from');
+  assertPctClose(animateCalls[0].keyframes[1].width, 60.0, 'sess tok row0 to');
+  assertPctClose(animateCalls[1].keyframes[0].width, 20.0, 'sess tok row1 from');
+  assertPctClose(animateCalls[1].keyframes[1].width, 40.0, 'sess tok row1 to');
+
+  // 6. Reduced motion skips WAAPI morph cleanly
+  reducedMotion = true;
+  animateCalls.length = 0;
+  clickRankingBtn('models');
+  assert.equal(animateCalls.length, 0);
+});

@@ -40,44 +40,133 @@ export function createConsumptionRankingPanel({
   let lastAnimatedRangeSig = '';
   let lastAnimatedRankingKey = '';
   let lastAnimatedSortSig = '';
-  const consAnimTimers = new Map();
-  const TRANSIENT_CONS_CLASSES = ['is-bars-revealing'];
+  const BAR_MORPH_DURATION_MS = 240;
+  const BAR_MORPH_EASING = 'cubic-bezier(0.22, 1, 0.36, 1)';
+  const activeBarAnims = new Set();
 
-  function cleanupConsAnim(el) {
-    const rec = consAnimTimers.get(el);
-    if (!rec) return;
-    clearTimeout(rec.tid);
-    el?.removeEventListener?.('animationend', rec.onEnd);
-    el?.classList?.remove(...TRANSIENT_CONS_CLASSES);
-    consAnimTimers.delete(el);
+  function parseSegWidthPct(segEl) {
+    const raw = segEl?.style?.getPropertyValue?.('--seg-w') || '';
+    const num = Number.parseFloat(raw);
+    return Number.isFinite(num) && num > 0 ? num : 0;
   }
 
-  function triggerConsAnim(el, cls, fallbackMs = 650) {
+  function findVisibleRowTrack(rowEl) {
+    if (!rowEl || typeof rowEl.querySelectorAll !== 'function') return null;
+    const tracks = rowEl.querySelectorAll('.progress-track');
+    for (let i = 0; i < tracks.length; i += 1) {
+      if (!tracks[i].hasAttribute?.('hidden')) return tracks[i];
+    }
+    return null;
+  }
+
+  function captureListBarFillPcts(listEl) {
+    const fills = [];
+    if (!listEl || listEl.hasAttribute?.('hidden') || !listEl.children) return fills;
+    const canReadLiveLayout =
+      activeBarAnims.size > 0 &&
+      typeof window !== 'undefined' &&
+      typeof window.getComputedStyle === 'function';
+    for (let i = 0; i < listEl.children.length; i += 1) {
+      const track = findVisibleRowTrack(listEl.children[i]);
+      if (!track) {
+        fills.push(0);
+        continue;
+      }
+      const segs = track.querySelectorAll('.progress-seg');
+      if (canReadLiveLayout && Number.parseFloat(window.getComputedStyle(track)?.width || '') > 0) {
+        const trackWidth = Number(track.getBoundingClientRect?.()?.width || 0);
+        if (trackWidth > 0) {
+          let filledPx = 0;
+          for (let j = 0; j < segs.length; j += 1) {
+            const sw = Number(segs[j].getBoundingClientRect?.()?.width || 0);
+            if (sw > 0) filledPx += sw;
+          }
+          if (filledPx <= trackWidth + 1) {
+            fills.push(Math.min(100, Math.max(0, (filledPx / trackWidth) * 100)));
+            continue;
+          }
+        }
+      }
+      let sumPct = 0;
+      for (let j = 0; j < segs.length; j += 1) {
+        sumPct += parseSegWidthPct(segs[j]);
+      }
+      fills.push(Math.min(100, Math.max(0, sumPct)));
+    }
+    return fills;
+  }
+
+  function cancelActiveBarAnims() {
+    if (activeBarAnims.size === 0) return;
+    for (const anim of Array.from(activeBarAnims)) {
+      activeBarAnims.delete(anim);
+      try {
+        anim.cancel?.();
+      } catch {
+        // Ignore already-cancelled animation handles.
+      }
+    }
+  }
+
+  function runSegmentMorphAnim(segEl, fromPct, toPct) {
+    if (typeof segEl?.animate !== 'function') return;
+    try {
+      const anim = segEl.animate(
+        [{ width: `${fromPct.toFixed(2)}%` }, { width: `${toPct.toFixed(2)}%` }],
+        { duration: BAR_MORPH_DURATION_MS, easing: BAR_MORPH_EASING }
+      );
+      if (!anim) return;
+      activeBarAnims.add(anim);
+      const cleanup = () => activeBarAnims.delete(anim);
+      if (typeof anim.addEventListener === 'function') {
+        anim.addEventListener('finish', cleanup, { once: true });
+        anim.addEventListener('cancel', cleanup, { once: true });
+      } else {
+        anim.onfinish = cleanup;
+        anim.oncancel = cleanup;
+      }
+    } catch {
+      // Fallback gracefully to direct CSS width when WAAPI is unavailable.
+    }
+  }
+
+  function animateListBarMorph(listEl, prevSlotFills) {
     if (
-      !el ||
-      !el.classList ||
-      typeof window === 'undefined' ||
-      typeof window.getComputedStyle !== 'function' ||
-      window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches
+      !listEl ||
+      listEl.hasAttribute?.('hidden') ||
+      !Array.isArray(prevSlotFills) ||
+      prevSlotFills.length === 0 ||
+      (typeof window !== 'undefined' &&
+        window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches)
     ) {
       return;
     }
-    cleanupConsAnim(el);
-    el.classList.remove(...TRANSIENT_CONS_CLASSES);
-    void el.offsetWidth;
-    const onEnd = (ev) => {
-      if (ev && ev.target && ev.target !== el) return;
-      cleanupConsAnim(el);
-    };
-    const tid = setTimeout(() => cleanupConsAnim(el), fallbackMs);
-    consAnimTimers.set(el, { cls, tid, onEnd });
-    el.addEventListener?.('animationend', onEnd);
-    el.classList.add(cls);
-  }
-
-  function clearConsAnimTimers() {
-    for (const el of Array.from(consAnimTimers.keys())) {
-      cleanupConsAnim(el);
+    const rowCount = Math.min(listEl.children?.length || 0, prevSlotFills.length);
+    for (let i = 0; i < rowCount; i += 1) {
+      const fromTotal = Math.min(100, Math.max(0, Number(prevSlotFills[i]) || 0));
+      const track = findVisibleRowTrack(listEl.children[i]);
+      if (!track) continue;
+      const segs = track.querySelectorAll('.progress-seg');
+      if (!segs || segs.length === 0) continue;
+      let toTotal = 0;
+      const targets = [];
+      for (let j = 0; j < segs.length; j += 1) {
+        const toPct = parseSegWidthPct(segs[j]);
+        targets.push(toPct);
+        toTotal += toPct;
+      }
+      if (Math.abs(fromTotal - toTotal) < 0.2) continue;
+      if (toTotal > 0) {
+        const scale = fromTotal / toTotal;
+        for (let j = 0; j < segs.length; j += 1) {
+          const toPct = targets[j];
+          if (toPct <= 0) continue;
+          const fromPct = Math.min(100, Math.max(0, toPct * scale));
+          runSegmentMorphAnim(segs[j], fromPct, toPct);
+        }
+      } else if (fromTotal > 0) {
+        runSegmentMorphAnim(segs[0], fromTotal, 0);
+      }
     }
   }
 
@@ -350,6 +439,35 @@ export function createConsumptionRankingPanel({
     const showWorkspacesTab =
       activeRankingTab === 'workspaces' && (sortedTopWorkspaces.length > 0 || previewEditable);
     const showModelsTab = !showSessionsTab && !showWorkspacesTab;
+
+    const nextRangeSig = `${slice.range || ''}:${activePoolFilter || 'all'}:${slice.customStartMs || 0}:${slice.customEndMs || 0}`;
+    const nextRankingKey = showWorkspacesTab
+      ? 'workspaces'
+      : showSessionsTab
+        ? 'sessions'
+        : 'models';
+    const nextSortSig = showModelsTab ? `m:${modelsSortBy}` : `c:${topConvsSortBy}`;
+    const rangeSwitched = hasCompletedInitialDraw && nextRangeSig !== lastAnimatedRangeSig;
+    const tabSwitched =
+      hasCompletedInitialDraw && !rangeSwitched && nextRankingKey !== lastAnimatedRankingKey;
+    const sortSwitched =
+      hasCompletedInitialDraw &&
+      !rangeSwitched &&
+      !tabSwitched &&
+      nextSortSig !== lastAnimatedSortSig;
+    const shouldMorphBars = rangeSwitched || tabSwitched || sortSwitched;
+    let prevSlotFills = null;
+    if (shouldMorphBars) {
+      const prevActiveListEl =
+        lastAnimatedRankingKey === 'workspaces'
+          ? workspacesListEl
+          : lastAnimatedRankingKey === 'sessions'
+            ? topConvsListEl
+            : modelsListEl;
+      prevSlotFills = captureListBarFillPcts(prevActiveListEl);
+      cancelActiveBarAnims();
+    }
+
     patchAttr(rankingSortWrap, 'hidden', !showSortBar);
     patchAttr(modelsSortSwitch.el, 'hidden', !showSortBar || !showModelsTab);
     patchAttr(
@@ -393,13 +511,6 @@ export function createConsumptionRankingPanel({
       );
     }
 
-    const nextRangeSig = `${slice.range || ''}:${activePoolFilter || 'all'}:${slice.customStartMs || 0}:${slice.customEndMs || 0}`;
-    const nextRankingKey = showWorkspacesTab
-      ? 'workspaces'
-      : showSessionsTab
-        ? 'sessions'
-        : 'models';
-    const nextSortSig = showModelsTab ? `m:${modelsSortBy}` : `c:${topConvsSortBy}`;
     const activeRankingEl = showWorkspacesTab
       ? workspacesListEl
       : showSessionsTab
@@ -407,15 +518,6 @@ export function createConsumptionRankingPanel({
           ? topConvsListEl
           : topConvsEmptyEl
         : modelsListEl;
-
-    const rangeSwitched = hasCompletedInitialDraw && nextRangeSig !== lastAnimatedRangeSig;
-    const tabSwitched =
-      hasCompletedInitialDraw && !rangeSwitched && nextRankingKey !== lastAnimatedRankingKey;
-    const sortSwitched =
-      hasCompletedInitialDraw &&
-      !rangeSwitched &&
-      !tabSwitched &&
-      nextSortSig !== lastAnimatedSortSig;
 
     patchKeyedList(modelsListEl, visibleModels, {
       keyFn: (m) => m.displayText || m.label || m.shortName,
@@ -502,8 +604,8 @@ export function createConsumptionRankingPanel({
       syncCanvasSubRestoreBar(restoreBarEl, hiddenItems, onRestoreSubElement);
     }
 
-    if (tabSwitched || sortSwitched) {
-      triggerConsAnim(activeRankingEl, 'is-bars-revealing');
+    if (shouldMorphBars && prevSlotFills && prevSlotFills.length > 0) {
+      animateListBarMorph(activeRankingEl, prevSlotFills);
     }
     if (!hasCompletedInitialDraw) {
       hasCompletedInitialDraw = true;
@@ -542,7 +644,7 @@ export function createConsumptionRankingPanel({
     }
   }
   function destroy() {
-    clearConsAnimTimers();
+    cancelActiveBarAnims();
     rankingTabSwitch.destroy();
     modelsSortSwitch.destroy();
     topConvsSortSwitch.destroy();
