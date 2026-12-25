@@ -1387,140 +1387,333 @@ test('Pending swarm_add and invoke_subagent spawns increment runCounters ordinal
   assert.equal(pendingSub.isRunning, true);
 });
 
-test('Large Swarm (>48 subagents) hydrates only running + top 24 recent subagents and omitSteps slimAssembly skips full combined sort', async () => {
+test('Large Swarm selective hydration (real SQLite dehydration), 6001-step dual-view cache stability, Full/Slim metric equivalence, and CLI anomaly count', async (t) => {
+  const sqliteMod =
+    typeof process.getBuiltinModule === 'function' ? process.getBuiltinModule('node:sqlite') : null;
+  if (!sqliteMod?.DatabaseSync) {
+    t.skip('node:sqlite DatabaseSync unavailable');
+    return;
+  }
   const { buildActiveConversationAssembly, clearConversationAssemblyMemo } = await import(
     '../backend/telemetry/agents.mjs'
   );
+  const { buildCliStatusSnapshot } = await import('../backend/telemetry/service.mjs');
   const { createStepModelResolver } = await import('../backend/pricing/model-pricing.mjs');
+  const { MEASUREMENT_VERSION } = await import('../backend/metrics/measurement.mjs');
+  const { createTrajectoryCacheStore } = await import('../backend/storage/cache/store.mjs');
+  const { getEndpointCacheStore } = await import('../backend/upstream/endpoints.mjs');
 
-  clearConversationAssemblyMemo();
+  // 0. Local endpoint cache store forwards ensureHotSessionCapacity & getHotSessionLimit
+  const localStoreAdapter = getEndpointCacheStore(null);
+  assert.equal(typeof localStoreAdapter.ensureHotSessionCapacity, 'function');
+  assert.equal(typeof localStoreAdapter.getHotSessionLimit, 'function');
+
+  const tempRoot = mkdtempSync(join(tmpdir(), 'agy-large-swarm-'));
+  t.after(() => {
+    clearConversationAssemblyMemo();
+    try {
+      rmSync(tempRoot, { recursive: true, force: true });
+    } catch {
+      // ignore temp cleanup failure on Windows
+    }
+  });
+
+  const dbPath = join(tempRoot, 'swarm_ledger.sqlite');
   const rootCid = 'root-large-swarm';
   const baseMs = 1_796_000_000_000;
   const subCount = 70;
-  const hydratedIds = new Set();
-  const entries = new Map();
 
-  const makeStep = (idx, tsMs) => ({
+  const makeRichStep = (idx, tsMs, overrides = {}) => ({
     stepIndex: idx,
     createdAtMs: tsMs,
+    measurementVersion: MEASUREMENT_VERSION,
+    isComplete: true,
     modelKey: 'MODEL_PLACEHOLDER_M26',
     inputTokens: 1000,
     cacheReadTokens: 200,
     outputTokens: 100,
     thinkingTokens: 20,
     responseTokens: 80,
+    totalTokPerSec: 50,
     tokPerSec: 50,
+    nativeTtftSec: 0.5,
     ttftSec: 0.5,
+    nativeStreamSec: 1.6,
+    streamTokPerSec: 62.5,
     totalDurationSec: 2,
+    turnIndex: idx + 1,
+    isTurnStart: true,
+    turnPrompt: `Prompt #${idx + 1}`,
+    contextBreakdown: {
+      totalTokens: 250_000,
+      limitTokens: 1_000_000,
+      compactionLimitTokens: 1_000_000,
+    },
+    ...overrides,
   });
 
-  const rootEntry = {
+  // Seed real SQLite ledger so all entries dehydrate cleanly to cold slim rows on reopen
+  const writerStore = createTrajectoryCacheStore({ sqliteFilePath: dbPath, enableSqlite: true });
+  writerStore.setCachedTrajectory(rootCid, {
     cascadeId: rootCid,
-    lastModifiedMs: baseMs + 100_000,
-    _accountingRev: 1,
-    steps: [makeStep(0, baseMs + 1000)],
-  };
-  entries.set(rootCid, rootEntry);
+    lastModifiedMs: baseMs + 200_000,
+    steps: [makeRichStep(0, baseMs + 1000)],
+  });
 
   const subagentSummaries = [];
   for (let i = 0; i < subCount; i += 1) {
     const cid = `sub-${String(i).padStart(3, '0')}`;
     const isRunning = i === 0 || i === 1;
+    const isEmpty = i === 68; // 0-step idle subagent must NOT consume a Top-24 slot
+    const isSideQ = i === 69; // side question deprioritized behind mainline
     const modMs = baseMs + (i + 1) * 1000;
-    entries.set(cid, {
+    writerStore.setCachedTrajectory(cid, {
       cascadeId: cid,
+      isSubagent: true,
+      parentConversationId: rootCid,
+      rootConversationId: rootCid,
+      ...(isSideQ ? { isSideQuestion: true } : {}),
       lastModifiedMs: modMs,
-      _accountingRev: i + 10,
-      steps: [makeStep(0, modMs)],
+      steps: isEmpty ? [] : [makeRichStep(0, modMs)],
     });
     subagentSummaries.push({
       cascadeId: cid,
       status: isRunning ? 'CASCADE_RUN_STATUS_RUNNING' : 'CASCADE_RUN_STATUS_IDLE',
-      isSwarmWorker: true,
+      isSwarmWorker: !isSideQ,
+      ...(isSideQ ? { isSideQuestion: true } : {}),
       swarmMemberName: `worker-${i}`,
+      stepCount: isEmpty ? 0 : 1,
       lastModifiedMs: modMs,
     });
   }
+  writerStore.flushTrajectoryCacheNow();
 
-  let expandedCapacity = 64;
-  const mockStore = {
-    ensureHotSessionCapacity(n) {
-      expandedCapacity = Math.max(expandedCapacity, n);
-      return expandedCapacity;
-    },
-    getCachedTrajectoryEntryByLower(cid) {
-      const e = entries.get(String(cid).toLowerCase());
-      return e ? { id: e.cascadeId, entry: e } : null;
-    },
-    getHydratedTrajectoryEntryByLower(cid) {
-      const key = String(cid).toLowerCase();
-      hydratedIds.add(key);
-      const e = entries.get(key);
-      return e ? { id: e.cascadeId, entry: e } : null;
-    },
-  };
-
+  // Reopen fresh store: every session starts cold from SQLite
+  const coldStore = createTrajectoryCacheStore({ sqliteFilePath: dbPath, enableSqlite: true });
   const resolveStepModel = createStepModelResolver(new Map());
   const modelInputs = {
     catalogRevision: 1,
     phaseEpoch: 1,
     dynamicModelMap: new Map(),
-    endpointSig: 'test-large-swarm',
+    endpointSig: 'test-large-swarm-real-sqlite',
   };
   const activeConvSummary = {
     cascadeId: rootCid,
     title: 'Large Swarm Session',
     status: 'CASCADE_RUN_STATUS_RUNNING',
-    lastModifiedMs: baseMs + 100_000,
+    lastModifiedMs: baseMs + 200_000,
     subagents: subagentSummaries,
   };
 
-  const fullRes = buildActiveConversationAssembly({
+  // 1. Slim view (>48 subagents) hydrates only running + top 24 non-empty mainline subagents
+  clearConversationAssemblyMemo();
+  const rootHotEntry = coldStore.getHydratedTrajectory(rootCid);
+  const slimLargeRes = buildActiveConversationAssembly({
     activeCascadeId: rootCid,
     activeConvSummary,
-    activeEntry: rootEntry,
+    activeEntry: rootHotEntry,
     resolveStepModel,
     knownUpstreamByModelKey: new Map(),
     modelInputs,
     accountScope: '',
-    endpointId: 'remote:ssh-test',
-    cacheStore: mockStore,
-    omitSteps: false,
-  });
-
-  // 2 running + 24 most recently modified non-running = 26 hydrated out of 70
-  assert.equal(hydratedIds.size, 26, 'only running + top 24 recent subagents should be hydrated');
-  assert.equal(hydratedIds.has('sub-000'), true, 'running sub-000 must be hydrated');
-  assert.equal(hydratedIds.has('sub-001'), true, 'running sub-001 must be hydrated');
-  assert.equal(hydratedIds.has('sub-069'), true, 'most recent completed sub-069 must be hydrated');
-  assert.equal(hydratedIds.has('sub-002'), false, 'old completed sub-002 must stay cold');
-  assert.equal(expandedCapacity, 64, 'hot LRU capacity should not need expansion beyond 64');
-  assert.equal(fullRes.activeConversation.aggregated.stepCount, subCount + 1);
-
-  const slimRes = buildActiveConversationAssembly({
-    activeCascadeId: rootCid,
-    activeConvSummary,
-    activeEntry: rootEntry,
-    resolveStepModel,
-    knownUpstreamByModelKey: new Map(),
-    modelInputs,
-    accountScope: '',
-    endpointId: 'remote:ssh-test',
-    cacheStore: mockStore,
+    endpointId: 'remote:ssh-sqlite-test',
+    cacheStore: coldStore,
     omitSteps: true,
   });
 
-  assert.equal(
-    slimRes.activeConversation.aggregated.stepCount,
-    fullRes.activeConversation.aggregated.stepCount
-  );
-  assert.equal(
-    slimRes.activeConversation.aggregated.totalTokens,
-    fullRes.activeConversation.aggregated.totalTokens
-  );
-  assert.equal(
-    slimRes.latestFamilyStep?.createdAtMs,
-    fullRes.latestFamilyStep?.createdAtMs
-  );
+  assert.equal(coldStore.isConversationCold('sub-000'), false, 'running sub-000 hydrated');
+  assert.equal(coldStore.isConversationCold('sub-001'), false, 'running sub-001 hydrated');
+  assert.equal(coldStore.isConversationCold('sub-067'), false, 'recent mainline sub-067 hydrated');
+  assert.equal(coldStore.isConversationCold('sub-068'), true, '0-step sub-068 stays cold');
+  assert.equal(coldStore.isConversationCold('sub-069'), true, 'side question sub-069 deprioritized');
+  assert.equal(coldStore.isConversationCold('sub-002'), true, 'old completed sub-002 stays cold');
+  assert.equal(slimLargeRes.activeConversation.aggregated.stepCount, subCount); // 1 root + 69 non-empty subs
+
+  // 2. Full view (<=255 subagents) expands LRU and hydrates ALL subagents with full detail_json
+  const fullLargeRes = buildActiveConversationAssembly({
+    activeCascadeId: rootCid,
+    activeConvSummary,
+    activeEntry: rootHotEntry,
+    resolveStepModel,
+    knownUpstreamByModelKey: new Map(),
+    modelInputs,
+    accountScope: '',
+    endpointId: 'remote:ssh-sqlite-test',
+    cacheStore: coldStore,
+    omitSteps: false,
+  });
+  assert.equal(coldStore.isConversationCold('sub-002'), false, 'full view hydrates sub-002');
+  assert.ok(coldStore.getHotSessionLimit() >= 71, 'full view expands hot LRU capacity');
+  assert.equal(fullLargeRes.activeConversation.aggregated.stepCount, slimLargeRes.activeConversation.aggregated.stepCount);
+  assert.equal(fullLargeRes.activeConversation.aggregated.totalTokens, slimLargeRes.activeConversation.aggregated.totalTokens);
+
+  // 3. Full vs Slim exact equivalence for lastKnown*, failed 0-ts tail, modelBreakdown, and CLI anomaly count (>64 steps)
   clearConversationAssemblyMemo();
+  const eqRootCid = 'eq-root';
+  const eqMainSteps = [];
+  for (let i = 0; i < 70; i += 1) {
+    eqMainSteps.push(
+      makeRichStep(i, baseMs + (i + 1) * 1000, {
+        totalTokPerSec: 50,
+        tokPerSec: 50,
+        nativeTtftSec: 0.5,
+        ttftSec: 0.5,
+        ...(i < 2
+          ? { anomaly: { count: 1, primaryKind: 'rate_limit', severity: 'warn', totalDelaySec: 3 } }
+          : {}),
+      })
+    );
+  }
+  const eqSubFastSteps = [
+    makeRichStep(0, baseMs + 100_000, {
+      totalTokPerSec: 120,
+      tokPerSec: 120,
+      nativeTtftSec: 0.2,
+      ttftSec: 0.2,
+    }),
+    // Failed attempt with createdAtMs === 0 at tail must NOT shadow latestFamilyStep
+    {
+      stepIndex: 1,
+      createdAtMs: 0,
+      isFailedAttemptStep: true,
+      modelKey: 'MODEL_PLACEHOLDER_M26',
+    },
+  ];
+  const eqSubNoSpeedSteps = [
+    makeRichStep(0, baseMs + 150_000, {
+      isCompactionStep: true,
+      totalTokPerSec: null,
+      tokPerSec: null,
+      nativeTtftSec: null,
+      ttftSec: null,
+    }),
+  ];
+  const eqEntries = new Map([
+    [eqRootCid, { cascadeId: eqRootCid, lastModifiedMs: baseMs + 70_000, _accountingRev: 1, steps: eqMainSteps }],
+    ['eq-sub-fast', { cascadeId: 'eq-sub-fast', lastModifiedMs: baseMs + 100_000, _accountingRev: 2, steps: eqSubFastSteps }],
+    ['eq-sub-nospeed', { cascadeId: 'eq-sub-nospeed', lastModifiedMs: baseMs + 150_000, _accountingRev: 3, steps: eqSubNoSpeedSteps }],
+  ]);
+  const eqStore = {
+    getCachedTrajectoryEntryByLower(cid) {
+      const e = eqEntries.get(String(cid).toLowerCase());
+      return e ? { id: e.cascadeId, entry: e } : null;
+    },
+    getHydratedTrajectoryEntryByLower(cid) {
+      const e = eqEntries.get(String(cid).toLowerCase());
+      return e ? { id: e.cascadeId, entry: e } : null;
+    },
+  };
+  const eqSummary = {
+    cascadeId: eqRootCid,
+    title: 'Equivalence Check',
+    status: 'CASCADE_RUN_STATUS_RUNNING',
+    lastModifiedMs: baseMs + 150_000,
+    subagents: [
+      { cascadeId: 'eq-sub-fast', status: 'CASCADE_RUN_STATUS_RUNNING', lastModifiedMs: baseMs + 100_000 },
+      { cascadeId: 'eq-sub-nospeed', status: 'CASCADE_RUN_STATUS_RUNNING', lastModifiedMs: baseMs + 150_000 },
+    ],
+  };
+
+  const eqSlim = buildActiveConversationAssembly({
+    activeCascadeId: eqRootCid,
+    activeConvSummary: eqSummary,
+    activeEntry: eqEntries.get(eqRootCid),
+    resolveStepModel,
+    knownUpstreamByModelKey: new Map(),
+    modelInputs,
+    accountScope: '',
+    endpointId: 'local',
+    cacheStore: eqStore,
+    omitSteps: true,
+  });
+  const eqFull = buildActiveConversationAssembly({
+    activeCascadeId: eqRootCid,
+    activeConvSummary: eqSummary,
+    activeEntry: eqEntries.get(eqRootCid),
+    resolveStepModel,
+    knownUpstreamByModelKey: new Map(),
+    modelInputs,
+    accountScope: '',
+    endpointId: 'local',
+    cacheStore: eqStore,
+    omitSteps: false,
+  });
+
+  assert.equal(eqSlim.activeConversation.aggregated.lastKnownTokPerSec, eqFull.activeConversation.aggregated.lastKnownTokPerSec);
+  assert.equal(eqSlim.activeConversation.aggregated.lastKnownTokPerSec, 120);
+  assert.equal(eqSlim.activeConversation.aggregated.lastKnownTtftSec, eqFull.activeConversation.aggregated.lastKnownTtftSec);
+  assert.equal(eqSlim.activeConversation.aggregated.lastKnownTtftSec, 0.2);
+  assert.equal(eqSlim.latestFamilyStep?.createdAtMs, eqFull.latestFamilyStep?.createdAtMs);
+  assert.equal(eqSlim.latestFamilyStep?.createdAtMs, baseMs + 150_000);
+  assert.deepEqual(eqSlim.activeConversation.aggregated.modelBreakdown, eqFull.activeConversation.aggregated.modelBreakdown);
+
+  // CLI status snapshot preserves sessionAnomalyCount from early steps even when Slim truncates recentSteps to 64
+  assert.equal(eqSlim.activeConversation.recentSteps.length, 64);
+  const cliSnap = buildCliStatusSnapshot({ activeConversation: eqSlim.activeConversation });
+  assert.equal(cliSnap.activeConversation?.sessionAnomalyCount, 2);
+
+  // 4. 6001+ steps dual-view alternation: Slim reuses Full cache without mutual eviction under 12000-step budget
+  clearConversationAssemblyMemo();
+  const bigMainSteps = Array.from({ length: 6001 }, (_, i) => makeRichStep(i, baseMs + (i + 1) * 100));
+  const bigSubSteps = [makeRichStep(0, baseMs + 900_000)];
+  const bigEntries = new Map([
+    ['big-root', { cascadeId: 'big-root', lastModifiedMs: baseMs + 900_000, _accountingRev: 1, steps: bigMainSteps }],
+    ['big-sub', { cascadeId: 'big-sub', lastModifiedMs: baseMs + 900_000, _accountingRev: 2, steps: bigSubSteps }],
+  ]);
+  const bigStore = {
+    getCachedTrajectoryEntryByLower(cid) {
+      const e = bigEntries.get(String(cid).toLowerCase());
+      return e ? { id: e.cascadeId, entry: e } : null;
+    },
+    getHydratedTrajectoryEntryByLower(cid) {
+      const e = bigEntries.get(String(cid).toLowerCase());
+      return e ? { id: e.cascadeId, entry: e } : null;
+    },
+  };
+  const bigSummary = {
+    cascadeId: 'big-root',
+    title: '6001-Step Dual View',
+    status: 'CASCADE_RUN_STATUS_IDLE',
+    lastModifiedMs: baseMs + 900_000,
+    subagents: [{ cascadeId: 'big-sub', status: 'CASCADE_RUN_STATUS_IDLE', lastModifiedMs: baseMs + 900_000 }],
+  };
+
+  const bigFull1 = buildActiveConversationAssembly({
+    activeCascadeId: 'big-root',
+    activeConvSummary: bigSummary,
+    activeEntry: bigEntries.get('big-root'),
+    resolveStepModel,
+    knownUpstreamByModelKey: new Map(),
+    modelInputs,
+    accountScope: '',
+    endpointId: 'local',
+    cacheStore: bigStore,
+    omitSteps: false,
+  });
+  const bigSlim1 = buildActiveConversationAssembly({
+    activeCascadeId: 'big-root',
+    activeConvSummary: bigSummary,
+    activeEntry: bigEntries.get('big-root'),
+    resolveStepModel,
+    knownUpstreamByModelKey: new Map(),
+    modelInputs,
+    accountScope: '',
+    endpointId: 'local',
+    cacheStore: bigStore,
+    omitSteps: true,
+  });
+  const bigFull2 = buildActiveConversationAssembly({
+    activeCascadeId: 'big-root',
+    activeConvSummary: bigSummary,
+    activeEntry: bigEntries.get('big-root'),
+    resolveStepModel,
+    knownUpstreamByModelKey: new Map(),
+    modelInputs,
+    accountScope: '',
+    endpointId: 'local',
+    cacheStore: bigStore,
+    omitSteps: false,
+  });
+  assert.strictEqual(bigSlim1, bigFull1, 'Slim should reuse exact cached Full assembly when warm');
+  assert.strictEqual(bigFull2, bigFull1, 'Alternating Full -> Slim -> Full must NOT evict 6001+ step Full cache');
 });

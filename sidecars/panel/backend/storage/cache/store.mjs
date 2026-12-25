@@ -29,7 +29,7 @@ export const CACHE_RUNNING_SAVE_INTERVAL_MS = 30_000;
 
 export const DEFAULT_HOT_SESSION_LRU_LIMIT = 64;
 
-const TCS_WAL_SYNC_MIN_INTERVAL_MS = 2000;
+const TCS_WAL_SYNC_MIN_INTERVAL_MS = 250;
 
 function tcsMarkColdSlimSteps(steps) {
   if (Array.isArray(steps)) {

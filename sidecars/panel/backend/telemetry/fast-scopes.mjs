@@ -19,7 +19,7 @@ import {
   enrichTopWorkspaces,
   resolveActivePoolKeyFromStep,
 } from './views.mjs';
-import { buildActiveConversationAssembly } from './agents.mjs';
+import { buildActiveConversationAssembly, selectSwarmSubagentHydrationSet } from './agents.mjs';
 import { computeRuntimeCodeVersion } from '../core/runtime-version.mjs';
 import { findTrajectoryCacheEntry } from './steps.mjs';
 import { getEndpointCacheStore } from '../upstream/endpoints.mjs';
@@ -130,16 +130,24 @@ export function tryBuildFastConversationPayload(requestedConvId, filterOpts = {}
   const subagentSummaries = Array.isArray(activeConvSummary.subagents)
     ? activeConvSummary.subagents
     : [];
+  const omitSteps = Boolean(filterOpts?.omitSteps);
   let needsBackgroundSync =
     activeConvSummary.status === 'CASCADE_RUN_STATUS_RUNNING' ||
     entryNeedsLazyTelemetryUpgrade(activeEntry);
-  if (!needsBackgroundSync) {
+  if (!needsBackgroundSync && subagentSummaries.length > 0) {
+    const hydrateSubCidSet = selectSwarmSubagentHydrationSet(subagentSummaries, cacheStore, {
+      omitSteps,
+    });
     for (const subSum of subagentSummaries) {
       if (subSum?.status === 'CASCADE_RUN_STATUS_RUNNING') {
         needsBackgroundSync = true;
         break;
       }
-      const subEntry = findTrajectoryCacheEntry(subSum?.cascadeId, cacheStore, { hydrate: true });
+      const cidLower = String(subSum?.cascadeId || '').toLowerCase();
+      const shouldHydrate = !hydrateSubCidSet || hydrateSubCidSet.has(cidLower);
+      const subEntry = findTrajectoryCacheEntry(subSum?.cascadeId, cacheStore, {
+        hydrate: shouldHydrate,
+      });
       if (!subEntry || entryNeedsLazyTelemetryUpgrade(subEntry)) {
         needsBackgroundSync = true;
         break;
@@ -162,6 +170,7 @@ export function tryBuildFastConversationPayload(requestedConvId, filterOpts = {}
     accountScope: snap.aggContext.currentAccountName,
     endpointId,
     cacheStore,
+    omitSteps,
   });
   const activeConversation = attachSafetyReviewsToActiveConversation(assembledFastConversation, {
     enabled: settings.showStepSafetyReview === true,

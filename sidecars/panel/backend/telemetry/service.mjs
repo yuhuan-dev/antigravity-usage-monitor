@@ -1074,14 +1074,23 @@ export function buildCliStatusSnapshot(finalPayload, updatedAtMs = Date.now()) {
   const activeSteps = Array.isArray(ac.recentSteps) ? ac.recentSteps : [];
   let sessionAnomalyCount = 0;
   let latestAnomaly = null;
-  for (let i = 0; i < activeSteps.length; i += 1) {
-    const a = activeSteps[i]?.anomaly;
-    if (a && Number(a.count) > 0) {
-      sessionAnomalyCount += Number(a.count);
+  if (Number.isFinite(Number(ac.sessionAnomalyCount)) && Number(ac.sessionAnomalyCount) >= 0) {
+    sessionAnomalyCount = Number(ac.sessionAnomalyCount);
+  } else {
+    for (let i = 0; i < activeSteps.length; i += 1) {
+      const a = activeSteps[i]?.anomaly;
+      if (a && Number(a.count) > 0) {
+        sessionAnomalyCount += Number(a.count);
+      }
     }
   }
   // ac.recentSteps 按倒序排列（最新步在索引 0）
-  const lastStepAnomaly = activeSteps.length > 0 ? activeSteps[0]?.anomaly : null;
+  const lastStepAnomaly =
+    ac.latestAnomaly !== undefined
+      ? ac.latestAnomaly
+      : activeSteps.length > 0
+        ? activeSteps[0]?.anomaly
+        : null;
   if (lastStepAnomaly && Number(lastStepAnomaly.count) > 0) {
     latestAnomaly = {
       primaryKind: String(lastStepAnomaly.primaryKind || 'error'),

@@ -135,10 +135,10 @@ function cleanupExitedWorkerGitUpdateClaims(gitUpdateClaims, gitUpdateClaimDirs,
 
 function createBackendWorkerInstance({ isInitialBoot = false } = {}) {
   const workerUrl = new URL('./backend/runtime/sidecar-worker.mjs', import.meta.url);
-  // 适度放宽 Electron Worker 新生代空间，避免大账本多端点遥测时频繁触发 Minor/Major GC 抖动。
+  // 限制 Electron 宿主中新一轮遥测的临时对象空间，保留历史账本所用的老生代容量。
   const workerOptions = {
     workerData: { isInitialBoot: Boolean(isInitialBoot) },
-    ...(process.versions.electron ? { resourceLimits: { maxYoungGenerationSizeMb: 64 } } : {}),
+    ...(process.versions.electron ? { resourceLimits: { maxYoungGenerationSizeMb: 20 } } : {}),
   };
   const worker = createBackendWorker(workerUrl, workerOptions);
   const gitUpdateClaims = new Set();
