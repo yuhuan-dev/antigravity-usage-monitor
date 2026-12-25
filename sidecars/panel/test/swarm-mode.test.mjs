@@ -1386,3 +1386,141 @@ test('Pending swarm_add and invoke_subagent spawns increment runCounters ordinal
   assert.equal(pendingSub.role, 'Database Debugger');
   assert.equal(pendingSub.isRunning, true);
 });
+
+test('Large Swarm (>48 subagents) hydrates only running + top 24 recent subagents and omitSteps slimAssembly skips full combined sort', async () => {
+  const { buildActiveConversationAssembly, clearConversationAssemblyMemo } = await import(
+    '../backend/telemetry/agents.mjs'
+  );
+  const { createStepModelResolver } = await import('../backend/pricing/model-pricing.mjs');
+
+  clearConversationAssemblyMemo();
+  const rootCid = 'root-large-swarm';
+  const baseMs = 1_796_000_000_000;
+  const subCount = 70;
+  const hydratedIds = new Set();
+  const entries = new Map();
+
+  const makeStep = (idx, tsMs) => ({
+    stepIndex: idx,
+    createdAtMs: tsMs,
+    modelKey: 'MODEL_PLACEHOLDER_M26',
+    inputTokens: 1000,
+    cacheReadTokens: 200,
+    outputTokens: 100,
+    thinkingTokens: 20,
+    responseTokens: 80,
+    tokPerSec: 50,
+    ttftSec: 0.5,
+    totalDurationSec: 2,
+  });
+
+  const rootEntry = {
+    cascadeId: rootCid,
+    lastModifiedMs: baseMs + 100_000,
+    _accountingRev: 1,
+    steps: [makeStep(0, baseMs + 1000)],
+  };
+  entries.set(rootCid, rootEntry);
+
+  const subagentSummaries = [];
+  for (let i = 0; i < subCount; i += 1) {
+    const cid = `sub-${String(i).padStart(3, '0')}`;
+    const isRunning = i === 0 || i === 1;
+    const modMs = baseMs + (i + 1) * 1000;
+    entries.set(cid, {
+      cascadeId: cid,
+      lastModifiedMs: modMs,
+      _accountingRev: i + 10,
+      steps: [makeStep(0, modMs)],
+    });
+    subagentSummaries.push({
+      cascadeId: cid,
+      status: isRunning ? 'CASCADE_RUN_STATUS_RUNNING' : 'CASCADE_RUN_STATUS_IDLE',
+      isSwarmWorker: true,
+      swarmMemberName: `worker-${i}`,
+      lastModifiedMs: modMs,
+    });
+  }
+
+  let expandedCapacity = 64;
+  const mockStore = {
+    ensureHotSessionCapacity(n) {
+      expandedCapacity = Math.max(expandedCapacity, n);
+      return expandedCapacity;
+    },
+    getCachedTrajectoryEntryByLower(cid) {
+      const e = entries.get(String(cid).toLowerCase());
+      return e ? { id: e.cascadeId, entry: e } : null;
+    },
+    getHydratedTrajectoryEntryByLower(cid) {
+      const key = String(cid).toLowerCase();
+      hydratedIds.add(key);
+      const e = entries.get(key);
+      return e ? { id: e.cascadeId, entry: e } : null;
+    },
+  };
+
+  const resolveStepModel = createStepModelResolver(new Map());
+  const modelInputs = {
+    catalogRevision: 1,
+    phaseEpoch: 1,
+    dynamicModelMap: new Map(),
+    endpointSig: 'test-large-swarm',
+  };
+  const activeConvSummary = {
+    cascadeId: rootCid,
+    title: 'Large Swarm Session',
+    status: 'CASCADE_RUN_STATUS_RUNNING',
+    lastModifiedMs: baseMs + 100_000,
+    subagents: subagentSummaries,
+  };
+
+  const fullRes = buildActiveConversationAssembly({
+    activeCascadeId: rootCid,
+    activeConvSummary,
+    activeEntry: rootEntry,
+    resolveStepModel,
+    knownUpstreamByModelKey: new Map(),
+    modelInputs,
+    accountScope: '',
+    endpointId: 'remote:ssh-test',
+    cacheStore: mockStore,
+    omitSteps: false,
+  });
+
+  // 2 running + 24 most recently modified non-running = 26 hydrated out of 70
+  assert.equal(hydratedIds.size, 26, 'only running + top 24 recent subagents should be hydrated');
+  assert.equal(hydratedIds.has('sub-000'), true, 'running sub-000 must be hydrated');
+  assert.equal(hydratedIds.has('sub-001'), true, 'running sub-001 must be hydrated');
+  assert.equal(hydratedIds.has('sub-069'), true, 'most recent completed sub-069 must be hydrated');
+  assert.equal(hydratedIds.has('sub-002'), false, 'old completed sub-002 must stay cold');
+  assert.equal(expandedCapacity, 64, 'hot LRU capacity should not need expansion beyond 64');
+  assert.equal(fullRes.activeConversation.aggregated.stepCount, subCount + 1);
+
+  const slimRes = buildActiveConversationAssembly({
+    activeCascadeId: rootCid,
+    activeConvSummary,
+    activeEntry: rootEntry,
+    resolveStepModel,
+    knownUpstreamByModelKey: new Map(),
+    modelInputs,
+    accountScope: '',
+    endpointId: 'remote:ssh-test',
+    cacheStore: mockStore,
+    omitSteps: true,
+  });
+
+  assert.equal(
+    slimRes.activeConversation.aggregated.stepCount,
+    fullRes.activeConversation.aggregated.stepCount
+  );
+  assert.equal(
+    slimRes.activeConversation.aggregated.totalTokens,
+    fullRes.activeConversation.aggregated.totalTokens
+  );
+  assert.equal(
+    slimRes.latestFamilyStep?.createdAtMs,
+    fullRes.latestFamilyStep?.createdAtMs
+  );
+  clearConversationAssemblyMemo();
+});

@@ -580,6 +580,7 @@ export async function buildTelemetryPayloadInternal(
     accountScope,
     endpointId,
     cacheStore,
+    omitSteps: Boolean(filterOpts?.omitSteps),
   });
 
   // 4. 识别当前活跃会话家族绑定的模型池（与 quota/pools.mjs 保持一致，将 Other 第三方模型归入 Claude & GPT）
@@ -1182,7 +1183,7 @@ export function buildTelemetryPayload(
       }
     }
   }
-  const rangeSig = `${filterOpts.range || 'all'}:${filterOpts.pool || 'all'}:${filterOpts.startMs || 0}:${filterOpts.endMs || 0}`;
+  const rangeSig = `${filterOpts.range || 'all'}:${filterOpts.pool || 'all'}:${filterOpts.startMs || 0}:${filterOpts.endMs || 0}:${filterOpts.omitSteps ? 'slim' : 'full'}`;
   const key = `${endpointKey}::${requestedConvId || '__auto__'}::${forceQuotaRefresh ? 'force' : 'normal'}::${rangeSig}`;
   if (inFlightRequests.has(key)) {
     return inFlightRequests.get(key);

@@ -449,19 +449,47 @@ export function buildActiveConversationAssembly({
   accountScope,
   endpointId = LOCAL_ENDPOINT_ID,
   cacheStore = null,
+  omitSteps = false,
 }) {
   const activeSteps = activeEntry?.steps || EMPTY_AGENT_STEPS;
   const subagentSummaries = activeConvSummary?.subagents || [];
+  const slimAssembly = Boolean(omitSteps && subagentSummaries.length > 0);
   const epKey = String(endpointId || LOCAL_ENDPOINT_ID);
-  const cacheKey = `${epKey}::${String(activeCascadeId || '__empty__').toLowerCase()}`;
+  const cacheKey = `${epKey}::${String(activeCascadeId || '__empty__').toLowerCase()}${slimAssembly ? '::slim' : ''}`;
 
-  const requiredHotSessions = subagentSummaries.length + 1;
+  const LARGE_SWARM_HYDRATE_THRESHOLD = 48;
+  const LARGE_SWARM_RECENT_HYDRATE_LIMIT = 24;
+  let hydrateSubCidSet = null;
+  if (subagentSummaries.length > LARGE_SWARM_HYDRATE_THRESHOLD) {
+    hydrateSubCidSet = new Set();
+    const nonRunningCandidates = [];
+    for (let i = 0; i < subagentSummaries.length; i += 1) {
+      const subSum = subagentSummaries[i];
+      const cidLower = String(subSum?.cascadeId || '').toLowerCase();
+      if (!cidLower) continue;
+      if (subSum?.status === 'CASCADE_RUN_STATUS_RUNNING') {
+        hydrateSubCidSet.add(cidLower);
+      } else {
+        const cachedRaw = findTrajectoryCacheEntry(subSum.cascadeId, cacheStore, { hydrate: false });
+        const modMs = Number(subSum?.lastModifiedMs || cachedRaw?.lastModifiedMs || 0);
+        nonRunningCandidates.push({ cidLower, modMs });
+      }
+    }
+    nonRunningCandidates.sort((a, b) => b.modMs - a.modMs);
+    for (let i = 0; i < Math.min(LARGE_SWARM_RECENT_HYDRATE_LIMIT, nonRunningCandidates.length); i += 1) {
+      hydrateSubCidSet.add(nonRunningCandidates[i].cidLower);
+    }
+  }
+
+  const requiredHotSessions = (hydrateSubCidSet ? hydrateSubCidSet.size : subagentSummaries.length) + 1;
   if (requiredHotSessions > 64 && typeof cacheStore?.ensureHotSessionCapacity === 'function') {
     cacheStore.ensureHotSessionCapacity(requiredHotSessions + 16);
   }
-  const subEntries = subagentSummaries.map((subSum) =>
-    findTrajectoryCacheEntry(subSum.cascadeId, cacheStore, { hydrate: true })
-  );
+  const subEntries = subagentSummaries.map((subSum) => {
+    const cidLower = String(subSum?.cascadeId || '').toLowerCase();
+    const shouldHydrate = !hydrateSubCidSet || hydrateSubCidSet.has(cidLower);
+    return findTrajectoryCacheEntry(subSum.cascadeId, cacheStore, { hydrate: shouldHydrate });
+  });
   const subRawStepsList = subEntries.map((entry) => entry?.steps || EMPTY_AGENT_STEPS);
   const facts = [readTrajectoryModelFacts(activeSteps, activeEntry?._accountingRev),
     ...subRawStepsList.map((steps, i) => readTrajectoryModelFacts(steps, subEntries[i]?._accountingRev))];
@@ -587,6 +615,20 @@ export function buildActiveConversationAssembly({
   const mainStepsForFamily = enrichedActiveSteps;
   const allCombinedRawSteps = hasSubagentSummaries ? activeSteps.slice() : [];
   const allCombinedEnrichedSteps = hasSubagentSummaries ? mainStepsForFamily.slice() : [];
+  let slimLatestFamilyStep =
+    slimAssembly && mainStepsForFamily.length > 0
+      ? mainStepsForFamily[mainStepsForFamily.length - 1]
+      : null;
+  const isNewerEnrichedStep = (a, b) => {
+    if (!b) return true;
+    const am = a?.createdAtMs || 0;
+    const bm = b?.createdAtMs || 0;
+    if (am !== bm) return am > bm;
+    const ai = a?.agentIndex || 0;
+    const bi = b?.agentIndex || 0;
+    if (ai !== bi) return ai > bi;
+    return (a?.stepIndex || 0) > (b?.stepIndex || 0);
+  };
   let totalRawSessionCostUsd = sessionCostUsd;
   let totalFamilyInputTokens = sessionInputTokens;
   let totalFamilyCacheReadTokens = sessionCacheReadTokens;
@@ -647,13 +689,20 @@ export function buildActiveConversationAssembly({
     });
 
     for (const step of subUnit.taggedSteps) allCombinedEnrichedSteps.push(step);
+    if (
+      slimAssembly &&
+      subUnit.taggedSteps.length > 0 &&
+      isNewerEnrichedStep(subUnit.taggedSteps[subUnit.taggedSteps.length - 1], slimLatestFamilyStep)
+    ) {
+      slimLatestFamilyStep = subUnit.taggedSteps[subUnit.taggedSteps.length - 1];
+    }
     totalRawSessionCostUsd += subUnit.enrichedRes.sessionCostUsd;
     totalFamilyInputTokens += subUnit.enrichedRes.sessionInputTokens;
     totalFamilyCacheReadTokens += subUnit.enrichedRes.sessionCacheReadTokens;
     totalFamilyOutputTokens += subUnit.enrichedRes.sessionOutputTokens;
     subAgentTelemetries.push({
       ...subUnit.telemetryUnit,
-      recentSteps: subUnit.recentSteps,
+      recentSteps: slimAssembly ? subUnit.taggedSteps.slice(-64).reverse() : subUnit.recentSteps,
     });
   }
 
@@ -664,21 +713,22 @@ export function buildActiveConversationAssembly({
   let familyModels = null;
 
   if (subAgentTelemetries.length > 0) {
-    allCombinedRawSteps.sort(
-      (a, b) => (a.createdAtMs || 0) - (b.createdAtMs || 0) || (a.stepIndex || 0) - (b.stepIndex || 0)
-    );
-    allCombinedEnrichedSteps.sort(
-      (a, b) =>
-        (a.createdAtMs || 0) - (b.createdAtMs || 0) ||
-        (a.agentIndex || 0) - (b.agentIndex || 0) ||
-        (a.stepIndex || 0) - (b.stepIndex || 0)
-    );
+    if (slimAssembly) {
+      mainRecentSteps = mainStepsForFamily.slice(-64).reverse();
+    } else {
+      allCombinedEnrichedSteps.sort(
+        (a, b) =>
+          (a.createdAtMs || 0) - (b.createdAtMs || 0) ||
+          (a.agentIndex || 0) - (b.agentIndex || 0) ||
+          (a.stepIndex || 0) - (b.stepIndex || 0)
+      );
 
-    familyTurns = assignFamilyTurns(mainStepsForFamily, allCombinedEnrichedSteps,
-      sameScope ? cachedAssembly.familyTurns : null);
-    const mapped = step => familyTurns.get(step) || step;
-    mainRecentSteps = mainRecentSteps.map(mapped);
-    for (const agent of subAgentTelemetries) agent.recentSteps = agent.recentSteps.map(mapped);
+      familyTurns = assignFamilyTurns(mainStepsForFamily, allCombinedEnrichedSteps,
+        sameScope ? cachedAssembly.familyTurns : null);
+      const mapped = step => familyTurns.get(step) || step;
+      mainRecentSteps = mainRecentSteps.map(mapped);
+      for (const agent of subAgentTelemetries) agent.recentSteps = agent.recentSteps.map(mapped);
+    }
     const combinedSpeed = summarizeSpeed(allCombinedRawSteps);
     const combinedTtft = summarizeTtft(allCombinedRawSteps);
     const combinedAvgTokPerSec = roundMetric(combinedSpeed.avgTokPerSec);
@@ -770,14 +820,16 @@ export function buildActiveConversationAssembly({
         }
       : null;
 
-    const combinedLastKnownTtftSec =
-      findLastValidStepTtft(allCombinedEnrichedSteps) ??
-      latestMetricAgent.lastKnownTtftSec ??
-      null;
-    const combinedLastKnownTokPerSec =
-      findLastValidStepTokPerSec(allCombinedEnrichedSteps) ??
-      latestMetricAgent.lastKnownTokPerSec ??
-      null;
+    const combinedLastKnownTtftSec = slimAssembly
+      ? latestMetricAgent.lastKnownTtftSec ?? null
+      : findLastValidStepTtft(allCombinedEnrichedSteps) ??
+        latestMetricAgent.lastKnownTtftSec ??
+        null;
+    const combinedLastKnownTokPerSec = slimAssembly
+      ? latestMetricAgent.lastKnownTokPerSec ?? null
+      : findLastValidStepTokPerSec(allCombinedEnrichedSteps) ??
+        latestMetricAgent.lastKnownTokPerSec ??
+        null;
 
     aggregatedTelemetry = {
       agentId: 'all',
@@ -839,8 +891,9 @@ export function buildActiveConversationAssembly({
     };
   }
 
-  const latestFamilyStep =
-    allCombinedEnrichedSteps.length > 0
+  const latestFamilyStep = slimAssembly
+    ? slimLatestFamilyStep || latestEnriched
+    : allCombinedEnrichedSteps.length > 0
       ? allCombinedEnrichedSteps[allCombinedEnrichedSteps.length - 1]
       : latestEnriched;
 
