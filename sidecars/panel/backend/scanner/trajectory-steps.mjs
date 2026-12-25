@@ -211,8 +211,17 @@ export function mergeRetainedRevertedSteps(liveSteps, prev) {
   if (prevSteps.length === 0) return safeLive;
 
   const liveByIndex = new Map();
+  const existingRevertedRefs = new Set();
+  const existingRevertedSigs = new Set();
+  const makeRevertedSig = (s) =>
+    `${Number(s?.stepIndex ?? -1)}|${Number(s?.createdAtMs || 0)}|${Number(s?.inputTokens || 0)}|${Number(s?.cacheReadTokens || 0)}|${Number(s?.outputTokens || 0)}`;
   for (const st of safeLive) {
     if (!st || typeof st !== 'object') continue;
+    if (st.isReverted) {
+      existingRevertedRefs.add(st);
+      existingRevertedSigs.add(makeRevertedSig(st));
+      continue;
+    }
     const idx = Number(st.stepIndex);
     if (Number.isFinite(idx)) {
       liveByIndex.set(idx, st);
@@ -225,6 +234,9 @@ export function mergeRetainedRevertedSteps(liveSteps, prev) {
     const idx = Number(ps.stepIndex);
     const liveMatch = Number.isFinite(idx) ? liveByIndex.get(idx) : null;
     if (ps.isReverted) {
+      if (existingRevertedRefs.has(ps) || existingRevertedSigs.has(makeRevertedSig(ps))) {
+        continue;
+      }
       if (liveMatch && isSameHistoricalStep(liveMatch, ps)) {
         continue;
       }
@@ -544,6 +556,7 @@ export function findLastExplicitDonorStep(steps, maxCount) {
     const st = steps[i];
     if (
       st &&
+      !st.isReverted &&
       !st.isImageGenStep &&
       st.modelKey &&
       st.modelKey !== 'unknown' &&

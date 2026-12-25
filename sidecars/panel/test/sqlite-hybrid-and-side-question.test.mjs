@@ -1807,6 +1807,127 @@ test('readLocalSqliteTrajectoryIncremental matches full extraction bit-for-bit o
   assert.equal(afterUndo, null, 'incremental read returns null on prefix truncation so caller falls back to full scan');
 });
 
+test('buildSqliteIncrementalCursor and mergeRetainedRevertedSteps support frozen historical reverted steps without duplicating or re-scanning full DB', async () => {
+  const { buildSqliteIncrementalCursor } = await import('../backend/scanner/incremental-activity.mjs');
+  const { findLastExplicitDonorStep, mergeRetainedRevertedSteps } = await import('../backend/scanner/trajectory-steps.mjs');
+
+  const rawSteps = Array.from({ length: 72 }, (_, idx) => ({
+    idx,
+    type: idx % 8 === 0 ? 'CORTEX_STEP_TYPE_USER_INPUT' : 'CORTEX_STEP_TYPE_PLANNER_RESPONSE',
+    status: 'CORTEX_STEP_STATUS_DONE',
+    metadata: { sourceTrajectoryStepInfo: { stepIndex: idx } },
+  }));
+
+  const makeLiveStep = (i, stepIndex, ts) => ({
+    stepIndex,
+    createdAtMs: ts,
+    isComplete: true,
+    isCompactionStep: false,
+    isFailedAttemptStep: false,
+    turnIndex: Math.floor(i / 2) + 1,
+    modelKey: 'MODEL_PLACEHOLDER_M429',
+    modelSource: 'direct',
+    inputTokens: 1000 + i * 10,
+    cacheReadTokens: 2000,
+    outputTokens: 120,
+  });
+
+  // 10 live model steps at raw indices 10..64, plus 2 old reverted steps that share earlier stepIndex slots (10, 16)
+  const liveSteps = Array.from({ length: 10 }, (_, i) =>
+    makeLiveStep(i, 10 + i * 6, 1796000000000 + i * 5000)
+  );
+  const oldReverted = [
+    {
+      ...makeLiveStep(0, 10, 1795999900000),
+      inputTokens: 999,
+      isReverted: true,
+    },
+    {
+      ...makeLiveStep(1, 16, 1795999950000),
+      inputTokens: 888,
+      isReverted: true,
+    },
+  ];
+  const prevCache = {
+    contextLimitTelemetry: true,
+    speedClearedTelemetry: true,
+    turnRailTelemetry: true,
+    contextGroupsTelemetry: 3,
+    anomalyTelemetry: 2,
+    imageGenTelemetry: 1,
+    steps: [...oldReverted, ...liveSteps],
+  };
+
+  const mergedInitial = mergeRetainedRevertedSteps(liveSteps, prevCache);
+  assert.equal(mergedInitial.length, 12);
+  assert.equal(mergedInitial.filter((s) => s.isReverted).length, 2);
+
+  const cursor = buildSqliteIncrementalCursor({
+    trajRes: { maxGenIdx: 12, trajectory: { metadata: {} } },
+    rawSteps,
+    generatorMeta: [],
+    extractedSteps: liveSteps,
+    mergedSteps: mergedInitial,
+    subagentRefs: [],
+    rpcSwarmMeta: null,
+  });
+  assert.ok(cursor, 'cursor builds cleanly when reverted steps sit strictly before the cut point');
+  assert.equal(cursor.stableRawIdx, liveSteps[7].stepIndex);
+  assert.equal(cursor.stableModelStepsCount, 10, 'prefix count includes both 2 historical reverted steps and 8 live prefix steps');
+
+  // Next incremental append: prev.steps.slice(0, stableModelStepsCount) ALREADY carries the 2 old reverted steps
+  const appendedLiveStep = makeLiveStep(10, 70, 1796000000000 + 10 * 5000);
+  const incCombined = mergedInitial
+    .slice(0, cursor.stableModelStepsCount)
+    .concat(liveSteps.slice(8), [appendedLiveStep]);
+  const incMerged = mergeRetainedRevertedSteps(incCombined, { ...prevCache, steps: mergedInitial });
+  assert.equal(incMerged.length, 13, 'incremental merge keeps exact step count without duplicating reverted steps');
+  assert.equal(incMerged.filter((s) => s.isReverted).length, 2, 'historical reverted step count stays exactly 2');
+
+  const nextCursor = buildSqliteIncrementalCursor({
+    trajRes: { incremental: true, maxGenIdx: 14, trajectory: { metadata: {} } },
+    rawSteps: [
+      ...rawSteps.filter((r) => r.idx > cursor.stableRawIdx),
+      { idx: 70, type: 'CORTEX_STEP_TYPE_PLANNER_RESPONSE', status: 'CORTEX_STEP_STATUS_DONE', metadata: { sourceTrajectoryStepInfo: { stepIndex: 70 } } },
+    ],
+    generatorMeta: [],
+    extractedSteps: incCombined,
+    mergedSteps: incMerged,
+    subagentRefs: [],
+    rpcSwarmMeta: null,
+    prevCursor: cursor,
+  });
+  assert.ok(nextCursor, 'incremental cursor advances cleanly across subsequent polls with frozen reverted prefix');
+  assert.equal(nextCursor.stableRawIdx, liveSteps[8].stepIndex);
+  assert.equal(nextCursor.stableModelStepsCount, 11);
+
+  // Fresh undo near the tail (reverted step at/after cut point) MUST bail out cleanly to null
+  const tailReverted = {
+    ...makeLiveStep(9, 64, 1796000000000 + 11 * 5000),
+    isReverted: true,
+  };
+  const unsafeCursor = buildSqliteIncrementalCursor({
+    trajRes: { maxGenIdx: 12, trajectory: { metadata: {} } },
+    rawSteps,
+    generatorMeta: [],
+    extractedSteps: liveSteps,
+    mergedSteps: [...liveSteps, tailReverted],
+    subagentRefs: [],
+    rpcSwarmMeta: null,
+  });
+  assert.equal(unsafeCursor, null, 'reverted step in/after tail disables incremental cursor until 3+ live steps follow it');
+
+  // Donor lookup must skip reverted steps
+  const donor = findLastExplicitDonorStep(
+    [
+      makeLiveStep(0, 10, 1000),
+      { ...makeLiveStep(1, 16, 2000), modelKey: 'MODEL_REVERTED', isReverted: true },
+    ],
+    2
+  );
+  assert.equal(donor?.modelKey, 'MODEL_PLACEHOLDER_M429');
+});
+
 function createForkTestSummaryDb(agDir, rows) {
   const { DatabaseSync } = process.getBuiltinModule('node:sqlite');
   const sumDb = new DatabaseSync(join(agDir, 'conversation_summaries.db'));
