@@ -516,6 +516,17 @@ export const localSummaryMemo = {
   byDbPath: new Map(),
 };
 
+export function clearLocalSummaryMemo() {
+  localSummaryMemo.sig = '';
+  localSummaryMemo.byId.clear();
+  localSummaryMemo.available = false;
+  localSummaryMemo.summariesObj = {};
+  localSummaryMemo.sideQuestionParents = {};
+  localSummaryMemo.refreshedAtMs = 0;
+  localSummaryMemo.byRootsKey.clear();
+  localSummaryMemo.byDbPath.clear();
+}
+
 const WORKSPACE_REALPATH_CACHE_MAX = 256;
 const WORKSPACE_REALPATH_TTL_MS = 30_000;
 const WORKSPACE_FTS_CACHE_MAX = 8;

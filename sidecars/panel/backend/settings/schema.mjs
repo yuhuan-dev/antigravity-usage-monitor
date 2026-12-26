@@ -92,7 +92,7 @@ import {
   normalizeConsumptionDefaultRange, normalizeConsumptionModuleConfigs, normalizeConsumptionModules,
   normalizeConsumptionOverviewMetrics, normalizeConsumptionTimeRanges,
   resolveEffectiveConsumptionModuleConfigs, resolveMetricStageFamilyForKey, resolveMetricStageRule,
-  validateScanRootPattern,
+  sanitizeExtraScanRoots, validateScanRootPattern,
 } from "../../shared/settings-normalization.mjs";
 
 export {
@@ -477,7 +477,7 @@ export function normalizeFullSettings(rawInput) {
     autoConfigureLaunch: normalizeAutoConfigureLaunch(safeRaw.autoConfigureLaunch),
     enableVsCodeIntegration: normalizeEnableVsCodeIntegration(safeRaw.enableVsCodeIntegration),
     enableRemoteSshTelemetry: normalizeEnableRemoteSshTelemetry(safeRaw.enableRemoteSshTelemetry),
-    extraScanRoots: normalizeExtraScanRoots(safeRaw.extraScanRoots),
+    extraScanRoots: sanitizeExtraScanRoots(safeRaw.extraScanRoots),
     detectExternalQuotaUsage: safeRaw.detectExternalQuotaUsage === true,
     promptCacheAlertEnabled: normalizePromptCacheAlertEnabled(safeRaw.promptCacheAlertEnabled),
     promptCacheMinContextPct: normalizePromptCacheMinContextPct(

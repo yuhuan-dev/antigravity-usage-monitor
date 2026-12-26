@@ -3,7 +3,12 @@
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { compileScanRootPattern, normalizeExtraScanRoots } from '../../shared/scan-root-patterns.mjs';
+import {
+  compileScanRootPattern,
+  expandScanRootVariables,
+  normalizeExtraScanRoots,
+  sanitizeExtraScanRoots,
+} from '../../shared/scan-root-patterns.mjs';
 import { HERE, resolveBridgeLeaseFilePath, resolveSharedGeminiBaseDir, resolveSharedSidecarDataDir } from './paths.mjs';
 
 function resolveGeminiBaseDir(env = process.env, homeDir = homedir()) {
@@ -29,13 +34,56 @@ function dedupeDirCandidates(list, platform = process.platform) {
 
 const DYNAMIC_SCAN_PATTERN_META_RE = /[*?[\]{}~%$]|\b(?:re|regex):/i;
 const DYNAMIC_SCAN_DIR_SETTLE_MS = 2500;
+const ACTIVE_PRODUCT_ROOTS_TTL_MS = 2000;
 const DYNAMIC_SCAN_MAX_ROOTS_PER_RULE = 256;
 const DYNAMIC_SCAN_MAX_TOTAL_ROOTS = 512;
 const DYNAMIC_SCAN_MAX_DIRS_VISITED_PER_RULE = 512;
+const DYNAMIC_SCAN_PLAN_CACHE_MAX = 256;
 const DYNAMIC_SCAN_SKIP_GLOBSTAR_NAMES = new Set(['.git', 'node_modules']);
+const ANTIGRAVITY_DATA_MARKERS = Object.freeze([
+  'conversations',
+  'brain',
+  'annotations',
+  'daemon',
+  'conversation_summaries.db',
+]);
+const compiledScanRootPlanCache = new Map();
 
-function envScanRootsListFromEnv(env = process.env, platform = process.platform) {
-  const raw = String(env?.USAGE_MONITOR_EXTRA_SCAN_DIRS || '').trim();
+function hasAntigravityDataMarker(dirPath, statSyncFn = statSync) {
+  for (let i = 0; i < ANTIGRAVITY_DATA_MARKERS.length; i += 1) {
+    try {
+      const st = statSyncFn(join(dirPath, ANTIGRAVITY_DATA_MARKERS[i]), { throwIfNoEntry: false });
+      if (st) return true;
+    } catch {
+      // 忽略单个无法访问的标记路径
+    }
+  }
+  return false;
+}
+
+function getCompiledScanRootPlan(rawRule, { env, homeDir, geminiDir, platform }) {
+  const { expanded, unresolvedVars } = expandScanRootVariables(rawRule, {
+    env,
+    homeDir,
+    geminiDir,
+    platform,
+  });
+  if (unresolvedVars.length > 0) {
+    return compileScanRootPattern(rawRule, { env, homeDir, geminiDir, platform });
+  }
+  const cacheKey = `${platform}\0${geminiDir}\0${rawRule}\0${expanded}`;
+  const cached = compiledScanRootPlanCache.get(cacheKey);
+  if (cached) return cached;
+  const plan = compileScanRootPattern(rawRule, { env, homeDir, geminiDir, platform });
+  if (compiledScanRootPlanCache.size >= DYNAMIC_SCAN_PLAN_CACHE_MAX) {
+    compiledScanRootPlanCache.delete(compiledScanRootPlanCache.keys().next().value);
+  }
+  compiledScanRootPlanCache.set(cacheKey, plan);
+  return plan;
+}
+
+function parseEnvDirListRaw(rawVal, platform = process.platform) {
+  const raw = String(rawVal || '').trim();
   if (!raw) return [];
   if (raw.startsWith('[')) {
     try {
@@ -47,6 +95,13 @@ function envScanRootsListFromEnv(env = process.env, platform = process.platform)
   }
   const sep = platform === 'win32' ? ';' : ':';
   return normalizeExtraScanRoots(raw.split(sep));
+}
+
+function envScanRootsListFromEnv(env = process.env, platform = process.platform) {
+  return normalizeExtraScanRoots([
+    ...parseEnvDirListRaw(env?.USAGE_MONITOR_EXTRA_SCAN_DIRS, platform),
+    ...parseEnvDirListRaw(env?.USAGE_MONITOR_EXTRA_APP_DATA_DIRS, platform),
+  ]);
 }
 
 function resolveProductDataRoots(env = process.env, homeDir = homedir(), platform = process.platform) {
@@ -72,6 +127,13 @@ function resolveProductDataRoots(env = process.env, homeDir = homedir(), platfor
   );
 }
 
+function defaultIncludeHostExternalRoots(env = process.env) {
+  return (
+    String(env?.ANTIGRAVITY_LS_ADDRESS || '').trim() !== 'test.invalid' &&
+    !String(env?.ANTIGRAVITY_GEMINI_DIR || '').trim()
+  );
+}
+
 /**
  * 解析内置的外部宿主（如 Orca `agy-sessions/*`）多会话动态扫描模式。
  * 仅描述目录模板，零磁盘 I/O；未安装对应宿主时后续仅执行单次 `statSync` 短路。
@@ -81,10 +143,11 @@ export function resolveBuiltInDynamicScanPatterns({
   homeDir = homedir(),
   geminiBase = '',
   platform = process.platform,
-  includeHostExternalRoots = String(env?.ANTIGRAVITY_LS_ADDRESS || '').trim() !== 'test.invalid',
+  includeHostExternalRoots = defaultIncludeHostExternalRoots(env),
 } = {}) {
   const out = [];
   const effectiveGemini = String(geminiBase || '').trim() || resolveGeminiBaseDir(env, homeDir);
+  const orcaDisabled = String(env?.USAGE_MONITOR_DISABLE_ORCA_SCAN || '').trim() === '1';
   const explicitAppDir = String(
     env?.USAGE_MONITOR_APP_DATA_DIR || env?.ANTIGRAVITY_APP_DATA_DIR || ''
   ).trim();
@@ -94,9 +157,9 @@ export function resolveBuiltInDynamicScanPatterns({
   for (const envRule of envScanRootsListFromEnv(env, platform)) {
     out.push(envRule);
   }
-  const orcaUserData = String(env?.ORCA_USER_DATA_PATH || '').trim();
-  if (orcaUserData) {
-    out.push(join(orcaUserData, 'agy-sessions', '*'));
+  const explicitOrcaSessionsDir = String(env?.USAGE_MONITOR_ORCA_SESSIONS_DIR || '').trim();
+  if (!orcaDisabled && explicitOrcaSessionsDir) {
+    out.push(join(explicitOrcaSessionsDir, '*'));
   }
   if (!includeHostExternalRoots) {
     return normalizeExtraScanRoots(out);
@@ -104,6 +167,13 @@ export function resolveBuiltInDynamicScanPatterns({
   const cleanHome = String(homeDir || '').trim();
   if (effectiveGemini) {
     out.push(join(effectiveGemini, 'sessions', '*'));
+  }
+  if (orcaDisabled) {
+    return normalizeExtraScanRoots(out);
+  }
+  const orcaUserData = String(env?.ORCA_USER_DATA_PATH || '').trim();
+  if (orcaUserData) {
+    out.push(join(orcaUserData, 'agy-sessions', '*'));
   }
   if (cleanHome) {
     out.push(join(cleanHome, '.orca', 'agy-sessions', '*'));
@@ -222,6 +292,7 @@ export function expandScanRootPatterns(
     readdirSyncFn = readdirSync,
     maxRootsPerRule = DYNAMIC_SCAN_MAX_ROOTS_PER_RULE,
     maxTotalRoots = DYNAMIC_SCAN_MAX_TOTAL_ROOTS,
+    requireDataMarkerForWildcards = false,
   } = {}
 ) {
   const cleanPatterns = normalizeExtraScanRoots(patterns);
@@ -244,7 +315,7 @@ export function expandScanRootPatterns(
   };
 
   for (const rawRule of cleanPatterns) {
-    const plan = compileScanRootPattern(rawRule, {
+    const plan = getCompiledScanRootPlan(rawRule, {
       env,
       homeDir,
       geminiDir: effectiveGemini,
@@ -255,6 +326,8 @@ export function expandScanRootPatterns(
       continue;
     }
 
+    const isDynamicRule = Boolean(plan.fullPathRegex || plan.matchers.length > 0);
+    const shouldCheckMarker = Boolean(requireDataMarkerForWildcards && isDynamicRule);
     const ruleMatches = [];
     const ruleSeen = new Set();
     let visitedDirs = 0;
@@ -263,6 +336,9 @@ export function expandScanRootPatterns(
       if (ruleMatches.length >= maxRootsPerRule) return false;
       const key = normKey(dirPath);
       if (ruleSeen.has(key)) return true;
+      if (shouldCheckMarker && !hasAntigravityDataMarker(dirPath, statSyncFn)) {
+        return true;
+      }
       ruleSeen.add(key);
       ruleMatches.push(dirPath);
       return true;
@@ -275,6 +351,7 @@ export function expandScanRootPatterns(
           return plan.fullPathRegex.test(slashPath) || plan.rawRegex?.test(candidate);
         };
         if (testFull(plan.baseDir)) pushMatch(plan.baseDir);
+        const segFilters = Array.isArray(plan.segmentFilters) ? plan.segmentFilters : null;
         const queue = [{ dir: plan.baseDir, depth: 0 }];
         const visitedSet = new Set([normKey(plan.baseDir)]);
         while (queue.length > 0 && visitedDirs < DYNAMIC_SCAN_MAX_DIRS_VISITED_PER_RULE && ruleMatches.length < maxRootsPerRule) {
@@ -283,8 +360,10 @@ export function expandScanRootPatterns(
           visitedDirs += 1;
           const children = readSettledChildDirs(dir, dirMemo, nowMs, statSyncFn, readdirSyncFn);
           if (!children) continue;
+          const depthFilter = segFilters && depth < segFilters.length ? segFilters[depth] : null;
           for (const child of children) {
             if (DYNAMIC_SCAN_SKIP_GLOBSTAR_NAMES.has(child.name)) continue;
+            if (depthFilter && !depthFilter.test(child.name)) continue;
             const ck = normKey(child.fullPath);
             if (visitedSet.has(ck)) continue;
             visitedSet.add(ck);
@@ -464,14 +543,37 @@ let lastDynamicRootsStatus = {
   customCount: 0,
   ruleMatchCounts: [],
 };
+const activeProductDataRootsMemo = {
+  ts: 0,
+  sig: '',
+  roots: null,
+};
+
+function buildActiveProductRootsEnvSig(env = process.env) {
+  return [
+    configuredExtraScanRootsSig,
+    env?.USAGE_MONITOR_EXTRA_SCAN_DIRS || '',
+    env?.USAGE_MONITOR_EXTRA_APP_DATA_DIRS || '',
+    env?.USAGE_MONITOR_ORCA_SESSIONS_DIR || '',
+    env?.USAGE_MONITOR_DISABLE_ORCA_SCAN || '',
+    env?.ORCA_USER_DATA_PATH || '',
+    env?.USAGE_MONITOR_APP_DATA_DIR || '',
+    env?.ANTIGRAVITY_APP_DATA_DIR || '',
+    env?.ANTIGRAVITY_LS_ADDRESS || '',
+    env?.ANTIGRAVITY_GEMINI_DIR || '',
+  ].join('\0');
+}
 
 export function setConfiguredExtraScanRoots(roots) {
-  const normalized = normalizeExtraScanRoots(roots);
+  const normalized = sanitizeExtraScanRoots(roots);
   const nextSig = JSON.stringify(normalized);
   if (nextSig !== configuredExtraScanRootsSig) {
     configuredExtraScanRoots = normalized;
     configuredExtraScanRootsSig = nextSig;
     dynamicScanDirListingMemo.clear();
+    activeProductDataRootsMemo.ts = 0;
+    activeProductDataRootsMemo.sig = '';
+    activeProductDataRootsMemo.roots = null;
   }
   return configuredExtraScanRoots;
 }
@@ -482,6 +584,9 @@ export function getConfiguredExtraScanRoots() {
 
 export function clearDynamicDataRootsMemo() {
   dynamicScanDirListingMemo.clear();
+  activeProductDataRootsMemo.ts = 0;
+  activeProductDataRootsMemo.sig = '';
+  activeProductDataRootsMemo.roots = null;
 }
 
 /**
@@ -493,7 +598,7 @@ export function resolveActiveProductDataRoots({
   geminiBase = '',
   platform = process.platform,
   extraScanRoots = configuredExtraScanRoots,
-  includeHostExternalRoots = String(env?.ANTIGRAVITY_LS_ADDRESS || '').trim() !== 'test.invalid',
+  includeHostExternalRoots = defaultIncludeHostExternalRoots(env),
   nowMs = Date.now(),
   dirMemo = dynamicScanDirListingMemo,
   statSyncFn = statSync,
@@ -526,6 +631,7 @@ export function resolveActiveProductDataRoots({
     dirMemo,
     statSyncFn,
     readdirSyncFn,
+    requireDataMarkerForWildcards: true,
   });
   const customExpanded = expandScanRootPatterns(extraScanRoots, {
     env,
@@ -536,6 +642,7 @@ export function resolveActiveProductDataRoots({
     dirMemo,
     statSyncFn,
     readdirSyncFn,
+    requireDataMarkerForWildcards: true,
   });
   const roots = dedupeDirCandidates(
     [...staticRoots, ...builtInExpanded.roots, ...customExpanded.roots],
@@ -550,13 +657,25 @@ export function resolveActiveProductDataRoots({
   };
 }
 
-export function getActiveProductDataRoots() {
-  const resolved = resolveActiveProductDataRoots();
+export function getActiveProductDataRoots({ force = false, nowMs = Date.now() } = {}) {
+  const sig = buildActiveProductRootsEnvSig(process.env);
+  if (
+    !force &&
+    activeProductDataRootsMemo.roots &&
+    activeProductDataRootsMemo.sig === sig &&
+    nowMs - activeProductDataRootsMemo.ts < ACTIVE_PRODUCT_ROOTS_TTL_MS
+  ) {
+    return activeProductDataRootsMemo.roots;
+  }
+  const resolved = resolveActiveProductDataRoots({ nowMs });
   lastDynamicRootsStatus = {
     builtInCount: resolved.builtInDynamicRoots.length,
     customCount: resolved.customRoots.length,
     ruleMatchCounts: resolved.ruleMatchCounts,
   };
+  activeProductDataRootsMemo.ts = nowMs;
+  activeProductDataRootsMemo.sig = sig;
+  activeProductDataRootsMemo.roots = resolved.roots;
   return resolved.roots;
 }
 

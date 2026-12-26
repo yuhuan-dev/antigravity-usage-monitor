@@ -644,7 +644,9 @@ export function loadCliUsageDataset({
     seenCliRootKeys.add(key);
     productRoots.push({
       root: dynRoot,
-      appSource: /[\\/]agy-sessions(?:[\\/]|$)/i.test(dynRoot) ? 'cli' : 'standalone',
+      appSource: /[\\/]agy-sessions(?:[\\/]|$)/i.test(dynRoot)
+        ? 'cli'
+        : normalizeCliUsageAppSourceKey(dynRoot),
       convDir: join(dynRoot, 'conversations'),
       brainDir: join(dynRoot, 'brain'),
       annotationDir: join(dynRoot, 'annotations'),

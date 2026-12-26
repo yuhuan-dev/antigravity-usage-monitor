@@ -9,11 +9,13 @@ import {
   compileScanRootPattern,
   expandScanRootVariables,
   normalizeExtraScanRoots,
+  sanitizeExtraScanRoots,
   validateScanRootPattern,
 } from '../shared/scan-root-patterns.mjs';
 import {
   clearDynamicDataRootsMemo,
   expandScanRootPatterns,
+  getActiveProductDataRoots,
   resolveActiveProductDataRoots,
   resolveBuiltInDynamicScanPatterns,
   setConfiguredExtraScanRoots,
@@ -21,18 +23,32 @@ import {
 import {
   clearLocalDirListingMemos,
   inferConversationAppSource,
+  knownExistingTranscriptPaths,
   scanLocalConversationFiles,
+  stepTitleProbeMemo,
+  swarmManifestMemo,
 } from '../backend/scanner/local-sources.mjs';
 import {
+  clearLocalSummaryMemo,
   localSummaryMemo,
   readLocalSummarySnapshot,
 } from '../backend/storage/sqlite/native-summary.mjs';
+import {
+  clearExternalDeepStatsMemo,
+  externalDeepStatsMemo,
+} from '../backend/sources/external-stats.mjs';
 import { getNodeSqliteDatabaseSync } from '../backend/storage/sqlite/client.mjs';
 import { loadCliUsageDataset } from '../backend/cli/usage-dataset.mjs';
 import { DEFAULT_SETTINGS_SCHEMA, normalizeFullSettings } from '../backend/settings/schema.mjs';
+import { executeSettingsAction } from '../backend/api/settings.mjs';
+import { createStandaloneWebServer } from '../backend/runtime/standalone-server.mjs';
+import { collectConversationArtifactNames } from '../backend/storage/ledger/search.mjs';
+import { getLocalHubPorts } from '../backend/upstream/discovery.mjs';
+import { isCliHookPayload } from '../shared/cli-usage-triggers.mjs';
 import { buildExportableSettingsJson, parseImportedSettingsJson } from '../src/core/settingsBackup.js';
 import { isEquivalentTelemetry } from '../src/store/telemetryReconcile.js';
 import { createMockDom } from './mock-dom.mjs';
+import { EventEmitter } from 'node:events';
 
 function makeTempDir(prefix) {
   return mkdtempSync(join(tmpdir(), prefix));
@@ -511,4 +527,304 @@ test('Issue #210 settings schema, portable backup, telemetryReconcile, and ScanR
   // Max rules guard respected
   const maxList = Array.from({ length: MAX_EXTRA_SCAN_ROOTS + 5 }, (_, i) => `~/dir-${i}`);
   assert.equal(normalizeExtraScanRoots(maxList).length, MAX_EXTRA_SCAN_ROOTS);
+});
+
+test('PR #225 security & validation hardening: Standalone non-loopback 403, .. traversal, ReDoS, dotfile regex pruning, and API/backup sanitization', async (t) => {
+  // 1. Path traversal bypasses of root_wildcard_forbidden are all rejected
+  for (const badPath of [
+    '/tmp/../*',
+    'C:\\Windows\\..\\*',
+    '~/../../*',
+    '~/foo/*/../../../../*',
+    '~/foo/*/..',
+    're:/tmp/.*/../..',
+    '../../../../*',
+  ]) {
+    const check = validateScanRootPattern(badPath);
+    assert.equal(check.ok, false, `Expected traversal rule to fail: ${badPath}`);
+    assert.equal(
+      check.errorCode,
+      'root_wildcard_forbidden',
+      `Unexpected errorCode for ${badPath}: ${check.errorCode}`
+    );
+  }
+
+  // 2. ReDoS quantified alternations, backreferences, and multi-* globs rejected; safe alternations allowed
+  for (const badRegex of [
+    '~/.orca/re:(a|a)+$',
+    '~/.orca/re:(a|aa){1,30}$',
+    '~/.orca/re:([a-z]|a)+$',
+    '~/.orca/re:(a)\\1+$',
+    '~/.orca/re:a+b+c+d+e+f+g+',
+    '~/.orca/a*a*a*a*a*b',
+  ]) {
+    const check = validateScanRootPattern(badRegex);
+    assert.equal(check.ok, false, `Expected ReDoS rule to fail: ${badRegex}`);
+    assert.equal(check.errorCode, 'unsafe_regex', `Unexpected errorCode for ${badRegex}: ${check.errorCode}`);
+  }
+  assert.equal(validateScanRootPattern('~/.orca/re:^(?:agy-sessions|sessions)$').ok, true);
+  assert.equal(validateScanRootPattern('~/.orca/re:^sess-(?:a|b)?-\\d+$').ok, true);
+
+  // 3. Whole-path regex with unescaped dotfile (.orca) builds segmentFilters and prunes sibling dirs under $HOME
+  const rootTmp = makeTempDir('agy-scan-prune-');
+  t.after(() => {
+    setConfiguredExtraScanRoots([]);
+    clearDynamicDataRootsMemo();
+    clearLocalDirListingMemos();
+    rmSync(rootTmp, { recursive: true, force: true });
+  });
+  const fakeHome = join(rootTmp, 'home');
+  const targetHex = 'abcdef0123456789abcdef0123456789';
+  mkdirSync(join(fakeHome, '.orca', 'agy-sessions', targetHex, 'conversations'), { recursive: true });
+  // Create 20 sibling dirs with nested children under fakeHome; pruning must NOT descend into them
+  for (let i = 0; i < 20; i += 1) {
+    mkdirSync(join(fakeHome, `aaa-noise-${String(i).padStart(2, '0')}`, 'nested', 'deep'), {
+      recursive: true,
+    });
+  }
+  const dotPlan = compileScanRootPattern('re:~/.orca/agy-sessions/[0-9a-f]{32}', {
+    env: {},
+    homeDir: fakeHome,
+    geminiDir: join(fakeHome, '.gemini'),
+    platform: process.platform,
+  });
+  assert.equal(dotPlan.ok, true);
+  assert.ok(Array.isArray(dotPlan.segmentFilters) && dotPlan.segmentFilters.length === 3);
+  const visitedDirs = [];
+  const { readdirSync: realReaddirSync } = await import('node:fs');
+  const dotExpanded = expandScanRootPatterns(['re:~/.orca/agy-sessions/[0-9a-f]{32}'], {
+    env: {},
+    homeDir: fakeHome,
+    geminiDir: join(fakeHome, '.gemini'),
+    platform: process.platform,
+    readdirSyncFn: (dir, opts) => {
+      visitedDirs.push(dir);
+      return realReaddirSync(dir, opts);
+    },
+  });
+  assert.deepEqual(dotExpanded.roots, [join(fakeHome, '.orca', 'agy-sessions', targetHex)]);
+  assert.equal(
+    visitedDirs.some((d) => d.includes('aaa-noise-')),
+    false,
+    `Expected sibling dirs under $HOME to be pruned, visited: ${visitedDirs.join(', ')}`
+  );
+
+  // 4. Schema, settingsBackup, and executeSettingsAction enforce validation
+  assert.deepEqual(
+    sanitizeExtraScanRoots(['~/good/*', '/tmp/../*', '~/.orca/re:(a|a)+$']),
+    ['~/good/*']
+  );
+  const badNorm = normalizeFullSettings({
+    extraScanRoots: ['~/good/*', '/tmp/../*', '~/.orca/re:(a|a)+$'],
+  });
+  assert.deepEqual(badNorm.extraScanRoots, ['~/good/*']);
+  const badBackupImport = parseImportedSettingsJson(
+    JSON.stringify({
+      version: 1,
+      settings: { extraScanRoots: ['~/good/*', 'C:\\Windows\\..\\*', '~/.orca/re:(a|aa)+$'] },
+    })
+  );
+  assert.equal(badBackupImport.ok, true);
+  assert.deepEqual(badBackupImport.patch.extraScanRoots, ['~/good/*']);
+
+  const badApiRes = executeSettingsAction({ extraScanRoots: ['~/good/*', '/tmp/../*'] });
+  assert.equal(badApiRes.status, 400);
+  assert.equal(JSON.parse(badApiRes.body).errorCode, 'root_wildcard_forbidden');
+  const badTypeApiRes = executeSettingsAction({ extraScanRoots: 'not-an-array' });
+  assert.equal(badTypeApiRes.status, 400);
+
+  // 5. Standalone non-loopback POST /api/settings with extraScanRoots returns 403, loopback allowed
+  const srv = createStandaloneWebServer({
+    host: '0.0.0.0',
+    port: 0,
+    token: 'audit-secret-token',
+    skipStartupDiscovery: true,
+    handleApiRequest: async (pathname, method, data) => ({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ ok: true, pathname, method, data }),
+    }),
+  });
+  const invokeStandalonePost = async (remoteAddress, bodyObj) => {
+    const req = new EventEmitter();
+    req.method = 'POST';
+    req.url = '/api/settings';
+    req.headers = {
+      host: '10.0.0.1:8787',
+      authorization: 'Bearer audit-secret-token',
+      'content-type': 'application/json',
+    };
+    req.socket = { remoteAddress };
+    const result = { status: 0, body: '' };
+    const res = {
+      writeHead(code) {
+        result.status = code;
+      },
+      end(chunk) {
+        result.body = String(chunk || '');
+      },
+    };
+    const p = srv.handleHttpRequest(req, res);
+    queueMicrotask(() => {
+      req.emit('data', Buffer.from(JSON.stringify(bodyObj)));
+      req.emit('end');
+    });
+    await p;
+    return result;
+  };
+  const remoteBlocked = await invokeStandalonePost('10.0.0.42', {
+    extraScanRoots: ['~/.orca/agy-sessions/*'],
+  });
+  assert.equal(remoteBlocked.status, 403);
+  assert.match(remoteBlocked.body, /loopback clients/i);
+  const loopbackAllowed = await invokeStandalonePost('127.0.0.1', {
+    extraScanRoots: ['~/.orca/agy-sessions/*'],
+  });
+  assert.equal(loopbackAllowed.status, 200);
+});
+
+test('PR #225 perf, test isolation, cache invalidation, subsystem wiring, and PR #232 Orca parity', (t) => {
+  const rootTmp = makeTempDir('agy-scan-wiring-');
+  t.after(() => {
+    setConfiguredExtraScanRoots([]);
+    clearDynamicDataRootsMemo();
+    clearLocalDirListingMemos();
+    clearLocalSummaryMemo();
+    clearExternalDeepStatsMemo();
+    rmSync(rootTmp, { recursive: true, force: true });
+  });
+
+  // 1. Test isolation: ANTIGRAVITY_LS_ADDRESS=test.invalid or ANTIGRAVITY_GEMINI_DIR blocks ORCA_USER_DATA_PATH leak
+  assert.deepEqual(
+    resolveBuiltInDynamicScanPatterns({
+      env: {
+        ANTIGRAVITY_LS_ADDRESS: 'test.invalid',
+        ORCA_USER_DATA_PATH: '/host/orca',
+      },
+      homeDir: '/host/home',
+      platform: 'linux',
+    }),
+    []
+  );
+  assert.deepEqual(
+    resolveBuiltInDynamicScanPatterns({
+      env: {
+        ANTIGRAVITY_GEMINI_DIR: '/tmp/isolated-gemini',
+        ORCA_USER_DATA_PATH: '/host/orca',
+      },
+      homeDir: '/host/home',
+      platform: 'linux',
+    }),
+    []
+  );
+  // Explicit USAGE_MONITOR_ORCA_SESSIONS_DIR & USAGE_MONITOR_EXTRA_APP_DATA_DIRS honored; DISABLE_ORCA_SCAN blocks Orca
+  const explicitOverrides = resolveBuiltInDynamicScanPatterns({
+    env: {
+      ANTIGRAVITY_LS_ADDRESS: 'test.invalid',
+      USAGE_MONITOR_ORCA_SESSIONS_DIR: '/custom/orca-sess',
+      USAGE_MONITOR_EXTRA_APP_DATA_DIRS: '/custom/extra-one:/custom/extra-two',
+    },
+    homeDir: '/host/home',
+    platform: 'linux',
+  });
+  assert.ok(explicitOverrides.includes(join('/custom/orca-sess', '*')));
+  assert.ok(explicitOverrides.includes('/custom/extra-one'));
+  assert.ok(explicitOverrides.includes('/custom/extra-two'));
+  const orcaDisabled = resolveBuiltInDynamicScanPatterns({
+    env: {
+      USAGE_MONITOR_DISABLE_ORCA_SCAN: '1',
+      USAGE_MONITOR_ORCA_SESSIONS_DIR: '/custom/orca-sess',
+      ORCA_USER_DATA_PATH: '/host/orca',
+    },
+    homeDir: '/host/home',
+    geminiBase: '/host/home/.gemini',
+    platform: 'linux',
+    includeHostExternalRoots: true,
+  });
+  assert.equal(orcaDisabled.some((p) => /orca/i.test(p)), false);
+  assert.ok(orcaDisabled.some((p) => /sessions[\\/]\*$/.test(p)));
+
+  // 2. Wildcard filtering skips empty/non-Antigravity dirs while keeping dirs with markers & exact dirs
+  const mixedParent = join(rootTmp, 'mixed');
+  const validSub = join(mixedParent, 'valid-host');
+  const emptyJunkSub = join(mixedParent, 'empty-junk');
+  const exactEmptyDir = join(rootTmp, 'exact-brand-new');
+  mkdirSync(join(validSub, 'conversations'), { recursive: true });
+  mkdirSync(emptyJunkSub, { recursive: true });
+  mkdirSync(exactEmptyDir, { recursive: true });
+  const resolved = resolveActiveProductDataRoots({
+    env: { ANTIGRAVITY_LS_ADDRESS: 'test.invalid' },
+    homeDir: rootTmp,
+    geminiBase: join(rootTmp, '.gemini'),
+    extraScanRoots: [`${mixedParent}/*`, exactEmptyDir],
+  });
+  assert.deepEqual(resolved.customRoots, [validSub, exactEmptyDir]);
+  assert.deepEqual(resolved.ruleMatchCounts, [1, 1]);
+
+  // 3. getActiveProductDataRoots() 2s TTL memo returns identical cached array within TTL and clears on change
+  setConfiguredExtraScanRoots([`${mixedParent}/*`]);
+  const r1 = getActiveProductDataRoots({ nowMs: 100_000 });
+  const r2 = getActiveProductDataRoots({ nowMs: 100_500 });
+  assert.equal(r1, r2, 'Expected 2s TTL memo to return cached roots array reference');
+  assert.ok(r1.includes(validSub));
+  setConfiguredExtraScanRoots([]);
+  const r3 = getActiveProductDataRoots({ nowMs: 100_600 });
+  assert.notEqual(r3, r1);
+  assert.equal(r3.includes(validSub), false);
+
+  // 4. Subsystem wiring: FTS5 artifacts (getActiveBrainDirs), getLocalHubPorts (getActiveDaemonDirs), CLI #usage hook (Orca), CLI dataset source key
+  const dynRoot = join(rootTmp, 'my-antigravity-ide');
+  const cid = '12345678-1234-4123-8123-123456789abc';
+  mkdirSync(join(dynRoot, 'brain', cid), { recursive: true });
+  mkdirSync(join(dynRoot, 'daemon'), { recursive: true });
+  writeFileSync(join(dynRoot, 'brain', cid, 'audit-report.md'), '# report');
+  writeFileSync(
+    join(dynRoot, 'daemon', 'hub_9999.json'),
+    JSON.stringify({ pid: process.pid, httpPort: 45678, csrfToken: 'tok-dyn' })
+  );
+  setConfiguredExtraScanRoots([dynRoot]);
+  const artifacts = collectConversationArtifactNames(cid);
+  assert.match(artifacts, /audit-report\.md/);
+  const hubPorts = getLocalHubPorts({ force: true });
+  assert.equal(hubPorts.httpPorts.has(45678), true);
+  assert.equal(hubPorts.csrfTokens.has('tok-dyn'), true);
+
+  // Orca CLI #usage hook recognition (both OS app-data orca/agy-sessions and ~/.orca/agy-sessions)
+  assert.equal(
+    isCliHookPayload({
+      transcriptPath: '/Users/alice/Library/Application Support/orca/agy-sessions/abc123/brain/cid/logs/transcript.jsonl',
+    }),
+    true
+  );
+  assert.equal(
+    isCliHookPayload({
+      artifactDirectoryPath: 'C:\\Users\\alice\\.orca\\agy-sessions\\abc123\\brain\\cid',
+    }),
+    true
+  );
+  assert.equal(
+    isCliHookPayload({
+      transcriptPath: '/Users/alice/projects/orca/src/index.ts',
+    }),
+    false
+  );
+
+  // Cache invalidation helper clears transcript, title, swarm, summary, and external deep-stats memos
+  knownExistingTranscriptPaths.add('/fake/transcript.jsonl');
+  stepTitleProbeMemo.set('k', 'v');
+  swarmManifestMemo.set('k', {});
+  localSummaryMemo.byRootsKey.set('r', {});
+  externalDeepStatsMemo.sig = 'old-sig';
+  externalDeepStatsMemo.loaded = true;
+  externalDeepStatsMemo.convos.set('c', {});
+  clearLocalDirListingMemos();
+  clearLocalSummaryMemo();
+  clearExternalDeepStatsMemo();
+  assert.equal(knownExistingTranscriptPaths.size, 0);
+  assert.equal(stepTitleProbeMemo.size, 0);
+  assert.equal(swarmManifestMemo.size, 0);
+  assert.equal(localSummaryMemo.byRootsKey.size, 0);
+  assert.equal(externalDeepStatsMemo.sig, '');
+  assert.equal(externalDeepStatsMemo.loaded, false);
+  assert.equal(externalDeepStatsMemo.convos.size, 0);
 });

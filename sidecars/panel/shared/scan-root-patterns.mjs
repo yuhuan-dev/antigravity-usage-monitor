@@ -7,6 +7,8 @@ export const MAX_EXTRA_SCAN_ROOTS = 64;
 export const MAX_EXTRA_SCAN_ROOT_LEN = 512;
 export const MAX_SCAN_ROOT_REGEX_LEN = 256;
 export const MAX_SCAN_ROOT_GLOBSTAR_DEPTH = 3;
+export const MAX_SCAN_ROOT_GLOB_STARS_PER_SEGMENT = 4;
+export const MAX_SCAN_ROOT_UNBOUNDED_QUANTIFIERS = 6;
 export const DEFAULT_EXTRA_SCAN_ROOTS = Object.freeze([]);
 
 const SCAN_ROOT_CONTROL_CHAR_RE = /[\x00-\x1f\x7f]/;
@@ -15,7 +17,7 @@ const SCAN_ROOT_WIN_DRIVE_RE = /^[A-Za-z]:(?:[\\/]|$)/;
 const SCAN_ROOT_UNC_RE = /^\\\\[^\\/]+[\\/][^\\/]+/;
 const SCAN_ROOT_GLOB_META_RE = /[*?[\]{}]/;
 const SCAN_ROOT_REGEX_PREFIX_RE = /^(?:re|regex):/i;
-const SCAN_ROOT_REGEX_ESCAPE_NEXT_RE = /[dDsSwWbB.+*?^$()[\]{}|\\/-]/;
+const SCAN_ROOT_REGEX_ESCAPE_NEXT_RE = /[0-9dDsSwWbB.+*?^$()[\]{}|\\/-]/;
 
 function scanRootStripTrailingSep(rawPath) {
   const s = String(rawPath || '').trim();
@@ -76,25 +78,38 @@ function scanRootLookupEnvValue(varName, env, { homeDir = '', geminiDir = '', pl
   return '';
 }
 
-function scanRootExpandTilde(rawText, homeDir, unresolvedVars) {
+function scanRootEscapeForWholePathRegex(rawVal) {
+  return String(rawVal || '')
+    .replace(/\\/g, '/')
+    .replace(/[.*+?^${}()|[\]]/g, '\\$&');
+}
+
+function scanRootExpandTilde(rawText, homeDir, unresolvedVars, { escapeRegex = false } = {}) {
   if (rawText === '~' || rawText.startsWith('~/') || rawText.startsWith('~\\')) {
     const cleanHome = String(homeDir || '').trim();
     if (!cleanHome) {
       if (!unresolvedVars.includes('HOME')) unresolvedVars.push('HOME');
       return rawText;
     }
-    return rawText === '~' ? cleanHome : `${scanRootStripTrailingSep(cleanHome)}${rawText.slice(1)}`;
+    const base = escapeRegex
+      ? scanRootEscapeForWholePathRegex(scanRootStripTrailingSep(cleanHome))
+      : scanRootStripTrailingSep(cleanHome);
+    if (rawText === '~') return base;
+    const tail = escapeRegex && rawText.startsWith('~\\') ? `/${rawText.slice(2)}` : rawText.slice(1);
+    return `${base}${tail}`;
   }
   return rawText;
 }
 
 /**
  * 归一化额外扫描目录规则列表：去空白、去控制字符、按出现顺序去重并严格保留用户排序。
+ * 当 `validate` 为 `true` 时同步剔除未通过 `validateScanRootPattern` 语法和安全校验的规则。
  *
  * @param {unknown} value
+ * @param {{ validate?: boolean }} [options]
  * @returns {string[]}
  */
-export function normalizeExtraScanRoots(value) {
+export function normalizeExtraScanRoots(value, { validate = false } = {}) {
   if (!Array.isArray(value)) return [];
   const seen = new Set();
   const out = [];
@@ -104,11 +119,22 @@ export function normalizeExtraScanRoots(value) {
     if (!clean || clean.length > MAX_EXTRA_SCAN_ROOT_LEN) continue;
     if (SCAN_ROOT_CONTROL_CHAR_RE.test(clean)) continue;
     if (seen.has(clean)) continue;
+    if (validate && !validateScanRootPattern(clean).ok) continue;
     seen.add(clean);
     out.push(clean);
     if (out.length >= MAX_EXTRA_SCAN_ROOTS) break;
   }
   return out;
+}
+
+/**
+ * 持久化 / 配置导入 / 运行时生效使用的严格清洗入口：在归一化基础上过滤非法或不安全规则。
+ *
+ * @param {unknown} value
+ * @returns {string[]}
+ */
+export function sanitizeExtraScanRoots(value) {
+  return normalizeExtraScanRoots(value, { validate: true });
 }
 
 /**
@@ -127,11 +153,16 @@ export function expandScanRootVariables(
   const unresolvedVars = [];
   const ctx = { homeDir, geminiDir, platform };
 
+  const isWholePathRegex = SCAN_ROOT_REGEX_PREFIX_RE.test(input);
+  const formatResolved = (val) => (isWholePathRegex ? scanRootEscapeForWholePathRegex(val) : val);
+
   const resolveVar = (name, fallbackVal, hasFallback) => {
     const val = scanRootLookupEnvValue(name, env, ctx);
-    if (val) return val;
+    if (val) return formatResolved(val);
     if (hasFallback && fallbackVal) {
-      return scanRootExpandTilde(fallbackVal, homeDir, unresolvedVars);
+      return scanRootExpandTilde(fallbackVal, homeDir, unresolvedVars, {
+        escapeRegex: isWholePathRegex,
+      });
     }
     if (!unresolvedVars.includes(name)) unresolvedVars.push(name);
     return '';
@@ -143,18 +174,19 @@ export function expandScanRootVariables(
   out = out.replace(/%([A-Za-z_][A-Za-z0-9_]*)%/g, (_m, name) => resolveVar(name, '', false));
   out = out.replace(/\$([A-Za-z_][A-Za-z0-9_]*)/g, (_m, name) => resolveVar(name, '', false));
 
-  if (SCAN_ROOT_REGEX_PREFIX_RE.test(out)) {
+  if (isWholePathRegex) {
     const prefixMatch = SCAN_ROOT_REGEX_PREFIX_RE.exec(out);
     const prefix = prefixMatch[0];
     let rest = out.slice(prefix.length);
+    const tildeOpts = { escapeRegex: true };
     if (rest.startsWith('^~')) {
-      rest = `^${scanRootExpandTilde(rest.slice(1), homeDir, unresolvedVars)}`;
+      rest = `^${scanRootExpandTilde(rest.slice(1), homeDir, unresolvedVars, tildeOpts)}`;
     } else if (rest.startsWith('/^~')) {
-      rest = `/^${scanRootExpandTilde(rest.slice(2), homeDir, unresolvedVars)}`;
+      rest = `/^${scanRootExpandTilde(rest.slice(2), homeDir, unresolvedVars, tildeOpts)}`;
     } else if (rest.startsWith('/~')) {
-      rest = `/${scanRootExpandTilde(rest.slice(1), homeDir, unresolvedVars)}`;
+      rest = `/${scanRootExpandTilde(rest.slice(1), homeDir, unresolvedVars, tildeOpts)}`;
     } else if (rest.startsWith('~')) {
-      rest = scanRootExpandTilde(rest, homeDir, unresolvedVars);
+      rest = scanRootExpandTilde(rest, homeDir, unresolvedVars, tildeOpts);
     }
     out = `${prefix}${rest}`;
   } else {
@@ -164,12 +196,35 @@ export function expandScanRootVariables(
   return { expanded: out, unresolvedVars };
 }
 
+function scanRootParseBraceQuantifier(pattern, braceIdx) {
+  if (pattern[braceIdx] !== '{') return null;
+  const braceClose = pattern.indexOf('}', braceIdx + 1);
+  if (braceClose <= braceIdx + 1) return null;
+  const spec = pattern.slice(braceIdx + 1, braceClose);
+  const m = /^(\d+)(?:,(\d*))?$/.exec(spec);
+  if (!m) return null;
+  const min = Number(m[1]);
+  const hasComma = m[2] !== undefined;
+  const max = hasComma ? (m[2] === '' ? Infinity : Number(m[2])) : min;
+  return {
+    endIdx: braceClose,
+    unbounded: max === Infinity,
+    repeating: max > 1 || (hasComma && max !== 1 && max !== 0),
+  };
+}
+
 function scanRootHasNestedQuantifier(pattern) {
   const stack = [];
   let inClass = false;
+  let unboundedCount = 0;
   for (let i = 0; i < pattern.length; i += 1) {
     const ch = pattern[i];
     if (ch === '\\') {
+      const next = pattern[i + 1];
+      // 非字符类内的反向引用（\1-\9）会引入 NP 级回溯风险，目录匹配无需支持
+      if (!inClass && next && next >= '1' && next <= '9') {
+        return true;
+      }
       i += 1;
       continue;
     }
@@ -182,27 +237,65 @@ function scanRootHasNestedQuantifier(pattern) {
       continue;
     }
     if (ch === '(') {
-      stack.push({ hasQuantifier: false });
+      stack.push({ hasQuantifier: false, hasAlternation: false });
+      continue;
+    }
+    if (ch === '|') {
+      if (stack.length > 0) {
+        stack[stack.length - 1].hasAlternation = true;
+      }
       continue;
     }
     if (ch === ')') {
       const closed = stack.pop();
       const next = pattern[i + 1];
-      const nextIsQuantifier = next === '+' || next === '*' || next === '{';
-      if (closed?.hasQuantifier && nextIsQuantifier) {
+      let nextIsRepeating = false;
+      let nextIsUnbounded = false;
+      if (next === '+' || next === '*') {
+        nextIsRepeating = true;
+        nextIsUnbounded = true;
+      } else if (next === '{') {
+        const q = scanRootParseBraceQuantifier(pattern, i + 1);
+        if (q) {
+          nextIsRepeating = q.repeating;
+          nextIsUnbounded = q.unbounded;
+        }
+      }
+      // 嵌套量词（如 (a+)+）和带重复量词的分支选择（如 (a|a)+、(a|aa){1,30}）均会触发指数回溯
+      if (closed && nextIsRepeating && (closed.hasQuantifier || closed.hasAlternation)) {
         return true;
       }
-      if (closed && stack.length > 0 && (closed.hasQuantifier || nextIsQuantifier)) {
-        stack[stack.length - 1].hasQuantifier = true;
+      if (closed && stack.length > 0) {
+        if (closed.hasQuantifier || nextIsRepeating || nextIsUnbounded) {
+          stack[stack.length - 1].hasQuantifier = true;
+        }
+        if (closed.hasAlternation) {
+          stack[stack.length - 1].hasAlternation = true;
+        }
       }
       continue;
     }
-    if ((ch === '+' || ch === '*') && stack.length > 0) {
-      stack[stack.length - 1].hasQuantifier = true;
-    } else if (ch === '{' && stack.length > 0) {
-      const braceClose = pattern.indexOf('}', i + 1);
-      if (braceClose > i + 1 && /^\d+,\d*$/.test(pattern.slice(i + 1, braceClose))) {
+    if (ch === '+' || ch === '*') {
+      unboundedCount += 1;
+      if (unboundedCount > MAX_SCAN_ROOT_UNBOUNDED_QUANTIFIERS) {
+        return true;
+      }
+      if (stack.length > 0) {
         stack[stack.length - 1].hasQuantifier = true;
+      }
+    } else if (ch === '{') {
+      const q = scanRootParseBraceQuantifier(pattern, i);
+      if (q) {
+        if (q.unbounded) {
+          unboundedCount += 1;
+          if (unboundedCount > MAX_SCAN_ROOT_UNBOUNDED_QUANTIFIERS) {
+            return true;
+          }
+        }
+        if (q.repeating && stack.length > 0) {
+          stack[stack.length - 1].hasQuantifier = true;
+        }
+        i = q.endIdx;
       }
     }
   }
@@ -265,10 +358,22 @@ function scanRootCompileRegexSpec(rawSpec, defaultFlags = '') {
 }
 
 function scanRootCompileGlobSegment(segment, caseInsensitive) {
+  const collapsed = String(segment || '').replace(/\*+/g, '*');
+  let starCount = 0;
+  for (let k = 0; k < collapsed.length; k += 1) {
+    if (collapsed[k] === '*') starCount += 1;
+  }
+  if (starCount > MAX_SCAN_ROOT_GLOB_STARS_PER_SEGMENT) {
+    return {
+      ok: false,
+      errorCode: 'unsafe_regex',
+      detail: 'Too many wildcards in glob segment',
+    };
+  }
   let out = '^';
   let i = 0;
-  while (i < segment.length) {
-    const ch = segment[i];
+  while (i < collapsed.length) {
+    const ch = collapsed[i];
     if (ch === '*') {
       out += '.*';
       i += 1;
@@ -276,9 +381,9 @@ function scanRootCompileGlobSegment(segment, caseInsensitive) {
       out += '.';
       i += 1;
     } else if (ch === '{') {
-      const closeIdx = segment.indexOf('}', i + 1);
+      const closeIdx = collapsed.indexOf('}', i + 1);
       if (closeIdx > i + 1) {
-        const alts = segment
+        const alts = collapsed
           .slice(i + 1, closeIdx)
           .split(',')
           .map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
@@ -289,9 +394,9 @@ function scanRootCompileGlobSegment(segment, caseInsensitive) {
         i += 1;
       }
     } else if (ch === '[') {
-      const closeIdx = segment.indexOf(']', i + 1);
+      const closeIdx = collapsed.indexOf(']', i + 1);
       if (closeIdx > i + 1) {
-        let inner = segment.slice(i + 1, closeIdx);
+        let inner = collapsed.slice(i + 1, closeIdx);
         if (inner.startsWith('!')) inner = `^${inner.slice(1)}`;
         out += `[${inner.replace(/\\/g, '\\\\')}]`;
         i = closeIdx + 1;
@@ -415,6 +520,81 @@ function scanRootBuildPathFromParts(rootPrefix, parts, platform) {
   return `${cleanRoot}${parts.join(sep)}`;
 }
 
+function scanRootCollapseDotDotParts(parts) {
+  const out = [];
+  for (const seg of parts) {
+    if (!seg || seg === '.') continue;
+    if (seg === '..') {
+      if (out.length > 0) out.pop();
+    } else {
+      out.push(seg);
+    }
+  }
+  return out;
+}
+
+function scanRootBuildWholePathSegmentFilters(remainingRawParts, flags) {
+  if (!Array.isArray(remainingRawParts) || remainingRawParts.length === 0) return null;
+  const filters = [];
+  for (const seg of remainingRawParts) {
+    if (!seg) return null;
+    // 确保每个路径段都能严格匹配单个目录名（无跨 `/` 通配或未闭合括号/顶层分支）
+    let depth = 0;
+    let inClass = false;
+    let classNegated = false;
+    let classHasSlash = false;
+    for (let i = 0; i < seg.length; i += 1) {
+      const ch = seg[i];
+      if (ch === '\\') {
+        const next = seg[i + 1];
+        if (!next) return null;
+        if (inClass && next === '/') classHasSlash = true;
+        if (!inClass && /[sSDW]/.test(next)) return null;
+        i += 1;
+        continue;
+      }
+      if (inClass) {
+        if (ch === '/') classHasSlash = true;
+        else if (ch === ']') {
+          if (classNegated && !classHasSlash) return null;
+          inClass = false;
+          classNegated = false;
+          classHasSlash = false;
+        }
+        continue;
+      }
+      if (ch === '[') {
+        inClass = true;
+        classNegated = seg[i + 1] === '^';
+        classHasSlash = false;
+        if (classNegated) i += 1;
+        continue;
+      }
+      if (ch === '(') {
+        depth += 1;
+        continue;
+      }
+      if (ch === ')') {
+        depth -= 1;
+        if (depth < 0) return null;
+        continue;
+      }
+      if (ch === '|' && depth === 0) return null;
+      if (ch === '.') {
+        const next = seg[i + 1];
+        if (next === '*' || next === '+' || next === '{') return null;
+      }
+    }
+    if (depth !== 0 || inClass) return null;
+    try {
+      filters.push(new RegExp(`^(?:${seg})$`, flags));
+    } catch {
+      return null;
+    }
+  }
+  return filters;
+}
+
 function scanRootExtractWholePathRegexPlan(expanded, { geminiDir = '', platform = 'linux' } = {}) {
   const prefixMatch = SCAN_ROOT_REGEX_PREFIX_RE.exec(expanded);
   const rawSpec = expanded.slice(prefixMatch[0].length);
@@ -458,23 +638,39 @@ function scanRootExtractWholePathRegexPlan(expanded, { geminiDir = '', platform 
     return out;
   };
 
+  let firstDynamicIdx = rawParts.length;
   for (let i = startIdx; i < rawParts.length; i += 1) {
     const seg = rawParts[i];
     if (!seg) continue;
     const lit = unescapeLiteral(seg);
-    if (lit === null) break;
+    if (lit === null) {
+      firstDynamicIdx = i;
+      break;
+    }
     leadingLiterals.push(lit);
+  }
+
+  // 禁止动态段之后再出现 `..` 父目录穿越
+  const remainingRawParts = rawParts.slice(firstDynamicIdx).filter(Boolean);
+  for (const rem of remainingRawParts) {
+    if (rem === '..' || unescapeLiteral(rem) === '..') {
+      return {
+        ok: false,
+        errorCode: 'root_wildcard_forbidden',
+        detail: 'Parent directory traversal after regex segment is forbidden',
+      };
+    }
   }
 
   let baseDir = '';
   if (rootPrefix) {
-    baseDir = scanRootBuildPathFromParts(rootPrefix, leadingLiterals, platform);
+    const resolvedLiterals = scanRootCollapseDotDotParts(leadingLiterals);
+    baseDir = scanRootBuildPathFromParts(rootPrefix, resolvedLiterals, platform);
   } else if (leadingLiterals.length > 0 && geminiDir) {
-    baseDir = scanRootBuildPathFromParts(
-      scanRootStripTrailingSep(geminiDir),
-      leadingLiterals,
-      platform
-    );
+    const cleanGemini = scanRootStripTrailingSep(geminiDir);
+    const baseSplit = scanRootSplitPathIntoSegments(cleanGemini);
+    const resolvedParts = scanRootCollapseDotDotParts([...baseSplit.segments, ...leadingLiterals]);
+    baseDir = scanRootBuildPathFromParts(baseSplit.rootPrefix, resolvedParts, platform);
   }
 
   if (!baseDir || scanRootIsBareFilesystemRoot(baseDir)) {
@@ -485,7 +681,8 @@ function scanRootExtractWholePathRegexPlan(expanded, { geminiDir = '', platform 
     };
   }
 
-  const remainingSegments = Math.max(1, rawParts.length - startIdx - leadingLiterals.length);
+  const segmentFilters = scanRootBuildWholePathSegmentFilters(remainingRawParts, compiled.flags);
+  const remainingSegments = Math.max(1, remainingRawParts.length);
   const maxDepth = Math.min(MAX_SCAN_ROOT_GLOBSTAR_DEPTH, remainingSegments);
   // 匹配器统一对 `/` 路径执行测试（兼容 Windows 反斜杠和正则里写成 `/` 或 `\\`）
   let forwardRegex = compiled.regex;
@@ -502,6 +699,7 @@ function scanRootExtractWholePathRegexPlan(expanded, { geminiDir = '', platform 
     kind: 'regex',
     baseDir,
     matchers: [],
+    segmentFilters,
     fullPathRegex: forwardRegex,
     rawRegex: compiled.regex,
     maxDepth,
@@ -577,6 +775,13 @@ export function compileScanRootPattern(
 
   for (const seg of segments) {
     if (!seg || seg === '.') continue;
+    if (seg === '..' && seenDynamic) {
+      return {
+        ok: false,
+        errorCode: 'root_wildcard_forbidden',
+        detail: 'Parent directory traversal after wildcard or regex is forbidden',
+      };
+    }
     if (SCAN_ROOT_REGEX_PREFIX_RE.test(seg)) {
       seenDynamic = true;
       hasRegex = true;
@@ -611,24 +816,17 @@ export function compileScanRootPattern(
 
   let baseDir = '';
   if (rootPrefix) {
-    baseDir = scanRootBuildPathFromParts(rootPrefix, literalPrefix, platform);
+    const resolvedPrefix = scanRootCollapseDotDotParts(literalPrefix);
+    baseDir = scanRootBuildPathFromParts(rootPrefix, resolvedPrefix, platform);
   } else if (literalPrefix.length > 0 || matchers.length > 0) {
     // 相对路径默认以 `~/.gemini` 为基准（兼容 `--app-data-dir` 与 `../.orca/agy-sessions/*`）
     const cleanGemini = scanRootStripTrailingSep(geminiDir);
     if (cleanGemini) {
-      const resolvedParts = [];
       const baseSplit = scanRootSplitPathIntoSegments(cleanGemini);
-      for (const p of baseSplit.segments) resolvedParts.push(p);
-      for (const p of literalPrefix) {
-        if (p === '..') {
-          if (resolvedParts.length > 0) resolvedParts.pop();
-        } else {
-          resolvedParts.push(p);
-        }
-      }
+      const resolvedParts = scanRootCollapseDotDotParts([...baseSplit.segments, ...literalPrefix]);
       baseDir = scanRootBuildPathFromParts(baseSplit.rootPrefix, resolvedParts, platform);
     } else {
-      baseDir = scanRootBuildPathFromParts('', literalPrefix, platform);
+      baseDir = scanRootBuildPathFromParts('', scanRootCollapseDotDotParts(literalPrefix), platform);
     }
   }
 

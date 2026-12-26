@@ -19,6 +19,14 @@ export const externalDeepStatsMemo = {
   convos: new Map(),
 };
 
+export function clearExternalDeepStatsMemo() {
+  externalDeepStatsMemo.sig = '';
+  externalDeepStatsMemo.loaded = false;
+  externalDeepStatsMemo.pruned = false;
+  externalDeepStatsMemo.coveredPairs = null;
+  externalDeepStatsMemo.convos.clear();
+}
+
 function isVirtualDeepStatsMemoPath(filePath) {
   const norm = String(filePath || '').replace(/\\/g, '/');
   return !norm || norm.startsWith('/test/') || norm.startsWith('/test-home/');

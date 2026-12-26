@@ -658,11 +658,12 @@ const localHubPortsCache = {
  * @returns {{ allPorts: Set<number>, httpPorts: Set<number>, httpsPorts: Set<number>, csrfTokens: Set<string> }}
  */
 export function getLocalHubPorts({
-  daemonDirs = DAEMON_DIRS,
+  daemonDirs = null,
   isPidAliveFn = defaultIsLsPidAlive,
   force = false,
 } = {}) {
-  const dirs = Array.isArray(daemonDirs) ? daemonDirs : [];
+  const resolvedDirs = Array.isArray(daemonDirs) ? daemonDirs : getActiveDaemonDirs();
+  const dirs = Array.isArray(resolvedDirs) && resolvedDirs.length > 0 ? resolvedDirs : DAEMON_DIRS;
   const cacheKey = `${dirs.join('|')}::${lsRuntimeEndpoint.baseUrl || ''}::${lsRuntimeEndpoint.csrfToken || ''}`;
   const now = Date.now();
   if (

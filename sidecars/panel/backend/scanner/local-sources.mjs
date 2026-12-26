@@ -7,9 +7,8 @@ import {
   CONVERSATIONS_DIR,
   CONVERSATION_DIRS,
   clearDynamicDataRootsMemo,
-  getActiveAnnotationDirs,
   getActiveBrainDirs,
-  getActiveConversationDirs,
+  getActiveProductDataRoots,
 } from '../core/environment.mjs';
 import {
   closeSync,
@@ -44,6 +43,10 @@ export function clearLocalDirListingMemos() {
   brainDirListingMemo.clear();
   convDirListingMemo.clear();
   annDirListingMemo.clear();
+  knownExistingTranscriptPaths.clear();
+  stepTitleProbeMemo.clear();
+  swarmManifestMemo.clear();
+  titleProbeCache.clear();
   clearDynamicDataRootsMemo();
 }
 
@@ -86,7 +89,9 @@ export function scanLocalConversationFiles() {
   const dynamicReadableConvDirs = [];
   let complete = true;
   const nowScanMs = Date.now();
-  const activeConvDirs = getActiveConversationDirs();
+  const activeRoots = getActiveProductDataRoots({ nowMs: nowScanMs });
+  const hasActiveRoots = Array.isArray(activeRoots) && activeRoots.length > 0;
+  const activeConvDirs = hasActiveRoots ? activeRoots.map((root) => join(root, 'conversations')) : null;
   const convDirs =
     Array.isArray(activeConvDirs) && activeConvDirs.length > 0
       ? activeConvDirs
@@ -132,7 +137,7 @@ export function scanLocalConversationFiles() {
     }
   }
 
-  const activeBrainDirs = getActiveBrainDirs();
+  const activeBrainDirs = hasActiveRoots ? activeRoots.map((root) => join(root, 'brain')) : null;
   const brainDirs =
     Array.isArray(activeBrainDirs) && activeBrainDirs.length > 0
       ? activeBrainDirs
@@ -178,7 +183,7 @@ export function scanLocalConversationFiles() {
     }
   }
 
-  const activeAnnDirs = getActiveAnnotationDirs();
+  const activeAnnDirs = hasActiveRoots ? activeRoots.map((root) => join(root, 'annotations')) : null;
   const annotationDirs = Array.isArray(activeAnnDirs)
     ? activeAnnDirs
     : Array.isArray(ANNOTATION_DIRS)

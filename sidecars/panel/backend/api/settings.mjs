@@ -1,6 +1,10 @@
 /** @fileoverview 偏好、上下文、启动配置、CLI、多语言动作和独立端口监听器。 */
 
-import { resolveConsumptionComputeFlags } from '../../shared/settings-normalization.mjs';
+import {
+  MAX_EXTRA_SCAN_ROOTS,
+  resolveConsumptionComputeFlags,
+  validateScanRootPattern,
+} from '../../shared/settings-normalization.mjs';
 import {
   SETTINGS_FILE,
   clearDynamicDataRootsMemo,
@@ -8,7 +12,8 @@ import {
   setConfiguredExtraScanRoots,
 } from '../core/environment.mjs';
 import { clearLocalDirListingMemos } from '../scanner/local-sources.mjs';
-import { localSummaryMemo } from '../storage/sqlite/native-summary.mjs';
+import { clearExternalDeepStatsMemo } from '../sources/external-stats.mjs';
+import { clearLocalSummaryMemo } from '../storage/sqlite/native-summary.mjs';
 import {
   buildEndpointErrorResponse,
   resolveActionEndpoint,
@@ -88,6 +93,64 @@ function sanitizePositiveSettingNumber(val, fallback) {
 export function executeSettingsAction(data) {
   const current = loadSettings();
   const payload = isPlainObject(data) ? stripEndpointField(data) : {};
+  if (Object.prototype.hasOwnProperty.call(payload, 'extraScanRoots')) {
+    if (!Array.isArray(payload.extraScanRoots)) {
+      return {
+        ok: false,
+        status: 400,
+        contentType: 'application/json',
+        headers: { 'Cache-Control': 'no-store' },
+        body: JSON.stringify({
+          ok: false,
+          error: 'extraScanRoots must be an array',
+          errorCode: 'invalid_extra_scan_roots',
+        }),
+      };
+    }
+    if (payload.extraScanRoots.length > MAX_EXTRA_SCAN_ROOTS) {
+      return {
+        ok: false,
+        status: 400,
+        contentType: 'application/json',
+        headers: { 'Cache-Control': 'no-store' },
+        body: JSON.stringify({
+          ok: false,
+          error: `Too many extraScanRoots entries (max ${MAX_EXTRA_SCAN_ROOTS})`,
+          errorCode: 'max_reached',
+        }),
+      };
+    }
+    for (const rawItem of payload.extraScanRoots) {
+      if (typeof rawItem !== 'string') {
+        return {
+          ok: false,
+          status: 400,
+          contentType: 'application/json',
+          headers: { 'Cache-Control': 'no-store' },
+          body: JSON.stringify({
+            ok: false,
+            error: 'Each extraScanRoots entry must be a string',
+            errorCode: 'invalid_regex',
+          }),
+        };
+      }
+      const check = validateScanRootPattern(rawItem);
+      if (!check.ok) {
+        return {
+          ok: false,
+          status: 400,
+          contentType: 'application/json',
+          headers: { 'Cache-Control': 'no-store' },
+          body: JSON.stringify({
+            ok: false,
+            error: check.detail || 'Invalid extra scan root pattern',
+            errorCode: check.errorCode || 'invalid_regex',
+            invalidPattern: rawItem,
+          }),
+        };
+      }
+    }
+  }
   const nextPluginUpdateMode =
     payload.pluginUpdateMode !== undefined
       ? normalizePluginUpdateMode(payload.pluginUpdateMode)
@@ -281,8 +344,8 @@ export function executeSettingsAction(data) {
     setConfiguredExtraScanRoots(updated.extraScanRoots);
     clearDynamicDataRootsMemo();
     clearLocalDirListingMemos();
-    localSummaryMemo.sig = '';
-    localSummaryMemo.byDbPath.clear();
+    clearLocalSummaryMemo();
+    clearExternalDeepStatsMemo();
   }
   const affectsBackendTelemetry =
     updated.weeklyLimitMode !== current.weeklyLimitMode ||
@@ -449,8 +512,8 @@ export function executeResetSettingsAction() {
   setConfiguredExtraScanRoots(updated.extraScanRoots);
   clearDynamicDataRootsMemo();
   clearLocalDirListingMemos();
-  localSummaryMemo.sig = '';
-  localSummaryMemo.byDbPath.clear();
+  clearLocalSummaryMemo();
+  clearExternalDeepStatsMemo();
   invalidateDefaultCloudCodeProxyUpstreamCache();
   clearOsSystemProxyCache();
   clearTelemetryBuilderMemo();

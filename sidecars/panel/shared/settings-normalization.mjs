@@ -7,6 +7,7 @@ export {
   MAX_EXTRA_SCAN_ROOTS,
   MAX_EXTRA_SCAN_ROOT_LEN,
   normalizeExtraScanRoots,
+  sanitizeExtraScanRoots,
   validateScanRootPattern,
 } from './scan-root-patterns.mjs';
 
