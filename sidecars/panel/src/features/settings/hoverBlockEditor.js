@@ -12,6 +12,7 @@ import {
   HOVER_ATOM_GROUP_DEFS,
   getHoverAtomLabel,
   getHoverAtomSparklineKey,
+  isHoverQuotaAtomAvailable,
 } from '../../registries/hoverAtomRegistry.js';
 import { applyCanvasSlotSelection } from '../../components/settings/CanvasSlotMenu.js';
 import { StageRuleEditor } from '../../components/settings/StageRuleEditor.js';
@@ -56,7 +57,15 @@ function hoverBlkResolveAtomStageFamily(atomKey) {
   return '';
 }
 
-function hoverBlkBuildAtomOptions({ allowNone = false, noneLabel = '' } = {}) {
+function hoverBlkBuildAtomOptions({
+  allowNone = false,
+  noneLabel = '',
+  quotas = null,
+  selectedKeys = [],
+} = {}) {
+  const selectedSet = new Set(
+    (Array.isArray(selectedKeys) ? selectedKeys : []).filter(Boolean).map((k) => String(k))
+  );
   const opts = [];
   if (allowNone) {
     opts.push({
@@ -68,6 +77,9 @@ function hoverBlkBuildAtomOptions({ allowNone = false, noneLabel = '' } = {}) {
   for (const grp of HOVER_ATOM_GROUP_DEFS) {
     const meta = t(grp.labelKey);
     for (const key of grp.keys) {
+      if (!selectedSet.has(key) && !isHoverQuotaAtomAvailable(key, quotas)) {
+        continue;
+      }
       opts.push({
         value: key,
         label: getHoverAtomLabel(key),
@@ -77,6 +89,12 @@ function hoverBlkBuildAtomOptions({ allowNone = false, noneLabel = '' } = {}) {
     }
   }
   return opts;
+}
+
+function hoverBlkFilterAvailableItems(items, quotas) {
+  if (!Array.isArray(items) || items.length === 0) return items;
+  const filtered = items.filter((k) => isHoverQuotaAtomAvailable(k, quotas));
+  return filtered.length > 0 ? filtered : items;
 }
 
 function hoverBlkBuildChipRow(labelText, activeValue, options, onSelect) {
@@ -210,6 +228,7 @@ export function createHoverBlockEditor({
   getBlocks,
   commitBlocks,
   getMaxStatCols = () => MAX_HOVER_STAT_ROW_ITEMS,
+  getQuotas = () => null,
   sharedStyleBus = null,
   hostSection = null,
 }) {
@@ -501,6 +520,7 @@ export function createHoverBlockEditor({
 
   function createWidthAwareHoverBlock(blkType) {
     const blk = createDefaultHoverBlock(blkType, hoverBlkNextId(blkType.slice(0, 3)));
+    const quotas = getQuotas?.() || null;
     if (blk && blk.type === 'stat_row' && Array.isArray(blk.items)) {
       const colCap = Math.max(
         1,
@@ -509,6 +529,9 @@ export function createHoverBlockEditor({
       if (blk.items.length > colCap) {
         blk.items = blk.items.slice(0, colCap);
       }
+    }
+    if (blk && blk.type === 'kv_list' && Array.isArray(blk.items)) {
+      blk.items = hoverBlkFilterAvailableItems(blk.items, quotas);
     }
     return blk;
   }
@@ -614,7 +637,12 @@ export function createHoverBlockEditor({
           meta: t('hoverBlock.presetTag'),
           onClick: () => {
             const prefix = hoverBlkNextId(presetKey.slice(0, 3));
-            const presetBlocks = createHoverPresetBlocks(presetKey, prefix);
+            const quotas = getQuotas?.() || null;
+            const presetBlocks = createHoverPresetBlocks(presetKey, prefix).map((blk) =>
+              blk && blk.type === 'kv_list' && Array.isArray(blk.items)
+                ? { ...blk, items: hoverBlkFilterAvailableItems(blk.items, quotas) }
+                : blk
+            );
             appendBlocks(presetBlocks, { startNewCard: true });
           },
         })
@@ -687,6 +715,7 @@ export function createHoverBlockEditor({
     }
 
     if (partKey === 'header_badge') {
+      const quotas = getQuotas?.() || null;
       canvasMenu.open({
         anchorEl,
         mode: 'replace',
@@ -697,6 +726,8 @@ export function createHoverBlockEditor({
         options: hoverBlkBuildAtomOptions({
           allowNone: true,
           noneLabel: t('hoverBlock.noneOption'),
+          quotas,
+          selectedKeys: block.badgeMetric ? [block.badgeMetric] : [],
         }),
         onSelect: (val) => {
           const nextMetric = val === HOVER_ATOM_NONE_SENTINEL ? '' : val;
@@ -742,6 +773,7 @@ export function createHoverBlockEditor({
       const stageEl = buildStageEditorIfApplicable(block.metric, disposers);
       if (stageEl) afterContent.push(stageEl);
 
+      const quotas = getQuotas?.() || null;
       canvasMenu.open({
         anchorEl,
         mode: 'replace',
@@ -749,7 +781,10 @@ export function createHoverBlockEditor({
         wide: true,
         title: t('hoverBlock.pickHeroMetric'),
         currentValue: block.metric || 'tps',
-        options: hoverBlkBuildAtomOptions(),
+        options: hoverBlkBuildAtomOptions({
+          quotas,
+          selectedKeys: [block.metric || 'tps'],
+        }),
         beforeContent,
         afterContent: afterContent.length > 0 ? afterContent : undefined,
         canRemove: true,
@@ -788,6 +823,7 @@ export function createHoverBlockEditor({
           disposers
         ),
       ]);
+      const quotas = getQuotas?.() || null;
       canvasMenu.open({
         anchorEl,
         mode: wasBadge ? 'replace' : 'inspect',
@@ -796,7 +832,12 @@ export function createHoverBlockEditor({
         title: t('hoverBlock.heroAccessoryLabel'),
         beforeContent: [accSec],
         currentValue: wasBadge ? block.badgeMetric || 'cache_hit' : null,
-        options: wasBadge ? hoverBlkBuildAtomOptions() : [],
+        options: wasBadge
+          ? hoverBlkBuildAtomOptions({
+              quotas,
+              selectedKeys: [block.badgeMetric || 'cache_hit'],
+            })
+          : [],
         onSelect: wasBadge
           ? (val) => patchBlock(block.id, { accessory: 'badge', badgeMetric: val })
           : undefined,
@@ -859,6 +900,7 @@ export function createHoverBlockEditor({
           : items.indexOf(extra.atomKey);
       if (targetIdx < 0) return;
       const stageEl = buildStageEditorIfApplicable(items[targetIdx], disposers);
+      const quotas = getQuotas?.() || null;
       canvasMenu.open({
         anchorEl,
         mode: 'replace',
@@ -867,7 +909,7 @@ export function createHoverBlockEditor({
         title: t('hoverBlock.pickStatAtom'),
         currentValue: items[targetIdx],
         items,
-        options: hoverBlkBuildAtomOptions(),
+        options: hoverBlkBuildAtomOptions({ quotas, selectedKeys: items }),
         afterContent: stageEl ? [stageEl] : null,
         canRemove: items.length > 1,
         minRemoveHint: t('settings.slot.minReached', { min: 1 }),
@@ -893,13 +935,14 @@ export function createHoverBlockEditor({
         Math.min(MAX_HOVER_STAT_ROW_ITEMS, Number(getMaxStatCols?.()) || MAX_HOVER_STAT_ROW_ITEMS)
       );
       if (items.length >= maxStatCols) return;
+      const quotas = getQuotas?.() || null;
       canvasMenu.open({
         anchorEl,
         mode: 'add',
         align: 'right',
         title: t('hoverBlock.addStatCell'),
         items,
-        options: hoverBlkBuildAtomOptions(),
+        options: hoverBlkBuildAtomOptions({ quotas }),
         onSelect: (nextVal) => {
           if (items.length >= maxStatCols || items.includes(nextVal)) return;
           patchBlock(block.id, { items: [...items, nextVal] });
@@ -932,6 +975,7 @@ export function createHoverBlockEditor({
           ? extra.itemIndex
           : items.indexOf(extra.atomKey);
       if (targetIdx < 0) return;
+      const quotas = getQuotas?.() || null;
       canvasMenu.open({
         anchorEl,
         mode: 'replace',
@@ -939,7 +983,7 @@ export function createHoverBlockEditor({
         title: t('hoverCard.kvSwitchTitle'),
         currentValue: items[targetIdx],
         items,
-        options: hoverBlkBuildAtomOptions(),
+        options: hoverBlkBuildAtomOptions({ quotas, selectedKeys: items }),
         canRemove: items.length > 1,
         minRemoveHint: t('settings.slot.minReached', { min: 1 }),
         onSelect: (nextVal) => {
@@ -957,13 +1001,14 @@ export function createHoverBlockEditor({
     if (partKey === 'kv_add') {
       const items = Array.isArray(block.items) ? [...block.items] : [];
       if (items.length >= MAX_HOVER_KV_ITEMS) return;
+      const quotas = getQuotas?.() || null;
       canvasMenu.open({
         anchorEl,
         mode: 'add',
         align: 'center',
         title: t('hoverCard.kvAddTitle'),
         items,
-        options: hoverBlkBuildAtomOptions(),
+        options: hoverBlkBuildAtomOptions({ quotas }),
         onSelect: (nextVal) => {
           if (items.length >= MAX_HOVER_KV_ITEMS || items.includes(nextVal)) return;
           patchBlock(block.id, { items: [...items, nextVal] });
@@ -974,13 +1019,18 @@ export function createHoverBlockEditor({
 
     if (partKey === 'meta_left' || partKey === 'meta_right') {
       const isLeft = partKey === 'meta_left';
+      const curKey = isLeft ? block.left : block.right;
+      const quotas = getQuotas?.() || null;
       canvasMenu.open({
         anchorEl,
         mode: 'replace',
         align: isLeft ? 'left' : 'right',
         title: t(isLeft ? 'hoverBlock.metaLeftLabel' : 'hoverBlock.metaRightLabel'),
-        currentValue: isLeft ? block.left : block.right,
-        options: hoverBlkBuildAtomOptions(),
+        currentValue: curKey,
+        options: hoverBlkBuildAtomOptions({
+          quotas,
+          selectedKeys: curKey ? [curKey] : [],
+        }),
         onSelect: (val) => patchBlock(block.id, isLeft ? { left: val } : { right: val }),
       });
     }

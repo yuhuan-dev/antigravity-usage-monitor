@@ -9,6 +9,7 @@ import {
   hasAnyAvailableQuotaPool,
   hasArgonWeeklyQuotaPool,
   hasClaudeQuotaPool,
+  hasGeminiQuotaPool,
   resolveCapsuleQuotaSlotPct,
   resolveQuotaSlotPair,
 } from '../../shared/telemetry-display-rules.mjs';
@@ -648,6 +649,21 @@ export function formatCliStatusLineCapsule(slotCtx = {}, options = {}) {
     const withoutArgon = activeSlots.filter((key) => key !== 'argon_weekly');
     if (withoutArgon.length > 0) {
       activeSlots = withoutArgon;
+    }
+  }
+  if (
+    slotCtx.hasTelemetry !== false &&
+    (activeSlots.includes('gemini_quota') ||
+      activeSlots.includes('gemini_5h') ||
+      activeSlots.includes('gemini_weekly')) &&
+    hasAnyAvailableQuotaPool(slotCtx.quotas) &&
+    !hasGeminiQuotaPool(slotCtx.quotas)
+  ) {
+    const withoutGemini = activeSlots.filter(
+      (key) => key !== 'gemini_quota' && key !== 'gemini_5h' && key !== 'gemini_weekly'
+    );
+    if (withoutGemini.length > 0) {
+      activeSlots = withoutGemini;
     }
   }
   if (

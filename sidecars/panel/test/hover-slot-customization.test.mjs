@@ -53,7 +53,8 @@ import {
 import { isEquivalentTelemetry } from '../src/store/telemetryReconcile.js';
 import { setI18nLanguage } from '../src/i18n/index.js';
 import { buildStructurePreviewTelemetry } from '../src/components/settings/structurePreviewMock.js';
-import { resolveHoverAtom } from '../src/registries/hoverAtomRegistry.js';
+import { isHoverQuotaAtomAvailable, resolveHoverAtom } from '../src/registries/hoverAtomRegistry.js';
+import { getCapsuleMetricOptions } from '../src/registries/metricRegistry.js';
 import { createHoverCanvasHost } from '../src/components/widgets/HoverCanvasHost.js';
 import { SettingsStructureTab } from '../src/views/settings/SettingsStructureTab.js';
 import { mountWindowOverlay } from '../src/components/layout/WindowOverlayShell.js';
@@ -2106,6 +2107,227 @@ test('10. Beginner-friendly UX: mode-mismatch 1-click switch, per-target Undo (i
     undoBtn.dispatchEvent({ type: 'click', stopPropagation() {} });
     assert.equal(hoverPreviewHost.getActiveBlocks().length, beforeCount, 'second undo returns to initial state');
     assert.equal(undoBtn.hasAttribute('hidden'), true, 'undo button hides again once history stack is empty');
+
+    tab.destroy();
+  } finally {
+    env.cleanup();
+  }
+});
+
+test('11. Quota capability detection gates Gemini/Claude/Argon and 5h/weekly windows across hover atoms, pool chips, and capsule options', async () => {
+  const env = setupDomEnv();
+  try {
+    setI18nLanguage('zh-CN');
+
+    const gemini5hOnlyQuotas = {
+      activePool: {
+        poolKey: 'Gemini',
+        family: 'Gemini',
+        poolLabel: 'Gemini',
+        has5h: true,
+        hasWeekly: false,
+        usedPct: 20,
+        remainingPct: 80,
+      },
+      pools: [
+        {
+          poolKey: 'Gemini',
+          family: 'Gemini',
+          poolLabel: 'Gemini',
+          has5h: true,
+          hasWeekly: false,
+          usedPct: 20,
+          remainingPct: 80,
+        },
+      ],
+    };
+
+    const claudeOnlyQuotas = {
+      activePool: {
+        poolKey: 'Claude & GPT',
+        family: 'Claude & GPT',
+        poolLabel: 'Claude & GPT',
+        has5h: true,
+        hasWeekly: true,
+        usedPct: 30,
+        remainingPct: 70,
+        weeklyUsedPct: 40,
+        weeklyRemainingPct: 60,
+      },
+      pools: [
+        {
+          poolKey: 'Claude & GPT',
+          family: 'Claude & GPT',
+          poolLabel: 'Claude & GPT',
+          has5h: true,
+          hasWeekly: true,
+          usedPct: 30,
+          remainingPct: 70,
+          weeklyUsedPct: 40,
+          weeklyRemainingPct: 60,
+        },
+      ],
+    };
+
+    const proWithArgonQuotas = {
+      activePool: {
+        poolKey: 'Gemini',
+        family: 'Gemini',
+        poolLabel: 'Gemini',
+        has5h: true,
+        hasWeekly: true,
+        usedPct: 25,
+        remainingPct: 75,
+        weeklyUsedPct: 35,
+        weeklyRemainingPct: 65,
+      },
+      pools: [
+        {
+          poolKey: 'Gemini',
+          family: 'Gemini',
+          poolLabel: 'Gemini',
+          has5h: true,
+          hasWeekly: true,
+          usedPct: 25,
+          remainingPct: 75,
+          weeklyUsedPct: 35,
+          weeklyRemainingPct: 65,
+        },
+        {
+          poolKey: 'Argon',
+          family: 'Argon',
+          poolLabel: 'Gemini 4 Argon',
+          has5h: false,
+          hasWeekly: true,
+          weeklyUsedPct: 50,
+          weeklyRemainingPct: 50,
+        },
+        {
+          poolKey: 'Claude & GPT',
+          family: 'Claude & GPT',
+          poolLabel: 'Claude & GPT',
+          has5h: true,
+          hasWeekly: true,
+          usedPct: 40,
+          remainingPct: 60,
+          weeklyUsedPct: 45,
+          weeklyRemainingPct: 55,
+        },
+      ],
+    };
+
+    // 11a. Direct atom availability checks
+    assert.equal(isHoverQuotaAtomAvailable('quota_argon_weekly', null), false, 'Argon hidden when offline');
+    assert.equal(isHoverQuotaAtomAvailable('quota_gemini_5h', null), true, 'Standard Gemini kept when offline');
+    assert.equal(isHoverQuotaAtomAvailable('quota_claude_5h', null), true, 'Standard Claude kept when offline');
+
+    assert.equal(isHoverQuotaAtomAvailable('quota_current_5h', gemini5hOnlyQuotas), true);
+    assert.equal(isHoverQuotaAtomAvailable('quota_current_weekly', gemini5hOnlyQuotas), false);
+    assert.equal(isHoverQuotaAtomAvailable('quota_gemini_5h', gemini5hOnlyQuotas), true);
+    assert.equal(isHoverQuotaAtomAvailable('quota_gemini_weekly', gemini5hOnlyQuotas), false);
+    assert.equal(isHoverQuotaAtomAvailable('quota_claude_5h', gemini5hOnlyQuotas), false);
+    assert.equal(isHoverQuotaAtomAvailable('quota_claude_weekly', gemini5hOnlyQuotas), false);
+    assert.equal(isHoverQuotaAtomAvailable('quota_argon_weekly', gemini5hOnlyQuotas), false);
+
+    assert.equal(isHoverQuotaAtomAvailable('quota_gemini_5h', claudeOnlyQuotas), false);
+    assert.equal(isHoverQuotaAtomAvailable('quota_gemini_weekly', claudeOnlyQuotas), false);
+    assert.equal(isHoverQuotaAtomAvailable('quota_claude_5h', claudeOnlyQuotas), true);
+    assert.equal(isHoverQuotaAtomAvailable('quota_claude_weekly', claudeOnlyQuotas), true);
+    assert.equal(isHoverQuotaAtomAvailable('quota_argon_weekly', claudeOnlyQuotas), false);
+
+    assert.equal(isHoverQuotaAtomAvailable('quota_argon_weekly', proWithArgonQuotas), true);
+    assert.equal(isHoverQuotaAtomAvailable('quota_claude_weekly', proWithArgonQuotas), true);
+    assert.equal(isHoverQuotaAtomAvailable('quota_gemini_weekly', proWithArgonQuotas), true);
+
+    // 11b. Capsule options symmetrically gate Gemini, Claude, and Argon
+    const geminiOnlyCaps = getCapsuleMetricOptions({ quotas: gemini5hOnlyQuotas }).map((o) => o.value);
+    assert.equal(geminiOnlyCaps.includes('gemini_quota'), true);
+    assert.equal(geminiOnlyCaps.includes('claude_quota'), false);
+    assert.equal(geminiOnlyCaps.includes('argon_weekly'), false);
+
+    const claudeOnlyCaps = getCapsuleMetricOptions({ quotas: claudeOnlyQuotas }).map((o) => o.value);
+    assert.equal(claudeOnlyCaps.includes('gemini_quota'), false, 'Gemini capsule slot hidden on Claude-only account');
+    assert.equal(claudeOnlyCaps.includes('claude_quota'), true);
+    assert.equal(claudeOnlyCaps.includes('argon_weekly'), false);
+
+    const claudeOnlyKeepExistingGemini = getCapsuleMetricOptions({
+      quotas: claudeOnlyQuotas,
+      selectedSlots: ['gemini_quota'],
+    }).map((o) => o.value);
+    assert.equal(
+      claudeOnlyKeepExistingGemini.includes('gemini_quota'),
+      true,
+      'Already-selected Gemini slot stays visible so user can replace or remove it'
+    );
+
+    // 11c. Live SettingsStructureTab hover editor filters atom pickers, new kv_list items, and quotas poolFamily chips
+    uiStore.setState({ activeView: 'settings', settingsSubTab: 'structure', settingsStructureTab: 'hover' }, { sync: true });
+    const tab = SettingsStructureTab({ onLayoutChange: () => {} });
+    env.document.body.appendChild(tab.el);
+    const baseSettings = normalizeFullSettings({
+      capsuleHoverMode: 'overview',
+      hoverWidthMode: 'wide',
+      hoverBlocks: [
+        { id: 'st_q', type: 'stat_row', items: ['avg_tps', 'ttft'] },
+        { id: 'quotas', type: 'quotas' },
+      ],
+    });
+    tab.refs.renderSettings(baseSettings, null, 'win32', null, gemini5hOnlyQuotas);
+
+    const statAddBtn = tab.el.querySelector('.hover-stat-add-btn');
+    assert.ok(statAddBtn && !statAddBtn.hasAttribute('hidden'));
+    statAddBtn.dispatchEvent({ type: 'click', stopPropagation() {} });
+    const addOptionValues = Array.from(tab.el.querySelectorAll('.canvas-slot-menu .select-option')).map((b) =>
+      b.getAttribute('data-value')
+    );
+    assert.equal(addOptionValues.includes('quota_current_5h'), true);
+    assert.equal(addOptionValues.includes('quota_gemini_5h'), true);
+    assert.equal(addOptionValues.includes('quota_current_weekly'), false, 'missing weekly window cannot be added');
+    assert.equal(addOptionValues.includes('quota_gemini_weekly'), false, 'missing Gemini weekly cannot be added');
+    assert.equal(addOptionValues.includes('quota_claude_5h'), false, 'missing Claude pool cannot be added');
+    assert.equal(addOptionValues.includes('quota_claude_weekly'), false, 'missing Claude weekly cannot be added');
+    assert.equal(addOptionValues.includes('quota_argon_weekly'), false, 'missing Argon pool cannot be added');
+
+    // Quotas module menu hides unavailable Claude/Argon poolFamily chips
+    const quotaMenuBtn = tab.el.querySelector('[data-block-menu-btn="quotas"]');
+    assert.ok(quotaMenuBtn);
+    quotaMenuBtn.dispatchEvent({ type: 'click', stopPropagation() {} });
+    const chipLabelsGeminiOnly = Array.from(tab.el.querySelectorAll('.canvas-menu-choice-chip')).map((c) =>
+      (c.textContent || '').trim()
+    );
+    assert.equal(chipLabelsGeminiOnly.includes('Gemini'), true);
+    assert.equal(chipLabelsGeminiOnly.includes('Claude'), false, 'Claude pool chip hidden when account lacks Claude');
+    assert.equal(chipLabelsGeminiOnly.includes('Argon'), false, 'Argon pool chip hidden when account lacks Argon');
+
+    // Adding a new kv_list block filters out missing quota_current_weekly on 5h-only account
+    const inCardAdd = tab.el.querySelector('.hover-card-inline-add-btn');
+    inCardAdd.dispatchEvent({ type: 'click', stopPropagation() {} });
+    const kvAddOpt = Array.from(tab.el.querySelectorAll('.hover-add-menu-item')).find((b) =>
+      /数据清单/.test(b.textContent || '')
+    );
+    assert.ok(kvAddOpt);
+    kvAddOpt.dispatchEvent({ type: 'click', stopPropagation() {} });
+    const addedKv = tab.refs.hoverPreviewHost.getActiveBlocks().find((b) => b.type === 'kv_list');
+    assert.ok(addedKv);
+    assert.equal(addedKv.items.includes('quota_current_5h'), true);
+    assert.equal(addedKv.items.includes('quota_current_weekly'), false, 'new kv_list omits unavailable weekly item');
+
+    // Switching to Pro account with Argon unlocks Argon atom and Argon pool chip
+    tab.refs.renderSettings(baseSettings, null, 'win32', null, proWithArgonQuotas);
+    tab.el.querySelector('.hover-stat-add-btn').dispatchEvent({ type: 'click', stopPropagation() {} });
+    const proAddValues = Array.from(tab.el.querySelectorAll('.canvas-slot-menu .select-option')).map((b) =>
+      b.getAttribute('data-value')
+    );
+    assert.equal(proAddValues.includes('quota_argon_weekly'), true, 'Argon atom unlocks when account has Argon pool');
+    assert.equal(proAddValues.includes('quota_claude_weekly'), true, 'Claude weekly unlocks when account has Claude pool');
+
+    tab.el.querySelector('[data-block-menu-btn="quotas"]').dispatchEvent({ type: 'click', stopPropagation() {} });
+    const chipLabelsPro = Array.from(tab.el.querySelectorAll('.canvas-menu-choice-chip')).map((c) =>
+      (c.textContent || '').trim()
+    );
+    assert.equal(chipLabelsPro.includes('Gemini'), true);
+    assert.equal(chipLabelsPro.includes('Claude'), true);
+    assert.equal(chipLabelsPro.includes('Argon'), true);
 
     tab.destroy();
   } finally {

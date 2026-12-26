@@ -20,6 +20,12 @@ import {
   normalizeModuleConfigs,
   resolveEffectiveModuleConfigs,
 } from '../../../shared/settings-normalization.mjs';
+import {
+  hasAnyAvailableQuotaPool,
+  hasArgonWeeklyQuotaPool,
+  hasClaudeQuotaPool,
+  hasGeminiQuotaPool,
+} from '../../../shared/telemetry-display-rules.mjs';
 
 const CTX_CHANNEL_LABEL_KEYS = Object.freeze({
   assistant: 'ctx.ch.assistant',
@@ -72,15 +78,20 @@ function getContextLegendModeOptions() {
   ];
 }
 
-function getQuotaPoolFamilyOptions() {
-  return [
+function getQuotaPoolFamilyOptions(quotas = null, currentFamily = 'auto') {
+  const hasLiveQuotas = hasAnyAvailableQuotaPool(quotas);
+  const showGemini = !hasLiveQuotas || hasGeminiQuotaPool(quotas) || currentFamily === 'gemini';
+  const showClaude = !hasLiveQuotas || hasClaudeQuotaPool(quotas) || currentFamily === 'claude';
+  const showArgon = hasArgonWeeklyQuotaPool(quotas) || currentFamily === 'argon';
+  const opts = [
     { value: 'auto', label: t('hoverCard.poolFamilyAuto') },
     { value: 'current', label: t('hoverCard.poolFamilyCurrent') },
     { value: 'all', label: t('hoverCard.poolFamilyAll') },
-    { value: 'gemini', label: 'Gemini' },
-    { value: 'claude', label: 'Claude' },
-    { value: 'argon', label: 'Argon' },
   ];
+  if (showGemini) opts.push({ value: 'gemini', label: 'Gemini' });
+  if (showClaude) opts.push({ value: 'claude', label: 'Claude' });
+  if (showArgon) opts.push({ value: 'argon', label: 'Argon' });
+  return opts;
 }
 
 function buildChipChoiceRow(labelText, activeValue, options, onSelect) {
@@ -150,6 +161,7 @@ function buildCheckToggleRow(labelText, isShown, onToggle) {
 export function createModuleSubEditor({
   mode = 'overview',
   getDraft,
+  getQuotas = () => null,
   commitModuleConfigs,
   previewStageRule = null,
   commitStageRule,
@@ -331,7 +343,7 @@ export function createModuleSubEditor({
             buildChipChoiceRow(
               t('hoverCard.quotaPoolScope'),
               cfg.poolFamily || 'auto',
-              getQuotaPoolFamilyOptions(),
+              getQuotaPoolFamilyOptions(getQuotas?.() || null, cfg.poolFamily || 'auto'),
               (val) => patchModuleConfig('quotas', { poolFamily: val })
             ),
           ]

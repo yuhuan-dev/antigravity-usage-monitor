@@ -37,6 +37,7 @@ import {
   hasAnyAvailableQuotaPool,
   hasArgonWeeklyQuotaPool,
   hasClaudeQuotaPool,
+  hasGeminiQuotaPool,
   resolveCapsuleQuotaSlotPct,
   resolveQuotaSlotPair,
   resolveQuotaSlotWindowCapabilities,
@@ -50,6 +51,7 @@ export {
   hasAnyAvailableQuotaPool,
   hasArgonWeeklyQuotaPool,
   hasClaudeQuotaPool,
+  hasGeminiQuotaPool,
   resolveQuotaSlotWindowCapabilities,
 };
 export const CAPSULE_METRIC_KEYS = TOPBAR_SLOT_KEYS;
@@ -68,8 +70,10 @@ export function getCapsuleMetricOptions({
   includeCacheTtl = false,
 } = {}) {
   const selectedSet = new Set(Array.isArray(selectedSlots) ? selectedSlots : []);
+  const hasLiveQuotas = hasAnyAvailableQuotaPool(quotas);
   const showArgonWeekly = hasArgonWeeklyQuotaPool(quotas) || selectedSet.has('argon_weekly');
-  const hideClaudeSlots = hasAnyAvailableQuotaPool(quotas) && !hasClaudeQuotaPool(quotas);
+  const hideGeminiSlots = hasLiveQuotas && !hasGeminiQuotaPool(quotas);
+  const hideClaudeSlots = hasLiveQuotas && !hasClaudeQuotaPool(quotas);
   const showCacheTtl =
     (includeCacheTtl && settings?.promptCacheAlertEnabled === true) ||
     selectedSet.has('cache_ttl');
@@ -79,6 +83,9 @@ export function getCapsuleMetricOptions({
     }
     if (key === 'argon_weekly') return showArgonWeekly;
     if (key === 'cache_ttl') return showCacheTtl;
+    if (key === 'gemini_quota' && hideGeminiSlots) {
+      return selectedSet.has(key);
+    }
     if (key === 'claude_quota' && hideClaudeSlots) {
       return selectedSet.has(key);
     }
@@ -906,6 +913,9 @@ export function resolveCapsuleMetricPresentation(
   const hideUnavailableSpecificPoolSlot =
     slotCtx.hasTelemetry &&
     ((metricKey === 'argon_weekly' && !hasArgonWeeklyQuotaPool(slotCtx.quotas)) ||
+      ((metricKey === 'gemini_quota' || metricKey === 'gemini_5h' || metricKey === 'gemini_weekly') &&
+        hasAnyAvailableQuotaPool(slotCtx.quotas) &&
+        !hasGeminiQuotaPool(slotCtx.quotas)) ||
       ((metricKey === 'claude_quota' || metricKey === 'claude_5h' || metricKey === 'claude_weekly') &&
         hasAnyAvailableQuotaPool(slotCtx.quotas) &&
         !hasClaudeQuotaPool(slotCtx.quotas)));

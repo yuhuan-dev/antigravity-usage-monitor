@@ -262,14 +262,26 @@ export function stripMetricUnitText(rawText) {
 
 function readPool5hRemainingPct(pool) {
   if (!pool || typeof pool !== 'object') return null;
+  if (pool.has5h === false) return null;
   const raw = pool.remainingPct;
-  return raw != null && Number.isFinite(Number(raw)) ? Number(raw) : null;
+  if (raw != null && Number.isFinite(Number(raw))) return Number(raw);
+  const used = pool.usedPct;
+  if (used != null && Number.isFinite(Number(used))) {
+    return Math.max(0, Math.min(100, 100 - Number(used)));
+  }
+  return null;
 }
 
 function readPoolWeeklyRemainingPct(pool) {
   if (!pool || typeof pool !== 'object') return null;
+  if (pool.hasWeekly === false) return null;
   const raw = pool.weeklyRemainingPct ?? pool.remainingWeeklyPct;
-  return raw != null && Number.isFinite(Number(raw)) ? Number(raw) : null;
+  if (raw != null && Number.isFinite(Number(raw))) return Number(raw);
+  const used = pool.weeklyUsedPct ?? pool.usedWeeklyPct;
+  if (used != null && Number.isFinite(Number(used))) {
+    return Math.max(0, Math.min(100, 100 - Number(used)));
+  }
+  return null;
 }
 
 function isArgonPoolObject(pool) {
@@ -399,7 +411,12 @@ function resolveTargetPoolForQuotaSlot(quotas, slotKey) {
     if (isStandardGeminiPoolObject(activePool) && hasPoolQuotaNumbers(activePool)) {
       return activePool;
     }
-    return stdGemini || null;
+    const carbonPool = pools.find(isCarbonPoolObject);
+    if (carbonPool && hasPoolQuotaNumbers(carbonPool)) return carbonPool;
+    if (isCarbonPoolObject(activePool) && hasPoolQuotaNumbers(activePool)) {
+      return activePool;
+    }
+    return stdGemini || carbonPool || null;
   }
 
   if (slotKey === 'claude_quota') {
@@ -570,6 +587,18 @@ export function hasAnyAvailableQuotaPool(quotas) {
   if (hasPoolQuotaNumbers(quotas.activePool)) return true;
   if (readPool5hRemainingPct(quotas.weekly) != null) return true;
   return false;
+}
+
+/**
+ * 判断当前配额摘要中是否存在可用的标准 Gemini（或 Carbon）配额池。
+ *
+ * @param {object|null|undefined} quotas
+ * @returns {boolean}
+ */
+export function hasGeminiQuotaPool(quotas) {
+  if (!quotas || typeof quotas !== 'object') return false;
+  const pool = resolveTargetPoolForQuotaSlot(quotas, 'gemini_quota');
+  return hasPoolQuotaNumbers(pool);
 }
 
 /**

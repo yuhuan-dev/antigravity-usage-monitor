@@ -28,6 +28,11 @@ import {
   HOVER_ATOM_KEYS,
   HOVER_CONSUMPTION_RANGES,
 } from '../../shared/settings-normalization.mjs';
+import {
+  hasAnyAvailableQuotaPool,
+  hasArgonWeeklyQuotaPool,
+  resolveQuotaSlotWindowCapabilities,
+} from '../../shared/telemetry-display-rules.mjs';
 
 export const HOVER_ATOM_GROUP_DEFS = Object.freeze([
   {
@@ -104,6 +109,40 @@ const HOVER_ATOM_SPARKLINE_MAP = Object.freeze({
   session_cost: 'session_cost',
   step_cost: 'step_cost',
 });
+
+const HOVER_QUOTA_ATOM_SPEC = Object.freeze({
+  quota_current_5h: Object.freeze({ slotKey: 'quota_current', window: '5h' }),
+  quota_current_weekly: Object.freeze({ slotKey: 'quota_current', window: 'weekly' }),
+  quota_gemini_5h: Object.freeze({ slotKey: 'gemini_quota', window: '5h' }),
+  quota_gemini_weekly: Object.freeze({ slotKey: 'gemini_quota', window: 'weekly' }),
+  quota_claude_5h: Object.freeze({ slotKey: 'claude_quota', window: '5h' }),
+  quota_claude_weekly: Object.freeze({ slotKey: 'claude_quota', window: 'weekly' }),
+  quota_argon_weekly: Object.freeze({ slotKey: 'argon_weekly', window: 'weekly' }),
+});
+
+/**
+ * 检测某项悬浮遥测原子在当前账号真实配额能力下是否允许新添加：
+ * - 非配额原子始终可用；
+ * - `quota_argon_weekly` 仅在真实检测到 Argon 周限池时展示；
+ * - 其余配额原子在尚未拉到任何配额池时保留默认选项，一旦有真实配额池即严格按目标池
+ *   （Gemini / Claude / 当前模型）及其实际支持的时间窗（5h / 周限）过滤。
+ *
+ * @param {string} atomKey
+ * @param {object|null|undefined} [quotas=null]
+ * @returns {boolean}
+ */
+export function isHoverQuotaAtomAvailable(atomKey, quotas = null) {
+  const spec = HOVER_QUOTA_ATOM_SPEC[String(atomKey || '').trim()];
+  if (!spec) return true;
+  if (spec.slotKey === 'argon_weekly') {
+    return hasArgonWeeklyQuotaPool(quotas);
+  }
+  if (!hasAnyAvailableQuotaPool(quotas)) {
+    return true;
+  }
+  const caps = resolveQuotaSlotWindowCapabilities(spec.slotKey, quotas);
+  return spec.window === 'weekly' ? Boolean(caps.hasWeekly) : Boolean(caps.has5h);
+}
 
 export function getHoverAtomLabel(atomKey) {
   return t(`hoverAtom.${atomKey}`);

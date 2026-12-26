@@ -4498,7 +4498,7 @@ return { DEFAULT_DISPLAY_CURRENCY, LOCALE_DEFAULT_CURRENCY, CURRENCY_CATALOG, SU
 })();
 
 // --- shared/telemetry-display-rules.mjs ---
-const { THIRD_PARTY_POOL_RE, isThirdPartyPoolText, evaluateMetricStage, classifySpeedTier, classifyCacheTier, classifyStepCostTier, classifyTtftTier, CN_TOKEN_UNITS, resolveTokenUnitProfile, formatTokensWithUnit, formatCompactTokens, formatCompactCapsuleCost, formatCompactCapsuleTtft, formatPctNumber, stripMetricUnitText, resolveQuotaPoolKeyFromModelText, applyHostSelectedModelToQuotas, resolveQuotaSlotWindowCapabilities, resolveQuotaSlotPair, resolveCurrentModelQuotaPair, hasAnyAvailableQuotaPool, hasClaudeQuotaPool, hasArgonWeeklyQuotaPool, resolveCapsuleQuotaSlotPct, scaleBucketsExact, CONTEXT_ANCHOR_CHANNEL_KEYS, CONTEXT_DYNAMIC_CHANNEL_KEYS, isReliableApiContextPrompt, alignContextChannelsToPrompt, formatPromptCacheCountdown, formatPromptCacheContextSummary, evaluatePromptCacheStatus, evaluatePromptCacheAutoCompactStatus, CONGESTION_MIN_HOUR_CALLS, CONGESTION_MIN_BASELINE_SAMPLES, computeModelHourlyCongestionScore, resolveCongestionTier } = (() => {
+const { THIRD_PARTY_POOL_RE, isThirdPartyPoolText, evaluateMetricStage, classifySpeedTier, classifyCacheTier, classifyStepCostTier, classifyTtftTier, CN_TOKEN_UNITS, resolveTokenUnitProfile, formatTokensWithUnit, formatCompactTokens, formatCompactCapsuleCost, formatCompactCapsuleTtft, formatPctNumber, stripMetricUnitText, resolveQuotaPoolKeyFromModelText, applyHostSelectedModelToQuotas, resolveQuotaSlotWindowCapabilities, resolveQuotaSlotPair, resolveCurrentModelQuotaPair, hasAnyAvailableQuotaPool, hasGeminiQuotaPool, hasClaudeQuotaPool, hasArgonWeeklyQuotaPool, resolveCapsuleQuotaSlotPct, scaleBucketsExact, CONTEXT_ANCHOR_CHANNEL_KEYS, CONTEXT_DYNAMIC_CHANNEL_KEYS, isReliableApiContextPrompt, alignContextChannelsToPrompt, formatPromptCacheCountdown, formatPromptCacheContextSummary, evaluatePromptCacheStatus, evaluatePromptCacheAutoCompactStatus, CONGESTION_MIN_HOUR_CALLS, CONGESTION_MIN_BASELINE_SAMPLES, computeModelHourlyCongestionScore, resolveCongestionTier } = (() => {
 const THIRD_PARTY_POOL_RE =
 /3p|claude|anthropic|fable|gpt|openai|oss|sonnet|opus|haiku|third[-_\s]?party/i;
 
@@ -4681,13 +4681,25 @@ return str
 }
 function readPool5hRemainingPct(pool){
 if(!pool || typeof pool !== 'object')return null;
+if(pool.has5h === false)return null;
 const raw = pool.remainingPct;
-return raw != null && Number.isFinite(Number(raw))? Number(raw): null;
+if(raw != null && Number.isFinite(Number(raw)))return Number(raw);
+const used = pool.usedPct;
+if(used != null && Number.isFinite(Number(used))){
+return Math.max(0,Math.min(100,100 - Number(used)));
+}
+return null;
 }
 function readPoolWeeklyRemainingPct(pool){
 if(!pool || typeof pool !== 'object')return null;
+if(pool.hasWeekly === false)return null;
 const raw = pool.weeklyRemainingPct ?? pool.remainingWeeklyPct;
-return raw != null && Number.isFinite(Number(raw))? Number(raw): null;
+if(raw != null && Number.isFinite(Number(raw)))return Number(raw);
+const used = pool.weeklyUsedPct ?? pool.usedWeeklyPct;
+if(used != null && Number.isFinite(Number(used))){
+return Math.max(0,Math.min(100,100 - Number(used)));
+}
+return null;
 }
 function isArgonPoolObject(pool){
 if(!pool || typeof pool !== 'object')return false;
@@ -4794,7 +4806,12 @@ if(stdGemini && hasPoolQuotaNumbers(stdGemini))return stdGemini;
 if(isStandardGeminiPoolObject(activePool)&& hasPoolQuotaNumbers(activePool)){
 return activePool;
 }
-return stdGemini || null;
+const carbonPool = pools.find(isCarbonPoolObject);
+if(carbonPool && hasPoolQuotaNumbers(carbonPool))return carbonPool;
+if(isCarbonPoolObject(activePool)&& hasPoolQuotaNumbers(activePool)){
+return activePool;
+}
+return stdGemini || carbonPool || null;
 }
 if(slotKey === 'claude_quota'){
 const claudePool = pools.find(isClaudePoolObject);
@@ -4921,6 +4938,12 @@ if(pools.some(hasPoolQuotaNumbers))return true;
 if(hasPoolQuotaNumbers(quotas.activePool))return true;
 if(readPool5hRemainingPct(quotas.weekly)!= null)return true;
 return false;
+}
+
+function hasGeminiQuotaPool(quotas){
+if(!quotas || typeof quotas !== 'object')return false;
+const pool = resolveTargetPoolForQuotaSlot(quotas,'gemini_quota');
+return hasPoolQuotaNumbers(pool);
 }
 
 function hasClaudeQuotaPool(quotas){
@@ -5527,7 +5550,7 @@ if(v < 50)return 'moderate';
 if(v < 75)return 'warn';
 return 'danger';
 }
-return { THIRD_PARTY_POOL_RE, isThirdPartyPoolText, evaluateMetricStage, classifySpeedTier, classifyCacheTier, classifyStepCostTier, classifyTtftTier, CN_TOKEN_UNITS, resolveTokenUnitProfile, formatTokensWithUnit, formatCompactTokens, formatCompactCapsuleCost, formatCompactCapsuleTtft, formatPctNumber, stripMetricUnitText, resolveQuotaPoolKeyFromModelText, applyHostSelectedModelToQuotas, resolveQuotaSlotWindowCapabilities, resolveQuotaSlotPair, resolveCurrentModelQuotaPair, hasAnyAvailableQuotaPool, hasClaudeQuotaPool, hasArgonWeeklyQuotaPool, resolveCapsuleQuotaSlotPct, scaleBucketsExact, CONTEXT_ANCHOR_CHANNEL_KEYS, CONTEXT_DYNAMIC_CHANNEL_KEYS, isReliableApiContextPrompt, alignContextChannelsToPrompt, formatPromptCacheCountdown, formatPromptCacheContextSummary, evaluatePromptCacheStatus, evaluatePromptCacheAutoCompactStatus, CONGESTION_MIN_HOUR_CALLS, CONGESTION_MIN_BASELINE_SAMPLES, computeModelHourlyCongestionScore, resolveCongestionTier };
+return { THIRD_PARTY_POOL_RE, isThirdPartyPoolText, evaluateMetricStage, classifySpeedTier, classifyCacheTier, classifyStepCostTier, classifyTtftTier, CN_TOKEN_UNITS, resolveTokenUnitProfile, formatTokensWithUnit, formatCompactTokens, formatCompactCapsuleCost, formatCompactCapsuleTtft, formatPctNumber, stripMetricUnitText, resolveQuotaPoolKeyFromModelText, applyHostSelectedModelToQuotas, resolveQuotaSlotWindowCapabilities, resolveQuotaSlotPair, resolveCurrentModelQuotaPair, hasAnyAvailableQuotaPool, hasGeminiQuotaPool, hasClaudeQuotaPool, hasArgonWeeklyQuotaPool, resolveCapsuleQuotaSlotPct, scaleBucketsExact, CONTEXT_ANCHOR_CHANNEL_KEYS, CONTEXT_DYNAMIC_CHANNEL_KEYS, isReliableApiContextPrompt, alignContextChannelsToPrompt, formatPromptCacheCountdown, formatPromptCacheContextSummary, evaluatePromptCacheStatus, evaluatePromptCacheAutoCompactStatus, CONGESTION_MIN_HOUR_CALLS, CONGESTION_MIN_BASELINE_SAMPLES, computeModelHourlyCongestionScore, resolveCongestionTier };
 })();
 
 // --- shared/window-bridge-protocol.mjs ---
@@ -49840,8 +49863,10 @@ settings = null,
 includeCacheTtl = false,
 } ={}){
 const selectedSet = new Set(Array.isArray(selectedSlots)? selectedSlots :[]);
+const hasLiveQuotas = hasAnyAvailableQuotaPool(quotas);
 const showArgonWeekly = hasArgonWeeklyQuotaPool(quotas)|| selectedSet.has('argon_weekly');
-const hideClaudeSlots = hasAnyAvailableQuotaPool(quotas)&& !hasClaudeQuotaPool(quotas);
+const hideGeminiSlots = hasLiveQuotas && !hasGeminiQuotaPool(quotas);
+const hideClaudeSlots = hasLiveQuotas && !hasClaudeQuotaPool(quotas);
 const showCacheTtl =
 (includeCacheTtl && settings?.promptCacheAlertEnabled === true)||
 selectedSet.has('cache_ttl');
@@ -49851,6 +49876,9 @@ return selectedSet.has(key);
 }
 if(key === 'argon_weekly')return showArgonWeekly;
 if(key === 'cache_ttl')return showCacheTtl;
+if(key === 'gemini_quota' && hideGeminiSlots){
+return selectedSet.has(key);
+}
 if(key === 'claude_quota' && hideClaudeSlots){
 return selectedSet.has(key);
 }
@@ -50603,6 +50631,9 @@ danger: false,
 const hideUnavailableSpecificPoolSlot =
 slotCtx.hasTelemetry &&
 ((metricKey === 'argon_weekly' && !hasArgonWeeklyQuotaPool(slotCtx.quotas))||
+((metricKey === 'gemini_quota' || metricKey === 'gemini_5h' || metricKey === 'gemini_weekly')&&
+hasAnyAvailableQuotaPool(slotCtx.quotas)&&
+!hasGeminiQuotaPool(slotCtx.quotas))||
 ((metricKey === 'claude_quota' || metricKey === 'claude_5h' || metricKey === 'claude_weekly')&&
 hasAnyAvailableQuotaPool(slotCtx.quotas)&&
 !hasClaudeQuotaPool(slotCtx.quotas)));
@@ -50951,7 +50982,7 @@ return { CAPSULE_METRIC_KEYS, getCapsuleMetricOptions, getOverviewMetricOptions,
 })();
 
 // --- src/registries/hoverAtomRegistry.js ---
-const { HOVER_ATOM_GROUP_DEFS, getHoverAtomLabel, getHoverAtomOptions, getHoverAtomSparklineKey, resolveHoverConsumptionSlice, resolveHoverAtom } = (() => {
+const { HOVER_ATOM_GROUP_DEFS, isHoverQuotaAtomAvailable, getHoverAtomLabel, getHoverAtomOptions, getHoverAtomSparklineKey, resolveHoverConsumptionSlice, resolveHoverAtom } = (() => {
 const HOVER_ATOM_GROUP_DEFS = Object.freeze([
 {
 id: 'speed',
@@ -51026,6 +51057,28 @@ context_pct: 'context_usage',
 session_cost: 'session_cost',
 step_cost: 'step_cost',
 });
+const HOVER_QUOTA_ATOM_SPEC = Object.freeze({
+quota_current_5h: Object.freeze({slotKey: 'quota_current',window: '5h'}),
+quota_current_weekly: Object.freeze({slotKey: 'quota_current',window: 'weekly'}),
+quota_gemini_5h: Object.freeze({slotKey: 'gemini_quota',window: '5h'}),
+quota_gemini_weekly: Object.freeze({slotKey: 'gemini_quota',window: 'weekly'}),
+quota_claude_5h: Object.freeze({slotKey: 'claude_quota',window: '5h'}),
+quota_claude_weekly: Object.freeze({slotKey: 'claude_quota',window: 'weekly'}),
+quota_argon_weekly: Object.freeze({slotKey: 'argon_weekly',window: 'weekly'}),
+});
+
+function isHoverQuotaAtomAvailable(atomKey,quotas = null){
+const spec = HOVER_QUOTA_ATOM_SPEC[String(atomKey || '').trim()];
+if(!spec)return true;
+if(spec.slotKey === 'argon_weekly'){
+return hasArgonWeeklyQuotaPool(quotas);
+}
+if(!hasAnyAvailableQuotaPool(quotas)){
+return true;
+}
+const caps = resolveQuotaSlotWindowCapabilities(spec.slotKey,quotas);
+return spec.window === 'weekly' ? Boolean(caps.hasWeekly): Boolean(caps.has5h);
+}
 function getHoverAtomLabel(atomKey){
 return t(`hoverAtom.${atomKey}`);
 }
@@ -51646,7 +51699,7 @@ return{...base,...hoverAtomBuildHistoryResult(data,'cycle','cost',settings)};
 }
 return base;
 }
-return { HOVER_ATOM_GROUP_DEFS, getHoverAtomLabel, getHoverAtomOptions, getHoverAtomSparklineKey, resolveHoverConsumptionSlice, resolveHoverAtom };
+return { HOVER_ATOM_GROUP_DEFS, isHoverQuotaAtomAvailable, getHoverAtomLabel, getHoverAtomOptions, getHoverAtomSparklineKey, resolveHoverConsumptionSlice, resolveHoverAtom };
 })();
 
 // --- src/features/metrics/metricGridLayout.js ---
@@ -73904,6 +73957,8 @@ function buildStructurePreviewTelemetry(
 baseSettings ={},
 draftOverrides ={},
 {
+includeGeminiPool = true,
+includeClaudePool = true,
 includeArgonPool = false,
 previewRange = null,
 previewCyclePool = 'all',
@@ -75626,37 +75681,7 @@ retentionDays: 7,
 isRetentionCapped: !isHourlyPreviewRange && previewDayCount > 7,
 },
 };
-return{
-settings: mergedSettings,
-modelBreakdown: mockConsModels,
-consumption: mockConsumption,
-safetyMonitor: mockSafetyMonitor,
-account:{
-tierId: 'g1-ultra-lite-tier',
-tierName: 'Google AI Ultra',
-tierMultiplier: '5x',
-planName: '5x',
-aiCredits: 0,
-},
-quotas:{
-meta:{
-hasOfficialData: true,
-isStale: false,
-refreshFailed: false,
-},
-activePool:{
-family: 'Gemini',
-poolKey: 'Gemini',
-poolLabel: 'Gemini',
-usedPct: 36,
-remainingPct: 64,
-resetTime: reset5hIso,
-weeklyUsedPct: 48,
-weeklyRemainingPct: 52,
-weeklyResetTime: resetWkIso,
-},
-pools:[
-{
+const previewGeminiPool ={
 poolKey: 'Gemini',
 poolLabel: 'Gemini',
 family: 'Gemini',
@@ -75695,10 +75720,8 @@ samples: 18,
 },
 ],
 },
-},
-...(includeArgonPool
-?[
-{
+};
+const previewArgonPool ={
 poolKey: 'Argon',
 poolLabel: 'Gemini 4 Argon',
 family: 'Argon',
@@ -75708,10 +75731,8 @@ weeklyUsedPct: 58,
 weeklyRemainingPct: 42,
 weeklyResetTime: resetWkIso,
 cycleWeekly:{tokens: 4200000,costUsd: 6.4,calls: 48},
-},
-]
-:[]),
-{
+};
+const previewClaudePool ={
 poolKey: 'Claude & GPT',
 poolLabel: 'Claude & GPT',
 family: 'Claude & GPT',
@@ -75745,8 +75766,53 @@ samples: 11,
 },
 ],
 },
+};
+const effectiveIncludeGemini = includeGeminiPool ||(!includeClaudePool && !includeArgonPool);
+const previewPools =[
+...(effectiveIncludeGemini ?[previewGeminiPool]:[]),
+...(includeArgonPool ?[previewArgonPool]:[]),
+...(includeClaudePool ?[previewClaudePool]:[]),
+];
+const primaryPreviewPool = previewPools[0]|| previewGeminiPool;
+const previewActivePool ={
+family: primaryPreviewPool.family,
+poolKey: primaryPreviewPool.poolKey,
+poolLabel: primaryPreviewPool.poolLabel,
+...(primaryPreviewPool.has5h === false
+?{has5h: false}
+:{
+usedPct: primaryPreviewPool.usedPct,
+remainingPct: primaryPreviewPool.remainingPct,
+resetTime: primaryPreviewPool.resetTime,
+}),
+...(primaryPreviewPool.hasWeekly === false
+?{hasWeekly: false}
+:{
+weeklyUsedPct: primaryPreviewPool.weeklyUsedPct,
+weeklyRemainingPct: primaryPreviewPool.weeklyRemainingPct,
+weeklyResetTime: primaryPreviewPool.weeklyResetTime,
+}),
+};
+return{
+settings: mergedSettings,
+modelBreakdown: mockConsModels,
+consumption: mockConsumption,
+safetyMonitor: mockSafetyMonitor,
+account:{
+tierId: 'g1-ultra-lite-tier',
+tierName: 'Google AI Ultra',
+tierMultiplier: '5x',
+planName: '5x',
+aiCredits: 0,
 },
-],
+quotas:{
+meta:{
+hasOfficialData: true,
+isStale: false,
+refreshFailed: false,
+},
+activePool: previewActivePool,
+pools: previewPools,
 weekly:{
 isOfficial: true,
 usedPct: 48,
@@ -84219,15 +84285,20 @@ return[
 {value: 'hidden',label: t('settings.str.hide')},
 ];
 }
-function getQuotaPoolFamilyOptions(){
-return[
+function getQuotaPoolFamilyOptions(quotas = null,currentFamily = 'auto'){
+const hasLiveQuotas = hasAnyAvailableQuotaPool(quotas);
+const showGemini = !hasLiveQuotas || hasGeminiQuotaPool(quotas)|| currentFamily === 'gemini';
+const showClaude = !hasLiveQuotas || hasClaudeQuotaPool(quotas)|| currentFamily === 'claude';
+const showArgon = hasArgonWeeklyQuotaPool(quotas)|| currentFamily === 'argon';
+const opts =[
 {value: 'auto',label: t('hoverCard.poolFamilyAuto')},
 {value: 'current',label: t('hoverCard.poolFamilyCurrent')},
 {value: 'all',label: t('hoverCard.poolFamilyAll')},
-{value: 'gemini',label: 'Gemini'},
-{value: 'claude',label: 'Claude'},
-{value: 'argon',label: 'Argon'},
 ];
+if(showGemini)opts.push({value: 'gemini',label: 'Gemini'});
+if(showClaude)opts.push({value: 'claude',label: 'Claude'});
+if(showArgon)opts.push({value: 'argon',label: 'Argon'});
+return opts;
 }
 function buildChipChoiceRow(labelText,activeValue,options,onSelect){
 let current = String(activeValue || '');
@@ -84293,6 +84364,7 @@ return btn;
 function createModuleSubEditor({
 mode = 'overview',
 getDraft,
+getQuotas =()=> null,
 commitModuleConfigs,
 previewStageRule = null,
 commitStageRule,
@@ -84463,7 +84535,7 @@ disposers
 buildChipChoiceRow(
 t('hoverCard.quotaPoolScope'),
 cfg.poolFamily || 'auto',
-getQuotaPoolFamilyOptions(),
+getQuotaPoolFamilyOptions(getQuotas?.()|| null,cfg.poolFamily || 'auto'),
 (val)=> patchModuleConfig('quotas',{poolFamily: val})
 ),
 ]
@@ -84972,7 +85044,15 @@ if(atomKey === 'step_cost')return 'cost';
 if(String(atomKey || '').startsWith('quota_'))return 'quota';
 return '';
 }
-function hoverBlkBuildAtomOptions({allowNone = false,noneLabel = ''} ={}){
+function hoverBlkBuildAtomOptions({
+allowNone = false,
+noneLabel = '',
+quotas = null,
+selectedKeys =[],
+} ={}){
+const selectedSet = new Set(
+(Array.isArray(selectedKeys)? selectedKeys :[]).filter(Boolean).map((k)=> String(k))
+);
 const opts =[];
 if(allowNone){
 opts.push({
@@ -84984,6 +85064,9 @@ dimMeta: true,
 for(const grp of HOVER_ATOM_GROUP_DEFS){
 const meta = t(grp.labelKey);
 for(const key of grp.keys){
+if(!selectedSet.has(key)&& !isHoverQuotaAtomAvailable(key,quotas)){
+continue;
+}
 opts.push({
 value: key,
 label: getHoverAtomLabel(key),
@@ -84993,6 +85076,11 @@ dimMeta: true,
 }
 }
 return opts;
+}
+function hoverBlkFilterAvailableItems(items,quotas){
+if(!Array.isArray(items)|| items.length === 0)return items;
+const filtered = items.filter((k)=> isHoverQuotaAtomAvailable(k,quotas));
+return filtered.length > 0 ? filtered : items;
 }
 function hoverBlkBuildChipRow(labelText,activeValue,options,onSelect){
 let current = String(activeValue ?? '');
@@ -85116,6 +85204,7 @@ canvasMenu,
 getBlocks,
 commitBlocks,
 getMaxStatCols =()=> MAX_HOVER_STAT_ROW_ITEMS,
+getQuotas =()=> null,
 sharedStyleBus = null,
 hostSection = null,
 }){
@@ -85385,6 +85474,7 @@ rangeRow,
 }
 function createWidthAwareHoverBlock(blkType){
 const blk = createDefaultHoverBlock(blkType,hoverBlkNextId(blkType.slice(0,3)));
+const quotas = getQuotas?.()|| null;
 if(blk && blk.type === 'stat_row' && Array.isArray(blk.items)){
 const colCap = Math.max(
 1,
@@ -85393,6 +85483,9 @@ Math.min(MAX_HOVER_STAT_ROW_ITEMS,Number(getMaxStatCols?.())|| MAX_HOVER_STAT_RO
 if(blk.items.length > colCap){
 blk.items = blk.items.slice(0,colCap);
 }
+}
+if(blk && blk.type === 'kv_list' && Array.isArray(blk.items)){
+blk.items = hoverBlkFilterAvailableItems(blk.items,quotas);
 }
 return blk;
 }
@@ -85493,7 +85586,12 @@ desc: t(`hoverPreset.desc_${presetKey}`),
 meta: t('hoverBlock.presetTag'),
 onClick:()=>{
 const prefix = hoverBlkNextId(presetKey.slice(0,3));
-const presetBlocks = createHoverPresetBlocks(presetKey,prefix);
+const quotas = getQuotas?.()|| null;
+const presetBlocks = createHoverPresetBlocks(presetKey,prefix).map((blk)=>
+blk && blk.type === 'kv_list' && Array.isArray(blk.items)
+?{...blk,items: hoverBlkFilterAvailableItems(blk.items,quotas)}
+: blk
+);
 appendBlocks(presetBlocks,{startNewCard: true});
 },
 })
@@ -85559,6 +85657,7 @@ for(const fn of disposers)fn();
 return;
 }
 if(partKey === 'header_badge'){
+const quotas = getQuotas?.()|| null;
 canvasMenu.open({
 anchorEl,
 mode: 'replace',
@@ -85569,6 +85668,8 @@ currentValue: block.badgeMetric || HOVER_ATOM_NONE_SENTINEL,
 options: hoverBlkBuildAtomOptions({
 allowNone: true,
 noneLabel: t('hoverBlock.noneOption'),
+quotas,
+selectedKeys: block.badgeMetric ?[block.badgeMetric]:[],
 }),
 onSelect:(val)=>{
 const nextMetric = val === HOVER_ATOM_NONE_SENTINEL ? '' : val;
@@ -85611,6 +85712,7 @@ disposers
 const afterContent =[];
 const stageEl = buildStageEditorIfApplicable(block.metric,disposers);
 if(stageEl)afterContent.push(stageEl);
+const quotas = getQuotas?.()|| null;
 canvasMenu.open({
 anchorEl,
 mode: 'replace',
@@ -85618,7 +85720,10 @@ align: 'left',
 wide: true,
 title: t('hoverBlock.pickHeroMetric'),
 currentValue: block.metric || 'tps',
-options: hoverBlkBuildAtomOptions(),
+options: hoverBlkBuildAtomOptions({
+quotas,
+selectedKeys:[block.metric || 'tps'],
+}),
 beforeContent,
 afterContent: afterContent.length > 0 ? afterContent : undefined,
 canRemove: true,
@@ -85656,6 +85761,7 @@ openBlockPartMenu(block.id,'hero_accessory',anchorEl);
 disposers
 ),
 ]);
+const quotas = getQuotas?.()|| null;
 canvasMenu.open({
 anchorEl,
 mode: wasBadge ? 'replace' : 'inspect',
@@ -85664,7 +85770,12 @@ wide: true,
 title: t('hoverBlock.heroAccessoryLabel'),
 beforeContent:[accSec],
 currentValue: wasBadge ? block.badgeMetric || 'cache_hit' : null,
-options: wasBadge ? hoverBlkBuildAtomOptions():[],
+options: wasBadge
+? hoverBlkBuildAtomOptions({
+quotas,
+selectedKeys:[block.badgeMetric || 'cache_hit'],
+})
+:[],
 onSelect: wasBadge
 ?(val)=> patchBlock(block.id,{accessory: 'badge',badgeMetric: val})
 : undefined,
@@ -85725,6 +85836,7 @@ typeof extra.itemIndex === 'number' && extra.itemIndex >= 0
 : items.indexOf(extra.atomKey);
 if(targetIdx < 0)return;
 const stageEl = buildStageEditorIfApplicable(items[targetIdx],disposers);
+const quotas = getQuotas?.()|| null;
 canvasMenu.open({
 anchorEl,
 mode: 'replace',
@@ -85733,7 +85845,7 @@ wide: Boolean(stageEl),
 title: t('hoverBlock.pickStatAtom'),
 currentValue: items[targetIdx],
 items,
-options: hoverBlkBuildAtomOptions(),
+options: hoverBlkBuildAtomOptions({quotas,selectedKeys: items}),
 afterContent: stageEl ?[stageEl]: null,
 canRemove: items.length > 1,
 minRemoveHint: t('settings.slot.minReached',{min: 1}),
@@ -85758,13 +85870,14 @@ const maxStatCols = Math.max(
 Math.min(MAX_HOVER_STAT_ROW_ITEMS,Number(getMaxStatCols?.())|| MAX_HOVER_STAT_ROW_ITEMS)
 );
 if(items.length >= maxStatCols)return;
+const quotas = getQuotas?.()|| null;
 canvasMenu.open({
 anchorEl,
 mode: 'add',
 align: 'right',
 title: t('hoverBlock.addStatCell'),
 items,
-options: hoverBlkBuildAtomOptions(),
+options: hoverBlkBuildAtomOptions({quotas}),
 onSelect:(nextVal)=>{
 if(items.length >= maxStatCols || items.includes(nextVal))return;
 patchBlock(block.id,{items:[...items,nextVal]});
@@ -85795,6 +85908,7 @@ typeof extra.itemIndex === 'number' && extra.itemIndex >= 0
 ? extra.itemIndex
 : items.indexOf(extra.atomKey);
 if(targetIdx < 0)return;
+const quotas = getQuotas?.()|| null;
 canvasMenu.open({
 anchorEl,
 mode: 'replace',
@@ -85802,7 +85916,7 @@ align: 'left',
 title: t('hoverCard.kvSwitchTitle'),
 currentValue: items[targetIdx],
 items,
-options: hoverBlkBuildAtomOptions(),
+options: hoverBlkBuildAtomOptions({quotas,selectedKeys: items}),
 canRemove: items.length > 1,
 minRemoveHint: t('settings.slot.minReached',{min: 1}),
 onSelect:(nextVal)=>{
@@ -85819,13 +85933,14 @@ return;
 if(partKey === 'kv_add'){
 const items = Array.isArray(block.items)?[...block.items]:[];
 if(items.length >= MAX_HOVER_KV_ITEMS)return;
+const quotas = getQuotas?.()|| null;
 canvasMenu.open({
 anchorEl,
 mode: 'add',
 align: 'center',
 title: t('hoverCard.kvAddTitle'),
 items,
-options: hoverBlkBuildAtomOptions(),
+options: hoverBlkBuildAtomOptions({quotas}),
 onSelect:(nextVal)=>{
 if(items.length >= MAX_HOVER_KV_ITEMS || items.includes(nextVal))return;
 patchBlock(block.id,{items:[...items,nextVal]});
@@ -85835,13 +85950,18 @@ return;
 }
 if(partKey === 'meta_left' || partKey === 'meta_right'){
 const isLeft = partKey === 'meta_left';
+const curKey = isLeft ? block.left : block.right;
+const quotas = getQuotas?.()|| null;
 canvasMenu.open({
 anchorEl,
 mode: 'replace',
 align: isLeft ? 'left' : 'right',
 title: t(isLeft ? 'hoverBlock.metaLeftLabel' : 'hoverBlock.metaRightLabel'),
-currentValue: isLeft ? block.left : block.right,
-options: hoverBlkBuildAtomOptions(),
+currentValue: curKey,
+options: hoverBlkBuildAtomOptions({
+quotas,
+selectedKeys: curKey ?[curKey]:[],
+}),
 onSelect:(val)=> patchBlock(block.id,isLeft ?{left: val} :{right: val}),
 });
 }
@@ -89131,6 +89251,7 @@ metricStageRules: sharedStyleBus?.getMetricStageRules?.()||{},
 contextChannelColors: sharedStyleBus?.getContextChannelColors?.()||{},
 };
 },
+getQuotas,
 commitModuleConfigs: commitActiveModuleConfigs,
 previewStageRule:(rules)=> sharedStyleBus?.previewMetricStageRules?.(rules),
 commitStageRule:(rules)=> sharedStyleBus?.commitMetricStageRules?.(hoverSection,rules),
@@ -89705,6 +89826,7 @@ getBlocks:()=> getActiveTargetLayout().blocks,
 commitBlocks: commitActiveBlocks,
 getMaxStatCols:()=>
 getHoverWidthCapacity(resolveEffectiveHoverWidthMode(getActiveTargetLayout())).maxStatCols,
+getQuotas,
 sharedStyleBus,
 hostSection: hoverSection,
 });
@@ -92054,22 +92176,64 @@ function isStructureVisible(){
 const st = uiStore.getState();
 return getVisibleMonitorView(st)=== 'settings' && st.settingsSubTab === 'structure';
 }
+function hoverBlocksContainAtom(blocks,atomSet){
+if(!Array.isArray(blocks))return false;
+for(const blk of blocks){
+if(!blk || typeof blk !== 'object')continue;
+if(atomSet.has(blk.metric)|| atomSet.has(blk.badgeMetric)|| atomSet.has(blk.left)|| atomSet.has(blk.right)){
+return true;
+}
+if(Array.isArray(blk.items)&& blk.items.some((k)=> atomSet.has(k))){
+return true;
+}
+}
+return false;
+}
+function hoverDraftUsesQuotaFamily(hoverDraft,atomSet,familyKey){
+if(!hoverDraft || typeof hoverDraft !== 'object')return false;
+if(hoverBlocksContainAtom(hoverDraft.hoverBlocks,atomSet))return true;
+if(hoverDraft.hoverModuleConfigs?.quotas?.poolFamily === familyKey)return true;
+const slotLayouts = hoverDraft.hoverSlotLayouts ||{};
+for(const entry of Object.values(slotLayouts)){
+if(!entry || typeof entry !== 'object')continue;
+if(hoverBlocksContainAtom(entry.blocks,atomSet))return true;
+if(entry.moduleConfigs?.quotas?.poolFamily === familyKey)return true;
+}
+return false;
+}
 function buildDraftTelemetry(extraOptions = null){
 const mountDraft = mountSettings.getDraftSettings();
 const cliDraft = cliSettings.getDraftSettings();
+const hoverDraft = hoverSettings.getDraftSettings();
 const effectiveCliSlots = cliSettings.getEffectiveSlots();
-const includeArgonPool = hasArgonWeeklyQuotaPool(latestQuotas)||
-mountDraft.topbarCapsuleSlots.includes('argon_weekly')|| effectiveCliSlots.includes('argon_weekly');
+const hasLiveQuotas = hasAnyAvailableQuotaPool(latestQuotas);
+const selectedSlotsAll =[...mountDraft.topbarCapsuleSlots,...effectiveCliSlots];
+const includeGeminiPool =
+!hasLiveQuotas ||
+hasGeminiQuotaPool(latestQuotas)||
+selectedSlotsAll.some((k)=> k === 'gemini_quota' || k === 'gemini_5h' || k === 'gemini_weekly')||
+hoverDraftUsesQuotaFamily(hoverDraft,new Set(['quota_gemini_5h','quota_gemini_weekly']),'gemini');
+const includeClaudePool =
+!hasLiveQuotas ||
+hasClaudeQuotaPool(latestQuotas)||
+selectedSlotsAll.some((k)=> k === 'claude_quota' || k === 'claude_5h' || k === 'claude_weekly')||
+hoverDraftUsesQuotaFamily(hoverDraft,new Set(['quota_claude_5h','quota_claude_weekly']),'claude');
+const includeArgonPool =
+hasArgonWeeklyQuotaPool(latestQuotas)||
+selectedSlotsAll.includes('argon_weekly')||
+hoverDraftUsesQuotaFamily(hoverDraft,new Set(['quota_argon_weekly']),'argon');
 return buildStructurePreviewTelemetry(latestSettings,{
 ...mountDraft,
 ...cliDraft,
-...hoverSettings.getDraftSettings(),
+...hoverDraft,
 ...overviewSettings.getDraftSettings(),
 ...consumptionSettings.getDraftSettings(),
 ...stepColumns.getDraftSettings(),
 metricStageRules: draftMetricStageRules,
 contextChannelColors: draftContextChannelColors,
 },{
+includeGeminiPool,
+includeClaudePool,
 includeArgonPool,
 ...(extraOptions && typeof extraOptions === 'object' ? extraOptions :{}),
 });

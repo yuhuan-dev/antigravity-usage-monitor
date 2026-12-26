@@ -25,7 +25,12 @@ import {
 } from '../../core/domPatch.js';
 import { t } from '../../i18n/index.js';
 import { createSvgIcon } from '../../icons/SvgIcon.js';
-import { hasArgonWeeklyQuotaPool } from '../../registries/metricRegistry.js';
+import {
+  hasAnyAvailableQuotaPool,
+  hasArgonWeeklyQuotaPool,
+  hasClaudeQuotaPool,
+  hasGeminiQuotaPool,
+} from '../../registries/metricRegistry.js';
 import { saveSettingsPatch } from '../../store/settingsActions.js';
 import { getVisibleMonitorView, uiStore } from '../../store/uiStore.js';
 import { CanvasSlotMenu } from '../../components/settings/CanvasSlotMenu.js';
@@ -72,22 +77,66 @@ export const SettingsStructureTab = defineComponent({
       return getVisibleMonitorView(st) === 'settings' && st.settingsSubTab === 'structure';
     }
 
+    function hoverBlocksContainAtom(blocks, atomSet) {
+      if (!Array.isArray(blocks)) return false;
+      for (const blk of blocks) {
+        if (!blk || typeof blk !== 'object') continue;
+        if (atomSet.has(blk.metric) || atomSet.has(blk.badgeMetric) || atomSet.has(blk.left) || atomSet.has(blk.right)) {
+          return true;
+        }
+        if (Array.isArray(blk.items) && blk.items.some((k) => atomSet.has(k))) {
+          return true;
+        }
+      }
+      return false;
+    }
+
+    function hoverDraftUsesQuotaFamily(hoverDraft, atomSet, familyKey) {
+      if (!hoverDraft || typeof hoverDraft !== 'object') return false;
+      if (hoverBlocksContainAtom(hoverDraft.hoverBlocks, atomSet)) return true;
+      if (hoverDraft.hoverModuleConfigs?.quotas?.poolFamily === familyKey) return true;
+      const slotLayouts = hoverDraft.hoverSlotLayouts || {};
+      for (const entry of Object.values(slotLayouts)) {
+        if (!entry || typeof entry !== 'object') continue;
+        if (hoverBlocksContainAtom(entry.blocks, atomSet)) return true;
+        if (entry.moduleConfigs?.quotas?.poolFamily === familyKey) return true;
+      }
+      return false;
+    }
+
     function buildDraftTelemetry(extraOptions = null) {
       const mountDraft = mountSettings.getDraftSettings();
       const cliDraft = cliSettings.getDraftSettings();
+      const hoverDraft = hoverSettings.getDraftSettings();
       const effectiveCliSlots = cliSettings.getEffectiveSlots();
-      const includeArgonPool = hasArgonWeeklyQuotaPool(latestQuotas) ||
-        mountDraft.topbarCapsuleSlots.includes('argon_weekly') || effectiveCliSlots.includes('argon_weekly');
+      const hasLiveQuotas = hasAnyAvailableQuotaPool(latestQuotas);
+      const selectedSlotsAll = [...mountDraft.topbarCapsuleSlots, ...effectiveCliSlots];
+      const includeGeminiPool =
+        !hasLiveQuotas ||
+        hasGeminiQuotaPool(latestQuotas) ||
+        selectedSlotsAll.some((k) => k === 'gemini_quota' || k === 'gemini_5h' || k === 'gemini_weekly') ||
+        hoverDraftUsesQuotaFamily(hoverDraft, new Set(['quota_gemini_5h', 'quota_gemini_weekly']), 'gemini');
+      const includeClaudePool =
+        !hasLiveQuotas ||
+        hasClaudeQuotaPool(latestQuotas) ||
+        selectedSlotsAll.some((k) => k === 'claude_quota' || k === 'claude_5h' || k === 'claude_weekly') ||
+        hoverDraftUsesQuotaFamily(hoverDraft, new Set(['quota_claude_5h', 'quota_claude_weekly']), 'claude');
+      const includeArgonPool =
+        hasArgonWeeklyQuotaPool(latestQuotas) ||
+        selectedSlotsAll.includes('argon_weekly') ||
+        hoverDraftUsesQuotaFamily(hoverDraft, new Set(['quota_argon_weekly']), 'argon');
       return buildStructurePreviewTelemetry(latestSettings, {
         ...mountDraft,
         ...cliDraft,
-        ...hoverSettings.getDraftSettings(),
+        ...hoverDraft,
         ...overviewSettings.getDraftSettings(),
         ...consumptionSettings.getDraftSettings(),
         ...stepColumns.getDraftSettings(),
         metricStageRules: draftMetricStageRules,
         contextChannelColors: draftContextChannelColors,
       }, {
+        includeGeminiPool,
+        includeClaudePool,
         includeArgonPool,
         ...(extraOptions && typeof extraOptions === 'object' ? extraOptions : {}),
       });

@@ -508,6 +508,7 @@ export function HoverSettingsSection({
         contextChannelColors: sharedStyleBus?.getContextChannelColors?.() || {},
       };
     },
+    getQuotas,
     commitModuleConfigs: commitActiveModuleConfigs,
     previewStageRule: (rules) => sharedStyleBus?.previewMetricStageRules?.(rules),
     commitStageRule: (rules) => sharedStyleBus?.commitMetricStageRules?.(hoverSection, rules),
@@ -1114,6 +1115,7 @@ export function HoverSettingsSection({
     commitBlocks: commitActiveBlocks,
     getMaxStatCols: () =>
       getHoverWidthCapacity(resolveEffectiveHoverWidthMode(getActiveTargetLayout())).maxStatCols,
+    getQuotas,
     sharedStyleBus,
     hostSection: hoverSection,
   });
