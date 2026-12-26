@@ -19,7 +19,8 @@ import {
   enrichTopWorkspaces,
   resolveActivePoolKeyFromStep,
 } from './views.mjs';
-import { buildActiveConversationAssembly, selectSwarmSubagentHydrationSet } from './agents.mjs';
+import { buildActiveConversationAssembly } from './agents.mjs';
+import { selectSwarmSubagentHydrationSet } from './prefix.mjs';
 import { computeRuntimeCodeVersion } from '../core/runtime-version.mjs';
 import { findTrajectoryCacheEntry } from './steps.mjs';
 import { getEndpointCacheStore } from '../upstream/endpoints.mjs';
@@ -71,23 +72,29 @@ function entryNeedsLazyTelemetryUpgrade(entry) {
     return Number(entry.rawStepCount) > 0 && Number(entry.anomalyTelemetry || 0) < 2;
   }
   const grpVer = Number(entry.contextGroupsTelemetry || 0);
-  const needsUndoCtxUpgrade =
-    grpVer < 2 || (grpVer === 2 && !entry.steps.some((st) => Boolean(st?.contextBreakdown)));
+  const hasAnyBreakdown = entry._coldSteps
+    ? Boolean(entry._stepFlags?.hasAnyContextBreakdown)
+    : entry.steps.some((st) => Boolean(st?.contextBreakdown));
+  const needsUndoCtxUpgrade = grpVer < 2 || (grpVer === 2 && !hasAnyBreakdown);
   let needsContextDetailsUpgrade = false;
   if (!entry.offlineTranscriptFallback && Number(entry.contextDetailsTelemetry || 0) < 1) {
-    for (let i = entry.steps.length - 1; i >= 0; i--) {
-      const cb = entry.steps[i]?.contextBreakdown;
-      if (!cb || typeof cb !== 'object') continue;
-      if (!cb.details) {
-        const staticSum =
-          Number(cb.systemToolsTokens || 0) +
-          Number(cb.mcpToolsTokens || 0) +
-          Number(cb.skillsTokens || 0) +
-          Number(cb.systemPromptTokens || 0) +
-          Number(cb.userRulesTokens || 0);
-        needsContextDetailsUpgrade = staticSum > 0;
+    if (entry._coldSteps) {
+      needsContextDetailsUpgrade = Boolean(entry._stepFlags?.hasAnyContextBreakdown);
+    } else {
+      for (let i = entry.steps.length - 1; i >= 0; i--) {
+        const cb = entry.steps[i]?.contextBreakdown;
+        if (!cb || typeof cb !== 'object') continue;
+        if (!cb.details) {
+          const staticSum =
+            Number(cb.systemToolsTokens || 0) +
+            Number(cb.mcpToolsTokens || 0) +
+            Number(cb.skillsTokens || 0) +
+            Number(cb.systemPromptTokens || 0) +
+            Number(cb.userRulesTokens || 0);
+          needsContextDetailsUpgrade = staticSum > 0;
+        }
+        break;
       }
-      break;
     }
   }
   return (
@@ -137,6 +144,7 @@ export function tryBuildFastConversationPayload(requestedConvId, filterOpts = {}
   if (!needsBackgroundSync && subagentSummaries.length > 0) {
     const hydrateSubCidSet = selectSwarmSubagentHydrationSet(subagentSummaries, cacheStore, {
       omitSteps,
+      lookupEntry: (cid) => findTrajectoryCacheEntry(cid, cacheStore, { hydrate: false }),
     });
     for (const subSum of subagentSummaries) {
       if (subSum?.status === 'CASCADE_RUN_STATUS_RUNNING') {

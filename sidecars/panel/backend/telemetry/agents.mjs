@@ -2,7 +2,17 @@
 
 import { LOCAL_ENDPOINT_ID } from '../../shared/window-bridge-protocol.mjs';
 import { derivePromptCacheModelGroupId } from '../../shared/settings-normalization.mjs';
-import { activeStepPrefix, assignFamilyTurns, reduceActiveModels, sameTelemetryModelMap } from './prefix.mjs';
+import {
+  activeStepPrefix,
+  assignFamilyTurns,
+  isNewerOrderedStep,
+  reduceActiveModels,
+  sameTelemetryModelMap,
+  selectSwarmSubagentHydrationSet,
+  sliceRecentSparklineSteps,
+  summarizeAgentOrderedSteps,
+  summarizeStepAnomalies,
+} from './prefix.mjs';
 import {
   enrichActiveConversationSteps,
   extractActiveContextTelemetry,
@@ -25,175 +35,8 @@ import {
 const MAX_CONVERSATION_ASSEMBLY_CACHE = 4;
 const MAX_CONVERSATION_ASSEMBLY_TOTAL_STEPS = 12000;
 const EMPTY_AGENT_STEPS = Object.freeze([]);
-const LARGE_SWARM_SLIM_HYDRATE_THRESHOLD = 48;
-const LARGE_SWARM_RECENT_HYDRATE_LIMIT = 24;
-const MAX_STORE_HOT_SESSION_CAP = 256;
 const conversationAssemblyCache = new Map();
-
-function isNewerOrderedStep(a, b) {
-  if (!b) return true;
-  const am = a?.createdAtMs || 0;
-  const bm = b?.createdAtMs || 0;
-  if (am !== bm) return am > bm;
-  const ai = a?.agentIndex || 0;
-  const bi = b?.agentIndex || 0;
-  if (ai !== bi) return ai > bi;
-  return (a?.stepIndex || 0) > (b?.stepIndex || 0);
-}
-
-function findMaxOrderedStep(steps) {
-  if (!Array.isArray(steps) || steps.length === 0) return null;
-  let best = steps[steps.length - 1];
-  for (let i = steps.length - 2; i >= 0; i -= 1) {
-    const cand = steps[i];
-    if (isNewerOrderedStep(cand, best)) {
-      best = cand;
-    }
-    if ((cand?.createdAtMs || 0) > 0 && (best?.createdAtMs || 0) > 0) {
-      break;
-    }
-  }
-  return best;
-}
-
-function isValidTtftStep(st) {
-  const v = st?.ttftSec;
-  return v != null && Number.isFinite(Number(v)) && Number(v) >= 0;
-}
-
-function isValidTokPerSecStep(st) {
-  if (
-    !st ||
-    st.isCompactionStep ||
-    st.isImageGenStep ||
-    st.isReverted ||
-    st.isFailedAttemptStep
-  ) {
-    return false;
-  }
-  const v = st.tokPerSec;
-  return v != null && Number.isFinite(Number(v)) && Number(v) > 0;
-}
-
-function findLastValidMetricStepsForAgent(steps) {
-  let latestTtftStep = null;
-  let latestTpsStep = null;
-  if (!Array.isArray(steps) || steps.length === 0) {
-    return { latestTtftStep, latestTpsStep };
-  }
-  for (let i = steps.length - 1; i >= 0; i -= 1) {
-    const st = steps[i];
-    if (isValidTtftStep(st) && (!latestTtftStep || isNewerOrderedStep(st, latestTtftStep))) {
-      latestTtftStep = st;
-    }
-    if (isValidTokPerSecStep(st) && (!latestTpsStep || isNewerOrderedStep(st, latestTpsStep))) {
-      latestTpsStep = st;
-    }
-    if (
-      latestTtftStep &&
-      latestTpsStep &&
-      (latestTtftStep.createdAtMs || 0) > 0 &&
-      (latestTpsStep.createdAtMs || 0) > 0 &&
-      (st?.createdAtMs || 0) > 0
-    ) {
-      break;
-    }
-  }
-  return { latestTtftStep, latestTpsStep };
-}
-
-/**
- * 为大 Swarm 选择需要从 SQLite 水合完整 `detail_json` 的子代理集合，并按需扩容热缓存。
- *
- * - 完整视图（`omitSteps: false`）在不超过热缓存物理上限（默认 256，留 1 槽给主会话）时全量水合；
- * - 精简视图（`omitSteps: true`）超过 48 个子代理，或任一视图超过物理上限时，
- *   按「运行中主线 → 运行中旁问 → 近期非空主线 → 近期非空旁问」顺序严格控制在容量上限内，
- *   杜绝跨轮询 SQLite LRU 颠簸，同时保障主线 `contextMetricAgent` 始终水合。
- */
-export function selectSwarmSubagentHydrationSet(
-  subagentSummaries,
-  cacheStore,
-  { omitSteps = false } = {}
-) {
-  const subs = Array.isArray(subagentSummaries) ? subagentSummaries : [];
-  if (subs.length === 0) return null;
-
-  const canExpand = typeof cacheStore?.ensureHotSessionCapacity === 'function';
-  const currentLimit =
-    typeof cacheStore?.getHotSessionLimit === 'function'
-      ? Math.max(1, Number(cacheStore.getHotSessionLimit()) || 64)
-      : 64;
-  const maxStoreCap = canExpand ? Math.max(currentLimit, MAX_STORE_HOT_SESSION_CAP) : currentLimit;
-  const maxHydratableSubs = Math.max(0, maxStoreCap - 1);
-
-  const needsSelectiveHydration =
-    subs.length > maxHydratableSubs ||
-    (Boolean(omitSteps) && subs.length > LARGE_SWARM_SLIM_HYDRATE_THRESHOLD);
-
-  if (!needsSelectiveHydration) {
-    const requiredHotSessions = subs.length + 1;
-    if (requiredHotSessions > currentLimit && canExpand) {
-      cacheStore.ensureHotSessionCapacity(Math.min(maxStoreCap, requiredHotSessions + 16));
-    }
-    return null;
-  }
-
-  const runningMainline = [];
-  const runningSide = [];
-  const idleMainlineWithSteps = [];
-  const idleSideWithSteps = [];
-
-  for (let i = 0; i < subs.length; i += 1) {
-    const subSum = subs[i];
-    const cidLower = String(subSum?.cascadeId || '').toLowerCase();
-    if (!cidLower) continue;
-    const cachedRaw = findTrajectoryCacheEntry(subSum.cascadeId, cacheStore, { hydrate: false });
-    const isSideQ = Boolean(
-      subSum?.isSideQuestion ||
-        cachedRaw?.isSideQuestion ||
-        subSum?.subagentSpec?.typeName === 'side_question' ||
-        cachedRaw?.subagentSpec?.typeName === 'side_question'
-    );
-    const modMs = Number(subSum?.lastModifiedMs || cachedRaw?.lastModifiedMs || 0);
-    const stepLen = Array.isArray(cachedRaw?.steps)
-      ? cachedRaw.steps.length
-      : Number(subSum?.stepCount || 0);
-
-    if (subSum?.status === 'CASCADE_RUN_STATUS_RUNNING') {
-      (isSideQ ? runningSide : runningMainline).push({ cidLower, modMs });
-    } else if (stepLen > 0) {
-      (isSideQ ? idleSideWithSteps : idleMainlineWithSteps).push({ cidLower, modMs });
-    }
-  }
-
-  const byModDesc = (a, b) => b.modMs - a.modMs;
-  runningMainline.sort(byModDesc);
-  runningSide.sort(byModDesc);
-  idleMainlineWithSteps.sort(byModDesc);
-  idleSideWithSteps.sort(byModDesc);
-
-  const runningTotal = runningMainline.length + runningSide.length;
-  const targetMax = omitSteps
-    ? Math.min(maxHydratableSubs, runningTotal + LARGE_SWARM_RECENT_HYDRATE_LIMIT)
-    : maxHydratableSubs;
-
-  const hydrateSet = new Set();
-  const addFrom = (list) => {
-    for (let i = 0; i < list.length && hydrateSet.size < targetMax; i += 1) {
-      hydrateSet.add(list[i].cidLower);
-    }
-  };
-  addFrom(runningMainline);
-  addFrom(runningSide);
-  addFrom(idleMainlineWithSteps);
-  addFrom(idleSideWithSteps);
-
-  const requiredHotSessions = hydrateSet.size + 1;
-  if (requiredHotSessions > currentLimit && canExpand) {
-    cacheStore.ensureHotSessionCapacity(Math.min(maxStoreCap, requiredHotSessions + 16));
-  }
-  return hydrateSet;
-}
+let assemblyWriteSeq = 0;
 export function roundSessionCost(val) {
   if (!Number.isFinite(val) || val <= 0) return 0;
   return val < 0.01 ? +val.toFixed(4) : +val.toFixed(2);
@@ -296,7 +139,8 @@ function prepareAgentSteps(
   agentFields,
   reuseInputs,
   fallbackStaticContext = null,
-  accountingRev = 0
+  accountingRev = 0,
+  coldModelLimits = null
 ) {
   const facts = readTrajectoryModelFacts(rawSteps, accountingRev);
   for (const [key, model] of facts.upstream) upstream.set(key, model);
@@ -304,6 +148,7 @@ function prepareAgentSteps(
   const canCache = Boolean(agentStepPrepCache && Array.isArray(rawSteps));
   let reusable = null;
   let common = 0;
+  const isColdSteps = Boolean(rawSteps?._isColdSlimSteps);
   if (canCache) {
     const oldSteps = reuseInputs.previousByAgent?.get(agentFields.agentCascadeId)?.deref();
     const previous = agentStepPrepCache.get(rawSteps) || reuseInputs.previousPreparedAgentSteps?.get(oldSteps);
@@ -316,6 +161,8 @@ function prepareAgentSteps(
       (previous.promptCacheTtlSig || '') === (reuseInputs.promptCacheTtlSig || '') &&
       sameTelemetryModelMap(previous.dynamicModelMap, reuseInputs.dynamicModelMap) &&
       isDeepStrictEqual(previous.fallbackStaticContext || null, fallbackStaticContext || null) &&
+      previous.coldModelLimits === coldModelLimits &&
+      Boolean(previous.isColdSteps) === isColdSteps &&
       sameFallbackUpstreams(previous.fallbackUpstreams, facts.fallbackModelKeys, upstream)
     ) {
       if (oldSteps === rawSteps && previous.count === rawSteps.length && previous.accountingRev === accountingRev) {
@@ -342,16 +189,19 @@ function prepareAgentSteps(
   const latestLiveEnriched =
     liveTaggedSteps.length > 0 ? liveTaggedSteps[liveTaggedSteps.length - 1] : null;
   const models = reduceActiveModels(taggedSteps, resolveStepModel, reusable?.models);
+  const orderedMetrics = summarizeAgentOrderedSteps(taggedSteps);
   const prepared = {
     enrichedRes,
     models,
+    orderedMetrics,
     recentSteps: taggedSteps.slice().reverse(),
     ctxRes: extractActiveContextTelemetry(
       liveTaggedSteps,
       latestLiveEnriched,
       enrichedRes.sessionInputTokens,
       enrichedRes.sessionCacheReadTokens,
-      fallbackStaticContext
+      fallbackStaticContext,
+      coldModelLimits
     ),
     modelBreakdown: models.rows,
   };
@@ -365,6 +215,8 @@ function prepareAgentSteps(
       promptCacheTtlSig: reuseInputs.promptCacheTtlSig || '',
       dynamicModelMap: reuseInputs.dynamicModelMap,
       fallbackStaticContext: fallbackStaticContext || null,
+      coldModelLimits,
+      isColdSteps,
       fallbackUpstreams: snapshotFallbackUpstreams(facts.fallbackModelKeys, upstream),
       prepared,
     });
@@ -402,8 +254,9 @@ export function buildAgentUnitTelemetry({
   knownUpstreamByModelKey,
   includeRecentSteps = true,
   reuseInputs = null,
+  coldModelLimits = null,
 }) {
-  const { enrichedRes, models, ctxRes, modelBreakdown, recentSteps } = prepareAgentSteps(
+  const { enrichedRes, models, orderedMetrics, ctxRes, modelBreakdown, recentSteps } = prepareAgentSteps(
     rawSteps,
     resolveStepModel,
     knownUpstreamByModelKey,
@@ -422,7 +275,8 @@ export function buildAgentUnitTelemetry({
     },
     reuseInputs,
     fallbackStaticContext,
-    accountingRev
+    accountingRev,
+    coldModelLimits
   );
   const taggedSteps = enrichedRes.enrichedActiveSteps;
   const latestMetric = enrichedRes.latestMetricStep;
@@ -440,6 +294,7 @@ export function buildAgentUnitTelemetry({
   return {
     enrichedRes,
     models,
+    orderedMetrics,
     taggedSteps,
     recentSteps,
     ctxRes,
@@ -628,10 +483,12 @@ export function buildActiveConversationAssembly({
   const slimAssembly = Boolean(omitSteps && subagentSummaries.length > 0);
   const epKey = String(endpointId || LOCAL_ENDPOINT_ID);
   const fullCacheKey = `${epKey}::${String(activeCascadeId || '__empty__').toLowerCase()}`;
-  const cacheKey = slimAssembly ? `${fullCacheKey}::slim` : fullCacheKey;
+  const slimCacheKey = `${fullCacheKey}::slim`;
+  const cacheKey = slimAssembly ? slimCacheKey : fullCacheKey;
 
   const hydrateSubCidSet = selectSwarmSubagentHydrationSet(subagentSummaries, cacheStore, {
     omitSteps: slimAssembly,
+    lookupEntry: (cid) => findTrajectoryCacheEntry(cid, cacheStore, { hydrate: false }),
   });
   const subEntries = subagentSummaries.map((subSum) => {
     const cidLower = String(subSum?.cascadeId || '').toLowerCase();
@@ -705,16 +562,14 @@ export function buildActiveConversationAssembly({
   };
 
   // Slim 请求优先复用已命中的完整缓存，避免折叠胶囊与完整面板交替轮询时互相驱逐
-  if (slimAssembly) {
-    const fullCheck = checkAssemblyHit(fullCacheKey);
-    if (fullCheck.hit) {
-      conversationAssemblyCache.delete(fullCacheKey);
-      conversationAssemblyCache.set(fullCacheKey, fullCheck.record);
-      for (const agent of facts) {
-        for (const [key, model] of agent.upstream) knownUpstreamByModelKey.set(key, model);
-      }
-      return fullCheck.cachedAssembly.result;
+  const fullCheck = slimAssembly ? checkAssemblyHit(fullCacheKey) : null;
+  if (fullCheck?.hit) {
+    conversationAssemblyCache.delete(fullCacheKey);
+    conversationAssemblyCache.set(fullCacheKey, fullCheck.record);
+    for (const agent of facts) {
+      for (const [key, model] of agent.upstream) knownUpstreamByModelKey.set(key, model);
     }
+    return fullCheck.cachedAssembly.result;
   }
 
   const { record, cachedAssembly, sameScope, hit } = checkAssemblyHit(cacheKey);
@@ -728,6 +583,19 @@ export function buildActiveConversationAssembly({
     return cachedAssembly.result;
   }
 
+  // Full/Slim 未完全命中但同会话另一视图缓存同 scope 时，优先借用更新的逐代理预处理检查点
+  const altCheck = slimAssembly ? fullCheck : checkAssemblyHit(slimCacheKey);
+  const agentReuseSource =
+    sameScope && altCheck?.sameScope
+      ? (altCheck.cachedAssembly.writtenSeq || 0) > (cachedAssembly.writtenSeq || 0)
+        ? altCheck.cachedAssembly
+        : cachedAssembly
+      : sameScope
+        ? cachedAssembly
+        : altCheck?.sameScope
+          ? altCheck.cachedAssembly
+          : null;
+
   const fallbackUpstreams = snapshotFallbackUpstreams(combinedFallbackKeys, knownUpstreamByModelKey);
   const preparedAgentSteps = new WeakMap();
   const agentReuseInputs = {
@@ -737,8 +605,8 @@ export function buildActiveConversationAssembly({
     accountScope,
     preparedAgentSteps,
     byAgent: new Map(),
-    previousByAgent: sameScope ? cachedAssembly.byAgent : null,
-    previousPreparedAgentSteps: sameScope ? cachedAssembly.preparedAgentSteps : null,
+    previousByAgent: agentReuseSource?.byAgent || null,
+    previousPreparedAgentSteps: agentReuseSource?.preparedAgentSteps || null,
   };
   const mainUnit = buildAgentUnitTelemetry({
     agentId: 'main',
@@ -760,6 +628,7 @@ export function buildActiveConversationAssembly({
     knownUpstreamByModelKey,
     includeRecentSteps: false,
     reuseInputs: agentReuseInputs,
+    coldModelLimits: activeEntry?._coldSteps ? activeEntry?._stepFlags?.modelLimits || null : null,
   });
 
   const enrichedActiveSteps = mainUnit.taggedSteps;
@@ -784,11 +653,11 @@ export function buildActiveConversationAssembly({
   const mainStepsForFamily = enrichedActiveSteps;
   const allCombinedRawSteps = hasSubagentSummaries ? activeSteps.slice() : [];
   const allCombinedEnrichedSteps = hasSubagentSummaries && !slimAssembly ? mainStepsForFamily.slice() : [];
-  const slimAgentModelMaps = slimAssembly && mainUnit.models?.end?.stats ? [mainUnit.models.end.stats] : [];
-  let slimLatestFamilyStep = slimAssembly ? findMaxOrderedStep(mainStepsForFamily) : null;
-  const mainValidMetrics = slimAssembly ? findLastValidMetricStepsForAgent(mainStepsForFamily) : null;
-  let slimLatestTtftStep = mainValidMetrics?.latestTtftStep || null;
-  let slimLatestTpsStep = mainValidMetrics?.latestTpsStep || null;
+  const familyAgentModelMaps =
+    hasSubagentSummaries && mainUnit.models?.end?.stats ? [mainUnit.models.end.stats] : [];
+  let slimLatestFamilyStep = slimAssembly ? mainUnit.orderedMetrics?.maxOrderedStep || null : null;
+  let slimLatestTtftStep = slimAssembly ? mainUnit.orderedMetrics?.latestTtftStep || null : null;
+  let slimLatestTpsStep = slimAssembly ? mainUnit.orderedMetrics?.latestTpsStep || null : null;
   const hydratedCacheMissSummaries = [mainAgentTelemetry.cacheMissSummary];
   let totalRawSessionCostUsd = sessionCostUsd;
   let totalFamilyInputTokens = sessionInputTokens;
@@ -847,29 +716,25 @@ export function buildActiveConversationAssembly({
       knownUpstreamByModelKey,
       includeRecentSteps: false,
       reuseInputs: agentReuseInputs,
+      coldModelLimits: subEntry?._coldSteps ? subEntry?._stepFlags?.modelLimits || null : null,
     });
 
     const isColdSub = Boolean(subEntry?._coldSteps);
+    if (subUnit.models?.end?.stats) {
+      familyAgentModelMaps.push(subUnit.models.end.stats);
+    }
     if (slimAssembly) {
-      if (subUnit.models?.end?.stats) {
-        slimAgentModelMaps.push(subUnit.models.end.stats);
-      }
-      const subMaxStep = findMaxOrderedStep(subUnit.taggedSteps);
+      const subMaxStep = subUnit.orderedMetrics?.maxOrderedStep || null;
       if (subMaxStep && isNewerOrderedStep(subMaxStep, slimLatestFamilyStep)) {
         slimLatestFamilyStep = subMaxStep;
       }
-      const subValidMetrics = findLastValidMetricStepsForAgent(subUnit.taggedSteps);
-      if (
-        subValidMetrics.latestTtftStep &&
-        (!slimLatestTtftStep || isNewerOrderedStep(subValidMetrics.latestTtftStep, slimLatestTtftStep))
-      ) {
-        slimLatestTtftStep = subValidMetrics.latestTtftStep;
+      const subTtftStep = subUnit.orderedMetrics?.latestTtftStep || null;
+      if (subTtftStep && (!slimLatestTtftStep || isNewerOrderedStep(subTtftStep, slimLatestTtftStep))) {
+        slimLatestTtftStep = subTtftStep;
       }
-      if (
-        subValidMetrics.latestTpsStep &&
-        (!slimLatestTpsStep || isNewerOrderedStep(subValidMetrics.latestTpsStep, slimLatestTpsStep))
-      ) {
-        slimLatestTpsStep = subValidMetrics.latestTpsStep;
+      const subTpsStep = subUnit.orderedMetrics?.latestTpsStep || null;
+      if (subTpsStep && (!slimLatestTpsStep || isNewerOrderedStep(subTpsStep, slimLatestTpsStep))) {
+        slimLatestTpsStep = subTpsStep;
       }
     } else {
       for (const step of subUnit.taggedSteps) allCombinedEnrichedSteps.push(step);
@@ -884,7 +749,7 @@ export function buildActiveConversationAssembly({
     subAgentTelemetries.push({
       ...subUnit.telemetryUnit,
       ...(isColdSub ? { cacheMissSummary: null } : {}),
-      recentSteps: slimAssembly ? subUnit.taggedSteps.slice(-64).reverse() : subUnit.recentSteps,
+      recentSteps: slimAssembly ? sliceRecentSparklineSteps(subUnit.taggedSteps, 64) : subUnit.recentSteps,
     });
   }
 
@@ -892,11 +757,10 @@ export function buildActiveConversationAssembly({
   let aggregatedTelemetry = mainAgentTelemetry;
   let mainRecentSteps = mainUnit.recentSteps;
   let familyTurns = null;
-  let familyModels = null;
 
   if (subAgentTelemetries.length > 0) {
     if (slimAssembly) {
-      mainRecentSteps = mainStepsForFamily.slice(-64).reverse();
+      mainRecentSteps = sliceRecentSparklineSteps(mainStepsForFamily, 64);
     } else {
       allCombinedEnrichedSteps.sort(
         (a, b) =>
@@ -914,18 +778,11 @@ export function buildActiveConversationAssembly({
     const combinedSpeed = summarizeSpeed(allCombinedRawSteps);
     const combinedTtft = summarizeTtft(allCombinedRawSteps);
     const combinedAvgTokPerSec = roundMetric(combinedSpeed.avgTokPerSec);
-    let combinedModelBreakdown;
-    if (slimAssembly) {
-      let mergedStats = new Map();
-      for (let i = 0; i < slimAgentModelMaps.length; i += 1) {
-        mergedStats = mergeModelStatsMaps(mergedStats, slimAgentModelMaps[i]);
-      }
-      combinedModelBreakdown = finalizeModelBreakdownMap(mergedStats);
-    } else {
-      familyModels = reduceActiveModels(allCombinedEnrichedSteps, resolveStepModel,
-        sameScope ? cachedAssembly.familyModels : null);
-      combinedModelBreakdown = familyModels.rows;
+    let mergedStats = new Map();
+    for (let i = 0; i < familyAgentModelMaps.length; i += 1) {
+      mergedStats = mergeModelStatsMaps(mergedStats, familyAgentModelMaps[i]);
     }
+    const combinedModelBreakdown = finalizeModelBreakdownMap(mergedStats);
 
     const runningAgent = allAgents.find((a) => a.isRunning);
     const latestActiveAgent =
@@ -1101,17 +958,8 @@ export function buildActiveConversationAssembly({
     subAgentTelemetries,
   });
 
-  let sessionAnomalyCount = 0;
-  for (let i = 0; i < enrichedActiveSteps.length; i += 1) {
-    const a = enrichedActiveSteps[i]?.anomaly;
-    if (a && Number(a.count) > 0) {
-      sessionAnomalyCount += Number(a.count);
-    }
-  }
-  const latestMainStepAnomaly =
-    enrichedActiveSteps.length > 0
-      ? enrichedActiveSteps[enrichedActiveSteps.length - 1]?.anomaly || null
-      : null;
+  const { sessionAnomalyCount, latestAnomaly: latestMainStepAnomaly } =
+    summarizeStepAnomalies(enrichedActiveSteps);
 
   const activeConversation = {
     cascadeId: activeCascadeId,
@@ -1180,23 +1028,21 @@ export function buildActiveConversationAssembly({
     latestFamilyStep,
   };
 
-  let assemblyStepBudget = 0;
-  if (slimAssembly) {
-    assemblyStepBudget = Array.isArray(mainRecentSteps) ? mainRecentSteps.length : 0;
-    for (const ag of subAgentTelemetries) {
-      if (Array.isArray(ag?.recentSteps)) assemblyStepBudget += ag.recentSteps.length;
-    }
-  } else {
-    assemblyStepBudget = Array.isArray(activeSteps) ? activeSteps.length : 0;
-    for (const subSteps of subRawStepsList) {
-      if (Array.isArray(subSteps)) assemblyStepBudget += subSteps.length;
-    }
+  let assemblyStepBudget = Array.isArray(activeSteps) ? activeSteps.length : 0;
+  for (const subSteps of subRawStepsList) {
+    if (Array.isArray(subSteps)) assemblyStepBudget += subSteps.length;
   }
   conversationAssemblyCache.delete(cacheKey);
+  if (!slimAssembly) {
+    // 完整组装刷新后，同会话的旧 ::slim 条目已过时（后续 Slim 会直接命中 fullCacheKey），立即清理腾出槽位
+    conversationAssemblyCache.delete(slimCacheKey);
+  }
   // 热轨迹被淘汰后，组装结果和尾部检查点随原数组一起释放。
+  assemblyWriteSeq += 1;
   const data = new WeakMap();
   data.set(activeSteps, {
-    familyTurns, familyModels, accountScope, endpointSig: modelInputs.endpointSig,
+    writtenSeq: assemblyWriteSeq,
+    familyTurns, accountScope, endpointSig: modelInputs.endpointSig,
     byAgent: agentReuseInputs.byAgent,
     subRawStepsList: subRawStepsList.map(steps => new WeakRef(steps)),
     preparedAgentSteps,
@@ -1233,6 +1079,7 @@ export function buildActiveConversationAssembly({
   if (totalAssemblySteps > MAX_CONVERSATION_ASSEMBLY_TOTAL_STEPS) {
     for (const key of Array.from(conversationAssemblyCache.keys())) {
       if (totalAssemblySteps <= MAX_CONVERSATION_ASSEMBLY_TOTAL_STEPS) break;
+      if (key === cacheKey || (slimAssembly && key === fullCacheKey)) continue;
       const ep = endpointPrefixOf(key);
       if ((endpointEntryCounts.get(ep) || 0) <= 1) continue;
       const evicted = conversationAssemblyCache.get(key);

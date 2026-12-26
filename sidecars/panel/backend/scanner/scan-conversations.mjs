@@ -787,10 +787,10 @@ export async function enumerateAndSyncConversations({
       Number(cached.anomalyTelemetry || 0) < 2 &&
       (Boolean(reqLower) || cached.rawStepCount != null || conv.inSummaries);
     const needsContextDetailsUpgrade =
-      Number(cached.contextDetailsTelemetry || 0) < 1 &&
-      !cached.offlineTranscriptFallback &&
-      hasLiveBacking &&
-      hasStaticContextBreakdownWithoutDetails(cached);
+      isSelectedFamily && Number(cached.contextDetailsTelemetry || 0) < 1 && !cached.offlineTranscriptFallback && hasLiveBacking &&
+      hasStaticContextBreakdownWithoutDetails(
+        cached._coldSteps && cached._stepFlags?.hasAnyContextBreakdown ? getHydratedEntry(conv.cascadeId) || cached : cached
+      );
     if (
       (!cached.turnRailTelemetry ||
         !cached.anomalyTelemetry ||
