@@ -166,9 +166,24 @@ export function buildSqliteIncrementalCursor({
       }
     }
     if (cutMergedPos < 4 || cutMergedPos <= lastRevertedMergedPos) return null;
-    const mergedTailLen = mergedSteps.length - 1 - cutMergedPos;
-    const extractedTailLen = extractedSteps.length - 1 - cutModelPos;
-    if (mergedTailLen !== extractedTailLen) return null;
+  }
+
+  const mergedTailLen = mergedSteps.length - 1 - cutMergedPos;
+  const extractedTailLen = extractedSteps.length - 1 - cutModelPos;
+  if (mergedTailLen !== extractedTailLen) return null;
+  for (let offset = 0; offset <= extractedTailLen; offset += 1) {
+    const mStep = mergedSteps[cutMergedPos + offset];
+    const eStep = extractedSteps[cutModelPos + offset];
+    if (
+      !mStep ||
+      !eStep ||
+      Boolean(mStep.isReverted) ||
+      Boolean(eStep.isReverted) ||
+      Number(mStep.stepIndex) !== Number(eStep.stepIndex) ||
+      Number(mStep.createdAtMs || 0) !== Number(eStep.createdAtMs || 0)
+    ) {
+      return null;
+    }
   }
 
   // 统计 rawSteps 中 idx <= stableRawIdx 的精确行数及切点前的原始信息

@@ -1928,6 +1928,203 @@ test('buildSqliteIncrementalCursor and mergeRetainedRevertedSteps support frozen
   assert.equal(donor?.modelKey, 'MODEL_PLACEHOLDER_M429');
 });
 
+test('reverted steps preserve accountName/billingChannel, context breakdown compaction anchor, multiplicity, and tail alignment', async () => {
+  const { buildSqliteIncrementalCursor } = await import('../backend/scanner/incremental-activity.mjs');
+  const {
+    attachStepAccountOwners,
+    mergeRetainedRevertedSteps,
+    preserveCachedContextTelemetry,
+  } = await import('../backend/scanner/trajectory-steps.mjs');
+
+  const nowMs = Date.now();
+  const baseLive = Array.from({ length: 10 }, (_, i) => ({
+    stepIndex: 10 + i * 6,
+    createdAtMs: nowMs - (10 - i) * 5000,
+    isComplete: true,
+    isCompactionStep: false,
+    isFailedAttemptStep: false,
+    turnIndex: Math.floor(i / 2) + 1,
+    modelKey: 'MODEL_PLACEHOLDER_M429',
+    modelSource: 'direct',
+    inputTokens: 1000 + i * 10,
+    cacheReadTokens: 2000,
+    outputTokens: 120,
+  }));
+
+  // 1. attachStepAccountOwners must never strip accountName or mis-stamp billingChannel on historical isReverted steps
+  const revertedOtherAcct = {
+    ...baseLive[0],
+    createdAtMs: nowMs - 60_000,
+    inputTokens: 777,
+    accountName: 'old-owner@example.com',
+    isReverted: true,
+  };
+  const revertedZeroTsSharedIdx = {
+    ...baseLive[1],
+    createdAtMs: 0,
+    inputTokens: 666,
+    accountName: 'other-owner@example.com',
+    isReverted: true,
+  };
+  const prevWithReverts = {
+    accountName: 'entry@example.com',
+    steps: [revertedOtherAcct, revertedZeroTsSharedIdx, ...baseLive.slice(0, 9)],
+  };
+  const incStepsInput = [revertedOtherAcct, revertedZeroTsSharedIdx, ...baseLive];
+  const owned = attachStepAccountOwners(
+    incStepsInput,
+    prevWithReverts,
+    'active@example.com',
+    'entry@example.com',
+    'gemini_api'
+  );
+  assert.equal(owned[0], revertedOtherAcct, 'reverted step with own accountName must pass through untouched');
+  assert.equal(owned[0].accountName, 'old-owner@example.com');
+  assert.equal(owned[0].billingChannel, undefined);
+  assert.equal(owned[1], revertedZeroTsSharedIdx, 'zero-timestamp reverted step sharing live stepIndex must not be mis-stamped');
+  assert.equal(owned[1].accountName, 'other-owner@example.com');
+  assert.equal(owned[1].billingChannel, undefined);
+  assert.equal(owned[owned.length - 1].accountName, 'active@example.com', 'new live tail step still receives active owner');
+  assert.equal(owned[owned.length - 1].billingChannel, 'gemini_api', 'new live tail step still receives active billingChannel');
+
+  // 2. preserveCachedContextTelemetry must ignore reverted compaction steps when computing lastCompIdx
+  const cachedBd = {
+    totalTokens: 5000,
+    userInputTokens: 3000,
+    toolResultsTokens: 0,
+    systemPromptTokens: 2000,
+  };
+  const preRevertLiveStep = { ...baseLive[0], inputTokens: 2000, cacheReadTokens: 3000 };
+  const revertedCompactionStep = {
+    ...baseLive[2],
+    isCompactionStep: true,
+    isReverted: true,
+  };
+  const laterLiveStep = { ...baseLive[4], inputTokens: 2500, cacheReadTokens: 3500 };
+  const preserved = preserveCachedContextTelemetry(
+    [preRevertLiveStep, revertedCompactionStep, laterLiveStep],
+    {
+      steps: [
+        { ...preRevertLiveStep, contextBreakdown: cachedBd },
+        revertedCompactionStep,
+        laterLiveStep,
+      ],
+    }
+  );
+  assert.deepEqual(
+    preserved.steps[0].contextBreakdown,
+    cachedBd,
+    'reverted compaction step must not move lastCompIdx past earlier live steps'
+  );
+
+  // 3. mergeRetainedRevertedSteps preserves count-based multiplicity & distinguishes metadata-distinct zero-timestamp reverts
+  const zeroTsRevA1 = {
+    stepIndex: 10,
+    createdAtMs: 0,
+    inputTokens: 500,
+    cacheReadTokens: 0,
+    outputTokens: 100,
+    modelKey: 'MODEL_A',
+    accountName: 'a@example.com',
+    isCompactionStep: false,
+    isImageGenStep: false,
+    isReverted: true,
+  };
+  const zeroTsRevA2 = { ...zeroTsRevA1 };
+  const zeroTsRevComp = { ...zeroTsRevA1, isCompactionStep: true };
+  const zeroTsRevImg = { ...zeroTsRevA1, isImageGenStep: true };
+  const zeroTsRevModelB = { ...zeroTsRevA1, modelKey: 'MODEL_B' };
+  const zeroTsRevAcctB = { ...zeroTsRevA1, accountName: 'b@example.com' };
+
+  const prevMulti = {
+    contextLimitTelemetry: true,
+    speedClearedTelemetry: true,
+    turnRailTelemetry: true,
+    contextGroupsTelemetry: 3,
+    anomalyTelemetry: 2,
+    imageGenTelemetry: 1,
+    steps: [
+      zeroTsRevA1,
+      zeroTsRevA2,
+      zeroTsRevComp,
+      zeroTsRevImg,
+      zeroTsRevModelB,
+      zeroTsRevAcctB,
+      baseLive[0],
+    ],
+  };
+
+  // Live carries only 1 exact reference (zeroTsRevA2) — must retain the second identical copy AND all 4 distinct siblings
+  const mergedWithOneRef = mergeRetainedRevertedSteps([zeroTsRevA2, baseLive[0]], prevMulti);
+  assert.equal(mergedWithOneRef.filter((s) => s.isReverted).length, 6);
+
+  // Live carries 1 cloned copy of zeroTsRevA1 — must still retain the second identical copy (total 6 reverted)
+  const mergedWithOneClone = mergeRetainedRevertedSteps([{ ...zeroTsRevA1 }, baseLive[0]], prevMulti);
+  assert.equal(mergedWithOneClone.filter((s) => s.isReverted).length, 6);
+
+  // Live carries all 6 reverted steps (cloned) — must NOT duplicate any of them (stays 6)
+  const mergedWithAllClones = mergeRetainedRevertedSteps(
+    prevMulti.steps.map((s) => ({ ...s })),
+    prevMulti
+  );
+  assert.equal(mergedWithAllClones.filter((s) => s.isReverted).length, 6);
+
+  // 4. buildSqliteIncrementalCursor verifies element-by-element tail identity alignment (not just length equality)
+  const rawSteps = Array.from({ length: 72 }, (_, idx) => ({
+    idx,
+    type: idx % 8 === 0 ? 'CORTEX_STEP_TYPE_USER_INPUT' : 'CORTEX_STEP_TYPE_PLANNER_RESPONSE',
+    status: 'CORTEX_STEP_STATUS_DONE',
+    metadata: { sourceTrajectoryStepInfo: { stepIndex: idx } },
+  }));
+  const alignedMerged = [revertedOtherAcct, ...baseLive];
+  const validCursor = buildSqliteIncrementalCursor({
+    trajRes: { maxGenIdx: 12, trajectory: { metadata: {} } },
+    rawSteps,
+    generatorMeta: [],
+    extractedSteps: baseLive,
+    mergedSteps: alignedMerged,
+    subagentRefs: [],
+    rpcSwarmMeta: null,
+  });
+  assert.ok(validCursor, 'aligned tail builds incremental cursor cleanly');
+
+  // Same tail length, but last step has mismatched stepIndex -> must return null
+  const badStepIdxMerged = alignedMerged.map((s, i) =>
+    i === alignedMerged.length - 1 ? { ...s, stepIndex: s.stepIndex + 1 } : s
+  );
+  assert.equal(
+    buildSqliteIncrementalCursor({
+      trajRes: { maxGenIdx: 12, trajectory: { metadata: {} } },
+      rawSteps,
+      generatorMeta: [],
+      extractedSteps: baseLive,
+      mergedSteps: badStepIdxMerged,
+      subagentRefs: [],
+      rpcSwarmMeta: null,
+    }),
+    null,
+    'mismatched tail stepIndex must reject incremental cursor'
+  );
+
+  // Same tail length, but last step has mismatched createdAtMs -> must return null
+  const badTsMerged = alignedMerged.map((s, i) =>
+    i === alignedMerged.length - 1 ? { ...s, createdAtMs: s.createdAtMs + 500 } : s
+  );
+  assert.equal(
+    buildSqliteIncrementalCursor({
+      trajRes: { maxGenIdx: 12, trajectory: { metadata: {} } },
+      rawSteps,
+      generatorMeta: [],
+      extractedSteps: baseLive,
+      mergedSteps: badTsMerged,
+      subagentRefs: [],
+      rpcSwarmMeta: null,
+    }),
+    null,
+    'mismatched tail createdAtMs must reject incremental cursor'
+  );
+});
+
 function createForkTestSummaryDb(agDir, rows) {
   const { DatabaseSync } = process.getBuiltinModule('node:sqlite');
   const sumDb = new DatabaseSync(join(agDir, 'conversation_summaries.db'));
