@@ -30,14 +30,15 @@ import { callLsRpc } from '../upstream/rpc.mjs';
 import { isParkedOnSwarmWait, parseSwarmWorkerRole } from '../metrics/activity.mjs';
 import { inspectLiveTailOwnRunState } from '../metrics/measurement.mjs';
 import {
+  SIDE_QUESTION_LIVE_TAIL_PENDING_GRACE_MS,
   clearRpcPromotedSideQuestion,
   clearSideQuestionTerminalDemotion,
   markRpcPromotedSideQuestion,
   recordSideQuestionTerminalDemotion,
 } from '../storage/sqlite/native-live.mjs';
 import { readTranscriptTailSteps } from './transcript-recovery.mjs';
+import { probeLocalRunningLiveTailSteps } from './live-tail-probe.mjs';
 import {
-  probeLocalRunningLiveTailSteps,
   resolveBestLiveActivity,
   sqliteIncrementalCursorMap,
 } from './incremental-activity.mjs';
@@ -384,6 +385,8 @@ export async function finalizeScannerConversations({
   lsEndpoint = null,
   nowMs = Date.now(),
 }) {
+  const effectiveLsEndpoint =
+    lsEndpoint || (!isRemote && endpoint?.isLocalVsCode ? endpoint : null);
   const localLiveTailByLower = !isRemote
     ? await probeLocalRunningLiveTailSteps({
         rawConversations,
@@ -391,7 +394,7 @@ export async function finalizeScannerConversations({
         reqLower,
         callLsRpcFn: typeof callLsRpcFn === 'function' ? callLsRpcFn : callLsRpc,
         useDefaultRpc: !callLsRpcFn || callLsRpcFn === callLsRpc,
-        lsEndpoint,
+        lsEndpoint: effectiveLsEndpoint,
         nowMs,
       })
     : null;
@@ -400,6 +403,7 @@ export async function finalizeScannerConversations({
   for (const conv of rawConversations) {
     const cidLower = conv.cascadeId.toLowerCase();
     const liveTailSteps = localLiveTailByLower?.get(cidLower) || null;
+    const localSqSum = conv.isSideQuestion ? localSummaryByLower?.get(cidLower) || null : null;
     if (
       !isRemote &&
       conv.isSideQuestion &&
@@ -408,8 +412,20 @@ export async function finalizeScannerConversations({
       liveTailSteps &&
       liveTailSteps.length > 0
     ) {
-      const tailRun = inspectLiveTailOwnRunState(liveTailSteps, { nowMs });
+      const tailRun = inspectLiveTailOwnRunState(liveTailSteps, {
+        nowMs,
+        pendingGraceMs: SIDE_QUESTION_LIVE_TAIL_PENDING_GRACE_MS,
+      });
+      const summaryConfirmedIdle = Boolean(
+        localSqSum &&
+          !localSqSum.notFullyIdle &&
+          localSqSum.status === 'CASCADE_RUN_STATUS_IDLE' &&
+          tailRun.state !== 'active' &&
+          (tailRun.state === 'idle' ||
+            (Number(localSqSum.stepCount || 0) > tailRun.lastIdx && tailRun.lastIdx >= 0))
+      );
       if (
+        !summaryConfirmedIdle &&
         (tailRun.state === 'active' ||
           tailRun.state === 'pending_user_input' ||
           tailRun.state === 'pending_tool') &&
@@ -418,7 +434,10 @@ export async function finalizeScannerConversations({
         conv.status = 'CASCADE_RUN_STATUS_RUNNING';
         markRpcPromotedSideQuestion(cidLower, nowMs);
         clearSideQuestionTerminalDemotion(cidLower);
-      } else if (tailRun.state === 'idle' && tailRun.confirmedTerminal) {
+      } else if (
+        summaryConfirmedIdle ||
+        (tailRun.state === 'idle' && (tailRun.confirmedTerminal || tailRun.expiredPending))
+      ) {
         clearRpcPromotedSideQuestion(cidLower);
       }
     }
@@ -427,12 +446,24 @@ export async function finalizeScannerConversations({
         Array.isArray(conv.activeBackgroundTasks) && conv.activeBackgroundTasks.length > 0;
       if (liveTailSteps && liveTailSteps.length > 0) {
         if (conv.sideQuestionInferredRunning && !hasActiveBgTasks) {
-          const tailRun = inspectLiveTailOwnRunState(liveTailSteps, { nowMs });
+          const tailRun = inspectLiveTailOwnRunState(liveTailSteps, {
+            nowMs,
+            pendingGraceMs: SIDE_QUESTION_LIVE_TAIL_PENDING_GRACE_MS,
+          });
           const inferredIdx = Number(conv.sideQuestionInferredStepIdx);
+          const summaryConfirmedIdle = Boolean(
+            localSqSum &&
+              !localSqSum.notFullyIdle &&
+              localSqSum.status === 'CASCADE_RUN_STATUS_IDLE' &&
+              tailRun.state !== 'active' &&
+              (tailRun.state === 'idle' ||
+                (Number(localSqSum.stepCount || 0) > tailRun.lastIdx && tailRun.lastIdx >= 0))
+          );
           if (
-            tailRun.state === 'idle' &&
-            tailRun.confirmedTerminal &&
-            (!Number.isFinite(inferredIdx) || inferredIdx < 0 || tailRun.lastIdx >= inferredIdx)
+            summaryConfirmedIdle ||
+            (tailRun.state === 'idle' &&
+              (tailRun.confirmedTerminal || tailRun.expiredPending) &&
+              (!Number.isFinite(inferredIdx) || inferredIdx < 0 || tailRun.lastIdx >= inferredIdx))
           ) {
             conv.status = 'IDLE';
             conv.liveActivity = null;
@@ -447,6 +478,7 @@ export async function finalizeScannerConversations({
             const cachedSq = getEntry(conv.cascadeId);
             if (cachedSq?.wasRunning) {
               setEntry(conv.cascadeId, { ...cachedSq, wasRunning: false });
+              if (cacheWriteState) cacheWriteState.cacheDirty = true;
             }
             continue;
           }
@@ -777,11 +809,12 @@ export async function finalizeScannerConversations({
     rootConv.groupLastModifiedMs = Math.max(rootConv.lastModifiedMs || 0, maxSubModMs);
   }
 
-  if (titleBackfillDirty) {
+  if (titleBackfillDirty || cacheWriteState?.cacheDirty) {
     const hasRunningSessions = rawConversations.some(
       (c) => c.status === 'CASCADE_RUN_STATUS_RUNNING'
     );
     persistCacheIfNeeded({ hasRunningSessions });
+    if (cacheWriteState) cacheWriteState.cacheDirty = false;
   }
 
   conversations.sort(

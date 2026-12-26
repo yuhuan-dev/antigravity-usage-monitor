@@ -34,9 +34,9 @@ import {
   resetLocalCacheRebuildState,
   scheduleScannerBackgroundDrain,
 } from './background-drain.mjs';
+import { clearLocalLiveTailState } from './live-tail-probe.mjs';
 import {
   activeTasksMemo,
-  clearLocalLiveTailState,
   liveActivityMemo,
   matchesSqliteReconciledInputSig,
   readCachedActiveBackgroundTasks,
@@ -1181,6 +1181,7 @@ export async function enumerateAndSyncConversations({
       byId,
       deferredCidSet,
       endpoint,
+      lsEndpoint: !isRemote && endpoint?.isLocalVsCode ? endpoint : null,
       getHydratedEntry,
       getPollSwarmManifest,
       localSummaryByLower,

@@ -688,10 +688,17 @@ export function inspectLiveTailOwnRunState(
 
   const t = String(lastStep?.type || '').trim().toUpperCase();
   if (t.includes('USER_INPUT')) {
-    if (isWithinGrace(getRawStepStartMs(lastStep))) {
+    const startMs = getRawStepStartMs(lastStep);
+    if (isWithinGrace(startMs)) {
       return { state: 'pending_user_input', lastIdx, confirmedTerminal: false };
     }
-    return { state: 'idle', lastIdx, confirmedTerminal: false };
+    const expiredPending = startMs > 0 && nowMs - startMs > pendingGraceMs;
+    return {
+      state: 'idle',
+      lastIdx,
+      confirmedTerminal: false,
+      ...(expiredPending ? { expiredPending: true } : {}),
+    };
   }
 
   // 检查当前回合内最近一次成功 PLANNER_RESPONSE 是否尚有未落盘的工具调用批次
@@ -728,7 +735,13 @@ export function inspectLiveTailOwnRunState(
         if (isWithinGrace(refMs)) {
           return { state: 'pending_tool', lastIdx, confirmedTerminal: false, refMs };
         }
-        return { state: 'idle', lastIdx, confirmedTerminal: false };
+        const expiredPending = refMs > 0 && nowMs - refMs > pendingGraceMs;
+        return {
+          state: 'idle',
+          lastIdx,
+          confirmedTerminal: false,
+          ...(expiredPending ? { expiredPending: true } : {}),
+        };
       }
     }
   }

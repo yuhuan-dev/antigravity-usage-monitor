@@ -644,6 +644,7 @@ export function readLocalSqliteSideQuestionRunningState(dbFilePath, options = {}
 }
 
 export const SIDE_QUESTION_PENDING_USER_INPUT_MAX_AGE_MS = 90_000;
+export const SIDE_QUESTION_LIVE_TAIL_PENDING_GRACE_MS = 45_000;
 export const SIDE_QUESTION_STALE_RUNNING_MAX_AGE_MS = 10 * 60 * 1000;
 const MAX_SIDE_QUESTION_LIVE_MEMO = 64;
 const sideQuestionRunningMemo = new Map();

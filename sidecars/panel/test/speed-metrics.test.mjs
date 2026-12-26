@@ -8,7 +8,7 @@ import {
 import {
   clearLocalLiveTailState,
   probeLocalRunningLiveTailSteps,
-} from '../backend/scanner/incremental-activity.mjs';
+} from '../backend/scanner/live-tail-probe.mjs';
 import {
   cacheLocalSideQuestionRunningProbe,
   isRpcPromotedSideQuestion,
