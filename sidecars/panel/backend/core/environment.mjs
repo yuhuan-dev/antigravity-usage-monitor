@@ -1,6 +1,6 @@
 /** @fileoverview 原数据目录、LS 端点和配额摘要状态；保留原解析与初始化顺序。 */
 
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { HERE, resolveBridgeLeaseFilePath, resolveSharedGeminiBaseDir, resolveSharedSidecarDataDir } from './paths.mjs';
@@ -26,23 +26,160 @@ function dedupeDirCandidates(list) {
   return out;
 }
 
-function resolveProductDataRoots() {
-  const geminiBase = resolveGeminiBaseDir();
+const ORCA_DYNAMIC_ROOTS_REFRESH_TTL_MS = 2500;
+const orcaDynamicRootsRefreshMemo = {
+  lastCheckedMs: 0,
+  lastBaseDir: '',
+  lastDirSig: '',
+  hasPendingSubdirs: false,
+};
+
+export function resolveOrcaAgySessionsBaseDir({
+  env = process.env,
+  homeDir = homedir(),
+  platform = process.platform,
+} = {}) {
+  if (String(env?.USAGE_MONITOR_DISABLE_ORCA_SCAN || '').trim() === '1') {
+    return '';
+  }
+  const explicitSessionsDir = String(env?.USAGE_MONITOR_ORCA_SESSIONS_DIR || '').trim();
+  if (explicitSessionsDir) {
+    return explicitSessionsDir;
+  }
+  // Keep isolated unit-test environments free of ambient host Orca session leakage
+  // (including inherited ORCA_USER_DATA_PATH when tests run inside an Orca terminal).
+  if (
+    String(env?.ANTIGRAVITY_LS_ADDRESS || '').trim() === 'test.invalid' ||
+    Boolean(String(env?.ANTIGRAVITY_GEMINI_DIR || '').trim())
+  ) {
+    return '';
+  }
+  const explicitOrcaUserData = String(env?.ORCA_USER_DATA_PATH || '').trim();
+  if (explicitOrcaUserData) {
+    return join(explicitOrcaUserData, 'agy-sessions');
+  }
+  const home = String(homeDir || '').trim();
+  if (platform === 'darwin') {
+    return home ? join(home, 'Library', 'Application Support', 'orca', 'agy-sessions') : '';
+  }
+  if (platform === 'win32') {
+    const appData =
+      String(env?.APPDATA || '').trim() || (home ? join(home, 'AppData', 'Roaming') : '');
+    return appData ? join(appData, 'orca', 'agy-sessions') : '';
+  }
+  const configHome =
+    String(env?.XDG_CONFIG_HOME || '').trim() || (home ? join(home, '.config') : '');
+  return configHome ? join(configHome, 'orca', 'agy-sessions') : '';
+}
+
+function parseExtraAppDataDirs(env = process.env, geminiBase = '', platform = process.platform) {
+  const raw = String(env?.USAGE_MONITOR_EXTRA_APP_DATA_DIRS || '').trim();
+  if (!raw) return [];
+  const sep = platform === 'win32' ? ';' : ':';
+  const out = [];
+  for (const part of raw.split(sep)) {
+    const clean = String(part || '').trim();
+    if (!clean) continue;
+    out.push(/[\\/]|^[a-zA-Z]:/.test(clean) ? clean : join(geminiBase, clean));
+  }
+  return out;
+}
+
+export function discoverOrcaSessionProductRoots({
+  env = process.env,
+  homeDir = homedir(),
+  platform = process.platform,
+  existsSyncFn = existsSync,
+  readdirSyncFn = readdirSync,
+  statSyncFn = statSync,
+} = {}) {
+  const baseDir = resolveOrcaAgySessionsBaseDir({ env, homeDir, platform });
+  if (!baseDir || !existsSyncFn(baseDir)) return [];
+  let entries = [];
+  try {
+    entries = readdirSyncFn(baseDir, { withFileTypes: true });
+  } catch {
+    return [];
+  }
+  const found = [];
+  for (const entry of entries || []) {
+    const name = typeof entry === 'string' ? entry : String(entry?.name || '');
+    if (!name || name.startsWith('.')) continue;
+    if (typeof entry !== 'string' && typeof entry?.isDirectory === 'function' && !entry.isDirectory()) {
+      continue;
+    }
+    const candidate = join(baseDir, name);
+    const hasAgyData =
+      existsSyncFn(join(candidate, 'conversations')) ||
+      existsSyncFn(join(candidate, 'conversation_summaries.db')) ||
+      existsSyncFn(join(candidate, 'brain'));
+    if (!hasAgyData) continue;
+    let mtimeMs = 0;
+    try {
+      mtimeMs = Number(statSyncFn(candidate, { throwIfNoEntry: false })?.mtimeMs || 0);
+    } catch {
+      mtimeMs = 0;
+    }
+    found.push({ dir: candidate, mtimeMs });
+  }
+  found.sort((a, b) => b.mtimeMs - a.mtimeMs || a.dir.localeCompare(b.dir));
+  return found.map((item) => item.dir);
+}
+
+function resolveProductDataRoots(
+  env = process.env,
+  { homeDir = homedir(), platform = process.platform } = {}
+) {
+  const geminiBase = resolveGeminiBaseDir(env, homeDir);
   const explicitAppDir = String(
-    process.env.USAGE_MONITOR_APP_DATA_DIR || process.env.ANTIGRAVITY_APP_DATA_DIR || ''
+    env?.USAGE_MONITOR_APP_DATA_DIR || env?.ANTIGRAVITY_APP_DATA_DIR || ''
   ).trim();
   const customRoot = explicitAppDir
     ? /[\\/]|^[a-zA-Z]:/.test(explicitAppDir)
       ? explicitAppDir
       : join(geminiBase, explicitAppDir)
     : '';
+  const extraRoots = parseExtraAppDataDirs(env, geminiBase, platform);
   return dedupeDirCandidates([
     customRoot,
+    ...extraRoots,
     join(geminiBase, 'antigravity'),
     join(geminiBase, 'antigravity-cli'),
     join(geminiBase, 'antigravity-ide'),
     join(geminiBase, 'antigravity-idea'),
   ]);
+}
+
+export function resolveAllProductDataRoots({
+  env = process.env,
+  homeDir = homedir(),
+  platform = process.platform,
+  existsSyncFn = existsSync,
+  readdirSyncFn = readdirSync,
+  statSyncFn = statSync,
+} = {}) {
+  const baseRoots = resolveProductDataRoots(env, { homeDir, platform });
+  const orcaRoots = discoverOrcaSessionProductRoots({
+    env,
+    homeDir,
+    platform,
+    existsSyncFn,
+    readdirSyncFn,
+    statSyncFn,
+  });
+  return dedupeDirCandidates([...baseRoots, ...orcaRoots]);
+}
+
+function replaceArrayInPlace(target, nextItems) {
+  if (!Array.isArray(target) || !Array.isArray(nextItems)) return false;
+  if (
+    target.length === nextItems.length &&
+    target.every((item, idx) => item === nextItems[idx])
+  ) {
+    return false;
+  }
+  target.splice(0, target.length, ...nextItems);
+  return true;
 }
 
 /**
@@ -122,9 +259,9 @@ export const EXTERNAL_CHANNEL_BINDINGS_FILE = join(DATA_DIR, 'external_channel_b
 export const DEEP_STATS_COVERAGE_MEMO_FILE = join(DATA_DIR, 'deep_stats_coverage_memo.json');
 
 /**
- * 本地对话记录目录、脑图日志目录、守护发现目录与跨端深层统计缓存路径候选列表（联合覆盖 Desktop / CLI / IDE）。
+ * 本地对话记录目录、脑图日志目录、守护发现目录与跨端深层统计缓存路径候选列表（联合覆盖 Desktop / CLI / IDE / Orca）。
  */
-export const PRODUCT_DATA_ROOTS = resolveProductDataRoots();
+export const PRODUCT_DATA_ROOTS = resolveAllProductDataRoots();
 export const CONVERSATION_DIRS = PRODUCT_DATA_ROOTS.map((root) => join(root, 'conversations'));
 export const BRAIN_DIRS = PRODUCT_DATA_ROOTS.map((root) => join(root, 'brain'));
 export const ANNOTATION_DIRS = PRODUCT_DATA_ROOTS.map((root) => join(root, 'annotations'));
@@ -141,6 +278,80 @@ export const DEEP_STATS_CACHE_CANDIDATES = dedupeDirCandidates([
   join(resolveGeminiBaseDir(), 'antigravity-idea', 'brain', '.deep_stats_cache.json'),
   ...BRAIN_DIRS.map((dir) => join(dir, '.deep_stats_cache.json')),
 ]);
+
+export function refreshDynamicProductDataRoots({ force = false, nowMs = Date.now() } = {}) {
+  const baseDir = resolveOrcaAgySessionsBaseDir();
+  if (!force && nowMs - orcaDynamicRootsRefreshMemo.lastCheckedMs < ORCA_DYNAMIC_ROOTS_REFRESH_TTL_MS) {
+    return false;
+  }
+  orcaDynamicRootsRefreshMemo.lastCheckedMs = nowMs;
+  let dirSig = '';
+  if (baseDir) {
+    try {
+      const st = statSync(baseDir, { throwIfNoEntry: false });
+      dirSig = st ? `${Math.floor(Number(st.mtimeMs || 0))}:${Number(st.size || 0)}` : 'missing';
+    } catch {
+      dirSig = 'err';
+    }
+  }
+  if (
+    !force &&
+    !orcaDynamicRootsRefreshMemo.hasPendingSubdirs &&
+    orcaDynamicRootsRefreshMemo.lastBaseDir === baseDir &&
+    orcaDynamicRootsRefreshMemo.lastDirSig === dirSig
+  ) {
+    return false;
+  }
+  orcaDynamicRootsRefreshMemo.lastBaseDir = baseDir;
+  orcaDynamicRootsRefreshMemo.lastDirSig = dirSig;
+
+  const nextRoots = resolveAllProductDataRoots();
+  let hasPendingSubdirs = false;
+  if (baseDir && existsSync(baseDir)) {
+    try {
+      const subEntries = readdirSync(baseDir, { withFileTypes: true });
+      const knownSet = new Set(nextRoots);
+      for (const entry of subEntries || []) {
+        const name = typeof entry === 'string' ? entry : String(entry?.name || '');
+        if (!name || name.startsWith('.')) continue;
+        if (typeof entry !== 'string' && typeof entry?.isDirectory === 'function' && !entry.isDirectory()) {
+          continue;
+        }
+        if (!knownSet.has(join(baseDir, name))) {
+          hasPendingSubdirs = true;
+          break;
+        }
+      }
+    } catch {
+      hasPendingSubdirs = false;
+    }
+  }
+  orcaDynamicRootsRefreshMemo.hasPendingSubdirs = hasPendingSubdirs;
+  const changed = replaceArrayInPlace(PRODUCT_DATA_ROOTS, nextRoots);
+  if (!changed) return false;
+
+  const nextConvDirs = PRODUCT_DATA_ROOTS.map((root) => join(root, 'conversations'));
+  const nextBrainDirs = PRODUCT_DATA_ROOTS.map((root) => join(root, 'brain'));
+  const nextAnnDirs = PRODUCT_DATA_ROOTS.map((root) => join(root, 'annotations'));
+  const nextDaemonDirs = dedupeDirCandidates([
+    join(resolveGeminiBaseDir(), 'antigravity-cli', 'daemon'),
+    ...PRODUCT_DATA_ROOTS.map((root) => join(root, 'daemon')),
+  ]);
+  const nextDeepStats = dedupeDirCandidates([
+    join(resolveGeminiBaseDir(), 'antigravity-ide', 'brain', '.deep_stats_cache.json'),
+    join(resolveGeminiBaseDir(), 'antigravity-cli', 'brain', '.deep_stats_cache.json'),
+    join(resolveGeminiBaseDir(), 'antigravity', 'brain', '.deep_stats_cache.json'),
+    join(resolveGeminiBaseDir(), 'antigravity-idea', 'brain', '.deep_stats_cache.json'),
+    ...nextBrainDirs.map((dir) => join(dir, '.deep_stats_cache.json')),
+  ]);
+
+  replaceArrayInPlace(CONVERSATION_DIRS, nextConvDirs);
+  replaceArrayInPlace(BRAIN_DIRS, nextBrainDirs);
+  replaceArrayInPlace(ANNOTATION_DIRS, nextAnnDirs);
+  replaceArrayInPlace(DAEMON_DIRS, nextDaemonDirs);
+  replaceArrayInPlace(DEEP_STATS_CACHE_CANDIDATES, nextDeepStats);
+  return true;
+}
 
 /**
  * Antigravity 本地 Language Server Connect RPC 端点与鉴权 Token（支持环境变量静态注入与进程/守护文件动态发现）。

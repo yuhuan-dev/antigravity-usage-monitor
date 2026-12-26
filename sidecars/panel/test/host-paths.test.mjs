@@ -445,3 +445,149 @@ test('runtime entrypoints execute reliably when launched through a directory jun
     );
   }
 });
+
+test('Orca agy-sessions dynamic product roots discovery, refresh, CLI dataset, and hook origin check', (t) => {
+  const scratchRoot = mkdtempSync(join(tmpdir(), 'um-orca-roots-'));
+  t.after(() => {
+    try {
+      rmSync(scratchRoot, { recursive: true, force: true });
+    } catch {
+      // ignore cleanup error
+    }
+  });
+
+  const panelDir = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+  const envModUrl = pathToFileURL(join(panelDir, 'backend', 'core', 'environment.mjs')).href;
+  const localSrcUrl = pathToFileURL(join(panelDir, 'backend', 'scanner', 'local-sources.mjs')).href;
+  const datasetUrl = pathToFileURL(join(panelDir, 'backend', 'cli', 'usage-dataset.mjs')).href;
+  const triggerUrl = pathToFileURL(join(panelDir, 'shared', 'cli-usage-triggers.mjs')).href;
+
+  const geminiDir = join(scratchRoot, '.gemini');
+  const dataDir = join(scratchRoot, 'panel-data');
+  const orcaUserData = join(scratchRoot, 'orca');
+  const sessA = join(orcaUserData, 'agy-sessions', 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa');
+  const sessB = join(orcaUserData, 'agy-sessions', 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb');
+  const sessEmpty = join(orcaUserData, 'agy-sessions', 'empty-unrelated');
+  const extraDir = join(scratchRoot, 'custom-extra-root');
+
+  const cidA = '11111111-1111-4111-8111-111111111111';
+  const cidB = '22222222-2222-4222-8222-222222222222';
+
+  mkdirSync(join(sessA, 'brain', cidA, '.system_generated', 'logs'), { recursive: true });
+  mkdirSync(join(sessA, 'conversations'), { recursive: true });
+  mkdirSync(sessEmpty, { recursive: true });
+  mkdirSync(join(extraDir, 'conversations'), { recursive: true });
+
+  const transcriptA = [
+    JSON.stringify({ step_index: 0, type: 'USER_INPUT', status: 'DONE', created_at: '2026-12-26T01:00:00Z', content: 'Orca session A prompt' }),
+    JSON.stringify({ step_index: 1, type: 'PLANNER_RESPONSE', status: 'DONE', created_at: '2026-12-26T01:00:02Z', model: 'gemini-4-neon-high', input_tokens: 1200, cache_read_tokens: 300, output_tokens: 150 }),
+  ].join('\n');
+  writeFileSync(join(sessA, 'brain', cidA, '.system_generated', 'logs', 'transcript.jsonl'), `${transcriptA}\n`, 'utf8');
+
+  const probeScript = `
+    import assert from 'node:assert/strict';
+    import { mkdirSync, writeFileSync } from 'node:fs';
+    import { join } from 'node:path';
+    import {
+      PRODUCT_DATA_ROOTS,
+      CONVERSATION_DIRS,
+      BRAIN_DIRS,
+      resolveOrcaAgySessionsBaseDir,
+      discoverOrcaSessionProductRoots,
+      refreshDynamicProductDataRoots,
+    } from ${JSON.stringify(envModUrl)};
+    import { scanLocalConversationFiles, inferConversationAppSource } from ${JSON.stringify(localSrcUrl)};
+    import { loadCliUsageDataset } from ${JSON.stringify(datasetUrl)};
+    import { isCliHookPayload } from ${JSON.stringify(triggerUrl)};
+
+    // 1. OS defaults, ORCA_USER_DATA_PATH, & test isolation
+    assert.equal(
+      resolveOrcaAgySessionsBaseDir({ env: {}, homeDir: '/Users/alice', platform: 'darwin' }),
+      '/Users/alice/Library/Application Support/orca/agy-sessions'
+    );
+    assert.equal(
+      resolveOrcaAgySessionsBaseDir({ env: { ORCA_USER_DATA_PATH: '/custom/orca' }, homeDir: '/Users/alice', platform: 'darwin' }),
+      '/custom/orca/agy-sessions'
+    );
+    assert.equal(
+      resolveOrcaAgySessionsBaseDir({ env: { ANTIGRAVITY_LS_ADDRESS: 'test.invalid', ORCA_USER_DATA_PATH: '/host/orca' }, homeDir: '/Users/alice', platform: 'darwin' }),
+      ''
+    );
+    assert.equal(
+      resolveOrcaAgySessionsBaseDir({ env: { ANTIGRAVITY_GEMINI_DIR: '/tmp/isolated', ORCA_USER_DATA_PATH: '/host/orca' }, homeDir: '/Users/alice', platform: 'darwin' }),
+      ''
+    );
+    assert.equal(
+      resolveOrcaAgySessionsBaseDir({ env: { USAGE_MONITOR_DISABLE_ORCA_SCAN: '1', USAGE_MONITOR_ORCA_SESSIONS_DIR: '/tmp/orca/agy-sessions' }, homeDir: '/Users/alice', platform: 'darwin' }),
+      ''
+    );
+
+    // 2. Startup roots include sessA and extraDir, skip sessEmpty
+    assert.ok(PRODUCT_DATA_ROOTS.includes(${JSON.stringify(sessA)}), 'sessA included at boot');
+    assert.ok(PRODUCT_DATA_ROOTS.includes(${JSON.stringify(extraDir)}), 'extraDir included at boot');
+    assert.ok(!PRODUCT_DATA_ROOTS.includes(${JSON.stringify(sessEmpty)}), 'empty folder ignored');
+    assert.ok(BRAIN_DIRS.includes(join(${JSON.stringify(sessA)}, 'brain')));
+    assert.ok(CONVERSATION_DIRS.includes(join(${JSON.stringify(sessA)}, 'conversations')));
+
+    const scan1 = scanLocalConversationFiles();
+    assert.ok(scan1.map.has(${JSON.stringify(cidA)}), 'initial scan discovers Orca session A');
+    assert.equal(inferConversationAppSource(scan1.map.get(${JSON.stringify(cidA)})), 'cli');
+
+    // 3. Dynamically created Orca session B picked up without restart
+    mkdirSync(join(${JSON.stringify(sessB)}, 'brain', ${JSON.stringify(cidB)}, '.system_generated', 'logs'), { recursive: true });
+    writeFileSync(
+      join(${JSON.stringify(sessB)}, 'brain', ${JSON.stringify(cidB)}, '.system_generated', 'logs', 'transcript.jsonl'),
+      JSON.stringify({ step_index: 0, type: 'PLANNER_RESPONSE', status: 'DONE', created_at: '2026-12-26T02:00:00Z', model: 'gemini-4-neon-high', input_tokens: 500, cache_read_tokens: 0, output_tokens: 80 }) + '\\n',
+      'utf8'
+    );
+    assert.equal(refreshDynamicProductDataRoots({ force: true }), true, 'dynamic refresh detects new Orca session');
+    assert.ok(PRODUCT_DATA_ROOTS.includes(${JSON.stringify(sessB)}), 'sessB added in-place');
+
+    const scan2 = scanLocalConversationFiles();
+    assert.ok(scan2.map.has(${JSON.stringify(cidB)}), 'rescan discovers new Orca session B');
+
+    // 4. CLI usage dataset reads Orca session steps
+    const ds = loadCliUsageDataset({
+      geminiBase: ${JSON.stringify(geminiDir)},
+      dataDir: ${JSON.stringify(dataDir)},
+      conversationId: ${JSON.stringify(cidA)},
+      range: 'all',
+      view: 'steps',
+    });
+    const entryA = ds.entries.find((e) => e.cascadeId === ${JSON.stringify(cidA)});
+    assert.ok(entryA && entryA.steps.length === 1, 'CLI usage dataset loads steps from Orca session A');
+    assert.equal(entryA.appSource, 'cli');
+
+    // 5. CLI hook payload allows Orca agy-sessions brain/conversations/logs only
+    assert.equal(
+      isCliHookPayload({
+        transcriptPath: '/Users/alice/Library/Application Support/orca/agy-sessions/f09faf8c/brain/abc/.system_generated/logs/transcript.jsonl',
+      }),
+      true
+    );
+    assert.equal(
+      isCliHookPayload({
+        transcriptPath: '/Users/alice/repos/orca/agy-sessions/f09faf8c/README.md',
+      }),
+      false
+    );
+
+    console.log('ORCA_OK');
+  `;
+
+  const res = spawnSync(process.execPath, ['--input-type=module', '-e', probeScript], {
+    encoding: 'utf8',
+    windowsHide: true,
+    timeout: 10000,
+    env: {
+      ...process.env,
+      ANTIGRAVITY_GEMINI_DIR: geminiDir,
+      USAGE_MONITOR_DATA_DIR: dataDir,
+      USAGE_MONITOR_APP_DATA_DIR: '',
+      USAGE_MONITOR_EXTRA_APP_DATA_DIRS: extraDir,
+      USAGE_MONITOR_ORCA_SESSIONS_DIR: join(orcaUserData, 'agy-sessions'),
+    },
+  });
+  assert.equal(res.status, 0, `probe failed: ${res.stderr || res.stdout}`);
+  assert.match(String(res.stdout || ''), /ORCA_OK/);
+});

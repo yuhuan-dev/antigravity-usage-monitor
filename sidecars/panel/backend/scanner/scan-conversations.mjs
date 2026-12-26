@@ -10,7 +10,7 @@
 
 
 import { CACHE_SCHEMA_VERSION } from '../storage/cache/local-store.mjs';
-import { CONVERSATIONS_DIR, CONVERSATION_DIRS } from '../core/environment.mjs';
+import { CONVERSATIONS_DIR, CONVERSATION_DIRS, refreshDynamicProductDataRoots } from '../core/environment.mjs';
 import {
   FAILED_RPC_COOLDOWN_MS,
   MAX_CONCURRENT_RPC,
@@ -113,6 +113,7 @@ export function collectAuthoritativeLiveCascadeIds(endpoint = null) {
       ? new Set(endpoint.lastKnownLiveCascadeIds)
       : null;
   }
+  refreshDynamicProductDataRoots({ force: true });
   const convDirs =
     Array.isArray(CONVERSATION_DIRS) && CONVERSATION_DIRS.length > 0
       ? CONVERSATION_DIRS
