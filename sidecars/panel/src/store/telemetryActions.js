@@ -59,6 +59,7 @@ let lastPublishedFullConvId = '';
 let endpointSwitchEpoch = 0;
 let telemetryReadEpoch = 0;
 let overlayStepsDemanded = false;
+const MAX_OMITTED_STEPS_RETRIES = 1;
 const forceDelays = new Map();
 
 export function seedActiveBundleVersion(version) {
@@ -240,7 +241,7 @@ export function resetTelemetryForEndpointSwitch() {
   }, { sync: true });
 }
 
-export async function fetchTelemetry({ force = false, silent = false } = {}) {
+export async function fetchTelemetry({ force = false, silent = false, _omittedRetryCount = 0 } = {}) {
   if (!force && !silent && activeForceCount > 0) {
     return telemetryStore.getState().telemetry;
   }
@@ -307,13 +308,14 @@ export async function fetchTelemetry({ force = false, silent = false } = {}) {
   }
   if (force) {
     inFlightTelemetryPoll = null;
-    return requestTelemetry(params, true);
+    return requestTelemetry(params, true, _omittedRetryCount);
   }
   const query = params.toString();
   const bridge = overlay ? getWindowBridgeConfig() : null;
   const endpointId = bridge?.[WINDOW_BRIDGE_ENDPOINT_KEY] || LOCAL_ENDPOINT_ID;
   const existing = inFlightTelemetryPoll;
   if (
+    _omittedRetryCount === 0 &&
     existing?.query === query &&
     existing.port === bridge?.port &&
     existing.token === bridge?.token &&
@@ -322,7 +324,7 @@ export async function fetchTelemetry({ force = false, silent = false } = {}) {
     return existing.promise;
   }
   const poll = { query, port: bridge?.port, token: bridge?.token, endpointId, promise: null };
-  poll.promise = requestTelemetry(params, false).finally(() => {
+  poll.promise = requestTelemetry(params, false, _omittedRetryCount).finally(() => {
     if (inFlightTelemetryPoll === poll) inFlightTelemetryPoll = null;
   });
   inFlightTelemetryPoll = poll;
@@ -335,7 +337,7 @@ function clearCachesIfRebuildFinished(prevTelemetry, nextPayload) {
   }
 }
 
-async function requestTelemetry(params, force) {
+async function requestTelemetry(params, force, omittedRetryCount = 0) {
   const reqSeq = ++latestRequestSeq;
   const readEpoch = telemetryReadEpoch;
   const context = captureEndpointContext(() => reqSeq === latestRequestSeq && readEpoch === telemetryReadEpoch);
@@ -501,16 +503,20 @@ async function requestTelemetry(params, force) {
       return payload;
     }
     if (payload?.stepsOmitted && !shouldOmitOverlaySteps()) {
-      // 悬浮窗在 includeSteps=0 轮询在途期间已重新展开：丢弃这份精简覆盖帧并立即补拉完整步骤
-      if (force) {
-        setTimeout(() => {
-          if (readEpoch === telemetryReadEpoch && !shouldOmitOverlaySteps()) {
-            void fetchTelemetry({ force: false });
-          }
-        }, 0);
-        return payload;
+      // 悬浮窗在 includeSteps=0 轮询在途期间已重新展开：丢弃这份精简覆盖帧并立即补拉完整步骤（单次触发最多重试 1 次，防止持续 stepsOmitted 造成无限递归）
+      if (omittedRetryCount < MAX_OMITTED_STEPS_RETRIES) {
+        const nextRetryCount = omittedRetryCount + 1;
+        if (force) {
+          setTimeout(() => {
+            if (readEpoch === telemetryReadEpoch && !shouldOmitOverlaySteps()) {
+              void fetchTelemetry({ force: false, _omittedRetryCount: nextRetryCount });
+            }
+          }, 0);
+          return payload;
+        }
+        return fetchTelemetry({ force: false, _omittedRetryCount: nextRetryCount });
       }
-      return fetchTelemetry({ force: false });
+      return payload;
     }
     lastReceivedSteps = payload?.stepsOmitted ? null : readDisplaySteps(payload);
     lastReceivedConversationList = payload?.conversationsRevision && Array.isArray(payload.conversations)
@@ -910,7 +916,7 @@ export async function selectConversation(
 
     if (payload.scope === 'conversation' && active) {
       if (payload.stepsOmitted && !shouldOmitOverlaySteps()) {
-        return fetchTelemetry({ force: false });
+        return fetchTelemetry({ force: false, _omittedRetryCount: MAX_OMITTED_STEPS_RETRIES });
       }
       lastReceivedSteps = payload.stepsOmitted
         ? null

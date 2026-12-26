@@ -5,9 +5,20 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { createMockDom } from './mock-dom.mjs';
-import { attachMultiAgentRailRelations } from '../backend/metrics/model-steps.mjs';
+import { attachMultiAgentRailRelations } from '../backend/metrics/rail-relations.mjs';
 import { backendHarness } from './backend-harness.mjs';
-import { BRANCH_LANE_STEP_PX, computeStepBranchRailLayout, computeVisibleMaxRailLanes } from '../src/features/steps/stepBranchRail.js';
+import {
+  BRANCH_LANE_STEP_PX,
+  buildBranchRailTooltipData,
+  computeStepBranchRailLayout,
+  computeVisibleMaxRailLanes,
+  isSameBranchRailInput,
+} from '../src/features/steps/stepBranchRail.js';
+import {
+  LOCAL_ENDPOINT_ID,
+  WINDOW_BRIDGE_ENDPOINT_KEY,
+  WINDOW_BRIDGE_KEY,
+} from '../shared/window-bridge-protocol.mjs';
 import { StepTableWidget } from '../src/components/widgets/StepTableWidget.js';
 import { DEFAULT_STEP_COLUMN_KEYS } from '../src/registries/stepColumnRegistry.js';
 import { i18nStore, setI18nLanguage } from '../src/i18n/index.js';
@@ -665,4 +676,520 @@ test('executeTelemetryAction preserves railEvent, railIncoming, parentAgentId, a
   assert.ok(mainSteps.some((s) => s.railEvent?.kind === 'receive' && s.railSig), 'Main receive step must survive projectDisplayStep');
   assert.ok(subSteps.some((s) => s.railEvent?.kind === 'return' && s.parentAgentId === 'main'), 'Subagent return step & parentAgentId must survive projectDisplayStep');
   assert.ok(subSteps.some((s) => s.railIncoming?.fromId === 'main'), 'Subagent railIncoming must survive projectDisplayStep');
+});
+
+test('attachMultiAgentRailRelations binary-search correlation, #seq boundary matching, and immutable identity preservation', () => {
+  const base = 1795600000000;
+  const sub1Id = '88888888-8888-4888-8888-888888888881';
+  const sub2Id = '88888888-8888-4888-8888-888888888882';
+
+  // Tie-breaking on equal timestamps + out-of-order endMs + #1 must NOT match #10/#1a/#01
+  const m1 = makeStep({ stepIndex: 1, createdAtMs: base, totalDurationSec: 40, turnIndex: 1, rootTurnIndex: 1, isTurnStart: true });
+  const m2 = makeStep({ stepIndex: 2, createdAtMs: base + 10_000, totalDurationSec: 5, turnIndex: 1, rootTurnIndex: 1 });
+  const m3 = makeStep({ stepIndex: 3, createdAtMs: base + 10_000, totalDurationSec: 5, turnIndex: 1, rootTurnIndex: 1 });
+  const mPlain = makeStep({ stepIndex: 4, createdAtMs: base + 12_000, totalDurationSec: 1, turnIndex: 1, rootTurnIndex: 1 });
+  const w1False = makeStep({
+    stepIndex: 1, agentId: sub1Id, agentIndex: 1, agentKind: 'swarm_worker', isSubagent: true,
+    createdAtMs: base + 16_000, isTurnStart: true, turnPromptClean: 'Refs #10 #1a #01 should not match seq 1',
+  });
+  const w1True = makeStep({
+    stepIndex: 2, agentId: sub1Id, agentIndex: 1, agentKind: 'swarm_worker', isSubagent: true,
+    createdAtMs: base + 17_000, isTurnStart: true, turnPromptClean: 'Board post #1 arrives here',
+  });
+  const s2a = makeStep({
+    stepIndex: 1, agentId: sub2Id, agentIndex: 2, agentKind: 'subagent', isSubagent: true,
+    createdAtMs: base + 42_000, totalDurationSec: 2, turnIndex: 1, rootTurnIndex: 1, isTurnStart: true,
+  });
+  const m4 = makeStep({ stepIndex: 5, createdAtMs: base + 50_000, totalDurationSec: 2, turnIndex: 1, rootTurnIndex: 1 });
+
+  const origCombined1 = [m1, m2, m3, mPlain, w1False, w1True, s2a, m4];
+  const combined1 = origCombined1.slice();
+  const map1 = attachMultiAgentRailRelations({
+    activeCascadeId: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+    mainStepsForFamily: [m1, m2, m3, mPlain, m4],
+    subagentSummaries: [
+      { cascadeId: sub1Id, isSwarmWorker: true, swarmMemberName: 'alpha' },
+      { cascadeId: sub2Id, parentConversationId: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', createdTimeMs: base + 41_500 },
+    ],
+    subAgentTelemetries: [
+      { agentId: sub1Id, badgeText: '蜂1', agentLabel: '蜂群 #1 · @alpha', customRole: '@alpha', agentKind: 'swarm_worker' },
+      { agentId: sub2Id, badgeText: '子1', agentLabel: '子代理 #1', agentKind: 'subagent', isRunning: false },
+    ],
+    allCombinedEnrichedSteps: combined1,
+    swarmBoard: {
+      sig: 'b1',
+      entries: [
+        { seq: 1, agent: 'coordinator', targets: ['alpha'], timeMs: base + 15_000, kind: 'brief', snippet: 'start alpha' },
+      ],
+    },
+    immutable: true,
+  });
+
+  // Orig objects remain completely unmutated in immutable mode
+  assert.equal(m1.railEvent, undefined);
+  assert.equal(s2a.parentAgentId, undefined);
+  // Equal endMs tie (m2 & m3 both end at base + 15_000) picks the later step (m3)
+  assert.equal(combined1[1], m2, 'Unannotated m2 keeps original object reference');
+  assert.equal(combined1[2].railEvent?.kind, 'spawn', 'Equal endMs tie-break selects last step m3');
+  assert.equal(combined1[3], mPlain, 'Unannotated mPlain keeps original object reference');
+  // Out-of-order endMs (m1 ends at base+40_000 > m3's base+15_000) accurately matches s2a spawn at base+42_000
+  assert.equal(combined1[0].railEvent?.kind, 'spawn', 'Out-of-order endMs step m1 matches s2a spawn via sorted end index');
+  assert.deepEqual(combined1[0].railEvent?.targets.map((x) => x.id), [sub2Id]);
+  // #1 boundary check skips #10/#1a/#01 on w1False and lands on w1True
+  assert.equal(combined1[4].railIncoming, undefined, '#1 must not match #10, #1a, or #01');
+  assert.equal(combined1[5].railIncoming?.seq, 1, '#1 matches exact token on w1True');
+  assert.equal(combined1[6].railEvent?.kind, 'return');
+  assert.equal(combined1[7].railEvent?.kind, 'receive');
+
+  // Second rebuild appending an unrelated tail main step preserves object identity via previous WeakMap
+  const m5 = makeStep({ stepIndex: 6, createdAtMs: base + 90_000, totalDurationSec: 2, turnIndex: 2, rootTurnIndex: 2, isTurnStart: true });
+  const combined2 = [...origCombined1, m5];
+  const map2 = attachMultiAgentRailRelations({
+    activeCascadeId: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+    mainStepsForFamily: [m1, m2, m3, mPlain, m4, m5],
+    subagentSummaries: [
+      { cascadeId: sub1Id, isSwarmWorker: true, swarmMemberName: 'alpha' },
+      { cascadeId: sub2Id, parentConversationId: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', createdTimeMs: base + 41_500 },
+    ],
+    subAgentTelemetries: [
+      { agentId: sub1Id, badgeText: '蜂1', agentLabel: '蜂群 #1 · @alpha', customRole: '@alpha', agentKind: 'swarm_worker' },
+      { agentId: sub2Id, badgeText: '子1', agentLabel: '子代理 #1', agentKind: 'subagent', isRunning: false },
+    ],
+    allCombinedEnrichedSteps: combined2,
+    swarmBoard: {
+      sig: 'b1',
+      entries: [
+        { seq: 1, agent: 'coordinator', targets: ['alpha'], timeMs: base + 15_000, kind: 'brief', snippet: 'start alpha' },
+      ],
+    },
+    immutable: true,
+    previous: map1,
+  });
+
+  for (let i = 0; i < combined1.length; i += 1) {
+    assert.equal(combined2[i], combined1[i], `Prefix step ${i} must preserve exact object identity across rebuilds`);
+  }
+  assert.equal(combined2[8], m5);
+  assert.equal(map2.get(s2a), map1.get(s2a), 'Subagent step reuses previous annotated object reference');
+});
+
+test('concurrent spawn and message on the same parent step preserve both fork and cross connectors regardless of order', () => {
+  const base = 1795600000000;
+  const workerA = '99999999-9999-4999-8999-999999999991';
+  const workerB = '99999999-9999-4999-8999-999999999992';
+
+  for (const order of ['message-then-spawn', 'spawn-then-message']) {
+    const c1 = makeStep({ stepIndex: 1, createdAtMs: base, totalDurationSec: 5, isTurnStart: true, isRootTurnStart: true });
+    const a1 = makeStep({
+      stepIndex: 1, agentId: workerA, agentIndex: 1, agentKind: 'swarm_worker', agentBadge: '蜂1', agentLabel: '蜂群 #1 · @alpha',
+      isSubagent: true, createdAtMs: base + 8_000, isTurnStart: true, turnPromptClean: '#1 brief alpha',
+    });
+    const c2 = makeStep({ stepIndex: 2, createdAtMs: base + 20_000, totalDurationSec: 5 });
+    const a2 = makeStep({
+      stepIndex: 2, agentId: workerA, agentIndex: 1, agentKind: 'swarm_worker', agentBadge: '蜂1', agentLabel: '蜂群 #1 · @alpha',
+      isSubagent: true, createdAtMs: base + 28_000, isTurnStart: true, turnIndex: 2, turnPromptClean: '#2 ping alpha',
+    });
+    const b1 = makeStep({
+      stepIndex: 1, agentId: workerB, agentIndex: 2, agentKind: 'swarm_worker', agentBadge: '蜂2', agentLabel: '蜂群 #2 · @beta',
+      isSubagent: true, createdAtMs: base + 30_000, isTurnStart: true, turnPromptClean: '#3 brief beta',
+    });
+
+    const msgEntry = { seq: 2, agent: 'coordinator', targets: ['alpha'], timeMs: base + 25_500, kind: '', snippet: '追问 alpha' };
+    const spawnEntry = { seq: 3, agent: 'coordinator', targets: ['beta'], timeMs: base + 26_000, kind: 'brief', snippet: '派发 beta' };
+    const entries =
+      order === 'message-then-spawn'
+        ? [{ seq: 1, agent: 'coordinator', targets: ['alpha'], timeMs: base + 5_000, kind: 'brief', snippet: '启动 alpha' }, msgEntry, spawnEntry]
+        : [{ seq: 1, agent: 'coordinator', targets: ['alpha'], timeMs: base + 5_000, kind: 'brief', snippet: '启动 alpha' }, spawnEntry, msgEntry];
+
+    attachMultiAgentRailRelations({
+      activeCascadeId: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd',
+      mainStepsForFamily: [c1, c2],
+      subagentSummaries: [
+        { cascadeId: workerA, isSwarmWorker: true, swarmMemberName: 'alpha' },
+        { cascadeId: workerB, isSwarmWorker: true, swarmMemberName: 'beta' },
+      ],
+      subAgentTelemetries: [
+        { agentId: workerA, badgeText: '蜂1', agentLabel: '蜂群 #1 · @alpha', customRole: '@alpha', agentKind: 'swarm_worker', isRunning: true },
+        { agentId: workerB, badgeText: '蜂2', agentLabel: '蜂群 #2 · @beta', customRole: '@beta', agentKind: 'swarm_worker', isRunning: true },
+      ],
+      allCombinedEnrichedSteps: [c1, a1, c2, a2, b1],
+      swarmBoard: { sig: order, entries },
+    });
+
+    assert.equal(c2.railEvent?.kind, 'spawn', `${order}: primary kind stays deterministic`);
+    assert.equal(c2.railEvent?.events?.length, 2, `${order}: both spawn and message events must be preserved`);
+    assert.deepEqual(
+      c2.railEvent.events.map((e) => [e.kind, e.targets.map((t) => t.id)]),
+      [['spawn', [workerB]], ['message', [workerA]]],
+      `${order}: spawn targets and message targets must remain separated`
+    );
+
+    // Display order (newest first): [b1, a2, c2, a1, c1]
+    const displaySteps = [b1, a2, c2, a1, c1];
+    const layout = computeStepBranchRailLayout(displaySteps, { isBranchMode: true, useRootTurn: true });
+    const c2Row = layout.rows[2];
+    const laneA = layout.childSpans.get(workerA).lane;
+    const laneB = layout.childSpans.get(workerB).lane;
+    assert.ok(
+      c2Row.connectors.some((c) => c.type === 'fork' && c.fromLane === 0 && c.toLane === laneB),
+      `${order}: coordinator step must draw fork curve to newly spawned worker B`
+    );
+    assert.ok(
+      c2Row.connectors.some((c) => c.type === 'cross' && c.fromLane === 0 && c.toLane === laneA),
+      `${order}: coordinator step must ALSO draw horizontal cross to messaged worker A`
+    );
+    assert.equal(
+      c2Row.connectors.some((c) => c.type === 'cross' && c.toLane === laneB),
+      false,
+      `${order}: spawned worker B must not get a bogus cross connector`
+    );
+    const prevLocale = i18nStore.getState().locale;
+    setI18nLanguage('zh-CN');
+    try {
+      const tip = buildBranchRailTooltipData(layout, displaySteps, 2);
+      assert.match(tip.relationText, /派发 → 蜂群 #2/, `${order}: tooltip must mention spawn`);
+      assert.match(tip.relationText, /发送消息 → 蜂群 #1/, `${order}: tooltip must mention message`);
+    } finally {
+      setI18nLanguage(prevLocale);
+    }
+  }
+});
+
+test('missing or filtered-out parentAgentId falls back to lane 0 matching tooltip instead of unrelated lane 1', () => {
+  const prevLocale = i18nStore.getState().locale;
+  setI18nLanguage('zh-CN');
+  try {
+    const unrelatedSub = 'aaaaaaaa-1111-4111-8111-111111111111';
+    const missingParent = 'bbbbbbbb-2222-4222-8222-222222222222';
+    const nestedChild = 'cccccccc-3333-4333-8333-333333333333';
+    const nestedSide = 'dddddddd-4444-4444-8444-444444444444';
+
+    // Display order (newest first): unrelatedSub sits on lane 1; nestedChild & nestedSide have filtered-out parentAgentId
+    const displaySteps = [
+      makeStep({
+        stepIndex: 5, createdAtMs: 1795600050000,
+        railEvent: { kind: 'receive', targets: [], froms: [{ id: nestedChild, badge: '子2', label: '子代理 #2' }], seqs: [], summary: '' },
+        railSig: `receive::${nestedChild}:`,
+      }),
+      makeStep({
+        stepIndex: 1, agentId: nestedSide, agentIndex: 3, agentKind: 'side_question', agentBadge: '旁1', agentLabel: '旁路提问 #1',
+        isSubagent: true, isSideQuestion: true, parentAgentId: missingParent, createdAtMs: 1795600040000,
+        railEvent: { kind: 'side', targets: [], froms: [{ id: missingParent, badge: '子0', label: '已筛选父代理' }], seqs: [], summary: '' },
+        railSig: `side::${missingParent}:`,
+      }),
+      makeStep({
+        stepIndex: 1, agentId: nestedChild, agentIndex: 2, agentKind: 'subagent', agentBadge: '子2', agentLabel: '子代理 #2',
+        isSubagent: true, parentAgentId: missingParent, createdAtMs: 1795600030000,
+        railEvent: { kind: 'message', targets: [{ id: missingParent, badge: '子0', label: '已筛选父代理' }], froms: [], seqs: [], summary: '' },
+        railSig: `message:${missingParent}::`,
+      }),
+      makeStep({
+        stepIndex: 1, agentId: unrelatedSub, agentIndex: 1, agentKind: 'subagent', agentBadge: '子1', agentLabel: '子代理 #1',
+        isSubagent: true, parentAgentId: 'main', createdAtMs: 1795600020000,
+      }),
+      makeStep({
+        stepIndex: 1, createdAtMs: 1795600010000, isTurnStart: true, isRootTurnStart: true,
+        railEvent: {
+          kind: 'spawn',
+          targets: [
+            { id: unrelatedSub, badge: '子1', label: '子代理 #1' },
+            { id: nestedChild, badge: '子2', label: '子代理 #2' },
+          ],
+          froms: [],
+          seqs: [],
+          summary: '',
+        },
+        railSig: `spawn:${unrelatedSub},${nestedChild}::`,
+      }),
+    ];
+
+    const layout = computeStepBranchRailLayout(displaySteps, { isBranchMode: true, useRootTurn: true });
+    const laneUnrelated = layout.childSpans.get(unrelatedSub).lane;
+    const laneNested = layout.childSpans.get(nestedChild).lane;
+    const laneSide = layout.childSpans.get(nestedSide).lane;
+    assert.equal(laneUnrelated, 1);
+    assert.notEqual(laneNested, laneUnrelated);
+
+    const forkToNested = layout.rows[4].connectors.find((c) => c.type === 'fork' && c.toLane === laneNested);
+    assert.ok(forkToNested, 'Fork curve to nestedChild must exist');
+    assert.equal(forkToNested.fromLane, 0, 'Filtered-out parent must fork from lane 0 (Main), not unrelated lane 1');
+
+    const mergeFromNested = layout.rows[0].connectors.find((c) => c.type === 'merge' && c.fromLane === laneNested);
+    assert.ok(mergeFromNested, 'Merge curve from nestedChild must exist');
+    assert.equal(mergeFromNested.toLane, 0, 'Filtered-out parent must merge into lane 0 (Main), not unrelated lane 1');
+
+    const sideConn = layout.rows[1].connectors.find((c) => c.type === 'side' && c.toLane === laneSide);
+    assert.ok(sideConn, 'Side connector must exist');
+    assert.equal(sideConn.fromLane, 0, 'Side question with filtered-out parent must attach to lane 0');
+
+    // Message to filtered-out non-main agent must not draw a bogus cross connector to unrelated lane 1 or lane 0
+    assert.equal(
+      layout.rows[2].connectors.some((c) => c.type === 'cross'),
+      false,
+      'Message targeting a filtered-out non-main agent must not draw a bogus cross connector'
+    );
+
+    const tip = buildBranchRailTooltipData(layout, displaySteps, 2);
+    assert.ok(tip, 'Tooltip data must render cleanly');
+  } finally {
+    setI18nLanguage(prevLocale);
+  }
+});
+
+test('telemetryActions bounds stepsOmitted retry to at most 1 retry across fetchTelemetry and selectConversation', async () => {
+  const prevWin = globalThis.window;
+  const prevFetch = globalThis.fetch;
+  const requests = [];
+
+  try {
+    globalThis.window = {
+      location: { protocol: 'http:', origin: 'http://127.0.0.1:41000', pathname: '/' },
+      [WINDOW_BRIDGE_KEY]: {
+        port: 49993,
+        token: 'tok-bounded-retry',
+        transportMode: 'http',
+        [WINDOW_BRIDGE_ENDPOINT_KEY]: LOCAL_ENDPOINT_ID,
+      },
+    };
+    globalThis.fetch = async (url) => {
+      const urlStr = String(url);
+      requests.push(urlStr);
+      const isConvScope = urlStr.includes('scope=conversation');
+      const bodyObj = {
+        endpoint: { id: LOCAL_ENDPOINT_ID, isRemote: false, label: '' },
+        ...(isConvScope ? { scope: 'conversation' } : {}),
+        stepsOmitted: true,
+        activeConversation: {
+          cascadeId: 'bounded-cid',
+          stepCount: 3,
+          recentSteps: undefined,
+        },
+        conversations: [{ cascadeId: 'bounded-cid' }],
+        quotas: { pools: [] },
+      };
+      return {
+        ok: true,
+        status: 200,
+        headers: { get: () => 'application/json' },
+        json: async () => bodyObj,
+        text: async () => JSON.stringify(bodyObj),
+      };
+    };
+
+    const {
+      fetchTelemetry,
+      selectConversation,
+      setOverlayStepsDemand,
+      invalidateTelemetryPoll,
+      resetTelemetryForEndpointSwitch,
+    } = await import('../src/store/telemetryActions.js');
+
+    resetTelemetryForEndpointSwitch();
+    setOverlayStepsDemand(true);
+
+    // 1. Normal poll: initial request + at most 1 retry = 2 requests total
+    requests.length = 0;
+    await fetchTelemetry({ force: false });
+    assert.equal(requests.length, 2, 'fetchTelemetry(force:false) must cap persistent stepsOmitted retries at 1');
+
+    // 2. Force poll: initial request + at most 1 deferred retry = 2 requests total
+    requests.length = 0;
+    await fetchTelemetry({ force: true });
+    await new Promise((r) => setTimeout(r, 30));
+    assert.equal(requests.length, 2, 'fetchTelemetry(force:true) must cap persistent stepsOmitted retries at 1');
+
+    // 3. selectConversation: initial scope=conversation request + at most 1 fallback fetch = 2 requests total
+    requests.length = 0;
+    await selectConversation('bounded-cid');
+    await new Promise((r) => setTimeout(r, 30));
+    assert.equal(requests.length, 2, 'selectConversation must cap persistent stepsOmitted retries at 1');
+
+    setOverlayStepsDemand(false);
+    invalidateTelemetryPoll();
+  } finally {
+    if (prevWin === undefined) delete globalThis.window;
+    else globalThis.window = prevWin;
+    globalThis.fetch = prevFetch;
+  }
+});
+
+test('large-session branch rail layout stays fast with sweep-line and caches unchanged rail inputs', () => {
+  const N = 9000;
+  const subCount = 24;
+  const base = 1795600000000;
+  const steps = new Array(N);
+  // Build 9,000 steps in display order (newest at index 0, oldest at N-1) with 24 staggered subagents
+  for (let i = 0; i < N; i += 1) {
+    const chrono = N - 1 - i;
+    const turnIndex = Math.floor(chrono / 150) + 1;
+    const isStart = chrono % 150 === 0;
+    const subBucket = chrono % 15 === 3 ? (Math.floor(chrono / 375) % subCount) + 1 : 0;
+    if (subBucket > 0) {
+      steps[i] = makeStep({
+        stepIndex: chrono + 1,
+        agentId: `sub-${subBucket}`,
+        agentIndex: subBucket,
+        agentKind: 'subagent',
+        agentBadge: `子${subBucket}`,
+        agentLabel: `子代理 #${subBucket}`,
+        isSubagent: true,
+        parentAgentId: 'main',
+        createdAtMs: base + chrono * 1000,
+        turnIndex: 1,
+        rootTurnIndex: turnIndex,
+        isTurnStart: false,
+        isRootTurnStart: false,
+      });
+    } else {
+      steps[i] = makeStep({
+        stepIndex: chrono + 1,
+        createdAtMs: base + chrono * 1000,
+        turnIndex,
+        rootTurnIndex: turnIndex,
+        isTurnStart: isStart,
+        isRootTurnStart: isStart,
+      });
+    }
+  }
+
+  const t0 = performance.now();
+  const layout = computeStepBranchRailLayout(steps, { isBranchMode: true, useRootTurn: true });
+  const elapsedMs = performance.now() - t0;
+
+  assert.ok(layout, 'Layout must be produced for 9,000-step multi-agent session');
+  assert.equal(layout.rows.length, N);
+  assert.ok(layout.laneCount >= 2 && layout.laneCount <= 4);
+  assert.ok(elapsedMs < 500, `9,000-step sweep-line rail layout should finish well under 500ms, got ${elapsedMs.toFixed(1)}ms`);
+
+  // Structural rail input equality check detects unchanged copy vs rail-relevant mutation
+  const clonedWithMetricUpdate = steps.slice();
+  clonedWithMetricUpdate[0] = { ...steps[0], costUsd: 9.99, tokPerSec: 120 };
+  assert.equal(
+    isSameBranchRailInput(steps, clonedWithMetricUpdate, true),
+    true,
+    'Non-rail metric updates in a fresh array must reuse cached branchRailLayout'
+  );
+  const clonedWithRailChange = steps.slice();
+  clonedWithRailChange[0] = { ...steps[0], railSig: 'spawn:sub-1::' };
+  assert.equal(
+    isSameBranchRailInput(steps, clonedWithRailChange, true),
+    false,
+    'Rail-relevant changes must invalidate cached branchRailLayout'
+  );
+});
+
+test('multi-agent backend rebuild preserves reduceActiveModels prefix cache and accurate modelBreakdown', async () => {
+  const rootId = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
+  const subId = 'ffffffff-ffff-4fff-8fff-ffffffffffff';
+  const t0 = Date.now() - 120_000;
+  const iso = (deltaMs) => new Date(t0 + deltaMs).toISOString();
+
+  const rootRawSteps = [
+    { type: 'CORTEX_STEP_TYPE_USER_INPUT', metadata: { createdAt: iso(0) }, userInput: { items: [{ text: '分析缓存' }] } },
+    {
+      type: 'CORTEX_STEP_TYPE_PLANNER_RESPONSE',
+      status: 'CORTEX_STEP_STATUS_DONE',
+      metadata: { createdAt: iso(1_000), finishedGeneratingAt: iso(3_000), modelUsage: { model: 'MODEL_GEMINI_2_5_PRO', inputTokens: 100, outputTokens: 120 } },
+      plannerResponse: { response: '派发调研' },
+    },
+    {
+      type: 'CORTEX_STEP_TYPE_INVOKE_SUBAGENT',
+      status: 'CORTEX_STEP_STATUS_DONE',
+      metadata: { createdAt: iso(4_000) },
+      invokeSubagent: { conversationId: subId, subagents: [{ role: 'Auditor', typeName: 'research' }] },
+    },
+  ];
+  const subRawSteps = [
+    { type: 'CORTEX_STEP_TYPE_USER_INPUT', metadata: { createdAt: iso(4_500) }, userInput: { items: [{ text: '审计子任务' }] } },
+    {
+      type: 'CORTEX_STEP_TYPE_PLANNER_RESPONSE',
+      status: 'CORTEX_STEP_STATUS_DONE',
+      metadata: { createdAt: iso(5_000), finishedGeneratingAt: iso(10_000), modelUsage: { model: 'MODEL_GEMINI_2_5_PRO', inputTokens: 80, outputTokens: 90 } },
+      plannerResponse: { response: '完成子任务' },
+    },
+  ];
+
+  const runtime = backendHarness({
+    trajectories: {
+      [rootId]: { trajectory: { steps: rootRawSteps } },
+      [subId]: { trajectory: { steps: subRawSteps } },
+    },
+    summaries: {
+      [rootId]: { stepCount: rootRawSteps.length, lastModifiedTime: iso(12_000), status: 'CASCADE_RUN_STATUS_RUNNING' },
+      [subId]: { stepCount: subRawSteps.length, lastModifiedTime: iso(10_000), status: 'CASCADE_RUN_STATUS_IDLE', parentConversationId: rootId },
+    },
+  });
+
+  const res1 = await runtime.executeTelemetryAction({ conversationId: rootId, range: 'all', stepDetails: 'full', forceRefresh: true });
+  assert.equal(res1.status, 200);
+  const body1 = JSON.parse(res1.body);
+  assert.equal(body1.activeConversation.aggregated.modelBreakdown[0].calls, 2);
+
+  // Append a receive step to root and rebuild: subagent return/receive activates without corrupting prefix-cached modelBreakdown
+  rootRawSteps.push({
+    type: 'CORTEX_STEP_TYPE_PLANNER_RESPONSE',
+    status: 'CORTEX_STEP_STATUS_DONE',
+    metadata: { createdAt: iso(12_000), finishedGeneratingAt: iso(14_000), modelUsage: { model: 'MODEL_GEMINI_2_5_PRO', inputTokens: 200, outputTokens: 150 } },
+    plannerResponse: { response: '收到回传' },
+  });
+  runtime.state.summaries[rootId].stepCount = rootRawSteps.length;
+  runtime.state.summaries[rootId].lastModifiedTime = iso(14_000);
+  runtime.state.summaries[rootId].status = 'CASCADE_RUN_STATUS_IDLE';
+
+  const res2 = await runtime.executeTelemetryAction({ conversationId: rootId, range: 'all', stepDetails: 'full', forceRefresh: true });
+  assert.equal(res2.status, 200);
+  const body2 = JSON.parse(res2.body);
+  assert.equal(body2.activeConversation.aggregated.modelBreakdown[0].calls, 3);
+  assert.ok(body2.activeConversation.recentSteps.some((s) => s.railEvent?.kind === 'receive'));
+  const sub2 = body2.activeConversation.agents.find((a) => !a.isMain);
+  assert.ok(sub2.recentSteps.some((s) => s.railEvent?.kind === 'return'));
+
+  // Direct pointer-equality check: running reduceActiveModels before rail cloning guarantees === prefix hits
+  const { assignFamilyTurns, reduceActiveModels } = await import('../backend/telemetry/prefix.mjs');
+  const resolveMockModel = (st) => ({
+    key: st.modelKey || 'gemini-2.5-pro',
+    label: st.modelLabel || 'Gemini 2.5 Pro',
+    short: st.modelShort || '2.5-pro',
+    family: 'Gemini',
+    upstream: '',
+    pricing: { input: 1, output: 2, cacheRead: 0.1 },
+  });
+  const mainBase = makeStep({ stepIndex: 1, createdAtMs: t0 + 1_000, turnIndex: 1, isTurnStart: true });
+  const subBase = makeStep({
+    stepIndex: 1, agentId: subId, agentIndex: 1, isSubagent: true, createdAtMs: t0 + 5_000, turnIndex: 1, isTurnStart: true,
+  });
+  const combinedA = [mainBase, subBase];
+  const turnsA = assignFamilyTurns([mainBase], combinedA, null);
+  const modelInputA = combinedA.slice();
+  const modelsA = reduceActiveModels(modelInputA, resolveMockModel, null);
+  const railsA = attachMultiAgentRailRelations({
+    activeCascadeId: rootId,
+    mainStepsForFamily: [turnsA.get(mainBase) || mainBase],
+    subagentSummaries: [{ cascadeId: subId, parentConversationId: rootId }],
+    subAgentTelemetries: [{ agentId: subId, badgeText: '子1', agentLabel: '子代理 #1', isRunning: true }],
+    allCombinedEnrichedSteps: combinedA,
+    immutable: true,
+    previous: null,
+  });
+
+  // Poll 2: subagent finishes (railEvent changes from none -> return) & root adds a receive step
+  const mainRecv = makeStep({ stepIndex: 2, createdAtMs: t0 + 12_000, turnIndex: 1 });
+  const combinedB = [mainBase, subBase, mainRecv];
+  const turnsB = assignFamilyTurns([mainBase, mainRecv], combinedB, turnsA);
+  const modelInputB = combinedB.slice();
+  assert.equal(modelInputB[0], modelsA.steps[0], 'Main prefix step keeps exact === identity before reduceActiveModels');
+  assert.equal(modelInputB[1], modelsA.steps[1], 'Subagent prefix step keeps exact === identity before reduceActiveModels even when rail annotations will change');
+  const modelsB = reduceActiveModels(modelInputB, resolveMockModel, modelsA);
+  assert.equal(modelsB.rows[0].calls, 3);
+  attachMultiAgentRailRelations({
+    activeCascadeId: rootId,
+    mainStepsForFamily: [mainBase, mainRecv].map((s) => turnsB.get(s) || s),
+    subagentSummaries: [{ cascadeId: subId, parentConversationId: rootId }],
+    subAgentTelemetries: [{ agentId: subId, badgeText: '子1', agentLabel: '子代理 #1', isRunning: false }],
+    allCombinedEnrichedSteps: combinedB,
+    immutable: true,
+    previous: railsA,
+  });
+  assert.equal(combinedB[0], combinedA[0], 'Unchanged spawn main step keeps exact === identity through previous WeakMap');
+  assert.equal(combinedB[1].railEvent?.kind, 'return', 'Newly finished subagent step receives return event');
 });

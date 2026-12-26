@@ -620,7 +620,7 @@ export const I18N_MESSAGES_RU_RU = Object.freeze({
   'steps.turnPromptEmpty': 'Текст запроса не записан',
   'steps.rail.spawnTitle': 'Запуск → {target}',
   'steps.rail.messageTitle': 'Сообщение → {target}',
-'steps.rail.returnTitle': 'Ответ → {target}',
+  'steps.rail.returnTitle': 'Ответ → {target}',
   'steps.rail.receiveTitle': 'Получено ← {source}',
   'steps.rail.broadcastTitle': 'Публикация на доске Swarm',
   'steps.rail.sideTitle': 'Побочный вопрос (только чтение, без слияния)',

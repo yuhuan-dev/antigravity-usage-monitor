@@ -620,7 +620,7 @@ export const I18N_MESSAGES_VI_VN = Object.freeze({
   'steps.turnPromptEmpty': 'Chưa ghi nhận nội dung hỏi',
   'steps.rail.spawnTitle': 'Gọi → {target}',
   'steps.rail.messageTitle': 'Gửi tin → {target}',
-'steps.rail.returnTitle': 'Trả về → {target}',
+  'steps.rail.returnTitle': 'Trả về → {target}',
   'steps.rail.receiveTitle': 'Nhận từ ← {source}',
   'steps.rail.broadcastTitle': 'Đăng lên bảng Swarm',
   'steps.rail.sideTitle': 'Câu hỏi phụ (chỉ đọc, không gộp vào luồng chính)',

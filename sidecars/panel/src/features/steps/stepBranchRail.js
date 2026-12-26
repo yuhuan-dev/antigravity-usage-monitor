@@ -16,6 +16,114 @@ const LANE_SPACING_PX = BRANCH_LANE_STEP_PX;
 const RAIL_PAD_X = 6;
 const SVG_VIEW_H = 32;
 const SVG_CY = SVG_VIEW_H / 2;
+const EMPTY_ARRAY = Object.freeze([]);
+const packedLaneEntriesCache = new Map();
+
+function getPackedLaneEntries(mask) {
+  let cached = packedLaneEntriesCache.get(mask);
+  if (cached) return cached;
+  if (mask === 0) {
+    cached = Object.freeze({ entries: EMPTY_ARRAY, sig: '', maxLane: 0 });
+    packedLaneEntriesCache.set(0, cached);
+    return cached;
+  }
+  const entries = [];
+  const sigParts = [];
+  let maxLane = 0;
+  for (let l = 0; l < MAX_RAIL_LANES; l += 1) {
+    const code = (mask >>> (l * 3)) & 7;
+    if (code === 0) continue;
+    const col = code - 1;
+    entries.push(Object.freeze([l, col]));
+    sigParts.push(`${l}.${col}`);
+    maxLane = l;
+  }
+  cached = Object.freeze({
+    entries: Object.freeze(entries),
+    sig: sigParts.join(','),
+    maxLane,
+  });
+  packedLaneEntriesCache.set(mask, cached);
+  return cached;
+}
+
+function upperBoundNumber(arr, target) {
+  let lo = 0;
+  let hi = arr.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if (arr[mid] <= target) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}
+
+function lowerBoundNumber(arr, target) {
+  let lo = 0;
+  let hi = arr.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if (arr[mid] < target) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}
+
+function getRailEventItems(ev) {
+  if (!ev) return EMPTY_ARRAY;
+  if (Array.isArray(ev.events) && ev.events.length > 0) return ev.events;
+  return ev.kind ? [ev] : EMPTY_ARRAY;
+}
+
+/**
+ * 判断两次渲染传入的步骤数组在分支导轨相关字段上是否完全一致，用于跨轮询复用 `branchRailLayout`。
+ *
+ * @param {object[] | null | undefined} prevSteps
+ * @param {object[] | null | undefined} nextSteps
+ * @param {boolean} [useRootTurn=true]
+ * @returns {boolean}
+ */
+export function isSameBranchRailInput(prevSteps, nextSteps, useRootTurn = true) {
+  if (prevSteps === nextSteps) return true;
+  if (!Array.isArray(prevSteps) || !Array.isArray(nextSteps) || prevSteps.length !== nextSteps.length) {
+    return false;
+  }
+  for (let i = 0; i < nextSteps.length; i += 1) {
+    const a = prevSteps[i];
+    const b = nextSteps[i];
+    if (a === b) continue;
+    if (!a || !b) return false;
+    const aTurn = useRootTurn ? (a.rootTurnIndex ?? a.turnIndex) : a.turnIndex;
+    const bTurn = useRootTurn ? (b.rootTurnIndex ?? b.turnIndex) : b.turnIndex;
+    const aStart = Boolean(useRootTurn ? (a.isRootTurnStart ?? a.isTurnStart) : a.isTurnStart);
+    const bStart = Boolean(useRootTurn ? (b.isRootTurnStart ?? b.isTurnStart) : b.isTurnStart);
+    if (
+      aTurn !== bTurn ||
+      aStart !== bStart ||
+      Boolean(a.isReverted) !== Boolean(b.isReverted) ||
+      Boolean(a.isSubagent) !== Boolean(b.isSubagent) ||
+      String(a.agentId || '') !== String(b.agentId || '') ||
+      Number(a.agentIndex || 0) !== Number(b.agentIndex || 0) ||
+      String(a.agentKind || '') !== String(b.agentKind || '') ||
+      Number(a.agentOrdinal || 0) !== Number(b.agentOrdinal || 0) ||
+      Boolean(a.isSideQuestion) !== Boolean(b.isSideQuestion) ||
+      Number(a.sideIndex || 0) !== Number(b.sideIndex || 0) ||
+      String(a.parentAgentId || '') !== String(b.parentAgentId || '') ||
+      String(a.agentBadge || '') !== String(b.agentBadge || '') ||
+      String(a.agentLabel || '') !== String(b.agentLabel || '') ||
+      String(a.agentCustomRole || '') !== String(b.agentCustomRole || '') ||
+      String(a.agentRole || '') !== String(b.agentRole || '') ||
+      String(a.railSig || '') !== String(b.railSig || '') ||
+      Boolean(a.railEvent) !== Boolean(b.railEvent) ||
+      String(a.railEvent?.summary || '') !== String(b.railEvent?.summary || '') ||
+      (a.railEvent !== b.railEvent && !a.railSig && !b.railSig) ||
+      String(a.turnPromptClean || a.turnPrompt || '') !== String(b.turnPromptClean || b.turnPrompt || '')
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
 
 export function getAgentColorSlot(agentIndex = 0, isMain = false) {
   if (isMain || agentIndex <= 0) return 0;
@@ -44,7 +152,7 @@ function formatFullRefList(refs = []) {
   return names.join(sep);
 }
 
-function formatRelationHeadline(ev) {
+function formatSingleRelationHeadline(ev) {
   if (!ev || !ev.kind) return '';
 
   const seqTag = formatSeqLabel(ev.seqs);
@@ -76,6 +184,13 @@ function formatRelationHeadline(ev) {
     relationLine = t('steps.rail.sideTitle');
   }
   return relationLine;
+}
+
+function formatRelationHeadline(ev) {
+  const items = getRailEventItems(ev);
+  if (items.length === 0) return '';
+  if (items.length === 1) return formatSingleRelationHeadline(items[0]);
+  return items.map(formatSingleRelationHeadline).filter(Boolean).join(' · ');
 }
 
 function buildRelationSummary(ev) {
@@ -218,19 +333,23 @@ export function computeStepBranchRailLayout(tableSteps, { isBranchMode = false, 
     for (let idx = 0; idx < n; idx += 1) {
       const ev = tableSteps[idx]?.railEvent;
       if (!ev) continue;
-      if (ev.kind === 'spawn') {
-        for (const target of ev.targets || []) {
-          const rec = childSpans.get(target.id);
-          if (rec && idx > rec.bottomIdx && idx - rec.bottomIdx <= MAX_ANCHOR_SPAN_GAP) {
-            if (rec.spawnIdx < 0 || idx < rec.spawnIdx) rec.spawnIdx = idx;
+      const items = getRailEventItems(ev);
+      for (let ei = 0; ei < items.length; ei += 1) {
+        const item = items[ei];
+        if (item.kind === 'spawn') {
+          for (const target of item.targets || []) {
+            const rec = childSpans.get(target.id);
+            if (rec && idx > rec.bottomIdx && idx - rec.bottomIdx <= MAX_ANCHOR_SPAN_GAP) {
+              if (rec.spawnIdx < 0 || idx < rec.spawnIdx) rec.spawnIdx = idx;
+            }
           }
         }
-      }
-      if (ev.froms && ev.froms.length > 0) {
-        for (const from of ev.froms) {
-          const rec = childSpans.get(from.id);
-          if (rec && !rec.isSide && idx < rec.topIdx && rec.topIdx - idx <= MAX_ANCHOR_SPAN_GAP) {
-            if (rec.recvIdx < 0 || idx > rec.recvIdx) rec.recvIdx = idx;
+        if (item.froms && item.froms.length > 0) {
+          for (const from of item.froms) {
+            const rec = childSpans.get(from.id);
+            if (rec && !rec.isSide && idx < rec.topIdx && rec.topIdx - idx <= MAX_ANCHOR_SPAN_GAP) {
+              if (rec.recvIdx < 0 || idx > rec.recvIdx) rec.recvIdx = idx;
+            }
           }
         }
       }
@@ -242,38 +361,34 @@ export function computeStepBranchRailLayout(tableSteps, { isBranchMode = false, 
         addInferredEvent(inferredEvents, rec.bottomIdx, { kind: 'side', from: mainRef });
         continue;
       }
-      // 找最近一条位于 rec.bottomIdx 下方（时间更早）的主代理步骤作为视觉分叉点（有轮次键时不跨轮误连）
+      // 二分找最近一条位于 rec.bottomIdx 下方（时间更早）的主代理步骤作为视觉分叉点（有轮次键时不跨轮误连）
       const childBotTurnKey = turnKeys[rec.bottomIdx];
       let prevMain = -1;
-      for (let m = 0; m < mainIndices.length; m += 1) {
-        const mi = mainIndices[m];
-        if (mi > rec.bottomIdx) {
-          if (
-            mi - rec.bottomIdx <= MAX_ANCHOR_SPAN_GAP &&
-            (!childBotTurnKey || !turnKeys[mi] || turnKeys[mi] === childBotTurnKey)
-          ) {
-            prevMain = mi;
-          }
-          break;
+      const afterPos = upperBoundNumber(mainIndices, rec.bottomIdx);
+      if (afterPos < mainIndices.length) {
+        const mi = mainIndices[afterPos];
+        if (
+          mi - rec.bottomIdx <= MAX_ANCHOR_SPAN_GAP &&
+          (!childBotTurnKey || !turnKeys[mi] || turnKeys[mi] === childBotTurnKey)
+        ) {
+          prevMain = mi;
         }
       }
       if (prevMain > rec.bottomIdx) {
         rec.spawnIdx = prevMain;
         addInferredEvent(inferredEvents, prevMain, { kind: 'spawn', target: makeInferredRef(rec) });
       }
-      // 找最近一条位于 rec.topIdx 上方（时间更新）的主代理步骤作为视觉汇入点（有轮次键时不跨轮误连）
+      // 二分找最近一条位于 rec.topIdx 上方（时间更新）的主代理步骤作为视觉汇入点（有轮次键时不跨轮误连）
       const childTopTurnKey = turnKeys[rec.topIdx];
       let nextMain = -1;
-      for (let m = mainIndices.length - 1; m >= 0; m -= 1) {
-        const mi = mainIndices[m];
-        if (mi < rec.topIdx) {
-          if (
-            rec.topIdx - mi <= MAX_INFERRED_RECV_GAP &&
-            (!childTopTurnKey || !turnKeys[mi] || turnKeys[mi] === childTopTurnKey)
-          ) {
-            nextMain = mi;
-          }
-          break;
+      const beforePos = lowerBoundNumber(mainIndices, rec.topIdx) - 1;
+      if (beforePos >= 0) {
+        const mi = mainIndices[beforePos];
+        if (
+          rec.topIdx - mi <= MAX_INFERRED_RECV_GAP &&
+          (!childTopTurnKey || !turnKeys[mi] || turnKeys[mi] === childTopTurnKey)
+        ) {
+          nextMain = mi;
         }
       }
       if (nextMain >= 0 && nextMain < rec.topIdx) {
@@ -317,38 +432,45 @@ export function computeStepBranchRailLayout(tableSteps, { isBranchMode = false, 
 
   const laneCount = Math.min(MAX_RAIL_LANES, Math.max(2, maxUsedLane + 1));
   const railWidthPx = RAIL_PAD_X * 2 + (laneCount - 1) * LANE_SPACING_PX;
-  const getAgentLane = (aid) => (aid === 'main' ? 0 : childSpans.get(aid)?.lane ?? 1);
+  // 父子代理被筛选或无步骤时统一回退到 lane 0（主代理），与浮层归属文案保持一致
+  const getAgentLane = (aid) => (aid === 'main' ? 0 : childSpans.get(aid)?.lane ?? 0);
   // 优先使用和代理胶囊（badge-main / badge-sub-1..3）完全一致的色槽
   const getAgentColor = (aid) => {
     if (aid === 'main') return 0;
     const rec = childSpans.get(aid);
-    return rec ? rec.colorSlot : 1;
+    return rec ? rec.colorSlot : 0;
   };
 
-  // 4. 逐行生成上下竖轨、去重后的分叉/汇入/跨轨连线、节点类型、行内微标与因果链键
-  const upMapByRow = Array.from({ length: n }, () => new Map());
-  const downMapByRow = Array.from({ length: n }, () => new Map());
-  const connectorsByRow = Array.from({ length: n }, () => []);
-  const seenConnByRow = Array.from({ length: n }, () => new Set());
+  // 4. 扫描线 O(steps + children log children) 生成上下竖轨、稀疏连线、节点类型与因果签名
+  const lane0Mask = new Uint8Array(n); // bit 1 = up, bit 2 = down
+  const connBucketByRow = new Map();
   const pushRowConn = (rowIdx, conn) => {
     const key = `${conn.type}:${conn.fromLane}:${conn.toLane}`;
-    if (seenConnByRow[rowIdx].has(key)) return;
-    seenConnByRow[rowIdx].add(key);
-    connectorsByRow[rowIdx].push(conn);
+    let bucket = connBucketByRow.get(rowIdx);
+    if (!bucket) {
+      bucket = { list: [], seen: new Set() };
+      connBucketByRow.set(rowIdx, bucket);
+    }
+    if (bucket.seen.has(key)) return;
+    bucket.seen.add(key);
+    bucket.list.push(conn);
   };
 
   // 主轨 lane 0 按轮次分段贯穿，跨轮边界不连线（和单代理轮次导轨视觉一致）
   if (!hasAnyTurnKey) {
     if (mainBottomIdx > mainTopIdx) {
       for (let idx = mainTopIdx; idx <= mainBottomIdx; idx += 1) {
-        if (idx > mainTopIdx) upMapByRow[idx].set(0, 0);
-        if (idx < mainBottomIdx) downMapByRow[idx].set(0, 0);
+        let mask = 0;
+        if (idx > mainTopIdx) mask |= 1;
+        if (idx < mainBottomIdx) mask |= 2;
+        lane0Mask[idx] = mask;
       }
     }
   } else {
     const mainLaneAnchorSet = new Set(mainIndices);
-    for (const rec of orderedChildren) {
-      if (rec.isSide && rec.parentId === 'main' && rec.bottomIdx >= 0) {
+    for (let i = 0; i < orderedChildren.length; i += 1) {
+      const rec = orderedChildren[i];
+      if (rec.isSide && getAgentLane(rec.parentId) === 0 && rec.bottomIdx >= 0) {
         mainLaneAnchorSet.add(rec.bottomIdx);
       }
     }
@@ -358,14 +480,19 @@ export function computeStepBranchRailLayout(tableSteps, { isBranchMode = false, 
       const b = mainLaneAnchors[m + 1];
       const tKey = turnKeys[a];
       if (!tKey || turnKeys[b] !== tKey) continue;
-      for (let idx = a; idx <= b; idx += 1) {
-        if (idx > a) upMapByRow[idx].set(0, 0);
-        if (idx < b) downMapByRow[idx].set(0, 0);
+      lane0Mask[a] |= 2;
+      for (let idx = a + 1; idx < b; idx += 1) {
+        lane0Mask[idx] |= 3;
       }
+      lane0Mask[b] |= 1;
     }
   }
 
-  for (const rec of orderedChildren) {
+  // 子轨 lane 1..3 用起止事件扫描线维护，避免 O(children × steps) 嵌套遍历与每行 Map/Set 分配
+  const upEvents = [];
+  const downEvents = [];
+  for (let ci = 0; ci < orderedChildren.length; ci += 1) {
+    const rec = orderedChildren[ci];
     const l = rec.lane;
     const col = rec.colorSlot;
     const parentLane = getAgentLane(rec.parentId);
@@ -377,29 +504,22 @@ export function computeStepBranchRailLayout(tableSteps, { isBranchMode = false, 
     rec.topEdge = topEdge;
     rec.bottomEdge = bottomEdge;
 
-    for (let idx = topEdge; idx <= bottomEdge; idx += 1) {
-      if (hasSpawn && idx === rec.spawnIdx) {
-        pushRowConn(idx, {
-          type: 'fork',
-          fromLane: parentLane,
-          toLane: l,
-          colorSlot: col,
-        });
-        continue;
-      }
-      if (hasRecv && idx === rec.recvIdx) {
-        pushRowConn(idx, {
-          type: 'merge',
-          fromLane: l,
-          toLane: parentLane,
-          colorSlot: col,
-        });
-        continue;
-      }
-      if (idx > topEdge) upMapByRow[idx].set(l, col);
-      if (idx < bottomEdge) downMapByRow[idx].set(l, col);
+    if (hasSpawn) {
+      pushRowConn(rec.spawnIdx, {
+        type: 'fork',
+        fromLane: parentLane,
+        toLane: l,
+        colorSlot: col,
+      });
     }
-
+    if (hasRecv) {
+      pushRowConn(rec.recvIdx, {
+        type: 'merge',
+        fromLane: l,
+        toLane: parentLane,
+        colorSlot: col,
+      });
+    }
     if (rec.isSide && rec.bottomIdx >= 0) {
       pushRowConn(rec.bottomIdx, {
         type: 'side',
@@ -408,80 +528,169 @@ export function computeStepBranchRailLayout(tableSteps, { isBranchMode = false, 
         colorSlot: col,
       });
     }
+
+    const innerTop = hasRecv ? topEdge + 1 : topEdge;
+    const innerBottom = hasSpawn ? bottomEdge - 1 : bottomEdge;
+    const upStart = topEdge + 1;
+    const upEnd = innerBottom;
+    if (upStart <= upEnd) {
+      upEvents.push({ row: upStart, delta: 1, lane: l, ci, col });
+      upEvents.push({ row: upEnd + 1, delta: -1, lane: l, ci, col });
+    }
+    const downStart = innerTop;
+    const downEnd = bottomEdge - 1;
+    if (downStart <= downEnd) {
+      downEvents.push({ row: downStart, delta: 1, lane: l, ci, col });
+      downEvents.push({ row: downEnd + 1, delta: -1, lane: l, ci, col });
+    }
   }
 
+  const compareSweepEvents = (a, b) => a.row - b.row || a.delta - b.delta;
+  if (upEvents.length > 1) upEvents.sort(compareSweepEvents);
+  if (downEvents.length > 1) downEvents.sort(compareSweepEvents);
+
+  const activeUp = Array.from({ length: MAX_RAIL_LANES }, () => []);
+  const activeDown = Array.from({ length: MAX_RAIL_LANES }, () => []);
+  const upColor = new Int8Array(MAX_RAIL_LANES).fill(-1);
+  const downColor = new Int8Array(MAX_RAIL_LANES).fill(-1);
+
+  const refreshLaneColor = (activeList, colorArr, lane) => {
+    const list = activeList[lane];
+    if (list.length === 0) {
+      colorArr[lane] = -1;
+      return;
+    }
+    let bestCi = -1;
+    let bestCol = -1;
+    for (let k = 0; k < list.length; k += 1) {
+      if (list[k].ci >= bestCi) {
+        bestCi = list[k].ci;
+        bestCol = list[k].col;
+      }
+    }
+    colorArr[lane] = bestCol;
+  };
+
+  const applySweepEvent = (activeList, colorArr, ev) => {
+    const list = activeList[ev.lane];
+    if (ev.delta > 0) {
+      list.push(ev);
+    } else {
+      for (let k = list.length - 1; k >= 0; k -= 1) {
+        if (list[k].ci === ev.ci) {
+          list.splice(k, 1);
+          break;
+        }
+      }
+    }
+    refreshLaneColor(activeList, colorArr, ev.lane);
+  };
+
+  let upPtr = 0;
+  let downPtr = 0;
   const rows = new Array(n);
   for (let idx = 0; idx < n; idx += 1) {
+    while (upPtr < upEvents.length && upEvents[upPtr].row <= idx) {
+      applySweepEvent(activeUp, upColor, upEvents[upPtr]);
+      upPtr += 1;
+    }
+    while (downPtr < downEvents.length && downEvents[downPtr].row <= idx) {
+      applySweepEvent(activeDown, downColor, downEvents[downPtr]);
+      downPtr += 1;
+    }
+
     const st = tableSteps[idx];
     const isMain = !st?.isSubagent;
     const aid = isMain ? 'main' : String(st?.agentId || `sub:${st?.agentIndex || 1}`);
     const myLane = getAgentLane(aid);
     const myColor = isMain ? 0 : getAgentColorSlot(Number(st?.agentIndex || 0), false);
     const ev = st?.railEvent || inferredEvents?.get(idx) || null;
+    const evItems = getRailEventItems(ev);
 
-    if (ev && ev.kind === 'message') {
-      for (const target of ev.targets || []) {
-        const tl = getAgentLane(target.id);
-        if (tl !== myLane) {
-          pushRowConn(idx, {
-            type: 'cross',
-            fromLane: myLane,
-            toLane: tl,
-            colorSlot: getAgentColor(target.id),
-          });
+    for (let ei = 0; ei < evItems.length; ei += 1) {
+      const item = evItems[ei];
+      if (item.kind === 'message') {
+        for (const target of item.targets || []) {
+          if (target.id !== 'main' && !childSpans.has(target.id)) continue;
+          const tl = getAgentLane(target.id);
+          if (tl !== myLane) {
+            pushRowConn(idx, {
+              type: 'cross',
+              fromLane: myLane,
+              toLane: tl,
+              colorSlot: getAgentColor(target.id),
+            });
+          }
         }
-      }
-    } else if (ev && ev.kind === 'return' && !isMain) {
-      const rec = childSpans.get(aid);
-      const hasRecv = rec && rec.recvIdx >= 0 && rec.recvIdx < rec.topIdx;
-      if (!hasRecv) {
-        const targetId = ev.targets?.[0]?.id || rec?.parentId || 'main';
-        const tl = getAgentLane(targetId);
-        if (tl !== myLane) {
-          pushRowConn(idx, {
-            type: 'merge-out',
-            fromLane: myLane,
-            toLane: tl,
-            colorSlot: myColor,
-          });
+      } else if (item.kind === 'return' && !isMain) {
+        const rec = childSpans.get(aid);
+        const hasRecv = rec && rec.recvIdx >= 0 && rec.recvIdx < rec.topIdx;
+        if (!hasRecv) {
+          const targetId = item.targets?.[0]?.id || rec?.parentId || 'main';
+          const tl = getAgentLane(targetId);
+          if (tl !== myLane) {
+            pushRowConn(idx, {
+              type: 'merge-out',
+              fromLane: myLane,
+              toLane: tl,
+              colorSlot: myColor,
+            });
+          }
         }
       }
     }
 
-    const connectors = connectorsByRow[idx];
+    const l0 = lane0Mask[idx];
+    const upMask =
+      (l0 & 1 ? 1 : 0) |
+      (upColor[1] >= 0 ? (upColor[1] + 1) << 3 : 0) |
+      (upColor[2] >= 0 ? (upColor[2] + 1) << 6 : 0) |
+      (upColor[3] >= 0 ? (upColor[3] + 1) << 9 : 0);
+    const downMask =
+      (l0 & 2 ? 1 : 0) |
+      (downColor[1] >= 0 ? (downColor[1] + 1) << 3 : 0) |
+      (downColor[2] >= 0 ? (downColor[2] + 1) << 6 : 0) |
+      (downColor[3] >= 0 ? (downColor[3] + 1) << 9 : 0);
+    const upPacked = getPackedLaneEntries(upMask);
+    const downPacked = getPackedLaneEntries(downMask);
+    const connectors = connBucketByRow.get(idx)?.list || EMPTY_ARRAY;
+
+    const myHasUp = myLane === 0 ? Boolean(l0 & 1) : upColor[myLane] >= 0;
+    const myHasDown = myLane === 0 ? Boolean(l0 & 2) : downColor[myLane] >= 0;
     const isStart = Boolean(useRootTurn ? (st?.isRootTurnStart ?? st?.isTurnStart) : st?.isTurnStart);
     const isSide = Boolean(st?.isSideQuestion || st?.agentKind === 'side_question');
     let nodeKind = 'dot';
     if (isSide && ev?.kind === 'side') nodeKind = 'side';
     else if (ev && ev.kind !== 'side') nodeKind = 'comm';
     else if (isMain && isStart) nodeKind = 'origin';
-    else if (!upMapByRow[idx].has(myLane) && downMapByRow[idx].has(myLane)) nodeKind = 'cap';
+    else if (!myHasUp && myHasDown) nodeKind = 'cap';
 
-    const relationLine = buildRelationSummary(ev);
-    const upEntries = Array.from(upMapByRow[idx].entries());
-    const downEntries = Array.from(downMapByRow[idx].entries());
+    const relationLine = ev ? buildRelationSummary(ev) : '';
     let maxRowLane = myLane;
-    for (let u = 0; u < upEntries.length; u += 1) {
-      if (upEntries[u][0] > maxRowLane) maxRowLane = upEntries[u][0];
-    }
-    for (let d = 0; d < downEntries.length; d += 1) {
-      if (downEntries[d][0] > maxRowLane) maxRowLane = downEntries[d][0];
-    }
-    for (let c = 0; c < connectors.length; c += 1) {
-      if (connectors[c].fromLane > maxRowLane) maxRowLane = connectors[c].fromLane;
-      if (connectors[c].toLane > maxRowLane) maxRowLane = connectors[c].toLane;
+    if (upPacked.maxLane > maxRowLane) maxRowLane = upPacked.maxLane;
+    if (downPacked.maxLane > maxRowLane) maxRowLane = downPacked.maxLane;
+    let connSig = '';
+    if (connectors.length > 0) {
+      const parts = new Array(connectors.length);
+      for (let c = 0; c < connectors.length; c += 1) {
+        const conn = connectors[c];
+        if (conn.fromLane > maxRowLane) maxRowLane = conn.fromLane;
+        if (conn.toLane > maxRowLane) maxRowLane = conn.toLane;
+        parts[c] = `${conn.type}:${conn.fromLane}>${conn.toLane}.${conn.colorSlot}`;
+      }
+      connSig = parts.join(',');
     }
     const rowLaneSpan = Math.min(MAX_RAIL_LANES, Math.max(1, maxRowLane + 1));
     const rowRailWidthPx = RAIL_PAD_X * 2 + (rowLaneSpan - 1) * LANE_SPACING_PX;
-    const svgSig = `${rowLaneSpan}|${myLane}:${myColor}:${nodeKind}|u:${upEntries.map(([l, c]) => `${l}.${c}`).join(',')}|d:${downEntries.map(([l, c]) => `${l}.${c}`).join(',')}|c:${connectors.map((c) => `${c.type}:${c.fromLane}>${c.toLane}.${c.colorSlot}`).join(',')}`;
+    const svgSig = `${rowLaneSpan}|${myLane}:${myColor}:${nodeKind}|u:${upPacked.sig}|d:${downPacked.sig}|c:${connSig}`;
 
     rows[idx] = {
       lane: myLane,
       rowLaneSpan,
       rowRailWidthPx,
       colorSlot: myColor,
-      upEntries,
-      downEntries,
+      upEntries: upPacked.entries,
+      downEntries: downPacked.entries,
       connectors,
       nodeKind,
       event: ev,
@@ -612,23 +821,32 @@ export function buildBranchRailTooltipData(
 
   if (ev && ev.kind) {
     relationText = formatRelationHeadline(ev);
-    const evSummary = String(ev.summary || '').trim();
+    const items = getRailEventItems(ev);
+    const evSummary =
+      String(ev.summary || '').trim() ||
+      items.map((item) => String(item.summary || '').trim()).find(Boolean) ||
+      '';
     if (evSummary) {
       contentText = evSummary;
-    } else if (ev.kind === 'spawn') {
-      contentText =
-        (ev.targets || [])
-          .map((ref) => layout.childSpans?.get(ref.id)?.firstPrompt || '')
-          .find(Boolean) || '';
-    } else if (ev.kind === 'return') {
-      contentText = cleanOwn || childRec?.firstPrompt || '';
-    } else if (ev.kind === 'receive') {
-      contentText =
-        (ev.froms || [])
-          .map((ref) => layout.childSpans?.get(ref.id)?.firstPrompt || '')
-          .find(Boolean) || '';
-    } else if (ev.kind === 'side') {
-      contentText = cleanOwn || childRec?.firstPrompt || '';
+    } else {
+      for (let ei = 0; ei < items.length && !contentText; ei += 1) {
+        const item = items[ei];
+        if (item.kind === 'spawn' || item.kind === 'message') {
+          contentText =
+            (item.targets || [])
+              .map((ref) => layout.childSpans?.get(ref.id)?.firstPrompt || '')
+              .find(Boolean) || '';
+        } else if (item.kind === 'return') {
+          contentText = cleanOwn || childRec?.firstPrompt || '';
+        } else if (item.kind === 'receive') {
+          contentText =
+            (item.froms || [])
+              .map((ref) => layout.childSpans?.get(ref.id)?.firstPrompt || '')
+              .find(Boolean) || '';
+        } else if (item.kind === 'side') {
+          contentText = cleanOwn || childRec?.firstPrompt || '';
+        }
+      }
     }
     if (!contentText && cleanRoot) {
       contentText = cleanRoot;

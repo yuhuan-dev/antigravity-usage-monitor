@@ -620,7 +620,7 @@ export const I18N_MESSAGES_IT_IT = Object.freeze({
   'steps.turnPromptEmpty': 'Nessun prompt registrato',
   'steps.rail.spawnTitle': 'Avvia → {target}',
   'steps.rail.messageTitle': 'Messaggio → {target}',
-'steps.rail.returnTitle': 'Ritorno → {target}',
+  'steps.rail.returnTitle': 'Ritorno → {target}',
   'steps.rail.receiveTitle': 'Ricevuto ← {source}',
   'steps.rail.broadcastTitle': 'Broadcast sulla bacheca Swarm',
   'steps.rail.sideTitle': 'Domanda laterale (sola lettura, non rientra)',

@@ -52,10 +52,8 @@ import {
   estimateImageGenStepUsage,
   inferCompactionStepModels,
 } from '../backend/metrics/model-evidence.mjs';
-import {
-  extractModelSteps,
-  attachMultiAgentRailRelations,
-} from '../backend/metrics/model-steps.mjs';
+import { extractModelSteps } from '../backend/metrics/model-steps.mjs';
+import { attachMultiAgentRailRelations } from '../backend/metrics/rail-relations.mjs';
 import {
   extractLatestTaskSteps,
   summarizeToolCall,

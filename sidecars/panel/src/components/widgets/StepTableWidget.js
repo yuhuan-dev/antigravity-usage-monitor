@@ -9,7 +9,12 @@ import { normalizeClientFontScale } from '../../core/appearance.js';
 import { buildColumnSizerSpec, createStepColumnSizer } from '../../features/steps/stepColumnSizing.js';
 import { buildRowTops, calculateStepVirtualWindow, findRowIndexAtOffset, measureStepRowHeight } from '../../features/steps/stepVirtualWindow.js';
 import { createStepTableInteractions } from '../../features/steps/stepTableInteractions.js';
-import { BRANCH_LANE_STEP_PX, computeStepBranchRailLayout, computeVisibleMaxRailLanes } from '../../features/steps/stepBranchRail.js';
+import {
+  BRANCH_LANE_STEP_PX,
+  computeStepBranchRailLayout,
+  computeVisibleMaxRailLanes,
+  isSameBranchRailInput,
+} from '../../features/steps/stepBranchRail.js';
 import { createStepRowRenderer } from '../../features/steps/stepRowRenderer.js';
 import { defineComponent } from '../../core/component.js';
 import {
@@ -79,6 +84,7 @@ export const StepTableWidget = defineComponent({
     let currentHeaderColKeys = [...DEFAULT_STEP_COLUMN_KEYS];
     let lastRenderCallArgs = null;
     let pendingRenderCallArgs = null;
+    let cachedRailState = null;
     let activeColDrag = null;
     const colSettleAnimator = createDropSettleAnimator('is-col-settling');
     const clickSuppressor = createClickSuppressor();
@@ -940,17 +946,18 @@ export const StepTableWidget = defineComponent({
       const useRootTurn = Boolean(hasSubagents && isMergedMultiAgents);
       const reuseCachedRail = Boolean(
         effectiveTurnRail &&
-        activeDataset?.showStepTurnRail &&
-        activeDataset.useRootTurn === useRootTurn &&
-        activeDataset.tableSteps === tableSteps
+        cachedRailState &&
+        cachedRailState.useRootTurn === useRootTurn &&
+        cachedRailState.locale === locale &&
+        isSameBranchRailInput(cachedRailState.tableSteps, tableSteps, useRootTurn)
       );
       const branchRailLayout = reuseCachedRail
-        ? activeDataset.branchRailLayout || null
+        ? cachedRailState.branchRailLayout || null
         : effectiveTurnRail && useRootTurn
           ? computeStepBranchRailLayout(tableSteps, { isBranchMode: true, useRootTurn })
           : null;
       const branchLaneCount = branchRailLayout ? branchRailLayout.laneCount : 0;
-      let railActive = reuseCachedRail ? Boolean(activeDataset.railActive) : Boolean(branchRailLayout);
+      let railActive = reuseCachedRail ? Boolean(cachedRailState.railActive) : Boolean(branchRailLayout);
       if (effectiveTurnRail && !reuseCachedRail && !railActive) {
         for (let i = 0; i < tableSteps.length; i++) {
           const st = tableSteps[i];
@@ -960,6 +967,17 @@ export const StepTableWidget = defineComponent({
             break;
           }
         }
+      }
+      if (effectiveTurnRail) {
+        cachedRailState = {
+          tableSteps,
+          useRootTurn,
+          locale,
+          branchRailLayout,
+          railActive,
+        };
+      } else {
+        cachedRailState = null;
       }
       if (!railActive) {
         hideTurnTip();
@@ -1021,6 +1039,7 @@ export const StepTableWidget = defineComponent({
     }
 
     onCleanup(() => {
+      cachedRailState = null;
       teardownActiveColDrag({ revert: false, flushPending: false });
       colSettleAnimator.clear();
       clickSuppressor.clear();

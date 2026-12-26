@@ -620,7 +620,7 @@ export const I18N_MESSAGES_EN_US = Object.freeze({
   'steps.turnPromptEmpty': 'No prompt text recorded',
   'steps.rail.spawnTitle': 'Spawn → {target}',
   'steps.rail.messageTitle': 'Message → {target}',
-'steps.rail.returnTitle': 'Return → {target}',
+  'steps.rail.returnTitle': 'Return → {target}',
   'steps.rail.receiveTitle': 'Received ← {source}',
   'steps.rail.broadcastTitle': 'Broadcast to swarm board',
   'steps.rail.sideTitle': 'Side question (read-only, does not merge back)',

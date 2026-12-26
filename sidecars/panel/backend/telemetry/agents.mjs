@@ -11,7 +11,7 @@ import {
   findTrajectoryCacheEntry,
   readTrajectoryModelFacts,
 } from './steps.mjs';
-import { attachMultiAgentRailRelations } from '../metrics/model-steps.mjs';
+import { attachMultiAgentRailRelations } from '../metrics/rail-relations.mjs';
 import { readSwarmBoardForCascade } from '../scanner/local-sources.mjs';
 import { extractLiveActivity, parseSwarmWorkerRole } from '../metrics/activity.mjs';
 import { mergeCacheMissSummaries } from '../metrics/cache-attribution.mjs';
@@ -669,6 +669,7 @@ export function buildActiveConversationAssembly({
   let aggregatedTelemetry = mainAgentTelemetry;
   let mainRecentSteps = mainUnit.recentSteps;
   let familyTurns = null;
+  let familyRails = null;
   let familyModels = null;
 
   if (subAgentTelemetries.length > 0) {
@@ -684,7 +685,12 @@ export function buildActiveConversationAssembly({
 
     familyTurns = assignFamilyTurns(mainStepsForFamily, allCombinedEnrichedSteps,
       sameScope ? cachedAssembly.familyTurns : null);
-    const railMapped = attachMultiAgentRailRelations({
+    const familyModelSteps = allCombinedEnrichedSteps.slice();
+    familyModels = reduceActiveModels(familyModelSteps, resolveStepModel,
+      sameScope ? cachedAssembly.familyModels : null);
+    const combinedModelBreakdown = familyModels.rows;
+
+    familyRails = attachMultiAgentRailRelations({
       activeCascadeId,
       mainStepsForFamily: mainStepsForFamily.map((step) => familyTurns.get(step) || step),
       subagentSummaries,
@@ -692,19 +698,17 @@ export function buildActiveConversationAssembly({
       allCombinedEnrichedSteps,
       swarmBoard,
       immutable: true,
+      previous: sameScope ? cachedAssembly.familyRails : null,
     });
     const mapped = (step) => {
       const turned = familyTurns.get(step) || step;
-      return railMapped?.get(turned) || turned;
+      return familyRails?.get(turned) || turned;
     };
     mainRecentSteps = mainRecentSteps.map(mapped);
     for (const agent of subAgentTelemetries) agent.recentSteps = agent.recentSteps.map(mapped);
     const combinedSpeed = summarizeSpeed(allCombinedRawSteps);
     const combinedTtft = summarizeTtft(allCombinedRawSteps);
     const combinedAvgTokPerSec = roundMetric(combinedSpeed.avgTokPerSec);
-    familyModels = reduceActiveModels(allCombinedEnrichedSteps, resolveStepModel,
-      sameScope ? cachedAssembly.familyModels : null);
-    const combinedModelBreakdown = familyModels.rows;
 
     const runningAgent = allAgents.find((a) => a.isRunning);
     const latestActiveAgent =
@@ -946,7 +950,7 @@ export function buildActiveConversationAssembly({
   // 热轨迹被淘汰后，组装结果和尾部检查点随原数组一起释放。
   const data = new WeakMap();
   data.set(activeSteps, {
-    familyTurns, familyModels, accountScope, endpointSig: modelInputs.endpointSig,
+    familyTurns, familyRails, familyModels, accountScope, endpointSig: modelInputs.endpointSig,
     byAgent: agentReuseInputs.byAgent,
     subRawStepsList: subRawStepsList.map(steps => new WeakRef(steps)),
     preparedAgentSteps,

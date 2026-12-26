@@ -620,7 +620,7 @@ export const I18N_MESSAGES_ZH_CN = Object.freeze({
   'steps.turnPromptEmpty': '未记录提问内容',
   'steps.rail.spawnTitle': '派发 → {target}',
   'steps.rail.messageTitle': '发送消息 → {target}',
-'steps.rail.returnTitle': '回传结果 → {target}',
+  'steps.rail.returnTitle': '回传结果 → {target}',
   'steps.rail.receiveTitle': '收到回传 ← {source}',
   'steps.rail.broadcastTitle': '发布蜂群看板广播',
   'steps.rail.sideTitle': '旁路提问（独立只读，不回传主线）',
