@@ -314,6 +314,55 @@ function findHostTitlebar() {
 
 const COMPOSER_EXCLUDED_ANCESTOR_SELECTOR =
   '.part.titlebar, .part.statusbar, .quick-input-widget, .suggest-widget, .find-widget, .scm-editor, .search-view, [class*="@container/titlebar"]';
+const SIDE_PANEL_COMPOSER_SELECTOR =
+  '[data-side-panel-composer], [data-testid="side-question-tab-composer"], [data-testid="subagent-tab-composer"]';
+const SIDE_PANEL_OCCLUDED_SELECTOR =
+  '[data-side-panel-open="false"], [data-aux-pane-open="false"], [data-split-overlaid="true"], [inert], [aria-hidden="true"]';
+
+export function isInsideSidePanelComposer(el) {
+  if (!el) return false;
+  if (typeof el.closest === 'function') {
+    try {
+      if (el.closest(SIDE_PANEL_COMPOSER_SELECTOR)) return true;
+    } catch (error) {
+      if (!(error instanceof SyntaxError) && error?.name !== 'SyntaxError') throw error;
+    }
+  }
+  let cur = el;
+  while (cur) {
+    if (cur.hasAttribute?.('data-side-panel-composer')) return true;
+    const tid = cur.getAttribute?.('data-testid') || '';
+    if (tid === 'side-question-tab-composer' || tid === 'subagent-tab-composer') return true;
+    cur = cur.parentElement || cur.parentNode;
+  }
+  return false;
+}
+
+function isSidePanelNodeOccluded(el) {
+  if (!el) return true;
+  if (isNodeOrAncestorHidden(el)) return true;
+  if (typeof el.closest === 'function') {
+    try {
+      if (el.closest(SIDE_PANEL_OCCLUDED_SELECTOR)) return true;
+    } catch (error) {
+      if (!(error instanceof SyntaxError) && error?.name !== 'SyntaxError') throw error;
+    }
+  }
+  let cur = el;
+  while (cur) {
+    if (
+      cur.getAttribute?.('data-side-panel-open') === 'false' ||
+      cur.getAttribute?.('data-aux-pane-open') === 'false' ||
+      cur.getAttribute?.('data-split-overlaid') === 'true' ||
+      cur.hasAttribute?.('inert') ||
+      cur.getAttribute?.('aria-hidden') === 'true'
+    ) {
+      return true;
+    }
+    cur = cur.parentElement || cur.parentNode;
+  }
+  return false;
+}
 const COMPOSER_MODEL_LABEL_RE =
   /\b(?:gemini|claude|gpt|argon|carbon|neon|hydrogen|helix|flash|sonnet|opus|haiku|orchestrator|llama|deepseek|qwen|mistral|model_placeholder|placeholder_m\d+|o[134](?:-\w+)?)\b/i;
 const COMPOSER_MODEL_ATTR_RE =
@@ -523,6 +572,7 @@ function buildComposerDockDescriptor(autoBtn, composerCard, bottomRowBtns, capsu
     const parentCls = String(parent.className || '');
     const parentInlineMl = String(parent.style?.marginLeft || '').trim();
     const isSingleClusterInSplitRow =
+      parent !== patchedNode &&
       !/\b(?:relative|ml-auto|ms-auto)\b/.test(parentCls) &&
       parentInlineMl !== 'auto' &&
       isHorizontalFlexContainer(parent) &&
@@ -669,7 +719,16 @@ function buildComposerRightEndDockDescriptor(
   };
 }
 
-function collectComposerBottomButtons(container, editorEl, editorRect, capsuleNode, portalNode) {
+function collectComposerBottomButtons(
+  container,
+  editorEl,
+  editorRect,
+  capsuleNode,
+  portalNode,
+  scopeOpts = undefined
+) {
+  const excludeSidePanel = Boolean(scopeOpts?.excludeSidePanel);
+  const withinRoot = scopeOpts?.withinRoot || null;
   const rawBtns = querySimpleSelectorList(container, ['button', '[role="button"]', '[aria-haspopup]']);
   const hostBtns = [];
   for (const btn of rawBtns) {
@@ -678,6 +737,8 @@ function collectComposerBottomButtons(container, editorEl, editorRect, capsuleNo
     if (isInsideOverlayHost(btn, capsuleNode, portalNode)) {
       continue;
     }
+    if (excludeSidePanel && isInsideSidePanelComposer(btn)) continue;
+    if (withinRoot && btn !== withinRoot && !withinRoot.contains?.(btn)) continue;
     if (isNodeHiddenByStyle(btn)) continue;
     // 仅排除嵌套在真实紧凑按钮内部的图标/子触发器，避免外层卡片级 role="button" 误杀工具栏按钮
     let nestedInBtn = false;
@@ -817,6 +878,7 @@ function findHostComposerContext(capsuleNode = null, portalNode = null, patchedN
   const scoredEditors = [];
   for (const ed of rawEditors) {
     if (!ed || isInsideOverlayHost(ed, capEl, porEl)) continue;
+    if (isInsideSidePanelComposer(ed)) continue;
     if (ed.hasAttribute?.('contenteditable')) {
       const ce = String(ed.getAttribute('contenteditable') || '').trim().toLowerCase();
       if (ce === 'false' && ed.getAttribute?.('role') !== 'textbox') continue;
@@ -860,7 +922,9 @@ function findHostComposerContext(capsuleNode = null, portalNode = null, patchedN
       const cr = cur.getBoundingClientRect?.();
       if (cr && cr.height > 680) break;
       if (cr && cr.width >= 180 && cr.height > 0) {
-        const bottomRowBtns = collectComposerBottomButtons(cur, ed, er, capEl, porEl);
+        const bottomRowBtns = collectComposerBottomButtons(cur, ed, er, capEl, porEl, {
+          excludeSidePanel: true,
+        });
         const picked = pickAutoButtonFromRow(bottomRowBtns, cr, {
           requireModelForFallback: isMonacoCandidate,
         });
@@ -929,6 +993,7 @@ function findHostComposerContext(capsuleNode = null, portalNode = null, patchedN
   let modelToolbarFallback = null;
   for (const btn of allBtns) {
     if (!btn || isInsideOverlayHost(btn, capEl, porEl)) continue;
+    if (isInsideSidePanelComposer(btn)) continue;
     if (isNodeHiddenByStyle(btn) || hasExcludedComposerAncestor(btn)) continue;
     const br = btn.getBoundingClientRect?.();
     if (!br || br.width <= 0 || br.height <= 0 || br.height > 48 || br.top < vh * 0.2) continue;
@@ -947,7 +1012,9 @@ function findHostComposerContext(capsuleNode = null, portalNode = null, patchedN
       const cr = cur.getBoundingClientRect?.();
       if (!cr || cr.height > 560) break;
       if (cr.width >= 200) {
-        const rowBtns = collectComposerBottomButtons(cur, null, null, capEl, porEl);
+        const rowBtns = collectComposerBottomButtons(cur, null, null, capEl, porEl, {
+          excludeSidePanel: true,
+        });
         if (isModeBtn) {
           const hasModelSibling = rowBtns.some((b) => b.btn !== btn && isComposerModelButtonItem(b));
           if (hasModelSibling) {
@@ -1099,19 +1166,7 @@ function makeBeforeHostSiblingTarget(
   };
 }
 
-/**
- * 解析 Antigravity 2.39.0 `.agy-composer-footer` 及通用输入底栏的 7 个可挂载插槽锚点。
- * 单次 DOM 扫描同时算出全部 7 个分区的精准插入点，缺失宿主按钮时平滑回退到相邻合法锚点。
- *
- * @param {{ capsuleNode?: Element | null, portalNode?: Element | null, patchedNode?: Element | null }} [options]
- * @returns {{ composerCard: Element, footerRow: Element | null, zones: Record<string, object>, defaultRightDesc: object } | null}
- */
-export function resolveComposerZoneTargets(options = undefined) {
-  const ctx = findHostComposerContext(
-    options?.capsuleNode || null,
-    options?.portalNode || null,
-    options?.patchedNode || null
-  );
+function buildComposerZonesFromContext(ctx) {
   if (!ctx) return null;
   const { composerCard, bottomRowBtns, defaultRightDesc, capEl, porEl } = ctx;
   const leftClusterRightEdge = Number(defaultRightDesc?.leftClusterRightEdge || 0);
@@ -1460,7 +1515,268 @@ export function resolveComposerZoneTargets(options = undefined) {
     rightGroup,
     zones,
     defaultRightDesc: zones.composer_right_start,
+    modelText: modelItem ? modelItem.cleanText || cleanComposerButtonText(modelItem.btn) : '',
   };
+}
+
+/**
+ * 解析 Antigravity 2.39.0 `.agy-composer-footer` 及通用输入底栏的 7 个可挂载插槽锚点。
+ * 单次 DOM 扫描同时算出全部 7 个分区的精准插入点，缺失宿主按钮时平滑回退到相邻合法锚点。
+ *
+ * @param {{ capsuleNode?: Element | null, portalNode?: Element | null, patchedNode?: Element | null }} [options]
+ * @returns {{ composerCard: Element, footerRow: Element | null, zones: Record<string, object>, defaultRightDesc: object } | null}
+ */
+export function resolveComposerZoneTargets(options = undefined) {
+  const ctx = findHostComposerContext(
+    options?.capsuleNode || null,
+    options?.portalNode || null,
+    options?.patchedNode || null
+  );
+  return buildComposerZonesFromContext(ctx);
+}
+
+function findComposerContextWithinRoot(rootEl, capEl, porEl, patchedNode = null) {
+  if (!rootEl || typeof rootEl.querySelectorAll !== 'function') return null;
+  const rootRect = rootEl.getBoundingClientRect?.();
+  if (rootRect && (rootRect.width < 160 || rootRect.height <= 0)) return null;
+
+  const explicitFooter =
+    typeof rootEl.querySelector === 'function'
+      ? rootEl.querySelector('.agy-composer-footer') ||
+        rootEl.querySelector('[class*="@container/input-footer"]')
+      : null;
+
+  const rawEditors = querySimpleSelectorList(rootEl, [
+    'textarea',
+    '[contenteditable]',
+    '[role="textbox"]',
+    '[data-lexical-editor]',
+    '.ProseMirror',
+  ]);
+  for (const ed of rawEditors) {
+    if (!ed || isInsideOverlayHost(ed, capEl, porEl)) continue;
+    if (ed.hasAttribute?.('contenteditable')) {
+      const ce = String(ed.getAttribute('contenteditable') || '').trim().toLowerCase();
+      if (ce === 'false' && ed.getAttribute?.('role') !== 'textbox') continue;
+    }
+    if (isNodeHiddenByStyle(ed)) continue;
+    const er = resolveComposerEditorRect(ed);
+    if (!er || er.width < 80 || er.height < 12 || er.height > 540) continue;
+
+    let tier3Candidate = null;
+    let tier4Candidate = null;
+    let cur = ed.parentElement || ed.parentNode;
+    for (let depth = 0; depth < 14 && cur; depth += 1) {
+      if (cur === document.body || cur === document.documentElement) break;
+      const cr = cur.getBoundingClientRect?.();
+      if (cr && cr.width >= 160 && cr.height > 0 && cr.height <= 680) {
+        const bottomRowBtns = collectComposerBottomButtons(cur, ed, er, capEl, porEl, {
+          withinRoot: rootEl,
+        });
+        const picked = pickAutoButtonFromRow(bottomRowBtns, cr, { requireModelForFallback: false });
+        if (picked) {
+          if (picked.tier <= 2) {
+            const desc = buildComposerDockDescriptor(
+              picked.btn,
+              cur,
+              bottomRowBtns,
+              capEl,
+              porEl,
+              patchedNode
+            );
+            if (desc) {
+              return { composerCard: cur, bottomRowBtns, defaultRightDesc: desc, capEl, porEl };
+            }
+          } else if (picked.tier === 3 && !tier3Candidate) {
+            tier3Candidate = { btn: picked.btn, card: cur, bottomRowBtns };
+          } else if (picked.tier === 4 && !tier4Candidate) {
+            tier4Candidate = { leftAnchorBtn: picked.leftAnchorBtn, card: cur, bottomRowBtns };
+          }
+        }
+      }
+      if (cur === rootEl) break;
+      cur = cur.parentElement || cur.parentNode;
+    }
+    if (tier3Candidate) {
+      const desc = buildComposerDockDescriptor(
+        tier3Candidate.btn,
+        tier3Candidate.card,
+        tier3Candidate.bottomRowBtns,
+        capEl,
+        porEl,
+        patchedNode
+      );
+      if (desc) {
+        return {
+          composerCard: tier3Candidate.card,
+          bottomRowBtns: tier3Candidate.bottomRowBtns,
+          defaultRightDesc: desc,
+          capEl,
+          porEl,
+        };
+      }
+    }
+    if (tier4Candidate) {
+      const desc = buildComposerRightEndDockDescriptor(
+        tier4Candidate.leftAnchorBtn,
+        tier4Candidate.card,
+        tier4Candidate.bottomRowBtns,
+        capEl,
+        porEl
+      );
+      if (desc) {
+        return {
+          composerCard: tier4Candidate.card,
+          bottomRowBtns: tier4Candidate.bottomRowBtns,
+          defaultRightDesc: desc,
+          capEl,
+          porEl,
+        };
+      }
+    }
+  }
+
+  const cardCandidate =
+    explicitFooter?.parentElement ||
+    (typeof rootEl.querySelector === 'function'
+      ? rootEl.querySelector('.surface-composer-card') ||
+        rootEl.querySelector('[data-testid="agent-input-box"]')
+      : null) ||
+    rootEl;
+  const cr = cardCandidate?.getBoundingClientRect?.() || rootRect;
+  if (!cardCandidate || (cr && (cr.width < 160 || cr.height <= 0))) return null;
+  const bottomRowBtns = collectComposerBottomButtons(cardCandidate, null, null, capEl, porEl, {
+    withinRoot: rootEl,
+  });
+  const picked = pickAutoButtonFromRow(bottomRowBtns, cr, { requireModelForFallback: false });
+  if (!picked) return null;
+  const desc =
+    picked.tier <= 3 && picked.btn
+      ? buildComposerDockDescriptor(
+          picked.btn,
+          cardCandidate,
+          bottomRowBtns,
+          capEl,
+          porEl,
+          patchedNode
+        )
+      : picked.tier === 4 && picked.leftAnchorBtn
+        ? buildComposerRightEndDockDescriptor(
+            picked.leftAnchorBtn,
+            cardCandidate,
+            bottomRowBtns,
+            capEl,
+            porEl
+          )
+        : null;
+  return desc
+    ? { composerCard: cardCandidate, bottomRowBtns, defaultRightDesc: desc, capEl, porEl }
+    : null;
+}
+
+/**
+ * 扫描当前窗口内所有可见、未遮蔽的支线提问右侧分屏输入框（`side-question-tab-composer`），
+ * 绑定其同级消息容器上的 `data-cascade-id` 和外层父会话 `data-quotable-fallback-cascade-id`，
+ * 并复用统一 7 分区解析逻辑返回精准的输入框胶囊挂载锚点列表。
+ *
+ * @param {{
+ *   capsuleNode?: Element | null,
+ *   portalNode?: Element | null,
+ *   getPatchedNode?: (composerWrap: Element) => Element | null,
+ * }} [options]
+ */
+export function resolveSideQuestionComposerTargets(options = undefined) {
+  if (typeof document === 'undefined' || typeof document.querySelectorAll !== 'function') {
+    return [];
+  }
+  const capEl = options?.capsuleNode || document.getElementById?.(CAPSULE_HOST_ID) || null;
+  const porEl = options?.portalNode || document.getElementById?.(PORTAL_HOST_ID) || null;
+  const getPatchedNode =
+    typeof options?.getPatchedNode === 'function' ? options.getPatchedNode : null;
+
+  const candidates = querySimpleSelectorList(document, [
+    '[data-testid="side-question-tab-composer"]',
+    '[data-testid="side-question-tab-content"] [data-side-panel-composer]',
+  ]);
+  const results = [];
+  for (const composerWrap of candidates) {
+    if (!composerWrap || isInsideOverlayHost(composerWrap, capEl, porEl)) continue;
+    if (isSidePanelNodeOccluded(composerWrap)) continue;
+
+    let tabContent = null;
+    if (typeof composerWrap.closest === 'function') {
+      try {
+        tabContent = composerWrap.closest('[data-testid="side-question-tab-content"]');
+      } catch {
+        tabContent = null;
+      }
+    }
+    if (!tabContent) {
+      let cur = composerWrap.parentElement || composerWrap.parentNode;
+      while (cur && cur !== document.body) {
+        if (cur.getAttribute?.('data-testid') === 'side-question-tab-content') {
+          tabContent = cur;
+          break;
+        }
+        cur = cur.parentElement || cur.parentNode;
+      }
+    }
+
+    const directParent = composerWrap.parentElement || composerWrap.parentNode || null;
+    let convEl = null;
+    if (directParent) {
+      const siblingChildren = directParent.children || [];
+      for (let idx = siblingChildren.length - 1; idx >= 0; idx -= 1) {
+        const sib = siblingChildren[idx];
+        if (!sib || sib === composerWrap) continue;
+        if (sib.getAttribute?.('data-testid') === 'side-question-tab-conversation') {
+          convEl = sib;
+          break;
+        }
+      }
+    }
+    if (!convEl && tabContent && typeof tabContent.querySelectorAll === 'function') {
+      const convCandidates = Array.from(
+        tabContent.querySelectorAll('[data-testid="side-question-tab-conversation"]') || []
+      );
+      if (convCandidates.length === 1) {
+        convEl = convCandidates[0];
+      } else if (convCandidates.length > 1) {
+        // Walk upward from composerWrap until reaching the smallest ancestor containing a unique conversation node
+        let anc = directParent;
+        while (anc && anc !== tabContent && anc !== document.body) {
+          const scopedConvs = Array.from(
+            anc.querySelectorAll?.('[data-testid="side-question-tab-conversation"]') || []
+          );
+          if (scopedConvs.length === 1) {
+            convEl = scopedConvs[0];
+            break;
+          }
+          if (scopedConvs.length > 1) break;
+          anc = anc.parentElement || anc.parentNode;
+        }
+      }
+    } else if (!convEl && tabContent && typeof tabContent.querySelector === 'function') {
+      convEl = tabContent.querySelector('[data-testid="side-question-tab-conversation"]');
+    }
+    const cascadeId = String(convEl?.getAttribute?.('data-cascade-id') || '').trim();
+    const parentCascadeId = String(
+      tabContent?.getAttribute?.('data-quotable-fallback-cascade-id') || ''
+    ).trim();
+
+    const patchedNode = getPatchedNode ? getPatchedNode(composerWrap) : null;
+    const ctx = findComposerContextWithinRoot(composerWrap, capEl, porEl, patchedNode);
+    const resolved = buildComposerZonesFromContext(ctx);
+    if (!resolved) continue;
+
+    results.push({
+      composerWrap,
+      ...resolved,
+      cascadeId,
+      parentCascadeId,
+    });
+  }
+  return results;
 }
 
 export function resolveTopbarDockTarget() {
@@ -1749,6 +2065,7 @@ export function resolveHostChatAlertGeometry(capsuleNode = null, portalNode = nu
       let bestScore = -Infinity;
       for (const ed of rawEditors) {
         if (!ed || isInsideOverlayHost(ed, capEl, porEl)) continue;
+        if (isInsideSidePanelComposer(ed)) continue;
         if (isNodeHiddenByStyle(ed) || hasExcludedComposerAncestor(ed)) continue;
         const er = resolveComposerEditorRect(ed);
         if (!er || er.width < 160 || er.height < 16 || er.height > 360) continue;
@@ -1831,6 +2148,7 @@ export function readHostComposerSelectedModel(
     cachedBtn &&
     cachedBtn.isConnected &&
     !isInsideOverlayHost(cachedBtn, capsuleNode, portalNode) &&
+    !isInsideSidePanelComposer(cachedBtn) &&
     !isNodeHiddenByStyle(cachedBtn)
   ) {
     const fastText = cleanComposerButtonText(cachedBtn);
@@ -1846,7 +2164,12 @@ export function readHostComposerSelectedModel(
     try {
       const triggers = document.querySelectorAll('[data-testid="model-selector-trigger"]');
       for (const btn of triggers) {
-        if (!btn || isInsideOverlayHost(btn, capsuleNode, portalNode) || isNodeHiddenByStyle(btn)) {
+        if (
+          !btn ||
+          isInsideOverlayHost(btn, capsuleNode, portalNode) ||
+          isInsideSidePanelComposer(btn) ||
+          isNodeHiddenByStyle(btn)
+        ) {
           continue;
         }
         const text = cleanComposerButtonText(btn);

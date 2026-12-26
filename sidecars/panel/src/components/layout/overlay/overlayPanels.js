@@ -31,8 +31,9 @@ import {
   getElementCenterX,
   resolveHorizontalDirection,
 } from './overlayHoverMotion.js';
+import { buildSideQuestionHoverTelemetry } from './overlaySideComposerManager.js';
 
-export function createOverlayPanels({ capsuleBtn, multiBtn, topbarUpdateBtn, zoneManager = null, carryOverPointer, isDisposed, positionFloatingElements, renderCapsuleTelemetry, inspectSessionInMonitor }) {
+export function createOverlayPanels({ capsuleBtn, multiBtn, topbarUpdateBtn, zoneManager = null, sideComposerManager = null, getActiveTrigger = null, onPopoverClosed = null, carryOverPointer, isDisposed, positionFloatingElements, renderCapsuleTelemetry, inspectSessionInMonitor }) {
   const scope = createDisposableScope('OverlayPanels');
   const layoutFrames = new Set();
   let popoverOpen = false;
@@ -49,6 +50,7 @@ export function createOverlayPanels({ capsuleBtn, multiBtn, topbarUpdateBtn, zon
   let singleSlotWidget = null;
   let hoverCtxAgentOverride = null;
   let lastHoverCascadeId = '';
+  let activeHoverSideCascadeId = null;
 
   function clearHighlightedSlot() {
     if (highlightedSlotEl) {
@@ -64,7 +66,11 @@ export function createOverlayPanels({ capsuleBtn, multiBtn, topbarUpdateBtn, zon
   function syncActiveSlotHighlight() {
     const nextEl =
       tooltipOpen && getEffectiveCapsuleHoverMode() === 'slot' ? activeHoverSlotEl : null;
-    const ownerEntry = nextEl ? zoneManager?.getEntryForSlotEl?.(nextEl) : null;
+    const ownerEntry = nextEl
+      ? zoneManager?.getEntryForSlotEl?.(nextEl) ||
+        sideComposerManager?.getEntryForSlotEl?.(nextEl) ||
+        null
+      : null;
     const nextBtn =
       nextEl && ownerEntry?.slotIndices?.length === 1 ? ownerEntry.capsuleBtn : null;
     if (highlightedSlotEl === nextEl && highlightedBtnEl === nextBtn) return;
@@ -98,10 +104,17 @@ export function createOverlayPanels({ capsuleBtn, multiBtn, topbarUpdateBtn, zon
     if (hoverCtxAgentOverride) {
       return hoverCtxAgentOverride;
     }
+    if (activeHoverSideCascadeId !== null) {
+      const projected = buildSideQuestionHoverTelemetry(telemetry, activeHoverSideCascadeId);
+      if (projected.ctxAgentId) {
+        return projected.ctxAgentId;
+      }
+    }
     return resolveOverlayCtxInspectorAgentId(telemetry, uiStore.getState().ctxInspectorAgentId);
   }
 
   function handleHoverCtxAgentSelect(nextId) {
+    if (activeHoverSideCascadeId !== null) return;
     hoverCtxAgentOverride = String(nextId || 'auto');
     if (tooltipOpen && !isDisposed()) {
       const fromRect = hoverMotion.captureRect();
@@ -175,7 +188,9 @@ export function createOverlayPanels({ capsuleBtn, multiBtn, topbarUpdateBtn, zon
 
   function getManagedCapsuleButtons() {
     const btns = zoneManager?.getAllCapsuleButtons?.();
-    return Array.isArray(btns) && btns.length > 0 ? btns : [capsuleBtn];
+    const base = Array.isArray(btns) && btns.length > 0 ? btns : [capsuleBtn];
+    const sideBtns = sideComposerManager?.getAllCapsuleButtons?.();
+    return Array.isArray(sideBtns) && sideBtns.length > 0 ? [...base, ...sideBtns] : base;
   }
 
   function isPointerStillInCapsule(bridgePad = 1) {
@@ -377,6 +392,29 @@ export function createOverlayPanels({ capsuleBtn, multiBtn, topbarUpdateBtn, zon
     singleSlotContainer.textContent = '';
   }
 
+  function setHoverScopeCascadeId(nextCascadeId = null) {
+    const normalized =
+      nextCascadeId === null || nextCascadeId === undefined ? null : String(nextCascadeId);
+    if (activeHoverSideCascadeId === normalized) return;
+    const prevAnchorX = tooltipOpen ? getCurrentHoverAnchorX() : NaN;
+    const fromRect = tooltipOpen ? hoverMotion.captureRect() : null;
+    activeHoverSideCascadeId = normalized;
+    hoverCtxAgentOverride = null;
+    if (tooltipOpen && !isDisposed()) {
+      const nextAnchorX = getCurrentHoverAnchorX();
+      const direction = resolveHorizontalDirection(prevAnchorX, nextAnchorX);
+      hoverMotion.morphFrom(fromRect, {
+        contentEls: getHoverContentEls(),
+        direction,
+        animateContent: true,
+        onMeasureAndPosition: () => {
+          renderHoverWidgets();
+          positionFloatingElements();
+        },
+      });
+    }
+  }
+
   function setHoveredSlot(slotKey, slotEl = null) {
     const nextKey = String(slotKey || '').trim();
     const prevSlotEl = activeHoverSlotEl;
@@ -520,7 +558,8 @@ export function createOverlayPanels({ capsuleBtn, multiBtn, topbarUpdateBtn, zon
       const slotCenter = getElementCenterX(activeHoverSlotEl);
       if (Number.isFinite(slotCenter)) return slotCenter;
     }
-    const anchorBtn = zoneManager?.getActiveTriggerButton?.() || capsuleBtn;
+    const activeTrig = typeof getActiveTrigger === 'function' ? getActiveTrigger() : null;
+    const anchorBtn = activeTrig?.btn || zoneManager?.getActiveTriggerButton?.() || capsuleBtn;
     return getElementCenterX(anchorBtn);
   }
 
@@ -843,6 +882,8 @@ export function createOverlayPanels({ capsuleBtn, multiBtn, topbarUpdateBtn, zon
       }
     } else {
       hoverCtxAgentOverride = null;
+      activeHoverSideCascadeId = null;
+      activeHoverSlotEl = null;
       syncActiveSlotHighlight();
       hoverWidgetHost.pauseTickers();
       if (!skipRecordClosed && closingRect) {
@@ -880,12 +921,19 @@ export function createOverlayPanels({ capsuleBtn, multiBtn, topbarUpdateBtn, zon
         void fetchTelemetry({ force: false });
       }
     }
-    if (zoneManager?.syncPopoverOpenState) {
-      zoneManager.syncPopoverOpenState(popoverOpen);
-    } else {
-      patchClasses(capsuleBtn, { 'is-open': popoverOpen });
-      patchAttr(capsuleBtn, 'aria-expanded', popoverOpen ? 'true' : 'false');
+    if (activeHoverSlotEl && !activeHoverSlotEl.isConnected) {
+      activeHoverSlotEl = null;
+      syncActiveSlotHighlight();
     }
+    const activeTrig = typeof getActiveTrigger === 'function' ? getActiveTrigger() : null;
+    const isSideTrigger = Boolean(activeTrig?.isSideComposer);
+    if (zoneManager?.syncPopoverOpenState) {
+      zoneManager.syncPopoverOpenState(popoverOpen && !isSideTrigger);
+    } else {
+      patchClasses(capsuleBtn, { 'is-open': popoverOpen && !isSideTrigger });
+      patchAttr(capsuleBtn, 'aria-expanded', popoverOpen && !isSideTrigger ? 'true' : 'false');
+    }
+    sideComposerManager?.syncPopoverOpenState?.(popoverOpen && isSideTrigger, activeTrig?.btn || null);
     patchClasses(popoverEl, { 'is-instant': Boolean(instant && popoverOpen) });
     patchAttr(popoverEl, 'hidden', !popoverOpen);
     if (!popoverOpen && uiStore.getState().deepDeveloperUnlocked) {
@@ -906,6 +954,7 @@ export function createOverlayPanels({ capsuleBtn, multiBtn, topbarUpdateBtn, zon
             : { type: POPOVER_WIDTH_SETTLED_EVENT };
         popoverEl.dispatchEvent(evt);
       }
+      onPopoverClosed?.();
     }
   }
 
@@ -950,6 +999,10 @@ export function createOverlayPanels({ capsuleBtn, multiBtn, topbarUpdateBtn, zon
 
   function renderHoverWidgets() {
     const { telemetry, minuteTick } = telemetryStore.getState();
+    const effectiveTelemetry =
+      activeHoverSideCascadeId !== null
+        ? buildSideQuestionHoverTelemetry(telemetry, activeHoverSideCascadeId).scopedData
+        : telemetry;
     const tick = Number(minuteTick || Math.floor(Date.now() / 30000));
     const hoverMode = getEffectiveCapsuleHoverMode();
     const interactive = isHoverInteractiveEnabled();
@@ -1006,7 +1059,7 @@ export function createOverlayPanels({ capsuleBtn, multiBtn, topbarUpdateBtn, zon
         singleSlotWidget?.refs?.setSingleMetricKey?.(mapSlotToMetricKey(activeHoverSlotKey));
       }
       patchClasses(hoverTipEl, { 'is-single-metric': targetKind === 'metric' });
-      singleSlotWidget?.refs?.update?.({ data: telemetry, minuteTick: tick });
+      singleSlotWidget?.refs?.update?.({ data: effectiveTelemetry, minuteTick: tick });
       return;
     }
 
@@ -1022,7 +1075,7 @@ export function createOverlayPanels({ capsuleBtn, multiBtn, topbarUpdateBtn, zon
     patchAttr(hoverWidgetsContainer, 'hidden', keys.length === 0);
     hoverWidgetHost.update({
       moduleKeys: keys,
-      data: telemetry,
+      data: effectiveTelemetry,
       minuteTick: tick,
     });
   }
@@ -1053,6 +1106,7 @@ export function createOverlayPanels({ capsuleBtn, multiBtn, topbarUpdateBtn, zon
     patchText(multiRunningMetaEl, t('multi.loading'));
     patchAttr(multiEmptyEl, 'hidden', false);
     hoverCtxAgentOverride = null;
+    activeHoverSideCascadeId = null;
     clearHighlightedSlot();
     multiRunningWidget.refs.stopLiveTicker();
 
@@ -1116,6 +1170,8 @@ export function createOverlayPanels({ capsuleBtn, multiBtn, topbarUpdateBtn, zon
     hoverMotion.cancelMorph();
     multiMotion.cancelMorph();
     hoverCtxAgentOverride = null;
+    activeHoverSideCascadeId = null;
+    activeHoverSlotEl = null;
     clearHighlightedSlot();
     multiRunningWidget.refs.stopLiveTicker();
   }
@@ -1134,7 +1190,7 @@ export function createOverlayPanels({ capsuleBtn, multiBtn, topbarUpdateBtn, zon
     elements: { popoverEl, hoverTipEl, multiPanelEl },
     get popoverOpen() { return popoverOpen; }, get tooltipOpen() { return tooltipOpen; },
     get multiOpen() { return multiOpen; }, get multiPinned() { return multiPinned; },
-    setPopoverOpen, setTooltipOpen, setMultiOpen, setHoveredSlot, recordPointerCoords, scheduleMultiHoverClose,
+    setPopoverOpen, setTooltipOpen, setMultiOpen, setHoveredSlot, setHoverScopeCascadeId, recordPointerCoords, scheduleMultiHoverClose,
     isPointerInMultiZone, isPointerStillInCapsule, isPointerInHoverZone,
     isHoverInteractive: isHoverInteractiveEnabled,
     isSingleSlotHover: () => getEffectiveCapsuleHoverMode() === 'slot' && Boolean(activeHoverSlotKey),
@@ -1148,6 +1204,13 @@ export function createOverlayPanels({ capsuleBtn, multiBtn, topbarUpdateBtn, zon
     refreshActiveViewScrollbars, schedulePopoverLayoutSync,
     renderMultiRunningPanel, renderHoverWidgets, renderLoadingMulti, updateNotice, syncHoverAvailability, refreshLocale,
     scheduleHoverClose, cancelHoverClose, cancelMultiClose, stopInteraction, queueLayoutSync,
+    clearHoveredSlot: () => {
+      activeHoverSlotKey = '';
+      activeHoverSlotEl = null;
+      activeHoverSideCascadeId = null;
+      hoverCtxAgentOverride = null;
+      clearHighlightedSlot();
+    },
     clearPointer: () => { hasPointerCoords = false; },
     getLastPointer: () => hasPointerCoords ? { x: lastPointerX, y: lastPointerY } : null,
     hasPendingMultiClose: () => Boolean(multiLeaveTimer), pauseMultiTicker: () => multiRunningWidget.refs.pauseTicker(),

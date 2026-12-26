@@ -11135,3 +11135,452 @@ test('executeRpcBatch returns fast telemetry inline without blocking on slow mai
   assert.equal(deferred[0].ok, true);
   assert.deepEqual(JSON.parse(deferred[0].__rawDataJson), { ok: true, slow: true });
 });
+
+test('Side Question split-pane composer injects isolated per-side-question capsule, protects main dock, positions right-pane hover unclipped, and cleans up on occlude/dispose', async () => {
+  const appJs = fs.readFileSync(new URL('../app.js', import.meta.url), 'utf8');
+  const stylesCss = fs.readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
+  const mainCid = '11111111-2222-3333-4444-555555555555';
+  const sqCid = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
+
+  const {
+    body,
+    document: mockDocument,
+    makeElement: makeNode,
+  } = createMockDom({
+    rootRect: { left: 0, right: 1440, top: 0, bottom: 900, width: 1440, height: 900 },
+    defaultRect: { left: 1000, right: 1064, top: 810, bottom: 838, width: 64, height: 28 },
+    inheritAncestorRect: true,
+  });
+
+  // Topbar
+  const titlebar = makeNode('div', { left: 0, right: 820, top: 0, bottom: 38, width: 820, height: 38 });
+  titlebar.className = 'flex items-center @container/titlebar';
+  const titleLeft = makeNode('div', { left: 16, right: 260, top: 6, bottom: 32, width: 244, height: 26 });
+  titleLeft.textContent = 'Main Chat';
+  const titleRight = makeNode('div', { left: 560, right: 800, top: 6, bottom: 32, width: 240, height: 26 });
+  titleRight.className = 'shrink-0 flex items-center';
+  titleRight.appendChild(makeNode('button', { left: 760, right: 792, top: 6, bottom: 32, width: 32, height: 26 }));
+  titlebar.appendChild(titleLeft);
+  titlebar.appendChild(titleRight);
+  body.appendChild(titlebar);
+
+  // Main conversation pane (left half)
+  const mainConvView = makeNode('div', { left: 0, right: 820, top: 38, bottom: 900, width: 820, height: 862 });
+  mainConvView.setAttribute('data-testid', 'conversation-view');
+  mainConvView.setAttribute('data-cascade-id', mainCid);
+  const mainCard = makeNode('div', { left: 40, right: 780, top: 750, bottom: 848, width: 740, height: 98 });
+  mainCard.className = 'surface-composer-card flex flex-col';
+  const mainEditor = makeNode('div', { left: 52, right: 768, top: 758, bottom: 800, width: 716, height: 42 });
+  mainEditor.setAttribute('contenteditable', 'true');
+  mainEditor.setAttribute('role', 'textbox');
+  const mainFooter = makeNode('div', { left: 52, right: 768, top: 808, bottom: 840, width: 716, height: 32 });
+  mainFooter.className = 'agy-composer-footer @container/input-footer flex w-full items-center justify-between';
+  const mainLeftGrp = makeNode('div', { left: 52, right: 260, top: 808, bottom: 840, width: 208, height: 32 });
+  mainLeftGrp.className = 'flex items-center gap-1';
+  const mainModelBtn = makeNode('button', { left: 84, right: 240, top: 810, bottom: 838, width: 156, height: 28 });
+  mainModelBtn.setAttribute('data-testid', 'model-selector-trigger');
+  mainModelBtn.textContent = 'Gemini Neon High';
+  mainLeftGrp.appendChild(mainModelBtn);
+  const mainRightGrp = makeNode('div', { left: 610, right: 768, top: 808, bottom: 840, width: 158, height: 32 });
+  mainRightGrp.className = 'flex items-center gap-1';
+  const mainModeBtn = makeNode('button', { left: 610, right: 668, top: 810, bottom: 838, width: 58, height: 28 });
+  mainModeBtn.setAttribute('data-testid', 'permissions-selector-trigger');
+  mainModeBtn.textContent = '极速';
+  const mainSendBtn = makeNode('button', { left: 736, right: 768, top: 810, bottom: 838, width: 32, height: 28 });
+  mainSendBtn.setAttribute('aria-label', '发送');
+  mainRightGrp.appendChild(mainModeBtn);
+  mainRightGrp.appendChild(mainSendBtn);
+  mainFooter.appendChild(mainLeftGrp);
+  mainFooter.appendChild(mainRightGrp);
+  mainCard.appendChild(mainEditor);
+  mainCard.appendChild(mainFooter);
+  mainConvView.appendChild(mainCard);
+  body.appendChild(mainConvView);
+
+  // Right-pane sash at x=820
+  const sash = makeNode('div', { left: 820, right: 824, top: 0, bottom: 900, width: 4, height: 900 });
+  sash.setAttribute('data-testid', 'side-panel-sash');
+  body.appendChild(sash);
+
+  // Right-pane Side Question split container
+  const sidePanelShell = makeNode('div', { left: 824, right: 1440, top: 0, bottom: 900, width: 616, height: 900 });
+  sidePanelShell.setAttribute('data-side-panel-open', 'true');
+  const sqContent = makeNode('div', { left: 824, right: 1440, top: 40, bottom: 900, width: 616, height: 860 });
+  sqContent.setAttribute('data-testid', 'side-question-tab-content');
+  sqContent.setAttribute('data-quotable-fallback-cascade-id', mainCid);
+  const sqInnerCol = makeNode('div', { left: 824, right: 1440, top: 40, bottom: 900, width: 616, height: 860 });
+  const sqConvEl = makeNode('div', { left: 824, right: 1440, top: 40, bottom: 740, width: 616, height: 700 });
+  sqConvEl.setAttribute('data-testid', 'side-question-tab-conversation');
+  sqConvEl.setAttribute('data-cascade-id', sqCid);
+  const sqComposerWrap = makeNode('div', { left: 836, right: 1428, top: 750, bottom: 848, width: 592, height: 98 });
+  sqComposerWrap.setAttribute('data-testid', 'side-question-tab-composer');
+  sqComposerWrap.setAttribute('data-side-panel-composer', '');
+  const sqCard = makeNode('div', { left: 836, right: 1428, top: 750, bottom: 848, width: 592, height: 98 });
+  sqCard.className = 'surface-composer-card flex flex-col';
+  const sqEditor = makeNode('div', { left: 844, right: 1420, top: 758, bottom: 800, width: 576, height: 42 });
+  sqEditor.setAttribute('contenteditable', 'true');
+  sqEditor.setAttribute('role', 'textbox');
+  const sqFooter = makeNode('div', { left: 844, right: 1420, top: 808, bottom: 840, width: 576, height: 32 });
+  sqFooter.className = 'agy-composer-footer @container/input-footer flex w-full items-center justify-between';
+  const sqLeftGrp = makeNode('div', { left: 844, right: 1030, top: 808, bottom: 840, width: 186, height: 32 });
+  sqLeftGrp.className = 'flex items-center gap-1';
+  const sqModelBtn = makeNode('button', { left: 876, right: 1024, top: 810, bottom: 838, width: 148, height: 28 });
+  sqModelBtn.setAttribute('data-testid', 'model-selector-trigger');
+  sqModelBtn.textContent = 'Claude Sonnet 4.6';
+  sqLeftGrp.appendChild(sqModelBtn);
+  const sqRightGrp = makeNode('div', { left: 1280, right: 1420, top: 808, bottom: 840, width: 140, height: 32 });
+  sqRightGrp.className = 'flex items-center gap-1';
+  const sqModeBtn = makeNode('button', { left: 1280, right: 1338, top: 810, bottom: 838, width: 58, height: 28 });
+  sqModeBtn.setAttribute('data-testid', 'permissions-selector-trigger');
+  sqModeBtn.textContent = '极速';
+  const sqSendBtn = makeNode('button', { left: 1388, right: 1420, top: 810, bottom: 838, width: 32, height: 28 });
+  sqSendBtn.setAttribute('aria-label', '发送');
+  sqRightGrp.appendChild(sqModeBtn);
+  sqRightGrp.appendChild(sqSendBtn);
+  sqFooter.appendChild(sqLeftGrp);
+  sqFooter.appendChild(sqRightGrp);
+  sqCard.appendChild(sqEditor);
+  sqCard.appendChild(sqFooter);
+  sqComposerWrap.appendChild(sqCard);
+  sqInnerCol.appendChild(sqConvEl);
+  sqInnerCol.appendChild(sqComposerWrap);
+  sqContent.appendChild(sqInnerCol);
+  sidePanelShell.appendChild(sqContent);
+  body.appendChild(sidePanelShell);
+
+  // Focus the side question editor to ensure main composer discovery never steals into the side panel
+  mockDocument.activeElement = sqEditor;
+
+  const mockSettings = {
+    windowMountMode: 'dual',
+    enableWindowOverlay: true,
+    showTopbarMultiSession: true,
+    topbarCapsuleSlots: ['tps', 'ttft', 'context'],
+    capsuleItemZones: { context: 'composer_right_start' },
+    capsuleHoverMode: 'slot',
+    hoverInteractive: true,
+    pluginUpdateMode: 'off',
+    autoUpdatePlugin: false,
+    language: 'zh-CN',
+  };
+
+  const buildTelemetryPayload = () => ({
+    uiBundleVersion: 'ver-sq-capsule-1',
+    settings: { ...mockSettings },
+    cloudStatus: { updateAvailable: false, currentPluginVersion: '1.6.6' },
+    account: { tierName: 'Google AI Ultra', planName: 'Pro' },
+    runningConversations: [],
+    conversations: [],
+    activeConversation: {
+      cascadeId: mainCid,
+      title: 'Main Chat',
+      isRunning: false,
+      hasSubagents: true,
+      stepCount: 5,
+      latestTokPerSec: 61.5,
+      latestTtftSec: 2.1,
+      context: { totalTokens: 64000, limitTokens: 256000 },
+      agents: [
+        {
+          agentId: 'main',
+          cascadeId: mainCid,
+          isMain: true,
+          isRunning: false,
+          stepCount: 5,
+          latestTokPerSec: 61.5,
+          latestTtftSec: 2.1,
+          context: { totalTokens: 64000, limitTokens: 256000 },
+        },
+        {
+          agentId: sqCid,
+          cascadeId: sqCid,
+          isMain: false,
+          isSideQuestion: true,
+          agentKind: 'side_question',
+          sideIndex: 1,
+          isRunning: true,
+          stepCount: 2,
+          latestTokPerSec: 94.2,
+          latestTtftSec: 0.9,
+          context: { totalTokens: 32000, limitTokens: 256000 },
+        },
+      ],
+      aggregated: {
+        agentId: 'all',
+        isRunning: true,
+        stepCount: 7,
+        latestTokPerSec: 61.5,
+        latestTtftSec: 2.1,
+        context: { totalTokens: 64000, limitTokens: 256000 },
+      },
+      recentSteps: [],
+      modelBreakdown: [],
+    },
+    consumption: { session: {}, account: {}, trendSeries: [], monthlySeries: [] },
+    quotas: { pools: [], weekly: {} },
+    modelBreakdown: [],
+  });
+
+  const mockWindow = {
+    innerWidth: 1440,
+    innerHeight: 900,
+    location: { pathname: `/c/${mainCid}`, reload() {} },
+    document: mockDocument,
+    __AGUsageMonitorBridge: {
+      port: 49155,
+      token: 'sq-capsule-token',
+      bundleVersion: 'ver-sq-capsule-1',
+      stylesCss,
+      initialTelemetry: buildTelemetryPayload(),
+    },
+    addEventListener() {},
+    removeEventListener() {},
+    getComputedStyle: () => ({ display: 'flex', flexDirection: 'row', justifyContent: 'flex-start', getPropertyValue: () => '' }),
+    fetch: async (url) => {
+      if (String(url).includes('/api/host-i18n')) return { ok: true, status: 200, json: async () => ({ ok: true, locale: 'off', depth: 'light', packs: [] }) };
+      return { ok: true, status: 200, json: async () => buildTelemetryPayload() };
+    },
+  };
+  mockWindow.window = mockWindow;
+  mockWindow.globalThis = mockWindow;
+
+  const sandbox = vm.createContext({
+    window: mockWindow,
+    globalThis: mockWindow,
+    document: mockDocument,
+    location: mockWindow.location,
+    navigator: {},
+    URLSearchParams,
+    AbortController,
+    setTimeout,
+    clearTimeout,
+    setInterval,
+    clearInterval,
+    queueMicrotask,
+    fetch: mockWindow.fetch,
+    console,
+  });
+
+  vm.runInContext(appJs, sandbox);
+  await new Promise((r) => setTimeout(r, 25));
+
+  const ov = mockWindow.__AGUsageMonitorOverlay;
+  assert.ok(ov, 'Overlay mounted cleanly');
+
+  try {
+    const readSlotVal = (root, metric) => {
+      const slot = root.querySelector(`.wm-cap-slot[data-metric="${metric}"]`);
+      const textEl = slot?.querySelector?.('.wm-slot-text');
+      if (!textEl) return '';
+      return textEl.getAttribute('data-od-value') || textEl.textContent || '';
+    };
+
+    // 1. Main composer satellite stays in mainRightGrp (never stolen by focused side-question editor)
+    const mainCompHost = mainRightGrp.children.find(
+      (c) => c.getAttribute?.('data-ag-overlay-host') === '1' && c.getAttribute?.('data-side-composer') !== '1'
+    );
+    assert.ok(mainCompHost, 'Main composer capsule stays docked inside main chat composer');
+    assert.equal(mainRightGrp.children.indexOf(mainCompHost), 0, 'Main capsule sits directly before main mode button');
+    assert.equal(readSlotVal(mainCompHost.shadowRoot, 'context'), '25%', 'Main composer slot displays main 25% context');
+
+    // 2. Side Question composer receives its own isolated Shadow Host capsule before its mode button
+    const sideHost = sqRightGrp.children.find((c) => c.getAttribute?.('data-side-composer') === '1');
+    assert.ok(sideHost, 'Side Question composer capsule injected into side-question-tab-composer');
+    assert.equal(sqRightGrp.children.indexOf(sideHost), 0, 'Side Question capsule sits directly before its mode button');
+    assert.equal(sideHost.getAttribute('data-side-cascade-id'), sqCid);
+    assert.equal(sideHost.getAttribute('data-dock'), 'composer');
+    assert.equal(sideHost.getAttribute('data-os'), 'default');
+    const sideBtn = sideHost.shadowRoot.querySelector('.wm-capsule-btn');
+    assert.ok(sideBtn, 'Side Question shadow capsule button exists');
+    assert.equal(sideBtn.classList.contains('is-running'), true, 'Side Question capsule reflects its own running state');
+    assert.equal(readSlotVal(sideBtn, 'context'), '13%', 'Side Question capsule displays its own 12.5% -> 13% context instead of main 25%');
+
+    const portalHost = mockDocument.getElementById('ag-usage-monitor-portal');
+    const hoverTip = portalHost.shadowRoot.querySelector('.wm-hover-tip');
+    hoverTip.offsetWidth = 320;
+    hoverTip.offsetHeight = 180;
+    hoverTip.getBoundingClientRect = () => ({ left: 0, right: 320, top: 0, bottom: 180, width: 320, height: 180 });
+    const popoverEl = portalHost.shadowRoot.querySelector('.wm-popover-panel');
+    popoverEl.offsetWidth = 540;
+    popoverEl.offsetHeight = 460;
+    popoverEl.getBoundingClientRect = () => ({ left: 0, right: 540, top: 0, bottom: 460, width: 540, height: 460 });
+
+    // 3. Hovering Side Question capsule opens right-pane hover tooltip UNCLIPPED and inside right pane (left >= 836)
+    sideHost.getBoundingClientRect = () => ({ left: 1214, right: 1278, top: 810, bottom: 838, width: 64, height: 28 });
+    sideBtn.getBoundingClientRect = () => ({ left: 1214, right: 1278, top: 810, bottom: 838, width: 64, height: 28 });
+    const sideCtxSlot = sideBtn.querySelector('.wm-cap-slot[data-metric="context"]');
+    assert.ok(sideCtxSlot, 'Side Question context slot present');
+    sideCtxSlot.getBoundingClientRect = () => ({ left: 1218, right: 1274, top: 816, bottom: 832, width: 56, height: 16 });
+    sideCtxSlot.dispatchEvent({ type: 'mouseenter', clientX: 1245, clientY: 824 });
+
+    assert.equal(hoverTip.hasAttribute('hidden'), false, 'Hover card opens for side-question capsule');
+    const tipLeft = parseFloat(hoverTip.style.left);
+    assert.ok(tipLeft >= 836, `Hover card must stay within right side-question pane (left=${tipLeft} >= 836)`);
+    assert.match(hoverTip.textContent, /32\.0k/, 'Hover context breakdown shows Side Question 32.0k tokens (not main 64.0k)');
+
+    // 4. Draft -> Live transition while hover card is OPEN immediately updates open hover card without leaking mainline
+    sqConvEl.removeAttribute('data-cascade-id');
+    assert.equal(ov.ensureAlive(), true);
+    assert.equal(sideHost.getAttribute('data-side-cascade-id'), '');
+    assert.equal(sideBtn.classList.contains('is-running'), false, 'Draft side question is not marked running');
+    assert.equal(readSlotVal(sideBtn, 'context'), '0%', 'Draft side question never leaks main 25% context');
+    assert.doesNotMatch(hoverTip.textContent, /64\.0k/, 'Open hover card for draft side question never leaks mainline 64.0k');
+
+    sqConvEl.setAttribute('data-cascade-id', sqCid);
+    assert.equal(ov.ensureAlive(), true);
+    assert.equal(readSlotVal(sideBtn, 'context'), '13%', 'Re-bound side question restores its own 13% context');
+    assert.match(hoverTip.textContent, /32\.0k/, 'Open hover card refreshes immediately to live side-question 32.0k');
+
+    // 5. Clicking Side Question capsule opens popover strictly inside right pane, never highlights main capsule on refresh, and hover never steals open popover trigger
+    sideBtn.dispatchEvent({ type: 'click', target: sideCtxSlot, stopPropagation() {} });
+    assert.equal(ov.isOpen(), true, 'Popover opens from side-question capsule click');
+    const popLeft = parseFloat(popoverEl.style.left);
+    assert.ok(popLeft >= 836, `Side-question popover stays inside right pane when space suffices (left=${popLeft} >= 836)`);
+    assert.equal(sideBtn.classList.contains('is-open'), true, 'Side capsule marked is-open');
+    const mainTopbarBtn = mockDocument.getElementById('ag-usage-monitor-capsule').shadowRoot.querySelector('.wm-capsule-btn');
+    assert.equal(mainTopbarBtn.classList.contains('is-open'), false, 'Main topbar capsule is NOT marked is-open while side capsule owns popover');
+
+    // Hovering main capsule while side popover is open must NOT steal trigger or re-open hover
+    const mainCtxSlot = mainCompHost.shadowRoot.querySelector('.wm-cap-slot[data-metric="context"]');
+    assert.ok(mainCtxSlot, 'Main context slot present');
+    mainCompHost.getBoundingClientRect = () => ({ left: 544, right: 608, top: 810, bottom: 838, width: 64, height: 28 });
+    const mainCompBtn = mainCompHost.shadowRoot.querySelector('.wm-capsule-btn');
+    mainCompBtn.getBoundingClientRect = () => ({ left: 544, right: 608, top: 810, bottom: 838, width: 64, height: 28 });
+    mainCtxSlot.getBoundingClientRect = () => ({ left: 548, right: 604, top: 816, bottom: 832, width: 56, height: 16 });
+    mainCtxSlot.dispatchEvent({ type: 'mouseenter', clientX: 576, clientY: 824 });
+    assert.equal(ov.isOpen(), true);
+    assert.equal(parseFloat(popoverEl.style.left), popLeft, 'Hovering main capsule must not move side-owned open popover');
+    // Telemetry refresh while side popover is open keeps main capsule un-highlighted
+    ov.applySettings({ ...mockSettings });
+    await new Promise((r) => setTimeout(r, 15));
+    assert.equal(mainTopbarBtn.classList.contains('is-open'), false, 'Main capsule stays un-highlighted after telemetry/settings sync');
+    assert.equal(mainCompBtn.classList.contains('is-open'), false, 'Main composer satellite stays un-highlighted after sync');
+    // Clicking main capsule while side popover is open switches popover anchor cleanly to main (does not falsely toggle closed)
+    mainCompBtn.dispatchEvent({ type: 'click', target: mainCtxSlot, stopPropagation() {} });
+    assert.equal(ov.isOpen(), true, 'Clicking main capsule switches popover to main rather than closing');
+    assert.equal(sideBtn.classList.contains('is-open'), false, 'Side capsule loses is-open after switching popover to main');
+    assert.equal(mainCompBtn.classList.contains('is-open'), true, 'Main composer capsule gains is-open');
+    ov.close();
+    assert.equal(ov.isOpen(), false);
+
+    // Switching hover to main composer capsule restores mainline breakdown and clamps left of sash
+    mainCtxSlot.dispatchEvent({ type: 'mouseenter', clientX: 576, clientY: 824 });
+    const mainTipLeft = parseFloat(hoverTip.style.left);
+    assert.ok(mainTipLeft + 320 <= 820, `Main hover card stays clamped left of right sash (right=${mainTipLeft + 320} <= 820)`);
+    assert.match(hoverTip.textContent, /64\.0k/, 'Hover context breakdown switches back to main 64.0k tokens');
+
+    // 6. Pure topbar mode (empty capsuleItemZones) still mounts sleek 1-slot context capsule in Side Question composer
+    mockSettings.capsuleItemZones = {};
+    ov.applySettings({ ...mockSettings });
+    await new Promise((r) => setTimeout(r, 15));
+    const fallbackSideHost = sqRightGrp.children.find((c) => c.getAttribute?.('data-side-composer') === '1');
+    assert.ok(fallbackSideHost, 'Pure topbar mode still injects compact fallback context capsule into Side Question composer');
+    assert.equal(readSlotVal(fallbackSideHost.shadowRoot, 'context'), '13%');
+
+    // 7. Occluding side panel while side hover is open cleanly removes host and closes hover
+    const fbSideBtn = fallbackSideHost.shadowRoot.querySelector('.wm-capsule-btn');
+    const fbCtxSlot = fbSideBtn.querySelector('.wm-cap-slot[data-metric="context"]');
+    fbCtxSlot.dispatchEvent({ type: 'mouseenter', clientX: 1245, clientY: 824 });
+    assert.equal(ov.isHoverOpen(), true);
+    sidePanelShell.setAttribute('data-side-panel-open', 'false');
+    assert.equal(ov.ensureAlive(), true);
+    assert.equal(ov.isHoverOpen(), false, 'Closing/occluding side panel immediately closes its open hover card');
+    assert.equal(
+      sqRightGrp.children.some((c) => c.getAttribute?.('data-side-composer') === '1'),
+      false,
+      'Occluded side question panel removes its capsule host deterministically'
+    );
+  } finally {
+    ov.dispose();
+  }
+});
+
+test('buildSideQuestionHoverTelemetry strictly isolates mainline sparkline/summaries/promptCache/running tasks and avoids fake token capacity', async () => {
+  const { buildSideQuestionHoverTelemetry, resolveSideQuestionAgentRecord } = await import(
+    '../src/components/layout/overlay/overlaySideComposerManager.js'
+  );
+  const { buildCapsuleSlotContext } = await import('../src/components/widgets/CapsuleBarWidget.js');
+  const sqCid = 'sq-strict-1111';
+  const sqOtherCid = 'sq-running-only-2222';
+  const tel = {
+    settings: {},
+    runningConversations: [
+      {
+        cascadeId: 'other-conv',
+        title: 'Other Running',
+        isRunning: true,
+        subagents: [
+          {
+            agentId: sqOtherCid,
+            cascadeId: sqOtherCid,
+            isSideQuestion: true,
+            isRunning: true,
+            contextUsedPct: 42.5,
+            latestTokPerSec: 88.1,
+          },
+        ],
+      },
+    ],
+    activeConversation: {
+      cascadeId: 'main-conv',
+      title: 'Main',
+      isRunning: true,
+      hasSubagents: true,
+      stepCount: 10,
+      latestTokPerSec: 77.7,
+      latestTtftSec: 4.4,
+      latestStreamSec: 9.9,
+      latestOutputTokens: 1200,
+      ttftSummary: { avgSec: 4.4, count: 10 },
+      speedSummary: { avgTokPerSec: 77.7, count: 10 },
+      promptCache: { expiresAtMs: Date.now() + 60000 },
+      sparklineSteps: [{ stepIndex: 1, tokPerSec: 77.7, ttftSec: 4.4 }],
+      recentSteps: [{ stepIndex: 1, tokPerSec: 77.7 }],
+      activeModel: 'Gemini Neon',
+      context: { totalTokens: 128000, limitTokens: 256000 },
+      agents: [
+        { agentId: 'main', cascadeId: 'main-conv', isMain: true, context: { totalTokens: 128000, limitTokens: 256000 } },
+        {
+          agentId: sqCid,
+          cascadeId: sqCid,
+          isMain: false,
+          isSideQuestion: true,
+          isRunning: false,
+          stepCount: 1,
+          latestTokPerSec: 55.2,
+          context: { totalTokens: 16000, limitTokens: 256000 },
+        },
+      ],
+    },
+  };
+
+  const activeProj = buildSideQuestionHoverTelemetry(tel, sqCid);
+  assert.equal(activeProj.scopedData.activeConversation.hasSubagents, false);
+  assert.equal(activeProj.scopedData.activeConversation.agents.length, 1);
+  assert.deepEqual(activeProj.scopedData.activeConversation.sparklineSteps, []);
+  assert.deepEqual(activeProj.scopedData.activeConversation.recentSteps, []);
+  assert.equal(activeProj.scopedData.activeConversation.promptCache, null);
+  assert.deepEqual(activeProj.scopedData.runningConversations, []);
+
+  const draftProj = buildSideQuestionHoverTelemetry(tel, '');
+  assert.equal(draftProj.scopedData.activeConversation.ttftSummary, null);
+  assert.equal(draftProj.scopedData.activeConversation.speedSummary, null);
+  assert.equal(draftProj.scopedData.activeConversation.latestStreamSec, null);
+  assert.equal(draftProj.scopedData.activeConversation.latestOutputTokens, null);
+  assert.equal(draftProj.scopedData.activeConversation.activeModel, '');
+  assert.deepEqual(draftProj.scopedData.runningConversations, []);
+
+  const runningRec = resolveSideQuestionAgentRecord(tel, sqOtherCid);
+  assert.equal(runningRec.agent.contextUsedPct, 42.5);
+  assert.deepEqual(runningRec.agent.context, {}, 'Must not synthesize fake 100000 token capacity');
+  const strictCtx = buildCapsuleSlotContext(tel, {
+    scopedConv: runningRec.agent,
+    overviewConv: runningRec.agent,
+    ctxAgent: runningRec.agent,
+    aggregated: runningRec.agent,
+    strictScope: true,
+  });
+  assert.equal(strictCtx.usedPct, 42.5, 'Strict capsule slot ring preserves real percentage without fake token limit');
+  assert.equal(strictCtx.tps, 88.1);
+  assert.equal(strictCtx.ttft, null, 'Strict scope never leaks mainline 4.4s TTFT');
+});
