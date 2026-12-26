@@ -76975,6 +76975,8 @@ let fitPinnedWhileVisible = false;
 let fitUserPicked = false;
 let isSummaryVisible = false;
 let lastHasMultipleModels = false;
+let lineChartDirty = true;
+let fitChartDirty = true;
 const lineSummaryBadge = h('span',{
 className: 'cons-badge sstep-line-badge text-mono',
 text: t('header.convMetaSteps',{count: 0}),
@@ -77359,6 +77361,7 @@ patchAttr(modelsTableWrapEl,'hidden',displayModels.length === 0);
 const activeChartSelection = isFitMode ? effectiveFitModelKeys : selectedLineModels;
 const isActiveChartPooledAll = activeChartSelection.includes('__all__');
 const activeChartKeySet = new Set(isActiveChartPooledAll ?[]: activeChartSelection);
+const tokenUnitSig = getEffectiveTokenUnitSig(locale);
 patchKeyedList(modelsListEl,displayModels,{
 keyFn:(m)=> m.displayText || m.label || m.shortName,
 sigFn:(m)=>{
@@ -77376,7 +77379,7 @@ Array.isArray(m.sourceLabels)&& m.sourceLabels.length > 0
 :[gk];
 const isActiveFocus =
 hasMultipleModels && cardGroupKeys.some((k)=> activeChartKeySet.has(k));
-return `${locale}:${selectedChartMode}:${m.displayText}:${m.displayTitle}:${m.calls}:${sumCalls}:${sumTokens}:${displayModels.length}:${m.avgTokPerSec}:${avgTtft}:${m.cacheHitPct}:${m.inputTokens}:${m.cacheReadTokens}:${m.thinkingTokens}:${m.responseTokens}:${m.totalTokens}:${m.costUsd}:${m.unpricedCalls}:${isActiveFocus}:${hasMultipleModels}`;
+return `${locale}:${tokenUnitSig}:${selectedChartMode}:${m.displayText}:${m.displayTitle}:${m.calls}:${sumCalls}:${sumTokens}:${displayModels.length}:${m.avgTokPerSec}:${avgTtft}:${m.cacheHitPct}:${m.inputTokens}:${m.cacheReadTokens}:${m.thinkingTokens}:${m.responseTokens}:${m.totalTokens}:${m.costUsd}:${m.unpricedCalls}:${isActiveFocus}:${hasMultipleModels}`;
 },
 createRow:()=>{
 const nameEl = h('span',{className: 'smodel-name'});
@@ -77544,9 +77547,12 @@ onChange();
 if(syncLayoutBeforeCharts){
 onLayoutChange?.({sync: true});
 }
-const isWidthMorphing = Boolean(findWidthMorphingPopover(modelsScroll.el));
+const isWidthMorphing = Boolean(
+findWidthMorphingPopover(chartPanel)|| findWidthMorphingPopover(modelsScroll.el)
+);
 
-if(!isFitMode || isWidthMorphing){
+if(!isFitMode){
+fitChartDirty = true;
 const lineRes = sessionLineChart.update({
 steps: chronoSteps,
 modelGroupKey: selectedLineModels[0]|| '__all__',
@@ -77555,11 +77561,12 @@ modelColorByGroup,
 metric: selectedLineMetric,
 showAgentPrefix,
 displaySettings,
-_skipMorph: Boolean(skipChartMorph || isWidthMorphing),
+_skipMorph: Boolean(skipChartMorph || isWidthMorphing || lineChartDirty),
 });
 patchText(lineSummaryBadge,lineRes.summaryBadge);
-}
-if(isFitMode || isWidthMorphing){
+lineChartDirty = false;
+} else{
+lineChartDirty = true;
 const fitRes = modelFitChart.update({
 steps: chronoSteps,
 modelGroupKey: effectiveFitModelKeys[0]|| '__all__',
@@ -77568,9 +77575,10 @@ modelColorByGroup,
 metric: selectedFitMetric,
 showAgentPrefix,
 displaySettings,
-_skipMorph: Boolean(skipChartMorph || isWidthMorphing),
+_skipMorph: Boolean(skipChartMorph || isWidthMorphing || fitChartDirty),
 });
 patchText(fitSummaryBadge,fitRes.summaryBadge);
+fitChartDirty = false;
 }
 if(!isWidthMorphing){
 modelsScroll.refresh();
@@ -77588,9 +77596,13 @@ fitLockedCascadeId = cascadeId;
 fitUserPicked = false;
 fitPinnedWhileVisible = false;
 fitLockedModelKeys =[];
+lineChartDirty = true;
+fitChartDirty = true;
 return hadPrevious;
 }
 function refreshLocale(){
+lineChartDirty = true;
+fitChartDirty = true;
 chartModeSwitch.setProps({
 ariaLabel: t('steps.tabModels'),
 modelValue: selectedChartMode,
@@ -78017,13 +78029,22 @@ turnsScroll.el,
 chartPanel,
 ]
 );
-const rootEl = h('div',{className: 'view-pane steps-view-root'},[
+const rootEl = h(
+'div',
+{
+className:
+initialSubTab === 'models'
+? 'view-pane steps-view-root is-summary-mode'
+: 'view-pane steps-view-root',
+},
+[
 panelEl,
 modelsScroll.el,
 turnTipEl,
 anomalyTipEl,
 shareRecapModal.el,
-]);
+]
+);
 stepTableWidget.refs.setBoundsElGetter(()=> rootEl);
 let latestSlice = null;
 let isDirty = false;
@@ -78072,6 +78093,7 @@ patchAttr(stepSearchClearBtn,'hidden',true);
 stepQuickChip = '';
 sortKey = '';
 sortDir = '';
+if(rootEl.scrollTop)rootEl.scrollTop = 0;
 turnsList.resetExpanded();
 }
 const baseScope = resolveScopedConversation(
@@ -78175,6 +78197,8 @@ const activeSubTab = normalizeStepsSubTab(uiSt.stepsSubTab);
 const showModels = activeSubTab === 'models';
 const isTurnsMode = activeSubTab === 'turns';
 const isStepsMode = activeSubTab === 'steps';
+patchClasses(rootEl,{'is-summary-mode': showModels});
+if(!showModels && rootEl.scrollTop)rootEl.scrollTop = 0;
 patchClasses(panelEl,{'is-summary-top': showModels});
 patchAttr(chartPanel,'hidden',!showModels);
 patchAttr(stepsScroll.el,'hidden',!isStepsMode);
@@ -78498,6 +78522,8 @@ patchAttr(stepsModelSelect.el,'hidden',true);
 }
 stepsExportMenu.refs.setHidden(isModelsTab || currentAllConvSteps.length === 0);
 syncHeaderRightVisibility();
+patchClasses(rootEl,{'is-summary-mode': isModelsTab});
+if(!isModelsTab && rootEl.scrollTop)rootEl.scrollTop = 0;
 patchClasses(panelEl,{'is-summary-top': isModelsTab});
 patchAttr(chartPanel,'hidden',!isModelsTab);
 patchAttr(stepsScroll.el,'hidden',tab !== 'steps');
@@ -82491,8 +82517,16 @@ let naturalTableW = 0;
 if(tableEl.style){
 const prevW = tableEl.style.width || '';
 const prevCols = tableEl.style.gridTemplateColumns || '';
+const headRow = tableEl.querySelector?.('.smodel-table-head');
+let visibleHeaderCount = 0;
+if(headRow?.children?.length){
+for(const cell of headRow.children){
+if(!cell?.hasAttribute?.('hidden'))visibleHeaderCount += 1;
+}
+}
+const colCount = visibleHeaderCount > 0 ? visibleHeaderCount : 7;
 try{
-tableEl.style.gridTemplateColumns = 'repeat(7, max-content)';
+tableEl.style.gridTemplateColumns = `repeat(${colCount}, max-content)`;
 tableEl.style.width = 'max-content';
 const{scaleX: tableScaleX} = getVisualTransformScale(tableEl,popoverEl);
 const rawTableRectW = Number(tableEl.getBoundingClientRect?.()?.width || 0);

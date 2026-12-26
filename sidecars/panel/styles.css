@@ -7795,6 +7795,17 @@ html[data-standalone="true"] .app-shell {
   overflow: hidden;
 }
 
+.steps-view-root.is-summary-mode {
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+}
+
+.steps-view-root.is-summary-mode > .table-scroll-host {
+  flex: 1 1 0;
+  min-height: min(calc(132px * var(--ui-font-scale, 1)), 100%);
+}
+
 .steps-panel {
   flex: 1;
   min-height: 0;
@@ -8010,6 +8021,8 @@ html[data-standalone="true"] .app-shell {
 }
 
 .steps-panel-header {
+  container-type: inline-size;
+  container-name: steps-header;
   flex-shrink: 0;
   flex-wrap: nowrap;
   row-gap: 6px;
@@ -8053,6 +8066,26 @@ html[data-standalone="true"] .app-shell {
   flex: 0 1 auto;
   min-width: 0;
   max-width: 100%;
+}
+
+@container steps-header (max-width: 459px) {
+  .steps-header-controls {
+    flex-wrap: wrap;
+  }
+
+  .steps-header-controls .segmented {
+    max-width: 100%;
+    overflow-x: auto;
+  }
+
+  .steps-header-right {
+    flex-wrap: wrap;
+  }
+
+  .steps-header-filters {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
 }
 
 .steps-inline-scope-select,

@@ -4,7 +4,7 @@
 
 import { h, patchAttr, patchClasses, patchKeyedList, patchText } from '../../core/domPatch.js';
 import { findWidthMorphingPopover } from '../../core/geometry.js';
-import { formatMetric, formatPctNumber, formatSpeedMetric, formatTokens, formatTokensPrecise, formatUsd } from '../../core/formatters.js';
+import { formatMetric, formatPctNumber, formatSpeedMetric, formatTokens, formatTokensPrecise, formatUsd, getEffectiveTokenUnitSig } from '../../core/formatters.js';
 import { mergeModelsByDisplayName } from '../../domain/modelPresentation.js';
 import { t } from '../../i18n/index.js';
 import { getStepModelGroupKey, toChronologicalSteps } from '../../components/charts/stepChartMath.js';
@@ -55,6 +55,8 @@ export function createStepsSummaryPanel({ onChange, onLayoutChange }) {
 
   let isSummaryVisible = false;
   let lastHasMultipleModels = false;
+  let lineChartDirty = true;
+  let fitChartDirty = true;
 
   const lineSummaryBadge = h('span', {
     className: 'cons-badge sstep-line-badge text-mono',
@@ -473,6 +475,7 @@ export function createStepsSummaryPanel({ onChange, onLayoutChange }) {
     const activeChartSelection = isFitMode ? effectiveFitModelKeys : selectedLineModels;
     const isActiveChartPooledAll = activeChartSelection.includes('__all__');
     const activeChartKeySet = new Set(isActiveChartPooledAll ? [] : activeChartSelection);
+    const tokenUnitSig = getEffectiveTokenUnitSig(locale);
 
     patchKeyedList(modelsListEl, displayModels, {
       keyFn: (m) => m.displayText || m.label || m.shortName,
@@ -491,7 +494,7 @@ export function createStepsSummaryPanel({ onChange, onLayoutChange }) {
             : [gk];
         const isActiveFocus =
           hasMultipleModels && cardGroupKeys.some((k) => activeChartKeySet.has(k));
-        return `${locale}:${selectedChartMode}:${m.displayText}:${m.displayTitle}:${m.calls}:${sumCalls}:${sumTokens}:${displayModels.length}:${m.avgTokPerSec}:${avgTtft}:${m.cacheHitPct}:${m.inputTokens}:${m.cacheReadTokens}:${m.thinkingTokens}:${m.responseTokens}:${m.totalTokens}:${m.costUsd}:${m.unpricedCalls}:${isActiveFocus}:${hasMultipleModels}`;
+        return `${locale}:${tokenUnitSig}:${selectedChartMode}:${m.displayText}:${m.displayTitle}:${m.calls}:${sumCalls}:${sumTokens}:${displayModels.length}:${m.avgTokPerSec}:${avgTtft}:${m.cacheHitPct}:${m.inputTokens}:${m.cacheReadTokens}:${m.thinkingTokens}:${m.responseTokens}:${m.totalTokens}:${m.costUsd}:${m.unpricedCalls}:${isActiveFocus}:${hasMultipleModels}`;
       },
       createRow: () => {
         const nameEl = h('span', { className: 'smodel-name' });
@@ -670,10 +673,13 @@ export function createStepsSummaryPanel({ onChange, onLayoutChange }) {
     if (syncLayoutBeforeCharts) {
       onLayoutChange?.({ sync: true });
     }
-    const isWidthMorphing = Boolean(findWidthMorphingPopover(modelsScroll.el));
+    const isWidthMorphing = Boolean(
+      findWidthMorphingPopover(chartPanel) || findWidthMorphingPopover(modelsScroll.el)
+    );
 
-    // 4. 正常态仅更新当前可见图表，悬浮弹窗宽度过渡期同步两张 SVG 的纵横比拉伸标记
-    if (!isFitMode || isWidthMorphing) {
+    // 4. 仅更新当前可见图表；隐藏图表标记为脏并延后到切入可见时惰性重算，避免宽度过渡期对隐藏 0 宽图表双算
+    if (!isFitMode) {
+      fitChartDirty = true;
       const lineRes = sessionLineChart.update({
         steps: chronoSteps,
         modelGroupKey: selectedLineModels[0] || '__all__',
@@ -682,11 +688,12 @@ export function createStepsSummaryPanel({ onChange, onLayoutChange }) {
         metric: selectedLineMetric,
         showAgentPrefix,
         displaySettings,
-        _skipMorph: Boolean(skipChartMorph || isWidthMorphing),
+        _skipMorph: Boolean(skipChartMorph || isWidthMorphing || lineChartDirty),
       });
       patchText(lineSummaryBadge, lineRes.summaryBadge);
-    }
-    if (isFitMode || isWidthMorphing) {
+      lineChartDirty = false;
+    } else {
+      lineChartDirty = true;
       const fitRes = modelFitChart.update({
         steps: chronoSteps,
         modelGroupKey: effectiveFitModelKeys[0] || '__all__',
@@ -695,9 +702,10 @@ export function createStepsSummaryPanel({ onChange, onLayoutChange }) {
         metric: selectedFitMetric,
         showAgentPrefix,
         displaySettings,
-        _skipMorph: Boolean(skipChartMorph || isWidthMorphing),
+        _skipMorph: Boolean(skipChartMorph || isWidthMorphing || fitChartDirty),
       });
       patchText(fitSummaryBadge, fitRes.summaryBadge);
+      fitChartDirty = false;
     }
 
     if (!isWidthMorphing) {
@@ -716,9 +724,13 @@ export function createStepsSummaryPanel({ onChange, onLayoutChange }) {
     fitUserPicked = false;
     fitPinnedWhileVisible = false;
     fitLockedModelKeys = [];
+    lineChartDirty = true;
+    fitChartDirty = true;
     return hadPrevious;
   }
   function refreshLocale() {
+    lineChartDirty = true;
+    fitChartDirty = true;
     chartModeSwitch.setProps({
       ariaLabel: t('steps.tabModels'),
       modelValue: selectedChartMode,

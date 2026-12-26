@@ -859,8 +859,16 @@ export function createOverlayPlacement({ capsuleHost, portalHost, capsuleBtn, mu
                 if (tableEl.style) {
                   const prevW = tableEl.style.width || '';
                   const prevCols = tableEl.style.gridTemplateColumns || '';
+                  const headRow = tableEl.querySelector?.('.smodel-table-head');
+                  let visibleHeaderCount = 0;
+                  if (headRow?.children?.length) {
+                    for (const cell of headRow.children) {
+                      if (!cell?.hasAttribute?.('hidden')) visibleHeaderCount += 1;
+                    }
+                  }
+                  const colCount = visibleHeaderCount > 0 ? visibleHeaderCount : 7;
                   try {
-                    tableEl.style.gridTemplateColumns = 'repeat(7, max-content)';
+                    tableEl.style.gridTemplateColumns = `repeat(${colCount}, max-content)`;
                     tableEl.style.width = 'max-content';
                     const { scaleX: tableScaleX } = getVisualTransformScale(tableEl, popoverEl);
                     const rawTableRectW = Number(tableEl.getBoundingClientRect?.()?.width || 0);

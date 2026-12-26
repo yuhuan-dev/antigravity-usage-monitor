@@ -6103,32 +6103,56 @@ test('WindowOverlayShell adaptive popover width handles virtualized .is-cols-loc
       '540',
       'Popover exposes target width during width morph so charts project directly to final width'
     );
-    const summarySvgs = popEl.querySelectorAll('.sstep-svg');
-    assert.ok(summarySvgs.length >= 2, 'Summary panel mounts both line and fit chart SVGs');
-    for (const chartSvg of summarySvgs) {
-      assert.equal(
-        chartSvg.getAttribute('preserveAspectRatio'),
-        'none',
-        'Chart SVGs use preserveAspectRatio="none" while popover width morph is active'
-      );
-    }
+    const lineCardEl = popEl.querySelector('.sstep-line-card');
+    const fitCardEl = popEl.querySelector('.sstep-fit-card');
+    const lineSvg = lineCardEl?.querySelector('.sstep-svg');
+    const fitSvg = fitCardEl?.querySelector('.sstep-svg');
+    assert.ok(lineSvg && fitSvg, 'Summary panel mounts both line and fit chart SVGs');
+    assert.equal(lineCardEl.hasAttribute('hidden'), false, 'Line chart card is active by default');
+    assert.equal(fitCardEl.hasAttribute('hidden'), true, 'Fit chart card stays hidden by default');
+    assert.equal(
+      lineSvg.getAttribute('preserveAspectRatio'),
+      'none',
+      'Visible chart SVG uses preserveAspectRatio="none" while popover width morph is active'
+    );
+    assert.equal(
+      fitSvg.hasAttribute('preserveAspectRatio'),
+      false,
+      'Hidden chart SVG must NOT be stretched or updated during popover width morph'
+    );
+    assert.equal(
+      fitSvg.querySelector('.sstep-scatter-group')?.children?.length || 0,
+      0,
+      'Hidden fit chart skips scatter/LOESS computation during popover width morph'
+    );
     popEl.offsetWidth = 540;
     popEl.dispatchEvent({ type: 'transitionend', target: popEl, propertyName: 'width' });
     assert.equal(popEl.classList.contains('is-width-morphing'), false);
     assert.equal(popEl.getAttribute('data-target-popover-w'), null);
-    for (const chartSvg of summarySvgs) {
-      assert.equal(
-        chartSvg.hasAttribute('preserveAspectRatio'),
-        false,
-        'Chart SVGs restore default aspect ratio once width morph settles'
-      );
-    }
+    assert.equal(
+      lineSvg.hasAttribute('preserveAspectRatio'),
+      false,
+      'Visible chart SVG restores default aspect ratio once width morph settles'
+    );
 
-    // When the Summary model table naturally needs more than 540px, auto-width expands cleanly to fit all 7 columns
+    // When the Summary model table naturally needs more than 540px, auto-width expands cleanly using dynamic header column count
     const smodelTableEl = popEl.querySelector('.smodel-table');
     const smodelWrapEl = popEl.querySelector('.smodel-table-wrap');
-    assert.ok(smodelTableEl && smodelWrapEl, 'Summary model table and wrap mounted');
+    const smodelHeadEl = smodelTableEl?.querySelector('.smodel-table-head');
+    assert.ok(smodelTableEl && smodelWrapEl && smodelHeadEl, 'Summary model table, head and wrap mounted');
     assert.equal(smodelWrapEl.hasAttribute('hidden'), false, 'Summary model table visible');
+    const observedGridTemplates = [];
+    let currentGridTemplate = smodelTableEl.style.gridTemplateColumns || '';
+    Object.defineProperty(smodelTableEl.style, 'gridTemplateColumns', {
+      configurable: true,
+      get() {
+        return currentGridTemplate;
+      },
+      set(v) {
+        currentGridTemplate = String(v ?? '');
+        if (currentGridTemplate) observedGridTemplates.push(currentGridTemplate);
+      },
+    });
     stepsTabBtn.dispatchEvent({ type: 'click', stopPropagation() {} });
     await new Promise((r) => setTimeout(r, 30));
     popEl.offsetWidth = 612;
@@ -6140,11 +6164,29 @@ test('WindowOverlayShell adaptive popover width handles virtualized .is-cols-loc
     assert.equal(
       popEl.style.width,
       '610px',
-      'Summary tab auto-widens popover to natural 7-column .smodel-table width instead of clipping long model names'
+      'Summary tab auto-widens popover to natural .smodel-table width instead of clipping long model names'
     );
+    assert.equal(
+      observedGridTemplates.at(-1),
+      'repeat(7, max-content)',
+      'Auto-width derives column count from visible .smodel-table-head cells (7)'
+    );
+    // Hiding a header column dynamically updates the repeat(N, max-content) measurement template
+    const lastHeadCell = smodelHeadEl.children[smodelHeadEl.children.length - 1];
+    lastHeadCell.setAttribute('hidden', '');
     popEl.offsetWidth = 610;
-    tableViewport.clientWidth = 568; // 610 - 52 + 10
     popEl.dispatchEvent({ type: 'transitionend', target: popEl, propertyName: 'width' });
+    popEl.dispatchEvent({ type: 'animationend', target: popEl });
+    await new Promise((r) => setTimeout(r, 10));
+    assert.equal(
+      observedGridTemplates.at(-1),
+      'repeat(6, max-content)',
+      'Auto-width dynamically adjusts repeat(N, max-content) when header column count changes'
+    );
+    lastHeadCell.removeAttribute('hidden');
+    delete smodelTableEl.style.gridTemplateColumns;
+    smodelTableEl.style.gridTemplateColumns = '';
+    tableViewport.clientWidth = 568; // 610 - 52 + 10
     smodelTableEl.scrollWidth = 0;
 
     // Switching back to Steps widens cleanly back to 612px before verifying turns follow Steps

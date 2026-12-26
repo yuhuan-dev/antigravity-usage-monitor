@@ -436,13 +436,22 @@ export const StepsDetailView = defineComponent({
       ]
     );
 
-    const rootEl = h('div', { className: 'view-pane steps-view-root' }, [
-      panelEl,
-      modelsScroll.el,
-      turnTipEl,
-      anomalyTipEl,
-      shareRecapModal.el,
-    ]);
+    const rootEl = h(
+      'div',
+      {
+        className:
+          initialSubTab === 'models'
+            ? 'view-pane steps-view-root is-summary-mode'
+            : 'view-pane steps-view-root',
+      },
+      [
+        panelEl,
+        modelsScroll.el,
+        turnTipEl,
+        anomalyTipEl,
+        shareRecapModal.el,
+      ]
+    );
     stepTableWidget.refs.setBoundsElGetter(() => rootEl);
 
     let latestSlice = null;
@@ -494,6 +503,7 @@ export const StepsDetailView = defineComponent({
         stepQuickChip = '';
         sortKey = '';
         sortDir = '';
+        if (rootEl.scrollTop) rootEl.scrollTop = 0;
         turnsList.resetExpanded();
       }
 
@@ -604,6 +614,8 @@ export const StepsDetailView = defineComponent({
       const showModels = activeSubTab === 'models';
       const isTurnsMode = activeSubTab === 'turns';
       const isStepsMode = activeSubTab === 'steps';
+      patchClasses(rootEl, { 'is-summary-mode': showModels });
+      if (!showModels && rootEl.scrollTop) rootEl.scrollTop = 0;
       patchClasses(panelEl, { 'is-summary-top': showModels });
       patchAttr(chartPanel, 'hidden', !showModels);
       patchAttr(stepsScroll.el, 'hidden', !isStepsMode);
@@ -941,6 +953,8 @@ export const StepsDetailView = defineComponent({
         }
         stepsExportMenu.refs.setHidden(isModelsTab || currentAllConvSteps.length === 0);
         syncHeaderRightVisibility();
+        patchClasses(rootEl, { 'is-summary-mode': isModelsTab });
+        if (!isModelsTab && rootEl.scrollTop) rootEl.scrollTop = 0;
         patchClasses(panelEl, { 'is-summary-top': isModelsTab });
         patchAttr(chartPanel, 'hidden', !isModelsTab);
         patchAttr(stepsScroll.el, 'hidden', tab !== 'steps');
