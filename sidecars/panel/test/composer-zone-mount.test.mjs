@@ -818,11 +818,66 @@ test('MountSettingsSection replaces Desktop/IDE mount dropdown with binary enabl
       multi: 'composer_left_end',
       context: 'composer_right_after_mode',
     });
+
+    // Side-panel composer capsule toggle is visible on Desktop/IDE, defaults ON, and persists clean boolean patch
+    const sideRowEl = section.refs.sidePanelComposerRowEl;
+    const sideToggleEl = section.refs.sidePanelComposerToggle.el;
+    assert.equal(sideRowEl.hasAttribute('hidden'), false, 'Side-panel composer toggle row visible on Desktop/IDE');
+    const [sideOnBtn, sideOffBtn] = sideToggleEl.querySelectorAll('.seg-btn');
+    assert.equal(sideOnBtn.classList.contains('is-active'), true, 'Side-panel composer toggle defaults ON');
+    sideOffBtn.dispatchEvent({ type: 'click', stopPropagation() {} });
+    assert.equal(patches.length, 3);
+    assert.deepEqual(patches[2], { enableSidePanelComposerCapsule: false });
+    assert.equal(section.getDraftSettings().enableSidePanelComposerCapsule, false);
+    sideOnBtn.dispatchEvent({ type: 'click', stopPropagation() {} });
+    assert.equal(patches.length, 4);
+    assert.deepEqual(patches[3], { enableSidePanelComposerCapsule: true });
+    assert.equal(section.getDraftSettings().enableSidePanelComposerCapsule, true);
   } finally {
     section?.destroy?.();
     globalThis.document = prevDoc;
     globalThis.window = prevWin;
   }
+});
+
+test('enableSidePanelComposerCapsule normalizes cleanly across schema, portable backup, and telemetry reconciliation', async () => {
+  const { DEFAULT_SETTINGS_SCHEMA, normalizeFullSettings } = await import(
+    '../backend/settings/schema.mjs'
+  );
+  const { buildExportableSettingsJson, parseImportedSettingsJson } = await import(
+    '../src/core/settingsBackup.js'
+  );
+  const { isEquivalentTelemetry } = await import('../src/store/telemetryReconcile.js');
+
+  assert.equal(DEFAULT_SETTINGS_SCHEMA.enableSidePanelComposerCapsule, true);
+  assert.equal(normalizeFullSettings({}).enableSidePanelComposerCapsule, true);
+  assert.equal(
+    normalizeFullSettings({ enableSidePanelComposerCapsule: false }).enableSidePanelComposerCapsule,
+    false
+  );
+  assert.equal(
+    normalizeFullSettings({ enableSidePanelComposerCapsule: 'off' }).enableSidePanelComposerCapsule,
+    false
+  );
+
+  const exportedOff = buildExportableSettingsJson({ enableSidePanelComposerCapsule: false });
+  const parsedOff = parseImportedSettingsJson(exportedOff);
+  assert.equal(parsedOff.ok, true);
+  assert.equal(parsedOff.patch.enableSidePanelComposerCapsule, false);
+
+  const baseTel = {
+    settings: { enableSidePanelComposerCapsule: true },
+    activeConversation: { cascadeId: 'c1', stepCount: 1 },
+  };
+  const offTel = {
+    settings: { enableSidePanelComposerCapsule: false },
+    activeConversation: { cascadeId: 'c1', stepCount: 1 },
+  };
+  assert.equal(
+    isEquivalentTelemetry(baseTel, offTel),
+    false,
+    'isEquivalentTelemetry must detect enableSidePanelComposerCapsule toggles'
+  );
 });
 
 test('Dual-bar CapsuleBarWidget animates live intra-zone slot permutation, cross-zone parting, preview sync, and Escape revert without oscillation', () => {

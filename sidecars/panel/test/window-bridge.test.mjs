@@ -1827,8 +1827,8 @@ test('Compiled app.js mounts dual Shadow DOM hosts, tracks /c/<uuid> routes, pro
     const allMountSegBtns = sec0.querySelectorAll('.seg-btn');
     assert.equal(
       allMountSegBtns.length,
-      14,
-      'App mount card renders 14 segmented buttons (Mount toggle [2] + Hover mode [3] + Hover interactive [2] + Click action [3] + Popover width [2] + Capsule/Hover context mode [2])'
+      16,
+      'App mount card renders 16 segmented buttons (Mount toggle [2] + Side-panel composer toggle [2] + Hover interactive [2] + Hover mode [3] + Click action [3] + Popover width [2] + Capsule/Hover context mode [2])'
     );
     const topbarSegBtns = allMountSegBtns.slice(-4);
     const cliSegBtns = cliSec.querySelectorAll('.seg-btn');
@@ -11855,7 +11855,29 @@ test('Subagent/Swarm split-pane composer (hideModelSelector, minimal right butto
     assert.ok(leftDockedSubHost, 'composer_left_start docks cleanly inside empty left group when hideModelSelector=true');
     assert.equal(subRightGrp.children.some((c) => c.getAttribute?.('data-side-composer') === '1'), false);
 
-    // 7. Occluding subpane cleanly removes host and closes hover
+    // 7. Toggling enableSidePanelComposerCapsule OFF immediately removes side-panel hosts and closes open side popover; toggling back ON re-injects cleanly
+    const ldBtn = leftDockedSubHost.shadowRoot.querySelector('.wm-capsule-btn');
+    const ldCtxSlot = ldBtn.querySelector('.wm-cap-slot[data-metric="context"]');
+    ldBtn.dispatchEvent({ type: 'click', target: ldCtxSlot, stopPropagation() {} });
+    assert.equal(ov.isOpen(), true);
+    mockSettings.enableSidePanelComposerCapsule = false;
+    ov.applySettings({ ...mockSettings });
+    await new Promise((r) => setTimeout(r, 15));
+    assert.equal(ov.isOpen(), false, 'Turning enableSidePanelComposerCapsule OFF immediately closes open side popover');
+    assert.equal(
+      subLeftGrp.children.some((c) => c.getAttribute?.('data-side-composer') === '1'),
+      false,
+      'Turning enableSidePanelComposerCapsule OFF removes side-panel composer capsule host'
+    );
+    mockSettings.enableSidePanelComposerCapsule = true;
+    ov.applySettings({ ...mockSettings });
+    await new Promise((r) => setTimeout(r, 15));
+    assert.ok(
+      subLeftGrp.children.find((c) => c.getAttribute?.('data-side-composer') === '1'),
+      'Turning enableSidePanelComposerCapsule back ON immediately re-injects side-panel composer capsule'
+    );
+
+    // 8. Occluding subpane cleanly removes host and closes hover
     sidePanelShell.setAttribute('data-side-panel-open', 'false');
     assert.equal(ov.ensureAlive(), true);
     assert.equal(ov.isHoverOpen(), false);

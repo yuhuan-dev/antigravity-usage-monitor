@@ -39,6 +39,7 @@ import {
   normalizeCapsuleClickAction,
   normalizeCapsuleHoverMode,
   normalizeConsumptionModules,
+  normalizeEnableSidePanelComposerCapsule,
   normalizeHoverModules as normalizeClientHoverModules,
   normalizeMultiSessionCapsuleStyle,
   normalizeTopbarMultiSessionMode as normalizeClientTopbarMultiSessionMode,
@@ -230,6 +231,9 @@ export function mountWindowOverlay() {
     ];
     let lastSlotCount = 3;
     let lastShowMulti = true;
+    let lastSidePanelComposerEnabled = normalizeEnableSidePanelComposerCapsule(
+      telemetryStore.getState().telemetry?.settings?.enableSidePanelComposerCapsule
+    );
     let lastCapsuleLayoutSig = '';
     let lastRunningCount = 0;
     let lastShowUpdate = false;
@@ -1252,6 +1256,13 @@ export function mountWindowOverlay() {
       );
       const slotCfgRaw = telemetry.settings?.capsuleSlotConfigs;
       const itemZonesRaw = telemetry.settings?.capsuleItemZones;
+      const sidePanelComposerEnabled = normalizeEnableSidePanelComposerCapsule(
+        telemetry.settings?.enableSidePanelComposerCapsule
+      );
+      if (sidePanelComposerEnabled !== lastSidePanelComposerEnabled) {
+        lastSidePanelComposerEnabled = sidePanelComposerEnabled;
+        needsDockAfterTopology = true;
+      }
       const curMountMode = resolveClientEffectiveOverlayMountMode(telemetry.settings);
       const hasLiveSlotMetrics = Boolean(
         slotCtx.hasTelemetry &&
@@ -1260,7 +1271,7 @@ export function mountWindowOverlay() {
             slotCtx.usedPct > 0 ||
             slotCtx.cacheHitPct != null)
       );
-      const capsuleLayoutSig = `${curMountMode}|${showMulti ? 1 : 0}|${slotKeys.join(',')}|${multiStyle}|${hasLiveSlotMetrics ? 1 : 0}|${String(telemetry.settings?.fontScale || '')}|${slotCfgRaw ? JSON.stringify(slotCfgRaw) : ''}|${itemZonesRaw ? JSON.stringify(itemZonesRaw) : ''}`;
+      const capsuleLayoutSig = `${curMountMode}|${showMulti ? 1 : 0}|${sidePanelComposerEnabled ? 1 : 0}|${slotKeys.join(',')}|${multiStyle}|${hasLiveSlotMetrics ? 1 : 0}|${String(telemetry.settings?.fontScale || '')}|${slotCfgRaw ? JSON.stringify(slotCfgRaw) : ''}|${itemZonesRaw ? JSON.stringify(itemZonesRaw) : ''}`;
       const layoutInputsChanged =
         showMulti !== lastShowMulti ||
         slotKeys.length !== lastSlotCount ||

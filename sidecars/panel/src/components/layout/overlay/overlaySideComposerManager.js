@@ -11,6 +11,7 @@ import {
   groupCapsuleItemsByZone,
   isComposerMountZone,
   normalizeCapsuleHoverMode,
+  normalizeEnableSidePanelComposerCapsule,
   normalizeTopbarCapsuleSlots,
 } from '../../../../shared/settings-normalization.mjs';
 import { isForceTopbarOverlay, resolveClientEffectiveOverlayMountMode } from '../../../../shared/window-bridge-protocol.mjs';
@@ -74,6 +75,9 @@ function isSideHostAtEnd(hostEl, container) {
  */
 export function resolveSideComposerZones(settings) {
   if (isIdeExtensionChatFrame() || isForceTopbarOverlay()) {
+    return [];
+  }
+  if (!normalizeEnableSidePanelComposerCapsule(settings?.enableSidePanelComposerCapsule)) {
     return [];
   }
   const mountMode = resolveClientEffectiveOverlayMountMode(settings);
