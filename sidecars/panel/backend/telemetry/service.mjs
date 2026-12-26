@@ -93,7 +93,8 @@ import {
   inspectNetworkProxyRuntime,
 } from '../proxy/system-proxy.mjs';
 import { getEffectiveHostTheme } from '../host/theme-store.mjs';
-import { getEndpointCacheStore, getLocalCloudSummariesSnapshot, isTrueRemoteEndpoint, peekLocalCloudSummariesSnapshot } from '../upstream/endpoints.mjs';
+import { getEndpointCacheStore, isTrueRemoteEndpoint } from '../upstream/endpoints.mjs';
+import { getLocalCloudSummariesSnapshot, peekLocalCloudSummariesSnapshot } from '../upstream/cloud-summaries-stream.mjs';
 import { mergeCloudSummaries, mergeLocalAndHubSummaries, recordMissingLocalHubSummaryProbe, resolveMissingLocalHubSummaryId } from '../scanner/local-sources.mjs';
 import { getFxStatus } from '../pricing/fx-rates.mjs';
 import {

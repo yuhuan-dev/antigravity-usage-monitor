@@ -5,15 +5,19 @@ import {
   attachStepAccountOwners,
   extractSubagentRefsFromSteps,
   extractTrajectorySubagentMeta,
-  fetchCloudTrajectoryViaStepsRpc,
   filterClonedTrajectorySteps,
   hasMissingTurnRailFields,
-  isCloudProxyGetTrajectoryUnsupportedError,
   mergeLiveStepsWithActiveBackgroundTasks,
   mergeRetainedRevertedSteps,
   preserveCachedContextTelemetry,
   resolveTurnTaskStepsFromRaw,
 } from './trajectory-steps.mjs';
+import {
+  fetchCloudTrajectoryViaStepsRpc,
+  getCloudRawStepsLatestTimestampMs,
+  inferCloudUnsummarizedRunningState,
+  isCloudProxyGetTrajectoryUnsupportedError,
+} from './cloud-trajectory.mjs';
 import {
   buildRemoteIncrementalCursor,
   buildSeedRemoteIncrementalCursorFromCachedEntry,
@@ -296,7 +300,14 @@ export function createTrajectoryBatchFetcher({
               : conv.isCloud
                 ? `cloud::${cidLower}`
                 : '';
-            const applyCloudFetchResult = (cloudRes) => {
+            const runCloudFetch = async (activeSig) => {
+              const cloudRes = await fetchCloudTrajectoryViaStepsRpc({
+                conv, prev, cidLower, sig: activeSig, isRunning, forceRefresh, shouldAbort,
+                callRpc: (method, payload) => callLsRpc(method, payload, 8000, endpoint),
+                hasMissingStepFieldsFn: hasMissingStepFields,
+                cursorMap: remoteIncrementalCursorMap,
+                buildSeedCursorFn: buildSeedRemoteIncrementalCursorFromCachedEntry,
+              });
               if (!cloudRes || cloudRes.aborted) return false;
               trajRes = cloudRes.trajRes;
               if (cloudRes.usedIncremental) {
@@ -309,21 +320,7 @@ export function createTrajectoryBatchFetcher({
               return true;
             };
             if (!trajRes && !isRemote && conv.isCloud) {
-              const cloudRes = await fetchCloudTrajectoryViaStepsRpc({
-                conv,
-                prev,
-                cidLower,
-                sig,
-                isRunning,
-                forceRefresh,
-                shouldAbort,
-                callRpc: (method, payload) => callLsRpc(method, payload, 8000, endpoint),
-                hasMissingStepFieldsFn: hasMissingStepFields,
-                cursorMap: remoteIncrementalCursorMap,
-                buildSeedCursorFn: buildSeedRemoteIncrementalCursorFromCachedEntry,
-              });
-              if (cloudRes?.aborted) return;
-              applyCloudFetchResult(cloudRes);
+              if (!(await runCloudFetch(sig))) return;
             }
             if (!trajRes && isRemote && !endpoint?._remoteIncrementalUnsupported) {
               let candCursor = remoteIncrementalCursorMap.get(remoteCursorKey) || null;
@@ -510,21 +507,7 @@ export function createTrajectoryBatchFetcher({
                 if (!isRemote && isCloudProxyGetTrajectoryUnsupportedError(trajErr)) {
                   conv.isCloud = true;
                   conv.appSource = 'cloud';
-                  const cloudRes = await fetchCloudTrajectoryViaStepsRpc({
-                    conv,
-                    prev,
-                    cidLower,
-                    sig: buildConvSig(conv),
-                    isRunning,
-                    forceRefresh,
-                    shouldAbort,
-                    callRpc: (method, payload) => callLsRpc(method, payload, 8000, endpoint),
-                    hasMissingStepFieldsFn: hasMissingStepFields,
-                    cursorMap: remoteIncrementalCursorMap,
-                    buildSeedCursorFn: buildSeedRemoteIncrementalCursorFromCachedEntry,
-                  });
-                  if (cloudRes?.aborted) return;
-                  applyCloudFetchResult(cloudRes);
+                  if (!(await runCloudFetch(buildConvSig(conv)))) return;
                 } else {
                   throw trajErr;
                 }
@@ -728,13 +711,10 @@ export function createTrajectoryBatchFetcher({
             conv.subagentRefs = subagentRefs;
 
             const lastStepMs = nextLast?.createdAtMs || 0;
-            const resolvedLastModMs = Math.max(conv.lastModifiedMs || 0, lastStepMs);
+            const lastCloudRawMs = conv.isCloud ? getCloudRawStepsLatestTimestampMs(rawSteps) : 0;
+            const resolvedLastModMs = Math.max(conv.lastModifiedMs || 0, lastStepMs, lastCloudRawMs);
             conv.lastModifiedMs = resolvedLastModMs;
             conv.stepCount = steps.length;
-            const finalSig = buildConvSig(conv);
-            if (preRawCountInputSig) {
-              recordSqliteReconciledInputSig(cidLower, conv.dbPath, preRawCountInputSig, finalSig);
-            }
 
             const liveStepsForActivity = mergeLiveStepsWithActiveBackgroundTasks(
               rawSteps,
@@ -746,12 +726,22 @@ export function createTrajectoryBatchFetcher({
               conv.isBackgroundTaskOnly = true;
               conv.activeBackgroundTasks = detectedBgTasks.map((t) => t.step);
             }
-            const isRunningAfterBg = conv.status === 'CASCADE_RUN_STATUS_RUNNING';
             const hasActiveBgTasks =
               detectedBgTasks.length > 0 ||
               (Array.isArray(conv.activeBackgroundTasks) && conv.activeBackgroundTasks.length > 0);
             const isParkedSwarm = !hasActiveBgTasks && isParkedOnSwarmWait(rawSteps);
-            const effectiveIsRunning = isRunningAfterBg && !isParkedSwarm;
+            if (!isRemote && conv.isCloud && !conv.inSummaries && !conv.dbPath) {
+              const inferredCloudRunning = inferCloudUnsummarizedRunningState(rawSteps, {
+                parentRunning: Boolean(conv.parentIsRunning),
+                isKilled: Boolean(conv.killed),
+                isParkedSwarm,
+                hasActiveBgTasks,
+                prevWasRunning: Boolean(prev?.wasRunning),
+              });
+              conv.status = inferredCloudRunning ? 'CASCADE_RUN_STATUS_RUNNING' : 'IDLE';
+            }
+            const effectiveIsRunning =
+              conv.status === 'CASCADE_RUN_STATUS_RUNNING' && !isParkedSwarm;
             if (!effectiveIsRunning && conv.status === 'CASCADE_RUN_STATUS_RUNNING') {
               conv.status = 'IDLE';
             }
@@ -781,6 +771,10 @@ export function createTrajectoryBatchFetcher({
               }
               conv.liveActivity = null;
               activeLiveActivityMemo.delete(cidLower);
+            }
+            const finalSig = buildConvSig(conv);
+            if (preRawCountInputSig) {
+              recordSqliteReconciledInputSig(cidLower, conv.dbPath, preRawCountInputSig, finalSig);
             }
 
             const entryAccountName = prev?.accountName || currentAccountName || '';
@@ -833,6 +827,9 @@ export function createTrajectoryBatchFetcher({
             if (conv.isCloud) {
               cacheEntry.isCloud = true;
             }
+            if (conv.killed) {
+              cacheEntry.killed = true;
+            }
             if (conv.isSideQuestion) {
               cacheEntry.isSideQuestion = true;
             }
@@ -859,6 +856,7 @@ export function createTrajectoryBatchFetcher({
               Boolean(prev?.parentCascadeId) ||
               Boolean(prev?.isSubagent) ||
               Boolean(prev?.isCloud) !== Boolean(cacheEntry.isCloud) ||
+              Boolean(prev?.killed) !== Boolean(cacheEntry.killed) ||
               (prev?.appSource || '') !== (cacheEntry.appSource || '') ||
               Boolean(prev?.isSideQuestion) !== Boolean(cacheEntry.isSideQuestion);
             const stepsContentChanged =

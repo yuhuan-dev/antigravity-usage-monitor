@@ -2,11 +2,16 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import http from 'node:http';
 import { backendHarness } from './backend-harness.mjs';
 import { extractModelSteps } from '../backend/metrics/model-steps.mjs';
 import { extractSwarmMetaFromSteps } from '../backend/metrics/activity.mjs';
 import { resolveModelInfo } from '../backend/pricing/model-pricing.mjs';
 import { filterClonedTrajectorySteps } from '../backend/scanner/trajectory-steps.mjs';
+import {
+  inferCloudUnsummarizedRunningState,
+  paginateCloudStepsFromOffset,
+} from '../backend/scanner/cloud-trajectory.mjs';
 import {
   mergeCloudSummaries,
   resolveMissingLocalHubSummaryId,
@@ -15,12 +20,15 @@ import {
   applyCloudSummariesFrame,
   drainConnectStreamFrames,
   encodeConnectStreamFrame,
+  getCloudSummariesDebugState,
   getLocalCloudSummariesSnapshot,
   hasLocalCloudSummariesAuthority,
+  openUnrefConnectStream,
+  peekLocalCloudSummariesSnapshot,
   resetLocalCloudSummariesState,
   setCloudSummariesStreamOpener,
   stopLocalCloudSummariesStream,
-} from '../backend/upstream/endpoints.mjs';
+} from '../backend/upstream/cloud-summaries-stream.mjs';
 import { lsRuntimeEndpoint } from '../backend/core/environment.mjs';
 import { USAGE_SOURCE_LABELS } from '../backend/usage/snapshots.mjs';
 import { normalizeSearchAppSource } from '../backend/storage/ledger/search.mjs';
@@ -897,4 +905,834 @@ test('cloud swarm workers are classified as swarm workers (not normal subagents)
     h.stopLocalCloudSummariesStream();
     h.resetLocalCloudSummariesState();
   }
+});
+
+test('P0: unsummarized cloud subagents and swarm workers refresh across multiple polls while running and settle cleanly on completion', async () => {
+  const mainCid = 'c1000000-1111-4222-8333-444444444444';
+  const subCid = 'aa11bb22cc33dd44ee55ff6677889900';
+  const workerCid = '11223344556677889900aabbccddeeff';
+  const devboxOrigin = `v1/default/jetski_remote_agents_3p_devbox/${mainCid}`;
+  const nowMs = Date.now();
+  const isoAt = (offsetSec) => new Date(nowMs - offsetSec * 1000).toISOString();
+
+  const mainSteps = [
+    makeCloudUserStep(0, 'Coordinate cloud workers', isoAt(120), devboxOrigin),
+    makeCloudModelStep({
+      stepIndex: 1,
+      createdAt: isoAt(115),
+      viewableAt: isoAt(112),
+      finishedAt: isoAt(105),
+      originCid: devboxOrigin,
+    }),
+    {
+      type: 'CORTEX_STEP_TYPE_INVOKE_SUBAGENT',
+      status: 'CORTEX_STEP_STATUS_DONE',
+      metadata: {
+        createdAt: isoAt(100),
+        completedAt: isoAt(100),
+        toolCall: { id: 'call_sub', name: 'invoke_subagent' },
+        sourceTrajectoryStepInfo: { stepIndex: 2, cascadeId: devboxOrigin },
+      },
+      invokeSubagent: {
+        subagents: [{ typeName: 'research', role: 'Cloud Auditor' }],
+        results: [{ conversationId: subCid }],
+      },
+    },
+    {
+      type: 'CORTEX_STEP_TYPE_GENERIC',
+      status: 'CORTEX_STEP_STATUS_DONE',
+      metadata: {
+        createdAt: isoAt(99),
+        completedAt: isoAt(99),
+        toolCall: { id: 'call_spawn', name: 'swarm' },
+        sourceTrajectoryStepInfo: { stepIndex: 3, cascadeId: devboxOrigin },
+      },
+      generic: {
+        result: {
+          stepRenderInfo: {
+            titlePrefix: 'Spawned',
+            titleParts: [{ text: 'worker @inspector' }],
+            contentBlocks: [
+              { agent: { conversationId: workerCid, title: 'inspector', subtitle: 'Gemini Neon (High)' } },
+            ],
+          },
+        },
+      },
+    },
+  ];
+
+  // Poll 1 state: subCid is actively generating; workerCid finished Turn 1 and parked on swarm_wait
+  const subSteps = [
+    makeCloudUserStep(0, 'Audit logs', isoAt(98), subCid),
+    {
+      type: 'CORTEX_STEP_TYPE_PLANNER_RESPONSE',
+      status: 'CORTEX_STEP_STATUS_GENERATING',
+      metadata: {
+        createdAt: isoAt(95),
+        viewableAt: isoAt(94),
+        sourceTrajectoryStepInfo: { stepIndex: 1, cascadeId: subCid },
+      },
+      plannerResponse: { thinking: 'Scanning cloud logs...' },
+    },
+  ];
+  const workerSteps = [
+    {
+      type: 'CORTEX_STEP_TYPE_SYSTEM_MESSAGE',
+      status: 'CORTEX_STEP_STATUS_DONE',
+      metadata: { createdAt: isoAt(97), sourceTrajectoryStepInfo: { stepIndex: 0, cascadeId: workerCid } },
+      systemMessage: {
+        message: `[Message] sender=${devboxOrigin} content=You have just started. Your assignment (recorded on the board as #1 for @inspector):\nInspect`,
+      },
+    },
+    makeCloudModelStep({
+      stepIndex: 1,
+      createdAt: isoAt(96),
+      viewableAt: isoAt(94),
+      finishedAt: isoAt(90),
+      inputTokens: '2000',
+      cacheReadTokens: '1000',
+      outputTokens: '300',
+      originCid: workerCid,
+    }),
+    {
+      type: 'CORTEX_STEP_TYPE_GENERIC',
+      status: 'CORTEX_STEP_STATUS_DONE',
+      metadata: {
+        createdAt: isoAt(89),
+        completedAt: isoAt(89),
+        toolCall: { id: 'call_wait_1', name: 'swarm_wait' },
+        sourceTrajectoryStepInfo: { stepIndex: 2, cascadeId: workerCid },
+      },
+    },
+  ];
+
+  let streamCtrl = null;
+  const h = backendHarness({
+    userStatus: { email: 'cloudlive@example.com' },
+    trajectories: {
+      [mainCid]: { _httpStatus: 501, _errorText: 'cloudproxy: GetConversation: unimplemented' },
+      [subCid]: { _httpStatus: 501, _errorText: 'cloudproxy: GetConversation: unimplemented' },
+      [workerCid]: { _httpStatus: 501, _errorText: 'cloudproxy: GetConversation: unimplemented' },
+    },
+    trajectorySteps: {
+      [mainCid]: () => ({ steps: mainSteps }),
+      [subCid]: () => ({ steps: subSteps }),
+      [workerCid]: () => ({ steps: workerSteps }),
+    },
+    trajectoryGenMeta: {
+      [mainCid]: () => ({ generatorMetadata: mainSteps.map((_, idx) => ({ stepIndices: [idx] })) }),
+      [subCid]: () => ({ generatorMetadata: subSteps.map((_, idx) => ({ stepIndices: [idx] })) }),
+      [workerCid]: () => ({ generatorMetadata: workerSteps.map((_, idx) => ({ stepIndices: [idx] })) }),
+    },
+  });
+
+  try {
+    h.setCloudSummariesStreamOpener(async (_u, _t, _f, signal) => {
+      streamCtrl = makeMockReadableStreamController();
+      signal.addEventListener('abort', () => streamCtrl.close(), { once: true });
+      queueMicrotask(() => {
+        // Notice ONLY mainCid is in JetboxSubscribeToSummaries; dashless subCid & workerCid are NOT!
+        streamCtrl.push(
+          encodeConnectStreamFrame({
+            updates: {
+              [mainCid]: {
+                lastModifiedTime: isoAt(85),
+                status: 'CASCADE_RUN_STATUS_RUNNING',
+                createdTime: isoAt(125),
+                annotations: { title: 'Live cloud swarm' },
+                cloud: true,
+              },
+            },
+          })
+        );
+      });
+      return { ok: true, status: 200, body: streamCtrl.stream };
+    });
+
+    // Poll 1: initial discovery via mainCid's subagentRefs
+    const p1 = await h.buildTelemetryPayloadInternal(mainCid, false, { range: '7d' });
+    const subP1 = p1.activeConversation.agents.find((a) => a.cascadeId === subCid);
+    const workerP1 = p1.activeConversation.agents.find((a) => a.cascadeId === workerCid);
+    assert.ok(subP1 && workerP1);
+    assert.equal(subP1.isRunning, true, 'generating cloud subagent detected as running on Poll 1');
+    assert.equal(h.getCachedTrajectory(subCid)?.wasRunning, true);
+    assert.equal(workerP1.isRunning, false, 'swarm_wait worker stays idle/waiting on Poll 1');
+    assert.equal(workerP1.swarmState, 'waiting');
+
+    // Poll 2: subCid completes step 1 & starts running tool step 2; workerCid wakes up on board!
+    subSteps[1] = makeCloudModelStep({
+      stepIndex: 1,
+      createdAt: isoAt(95),
+      viewableAt: isoAt(94),
+      finishedAt: isoAt(75),
+      inputTokens: '3000',
+      cacheReadTokens: '4000',
+      outputTokens: '500',
+      originCid: subCid,
+      toolCalls: [{ id: 't1', name: 'run_command' }],
+    });
+    subSteps.push({
+      type: 'CORTEX_STEP_TYPE_RUN_COMMAND',
+      status: 'CORTEX_STEP_STATUS_RUNNING',
+      metadata: {
+        createdAt: isoAt(70),
+        toolCall: { id: 't1', name: 'run_command' },
+        sourceTrajectoryStepInfo: { stepIndex: 2, cascadeId: subCid },
+      },
+    });
+    workerSteps.push(
+      {
+        type: 'CORTEX_STEP_TYPE_SYSTEM_MESSAGE',
+        status: 'CORTEX_STEP_STATUS_DONE',
+        metadata: { createdAt: isoAt(68), sourceTrajectoryStepInfo: { stepIndex: 3, cascadeId: workerCid } },
+        systemMessage: { message: '[Message] board wakeup #2 for @inspector' },
+      },
+      {
+        type: 'CORTEX_STEP_TYPE_PLANNER_RESPONSE',
+        status: 'CORTEX_STEP_STATUS_GENERATING',
+        metadata: {
+          createdAt: isoAt(65),
+          sourceTrajectoryStepInfo: { stepIndex: 4, cascadeId: workerCid },
+        },
+        plannerResponse: { thinking: 'Processing second assignment...' },
+      }
+    );
+
+    const p2 = await h.buildTelemetryPayloadInternal(mainCid, false, { range: '7d' });
+    const subP2 = p2.activeConversation.agents.find((a) => a.cascadeId === subCid);
+    const workerP2 = p2.activeConversation.agents.find((a) => a.cascadeId === workerCid);
+    assert.equal(subP2.stepCount, 1, 'Poll 2 refreshed subCid and captured completed model step 1');
+    assert.equal(subP2.isRunning, true, 'subCid remains running while tool step 2 is RUNNING');
+    assert.equal(workerP2.isRunning, true, 'Poll 2 refreshed workerCid and caught wakeup from swarm_wait');
+    assert.equal(workerP2.swarmState, 'working');
+
+    // Poll 3: subCid finishes final turn; workerCid finishes turn 2; mainCid kills @inspector & goes IDLE
+    subSteps[2].status = 'CORTEX_STEP_STATUS_DONE';
+    subSteps[2].metadata.completedAt = isoAt(55);
+    subSteps.push(
+      makeCloudModelStep({
+        stepIndex: 3,
+        createdAt: isoAt(54),
+        viewableAt: isoAt(52),
+        finishedAt: isoAt(45),
+        inputTokens: '3500',
+        cacheReadTokens: '6000',
+        outputTokens: '700',
+        originCid: subCid,
+        response: 'Audit complete.',
+      })
+    );
+    workerSteps[4] = makeCloudModelStep({
+      stepIndex: 4,
+      createdAt: isoAt(65),
+      viewableAt: isoAt(62),
+      finishedAt: isoAt(50),
+      inputTokens: '2500',
+      cacheReadTokens: '2000',
+      outputTokens: '400',
+      originCid: workerCid,
+      response: 'Worker finished.',
+    });
+    mainSteps.push({
+      type: 'CORTEX_STEP_TYPE_GENERIC',
+      status: 'CORTEX_STEP_STATUS_DONE',
+      metadata: {
+        createdAt: isoAt(42),
+        completedAt: isoAt(42),
+        toolCall: { id: 'call_kill', name: 'swarm' },
+        sourceTrajectoryStepInfo: { stepIndex: 4, cascadeId: devboxOrigin },
+      },
+      generic: {
+        result: {
+          stepRenderInfo: {
+            titlePrefix: 'Killed',
+            titleParts: [{ text: 'worker @inspector' }],
+          },
+        },
+      },
+    });
+    streamCtrl.push(
+      encodeConnectStreamFrame({
+        updates: {
+          [mainCid]: {
+            lastModifiedTime: isoAt(40),
+            status: 'CASCADE_RUN_STATUS_IDLE',
+            createdTime: isoAt(125),
+            annotations: { title: 'Live cloud swarm' },
+            cloud: true,
+          },
+        },
+      })
+    );
+    await new Promise((r) => setTimeout(r, 20));
+
+    const p3 = await h.buildTelemetryPayloadInternal(mainCid, false, { range: '7d' });
+    const subP3 = p3.activeConversation.agents.find((a) => a.cascadeId === subCid);
+    const workerP3 = p3.activeConversation.agents.find((a) => a.cascadeId === workerCid);
+    assert.equal(subP3.stepCount, 2, 'Poll 3 captured subCid final completed step');
+    assert.equal(subP3.isRunning, false);
+    assert.equal(h.getCachedTrajectory(subCid)?.wasRunning, false);
+    assert.equal(workerP3.stepCount, 2, 'Poll 3 captured workerCid final step before kill');
+    assert.equal(workerP3.isRunning, false);
+    assert.equal(workerP3.swarmState, 'killed');
+
+    // Poll 4: all settled & idle -> ZERO GetCascadeTrajectorySteps calls!
+    const callsBeforePoll4 = h.state.calls.filter((c) => c.method === 'GetCascadeTrajectorySteps').length;
+    await h.buildTelemetryPayloadInternal(mainCid, false, { range: '7d' });
+    const callsAfterPoll4 = h.state.calls.filter((c) => c.method === 'GetCascadeTrajectorySteps').length;
+    assert.equal(callsAfterPoll4, callsBeforePoll4, 'no re-fetch loop after cloud subagent and worker settle');
+
+    // Poll 5: background subagent STILL generating even when mainCid summary is ALREADY IDLE
+    const bgSubCid = 'ff00ee11dd22cc33bb44aa5599668877';
+    const bgSteps = [
+      makeCloudUserStep(0, 'Background research', isoAt(35), bgSubCid),
+      {
+        type: 'CORTEX_STEP_TYPE_PLANNER_RESPONSE',
+        status: 'CORTEX_STEP_STATUS_GENERATING',
+        metadata: { createdAt: isoAt(34), sourceTrajectoryStepInfo: { stepIndex: 1, cascadeId: bgSubCid } },
+        plannerResponse: { thinking: 'Still generating while parent is IDLE...' },
+      },
+    ];
+    h.state.trajectories[bgSubCid] = { _httpStatus: 501, _errorText: 'cloudproxy: GetConversation: unimplemented' };
+    h.state.trajectorySteps[bgSubCid] = () => ({ steps: bgSteps });
+    h.state.trajectoryGenMeta[bgSubCid] = () => ({ generatorMetadata: bgSteps.map((_, idx) => ({ stepIndices: [idx] })) });
+    mainSteps.push({
+      type: 'CORTEX_STEP_TYPE_INVOKE_SUBAGENT',
+      status: 'CORTEX_STEP_STATUS_DONE',
+      metadata: {
+        createdAt: isoAt(35),
+        completedAt: isoAt(35),
+        toolCall: { id: 'call_bg_sub', name: 'invoke_subagent' },
+        sourceTrajectoryStepInfo: { stepIndex: 5, cascadeId: devboxOrigin },
+      },
+      invokeSubagent: {
+        subagents: [{ typeName: 'research', role: 'Async Researcher' }],
+        results: [{ conversationId: bgSubCid }],
+      },
+    });
+    streamCtrl.push(
+      encodeConnectStreamFrame({
+        updates: {
+          [mainCid]: {
+            lastModifiedTime: isoAt(30),
+            status: 'CASCADE_RUN_STATUS_IDLE',
+            createdTime: isoAt(125),
+            annotations: { title: 'Live cloud swarm' },
+            cloud: true,
+          },
+        },
+      })
+    );
+    await new Promise((r) => setTimeout(r, 20));
+    const p5 = await h.buildTelemetryPayloadInternal(mainCid, false, { range: '7d' });
+    const bgP5 = p5.activeConversation.agents.find((a) => a.cascadeId === bgSubCid);
+    assert.ok(bgP5);
+    assert.equal(bgP5.isRunning, true, 'subagent with GENERATING step stays running even if parent is IDLE');
+
+    // Poll 6: bgSubCid finishes while mainCid summary stays unchanged IDLE -> Poll 6 refreshes & captures completion
+    bgSteps[1] = makeCloudModelStep({
+      stepIndex: 1,
+      createdAt: isoAt(34),
+      viewableAt: isoAt(30),
+      finishedAt: isoAt(20),
+      inputTokens: '1500',
+      cacheReadTokens: '1000',
+      outputTokens: '250',
+      originCid: bgSubCid,
+      response: 'Background research finished.',
+    });
+    const p6 = await h.buildTelemetryPayloadInternal(mainCid, false, { range: '7d' });
+    const bgP6 = p6.activeConversation.agents.find((a) => a.cascadeId === bgSubCid);
+    assert.equal(bgP6.stepCount, 1);
+    assert.equal(bgP6.isRunning, false);
+
+    // Poll 7: now bgSubCid settled -> ZERO GetCascadeTrajectorySteps calls
+    const callsBeforePoll7 = h.state.calls.filter((c) => c.method === 'GetCascadeTrajectorySteps').length;
+    await h.buildTelemetryPayloadInternal(mainCid, false, { range: '7d' });
+    const callsAfterPoll7 = h.state.calls.filter((c) => c.method === 'GetCascadeTrajectorySteps').length;
+    assert.equal(callsAfterPoll7, callsBeforePoll7);
+  } finally {
+    h.stopLocalCloudSummariesStream();
+    h.resetLocalCloudSummariesState();
+  }
+});
+
+test('P0 unit: inferCloudUnsummarizedRunningState handles generating, mid-turn, parked swarm_wait, killed, and completed turns', () => {
+  const nowIso = new Date().toISOString();
+  assert.equal(inferCloudUnsummarizedRunningState([], { parentRunning: true }), true);
+  assert.equal(inferCloudUnsummarizedRunningState([], { parentRunning: false }), false);
+  assert.equal(
+    inferCloudUnsummarizedRunningState(
+      [{ type: 'CORTEX_STEP_TYPE_PLANNER_RESPONSE', status: 'CORTEX_STEP_STATUS_GENERATING' }],
+      { parentRunning: false }
+    ),
+    true
+  );
+  assert.equal(
+    inferCloudUnsummarizedRunningState(
+      [{ type: 'CORTEX_STEP_TYPE_PLANNER_RESPONSE', status: 'CORTEX_STEP_STATUS_GENERATING' }],
+      { parentRunning: true, isKilled: true }
+    ),
+    false
+  );
+  assert.equal(
+    inferCloudUnsummarizedRunningState(
+      [{ type: 'CORTEX_STEP_TYPE_PLANNER_RESPONSE', status: 'CORTEX_STEP_STATUS_DONE', plannerResponse: { response: 'All done' }, metadata: { completedAt: nowIso } }],
+      { parentRunning: true }
+    ),
+    false
+  );
+  assert.equal(
+    inferCloudUnsummarizedRunningState(
+      [{ type: 'CORTEX_STEP_TYPE_RUN_COMMAND', status: 'CORTEX_STEP_STATUS_DONE', metadata: { completedAt: nowIso } }],
+      { parentRunning: true }
+    ),
+    true
+  );
+});
+
+test('P1 (Pitfall #21): GetCascadeTrajectoryGeneratorMetadata errors preserve cached steps and never seal a degraded signature', async () => {
+  const cloudCid = 'd2000000-1111-4222-8333-444444444444';
+  const devboxOrigin = `v1/default/jetski_remote_agents_3p_devbox/${cloudCid}`;
+  const nowMs = Date.now();
+  const isoAt = (offsetSec) => new Date(nowMs - offsetSec * 1000).toISOString();
+
+  // Build 16+ raw steps (5 model steps) so incremental cursor is armed on Poll 2
+  const steps = [makeCloudUserStep(0, 'Check generator metadata error guard', isoAt(300), devboxOrigin)];
+  const genMeta = [];
+  for (let k = 1; k <= 5; k += 1) {
+    const stepIdx = steps.length;
+    steps.push(
+      makeCloudModelStep({
+        stepIndex: stepIdx,
+        createdAt: isoAt(280 - k * 30),
+        viewableAt: isoAt(278 - k * 30),
+        finishedAt: isoAt(270 - k * 30),
+        inputTokens: '4000',
+        cacheReadTokens: '20000',
+        outputTokens: '500',
+        originCid: devboxOrigin,
+      })
+    );
+    genMeta.push({
+      stepIndices: [stepIdx],
+      chatModel: {
+        usage: { inputTokens: '4000', cacheReadTokens: '20000', outputTokens: '500' },
+        promptTokensBreakdown: { systemPromptTokens: 1200, messagesTokens: 2800 },
+      },
+    });
+    steps.push({
+      type: 'CORTEX_STEP_TYPE_GENERIC',
+      status: 'CORTEX_STEP_STATUS_DONE',
+      metadata: { createdAt: isoAt(269 - k * 30), sourceTrajectoryStepInfo: { stepIndex: steps.length, cascadeId: devboxOrigin } },
+    });
+    steps.push({
+      type: 'CORTEX_STEP_TYPE_RUN_COMMAND',
+      status: 'CORTEX_STEP_STATUS_DONE',
+      metadata: { createdAt: isoAt(268 - k * 30), sourceTrajectoryStepInfo: { stepIndex: steps.length, cascadeId: devboxOrigin } },
+    });
+  }
+
+  let failGenMeta = false;
+  let streamCtrl = null;
+  const h = backendHarness({
+    userStatus: { email: 'pitfall21@example.com' },
+    trajectories: {
+      [cloudCid]: { _httpStatus: 501, _errorText: 'cloudproxy: GetConversation: unimplemented' },
+    },
+    trajectorySteps: {
+      [cloudCid]: (body) => ({ steps: steps.slice(Math.max(0, Number(body.stepOffset || 0))) }),
+    },
+    trajectoryGenMeta: {
+      [cloudCid]: (body) => {
+        if (failGenMeta) return { _httpStatus: 503, _errorText: 'upstream unavailable' };
+        return { generatorMetadata: genMeta.slice(Math.max(0, Number(body.generatorMetadataOffset || 0))) };
+      },
+    },
+  });
+
+  try {
+    const t1 = isoAt(100);
+    const t2 = isoAt(40);
+    h.setCloudSummariesStreamOpener(async (_u, _t, _f, signal) => {
+      streamCtrl = makeMockReadableStreamController();
+      signal.addEventListener('abort', () => streamCtrl.close(), { once: true });
+      queueMicrotask(() => {
+        streamCtrl.push(
+          encodeConnectStreamFrame({
+            updates: {
+              [cloudCid]: {
+                lastModifiedTime: t1,
+                status: 'CASCADE_RUN_STATUS_IDLE',
+                createdTime: isoAt(310),
+                annotations: { title: 'Pitfall 21 guard' },
+                cloud: true,
+              },
+            },
+          })
+        );
+      });
+      return { ok: true, status: 200, body: streamCtrl.stream };
+    });
+
+    // Poll 1: healthy full fetch
+    const p1 = await h.buildTelemetryPayloadInternal(cloudCid, false, { range: '7d' });
+    assert.equal(p1.activeConversation.aggregated.stepCount, 5);
+    const cachedAfterP1 = h.getCachedTrajectory(cloudCid);
+    const sigAfterP1 = cachedAfterP1.signature;
+    assert.ok(sigAfterP1.includes(t1));
+
+    // Poll 2: append step 6 + update summary to t2, but GetCascadeTrajectoryGeneratorMetadata returns 503!
+    const nextIdx = steps.length;
+    steps.push(
+      makeCloudModelStep({
+        stepIndex: nextIdx,
+        createdAt: isoAt(50),
+        viewableAt: isoAt(48),
+        finishedAt: isoAt(42),
+        inputTokens: '5000',
+        cacheReadTokens: '25000',
+        outputTokens: '600',
+        originCid: devboxOrigin,
+      })
+    );
+    genMeta.push({
+      stepIndices: [nextIdx],
+      chatModel: {
+        usage: { inputTokens: '5000', cacheReadTokens: '25000', outputTokens: '600' },
+        promptTokensBreakdown: { systemPromptTokens: 1200, messagesTokens: 3800 },
+      },
+    });
+    failGenMeta = true;
+    streamCtrl.push(
+      encodeConnectStreamFrame({
+        updates: {
+          [cloudCid]: {
+            lastModifiedTime: t2,
+            status: 'CASCADE_RUN_STATUS_IDLE',
+            createdTime: isoAt(310),
+            annotations: { title: 'Pitfall 21 guard' },
+            cloud: true,
+          },
+        },
+      })
+    );
+    await new Promise((r) => setTimeout(r, 20));
+
+    const p2 = await h.buildTelemetryPayloadInternal(cloudCid, false, { range: '7d' });
+    const cachedAfterP2 = h.getCachedTrajectory(cloudCid);
+    assert.equal(cachedAfterP2.signature, sigAfterP1, 'failed generatorMetadata MUST NOT advance cached signature');
+    assert.equal(cachedAfterP2.steps.length, 5, 'previous healthy steps preserved intact');
+    assert.equal(p2.activeConversation.aggregated.stepCount, 5);
+
+    // Poll 3: generatorMetadata recovers -> forceRefresh fetches step 6 cleanly and advances signature
+    failGenMeta = false;
+    const p3 = await h.buildTelemetryPayloadInternal(cloudCid, true, { range: '7d' });
+    const cachedAfterP3 = h.getCachedTrajectory(cloudCid);
+    assert.ok(cachedAfterP3.signature.includes(t2), 'signature advances once generatorMetadata succeeds');
+    assert.equal(p3.activeConversation.aggregated.stepCount, 6);
+
+    // Cold full-fetch guard: if initial GetCascadeTrajectoryGeneratorMetadata fails with 503, nothing is cached/sealed
+    const coldCid = 'd3000000-1111-4222-8333-444444444444';
+    h.state.trajectories[coldCid] = { _httpStatus: 501, _errorText: 'cloudproxy: GetConversation: unimplemented' };
+    h.state.trajectorySteps[coldCid] = () => ({ steps: steps.slice(0, 2) });
+    h.state.trajectoryGenMeta[coldCid] = () => ({ _httpStatus: 503, _errorText: 'upstream unavailable' });
+    streamCtrl.push(
+      encodeConnectStreamFrame({
+        updates: {
+          [coldCid]: {
+            lastModifiedTime: t2,
+            status: 'CASCADE_RUN_STATUS_IDLE',
+            createdTime: isoAt(310),
+            annotations: { title: 'Cold 503 guard' },
+            cloud: true,
+          },
+        },
+      })
+    );
+    await new Promise((r) => setTimeout(r, 20));
+    await h.buildTelemetryPayloadInternal(coldCid, false, { range: '7d' });
+    assert.equal(
+      h.getCachedTrajectory(coldCid),
+      undefined,
+      'cold full cloud fetch with failed generatorMetadata MUST NOT cache or seal degraded entry'
+    );
+  } finally {
+    h.stopLocalCloudSummariesStream();
+    h.resetLocalCloudSummariesState();
+  }
+});
+
+test('P1: openUnrefConnectStream settles on TCP reset/close, bounds non-2xx text() and header timeouts, and cleans up timed-out initialWaitResolvers', async () => {
+  // 1. Premature socket reset after 200 headers + 1 frame must settle reader.read() (never deadlock)
+  const resetServer = http.createServer((_req, res) => {
+    res.writeHead(200, { 'Content-Type': 'application/connect+json' });
+    res.write(encodeConnectStreamFrame({ updates: {} }));
+    setTimeout(() => {
+      res.socket?.destroy();
+    }, 25);
+  });
+  await new Promise((r) => resetServer.listen(0, '127.0.0.1', r));
+  try {
+    const { port } = resetServer.address();
+    const ac = new AbortController();
+    const res = await openUnrefConnectStream(
+      `http://127.0.0.1:${port}`,
+      'tok',
+      encodeConnectStreamFrame({ backend: 2 }),
+      ac.signal,
+      { headerTimeoutMs: 1000, errorBodyTimeoutMs: 200 }
+    );
+    assert.equal(res.ok, true);
+    const reader = res.body.getReader();
+    const first = await reader.read();
+    assert.equal(first.done, false);
+    let settled = false;
+    try {
+      const second = await reader.read();
+      settled = Boolean(second.done);
+    } catch {
+      settled = true;
+    }
+    reader.releaseLock();
+    assert.equal(settled, true, 'reader.read() settled cleanly upon TCP reset');
+  } finally {
+    await new Promise((r) => resetServer.close(r));
+  }
+
+  // 2. Non-2xx response whose body stalls forever must resolve res.text() within errorBodyTimeoutMs
+  const stalledSockets = new Set();
+  const stallErrServer = http.createServer((_req, res) => {
+    stalledSockets.add(res.socket);
+    res.writeHead(503, { 'Content-Type': 'text/plain' });
+    res.write('partial-err');
+    // intentionally never calls res.end()
+  });
+  await new Promise((r) => stallErrServer.listen(0, '127.0.0.1', r));
+  try {
+    const { port } = stallErrServer.address();
+    const ac = new AbortController();
+    const startMs = Date.now();
+    const res = await openUnrefConnectStream(
+      `http://127.0.0.1:${port}`,
+      'tok',
+      encodeConnectStreamFrame({ backend: 2 }),
+      ac.signal,
+      { headerTimeoutMs: 1000, errorBodyTimeoutMs: 80 }
+    );
+    assert.equal(res.ok, false);
+    assert.equal(res.status, 503);
+    const text = await res.text();
+    const elapsedMs = Date.now() - startMs;
+    assert.equal(text, 'partial-err');
+    assert.ok(elapsedMs < 1000, `non-2xx res.text() timed out promptly (${elapsedMs}ms)`);
+  } finally {
+    for (const s of stalledSockets) { try { s.destroy(); } catch {} }
+    await new Promise((r) => stallErrServer.close(r));
+  }
+
+  // 3. Server accepting TCP but never sending response headers must reject within headerTimeoutMs
+  const headerSockets = new Set();
+  const silentHeaderServer = http.createServer((_req, res) => {
+    headerSockets.add(res.socket);
+    // intentionally never calls res.writeHead()
+  });
+  await new Promise((r) => silentHeaderServer.listen(0, '127.0.0.1', r));
+  try {
+    const { port } = silentHeaderServer.address();
+    const ac = new AbortController();
+    const startMs = Date.now();
+    await assert.rejects(
+      () =>
+        openUnrefConnectStream(
+          `http://127.0.0.1:${port}`,
+          'tok',
+          encodeConnectStreamFrame({ backend: 2 }),
+          ac.signal,
+          { headerTimeoutMs: 80, errorBodyTimeoutMs: 80 }
+        ),
+      /header timeout/i
+    );
+    assert.ok(Date.now() - startMs < 1000, 'header timeout triggered promptly');
+  } finally {
+    for (const s of headerSockets) { try { s.destroy(); } catch {} }
+    await new Promise((r) => silentHeaderServer.close(r));
+  }
+
+  // 4. Timed-out callers in getLocalCloudSummariesSnapshot must be removed from initialWaitResolvers
+  const prevAddr = lsRuntimeEndpoint.addr;
+  const prevBaseUrl = lsRuntimeEndpoint.baseUrl;
+  const prevCsrf = lsRuntimeEndpoint.csrfToken;
+  try {
+    resetLocalCloudSummariesState();
+    lsRuntimeEndpoint.addr = '127.0.0.1:39448';
+    lsRuntimeEndpoint.baseUrl = 'http://127.0.0.1:39448';
+    lsRuntimeEndpoint.csrfToken = 'tok-wait';
+
+    setCloudSummariesStreamOpener(async (_u, _t, _f, signal) => {
+      const ctrl = makeMockReadableStreamController();
+      signal.addEventListener('abort', () => ctrl.close(), { once: true });
+      return { ok: true, status: 200, body: ctrl.stream };
+    });
+
+    await getLocalCloudSummariesSnapshot({ accountName: 'waiter@example.com', waitInitialMs: 25 });
+    await getLocalCloudSummariesSnapshot({ accountName: 'waiter@example.com', waitInitialMs: 25 });
+    await getLocalCloudSummariesSnapshot({ accountName: 'waiter@example.com', waitInitialMs: 25 });
+    assert.equal(
+      getCloudSummariesDebugState().pendingInitialWaiters,
+      0,
+      'timed-out initialWaitResolvers entries must be removed cleanly'
+    );
+  } finally {
+    setCloudSummariesStreamOpener(null);
+    resetLocalCloudSummariesState();
+    lsRuntimeEndpoint.addr = prevAddr;
+    lsRuntimeEndpoint.baseUrl = prevBaseUrl;
+    lsRuntimeEndpoint.csrfToken = prevCsrf;
+  }
+});
+
+test('P1 & P2: reconnect initial snapshot prunes deleted cloud ghosts, and signedOut/missing baseUrl always stop stream & timers even when empty', async () => {
+  const prevAddr = lsRuntimeEndpoint.addr;
+  const prevBaseUrl = lsRuntimeEndpoint.baseUrl;
+  const prevCsrf = lsRuntimeEndpoint.csrfToken;
+  try {
+    resetLocalCloudSummariesState();
+    lsRuntimeEndpoint.addr = '127.0.0.1:39449';
+    lsRuntimeEndpoint.baseUrl = 'http://127.0.0.1:39449';
+    lsRuntimeEndpoint.csrfToken = 'tok-reconnect';
+
+    let connNum = 0;
+    let activeCtrl = null;
+    let abortedCount = 0;
+    setCloudSummariesStreamOpener(async (_u, _t, _f, signal) => {
+      connNum += 1;
+      const ctrl = makeMockReadableStreamController();
+      activeCtrl = ctrl;
+      signal.addEventListener('abort', () => {
+        abortedCount += 1;
+        ctrl.close();
+      }, { once: true });
+      if (connNum === 1) {
+        queueMicrotask(() => {
+          ctrl.push(
+            encodeConnectStreamFrame({
+              updates: {
+                'aaaaaaaa-1111-4222-8333-000000000001': { status: 'CASCADE_RUN_STATUS_IDLE', lastModifiedTime: '2026-12-25T10:00:00Z' },
+                'bbbbbbbb-1111-4222-8333-000000000002': { status: 'CASCADE_RUN_STATUS_IDLE', lastModifiedTime: '2026-12-25T10:01:00Z' },
+              },
+            })
+          );
+        });
+      } else if (connNum === 2) {
+        // On reconnect, A was deleted while disconnected; initial snapshot has ONLY B
+        queueMicrotask(() => {
+          ctrl.push(
+            encodeConnectStreamFrame({
+              updates: {
+                'bbbbbbbb-1111-4222-8333-000000000002': { status: 'CASCADE_RUN_STATUS_IDLE', lastModifiedTime: '2026-12-25T10:05:00Z' },
+              },
+            })
+          );
+        });
+      } else if (connNum === 3) {
+        // Empty stream (0 conversations) to verify signedOut/!baseUrl stops active stream even when summariesByLower.size === 0
+        queueMicrotask(() => {
+          ctrl.push(encodeConnectStreamFrame({ updates: {} }));
+        });
+      }
+      return { ok: true, status: 200, body: ctrl.stream };
+    });
+
+    const s1 = await getLocalCloudSummariesSnapshot({ accountName: 'ghost@example.com' });
+    assert.ok(s1['aaaaaaaa-1111-4222-8333-000000000001']);
+    assert.ok(s1['bbbbbbbb-1111-4222-8333-000000000002']);
+    assert.equal(hasLocalCloudSummariesAuthority(), true);
+
+    // Drop stream 1 cleanly -> schedules reconnect timer & loses authority
+    activeCtrl.close();
+    await new Promise((r) => setTimeout(r, 20));
+    assert.equal(hasLocalCloudSummariesAuthority(), false);
+
+    // Reconnect (stream 2): initial snapshot replaces stale entries, pruning deleted A
+    await getLocalCloudSummariesSnapshot({ accountName: 'ghost@example.com', forceRefresh: true });
+    await new Promise((r) => setTimeout(r, 20));
+    const afterReconnect = peekLocalCloudSummariesSnapshot();
+    assert.equal(afterReconnect['aaaaaaaa-1111-4222-8333-000000000001'], undefined, 'deleted cloud conversation pruned on reconnect snapshot');
+    assert.ok(afterReconnect['bbbbbbbb-1111-4222-8333-000000000002']);
+    assert.equal(hasLocalCloudSummariesAuthority(), true);
+
+    // Subsequent incremental frame on stream 2 MUST merge (not overwrite B)
+    activeCtrl.push(
+      encodeConnectStreamFrame({
+        updates: {
+          'cccccccc-1111-4222-8333-000000000003': { status: 'CASCADE_RUN_STATUS_RUNNING', lastModifiedTime: '2026-12-25T10:06:00Z' },
+        },
+      })
+    );
+    await new Promise((r) => setTimeout(r, 20));
+    const afterIncremental = peekLocalCloudSummariesSnapshot();
+    assert.ok(afterIncremental['bbbbbbbb-1111-4222-8333-000000000002']);
+    assert.ok(afterIncremental['cccccccc-1111-4222-8333-000000000003']);
+
+    // Reconnect as stream 3 with empty snapshot ({ updates: {} }) -> size === 0
+    activeCtrl.close();
+    await new Promise((r) => setTimeout(r, 20));
+    await getLocalCloudSummariesSnapshot({ accountName: 'ghost@example.com', forceRefresh: true });
+    await new Promise((r) => setTimeout(r, 20));
+    assert.equal(getCloudSummariesDebugState().summaryCount, 0);
+    assert.equal(getCloudSummariesDebugState().hasAbortController, true);
+
+    // P2: signedOut MUST stop active stream even when summariesByLower.size === 0!
+    const abortedBeforeSignOut = abortedCount;
+    await getLocalCloudSummariesSnapshot({ signedOut: true });
+    assert.equal(getCloudSummariesDebugState().hasAbortController, false);
+    assert.equal(getCloudSummariesDebugState().hasReconnectTimer, false);
+    assert.equal(abortedCount, abortedBeforeSignOut + 1);
+
+    // P2: !baseUrl MUST stop active stream & clear reconnect timer even when empty!
+    await getLocalCloudSummariesSnapshot({ accountName: 'ghost@example.com', waitInitialMs: 20 });
+    assert.equal(getCloudSummariesDebugState().hasAbortController, true);
+    lsRuntimeEndpoint.baseUrl = '';
+    await getLocalCloudSummariesSnapshot({ accountName: 'ghost@example.com' });
+    assert.equal(getCloudSummariesDebugState().hasAbortController, false);
+    assert.equal(getCloudSummariesDebugState().hasReconnectTimer, false);
+  } finally {
+    setCloudSummariesStreamOpener(null);
+    resetLocalCloudSummariesState();
+    lsRuntimeEndpoint.addr = prevAddr;
+    lsRuntimeEndpoint.baseUrl = prevBaseUrl;
+    lsRuntimeEndpoint.csrfToken = prevCsrf;
+  }
+});
+
+test('P2: paginateCloudStepsFromOffset flags truncation when hitting maxStepPages on full pages', async () => {
+  const makePage = (start, len) =>
+    Array.from({ length: len }, (_, i) => ({
+      type: 'CORTEX_STEP_TYPE_GENERIC',
+      status: 'CORTEX_STEP_STATUS_DONE',
+      metadata: { sourceTrajectoryStepInfo: { stepIndex: start + i } },
+    }));
+
+  const truncRes = await paginateCloudStepsFromOffset({
+    cascadeId: 'cid-trunc',
+    startOffset: 0,
+    firstPageSteps: makePage(0, 50),
+    callRpc: async (_method, { stepOffset }) => ({ steps: makePage(stepOffset, 50) }),
+    shouldAbort: () => false,
+    maxStepPages: 2,
+  });
+  assert.equal(truncRes.steps.length, 100);
+  assert.equal(truncRes.truncated, true, 'hitting maxStepPages with a full last page must flag truncated');
+
+  const completeRes = await paginateCloudStepsFromOffset({
+    cascadeId: 'cid-done',
+    startOffset: 0,
+    firstPageSteps: makePage(0, 50),
+    callRpc: async (_method, { stepOffset }) => ({ steps: makePage(stepOffset, 12) }),
+    shouldAbort: () => false,
+    maxStepPages: 2,
+  });
+  assert.equal(completeRes.steps.length, 62);
+  assert.equal(completeRes.truncated, false);
 });

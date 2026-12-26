@@ -69,7 +69,9 @@ import {
   finalizeScannerConversations,
 } from './conversation-family.mjs';
 import { existsSync } from 'node:fs';
-import { getEndpointCacheStore, getRegisteredRemoteEndpoint, hasLocalCloudSummariesAuthority, isTrueRemoteEndpoint, peekLocalCloudSummariesSnapshot } from '../upstream/endpoints.mjs';
+import { getEndpointCacheStore, getRegisteredRemoteEndpoint, isTrueRemoteEndpoint } from '../upstream/endpoints.mjs';
+import { hasLocalCloudSummariesAuthority, peekLocalCloudSummariesSnapshot } from '../upstream/cloud-summaries-stream.mjs';
+import { applyCloudUnsummarizedSubagentContext } from './cloud-trajectory.mjs';
 import { hasBuiltinNodeSqlite } from '../storage/sqlite/client.mjs';
 import {
   hasDroppedContextGroups,
@@ -371,7 +373,12 @@ export async function enumerateAndSyncConversations({
     const diskMtimeMs = fallbackDiskInfo
       ? Math.max(baseDiskMtimeMs || 0, fallbackDiskInfo.mtimeMs || 0)
       : baseDiskMtimeMs;
-    const isCloud = Boolean(!isRemote && (item?.cloud === true || cached?.isCloud === true));
+    const hasLocalNonCloudDb = Boolean(dbPath && item?.cloud !== true);
+    const isCloud = Boolean(
+      !isRemote &&
+        !hasLocalNonCloudDb &&
+        (item?.cloud === true || (item?.cloud !== false && cached?.isCloud === true))
+    );
     const appSource = isRemote
       ? 'ssh'
       : isCloud
@@ -621,6 +628,14 @@ export async function enumerateAndSyncConversations({
 
   const attemptedFetchIds = new Set();
   const nowPollMs = Date.now();
+  if (!isRemote) {
+    applyCloudUnsummarizedSubagentContext(
+      rawConversations,
+      getEntry,
+      nowPollMs,
+      STALE_LOCAL_RUNNING_MAX_AGE_MS
+    );
+  }
 
   function buildConvSig(conv) {
     if (conv.isCloud) {
