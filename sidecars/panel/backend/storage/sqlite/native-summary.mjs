@@ -1,7 +1,7 @@
 /** @fileoverview 本地会话摘要读取与唯一摘要 Memo。 */
 
 import { unescapePbtxtString } from '../proto-wire.mjs';
-import { ANNOTATION_DIRS, PRODUCT_DATA_ROOTS } from '../../core/environment.mjs';
+import { ANNOTATION_DIRS, PRODUCT_DATA_ROOTS, refreshDynamicProductDataRoots } from '../../core/environment.mjs';
 import { basename, join } from 'node:path';
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { computeSqliteWalSig, getNodeSqliteDatabaseSync, normalizeSqliteIsoTime, withReadOnlySqliteDb } from './client.mjs';
@@ -289,6 +289,9 @@ export function readLocalSummarySnapshot(
     return { available: false, sig: '', byId: new Map(), summariesObj: {}, sideQuestionParents: {} };
   }
   const useDefaultRoots = productRoots === PRODUCT_DATA_ROOTS;
+  if (useDefaultRoots) {
+    refreshDynamicProductDataRoots({ force: Boolean(forceRefresh) });
+  }
   const roots = Array.isArray(productRoots) ? productRoots : [];
   const sigParts = [];
   const targets = [];

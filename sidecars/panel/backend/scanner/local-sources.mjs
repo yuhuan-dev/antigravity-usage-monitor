@@ -6,6 +6,7 @@ import {
   BRAIN_DIRS,
   CONVERSATIONS_DIR,
   CONVERSATION_DIRS,
+  refreshDynamicProductDataRoots,
 } from '../core/environment.mjs';
 import {
   closeSync,
@@ -72,6 +73,7 @@ function readSettledDirEntries(dir, memo, nowScanMs, parseEntry, buildExtra = nu
  * @returns {{ map: Map<string, string[]>, complete: boolean, readableDirs: Set<string>, readableConversationDirs: Set<string>, brainCascadeIdsByDir: Map<string, Set<string> | null> }}
  */
 export function scanLocalConversationFiles() {
+  refreshDynamicProductDataRoots();
   const map = new Map();
   const readableDirs = new Set();
   const readableConversationDirs = new Set();
@@ -356,7 +358,7 @@ export function inferConversationAppSource(diskFiles = [], extMatch = null) {
   }
   for (const filePath of Array.isArray(diskFiles) ? diskFiles : []) {
     const s = String(filePath || '');
-    if (/[\\/]antigravity-cli(?:[\\/]|$)/i.test(s)) return 'cli';
+    if (/[\\/]antigravity-cli(?:[\\/]|$)/i.test(s) || /[\\/]orca[\\/]agy-sessions(?:[\\/]|$)/i.test(s)) return 'cli';
     if (/[\\/]antigravity-ide(?:[\\/]|$)/i.test(s)) return 'ide';
   }
   return '';

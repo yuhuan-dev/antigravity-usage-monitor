@@ -12,7 +12,7 @@
 import { existsSync, readdirSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { DATA_DIR } from '../core/environment.mjs';
+import { DATA_DIR, resolveAllProductDataRoots } from '../core/environment.mjs';
 import { normalizeCachedStep, parseIsoMs } from '../metrics/measurement.mjs';
 import { inferCompactionStepModels } from '../metrics/model-evidence.mjs';
 import { extractModelSteps } from '../metrics/model-steps.mjs';
@@ -618,6 +618,21 @@ export function loadCliUsageDataset({
       annotationDir: join(root, 'annotations'),
     };
   });
+  const seenRootPaths = new Set(productRoots.map((r) => r.root));
+  for (const extraRoot of resolveAllProductDataRoots({ env, homeDir })) {
+    if (!extraRoot || seenRootPaths.has(extraRoot)) continue;
+    seenRootPaths.add(extraRoot);
+    const inferredSource = /[\\/]orca[\\/]agy-sessions(?:[\\/]|$)/i.test(extraRoot)
+      ? 'cli'
+      : normalizeCliUsageAppSourceKey(extraRoot);
+    productRoots.push({
+      root: extraRoot,
+      appSource: inferredSource,
+      convDir: join(extraRoot, 'conversations'),
+      brainDir: join(extraRoot, 'brain'),
+      annotationDir: join(extraRoot, 'annotations'),
+    });
+  }
   const existingRoots = productRoots.filter((r) => existsSync(r.root));
   const annotationDirs = existingRoots.map((r) => r.annotationDir).filter((d) => existsSync(d));
 
