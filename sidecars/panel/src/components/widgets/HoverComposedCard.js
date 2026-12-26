@@ -514,9 +514,9 @@ function hoverCompCreateStatRowBlock(
       items: startItems,
       startIdx,
       itemEls,
-      containerEl: gridEl,
+      containerEl: cellsEl,
       fallbackSize: 72,
-      fallbackGap: 8,
+      fallbackGap: 12,
       threshold: 4,
       dragScale: ' scale(1.02)',
       shouldEscape: onRequestRowDrag
@@ -660,10 +660,7 @@ function hoverCompCreateStatRowBlock(
       currentVisibleItems = [...visibleItems];
       currentOverflowItems = [...overflowItems];
       const showAddSlot = Boolean(addCellBtn && items.length < colCap);
-      const gridCols = Math.max(
-        1,
-        Math.min(MAX_HOVER_STAT_ROW_ITEMS, visibleItems.length + (showAddSlot ? 1 : 0))
-      );
+      const gridCols = Math.max(1, Math.min(MAX_HOVER_STAT_ROW_ITEMS, visibleItems.length));
       const nextDividerTop = block.dividerTop === true;
       const shouldMotion = Boolean(initialized && animateEdits && editMotion && !skipNextMotionOnce);
       skipNextMotionOnce = false;

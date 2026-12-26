@@ -585,8 +585,8 @@ test('3. HoverCanvasHost & HoverComposedCard: merge atomics, split on card_break
     });
     const roomGrid = capContainer.querySelector('.hover-stat-grid');
     const roomAddSlot = roomGrid?.querySelector('.hover-stat-add-btn');
-    assert.ok(roomAddSlot && !roomAddSlot.hasAttribute('hidden'), 'add ghost module sits inside .hover-stat-grid');
-    assert.equal(roomGrid.getAttribute('data-cols'), '3', '2 stats + 1 ghost module occupy 3 equal grid columns');
+    assert.ok(roomAddSlot && !roomAddSlot.hasAttribute('hidden'), 'compact add button sits inside .hover-stat-grid');
+    assert.equal(roomGrid.getAttribute('data-cols'), '2', 'data-cols tracks the 2 real visible stat cells without inflating for the compact + button');
     capHost.destroy();
 
     // Clicking top merge button on Card 2 triggers onRemoveCardBreak('brk_mid')
@@ -1047,6 +1047,17 @@ test('6. v1.6.5 compatibility & polish: quota_current active pool filter, tokenU
       { blockId: 'st1', partKey: 'stat_overflow', extra: { overflowItems: ['stream_tps'] } },
     ]);
     ovHost.destroy();
+
+    // stat_row uses intrinsic space-between flex cells (left/center/right symmetry) + compact 24px '+' button instead of fixed 1fr tracks
+    const overviewCss = fs.readFileSync(
+      path.join(path.dirname(fileURLToPath(import.meta.url)), '../src/styles/views-overview.css'),
+      'utf8'
+    );
+    assert.match(overviewCss, /\.hover-stat-cells\s*\{[^}]*justify-content:\s*space-between;/);
+    assert.match(overviewCss, /\.hover-stat-cell\s*\{[^}]*flex:\s*0 1 auto;/);
+    assert.match(overviewCss, /\.hover-stat-cell:not\(:first-child\):not\(:last-child\)\s*\{[^}]*align-items:\s*center;/);
+    assert.match(overviewCss, /\.hover-stat-cell:last-child:not\(:first-child\)\s*\{[^}]*align-items:\s*flex-end;/);
+    assert.match(overviewCss, /\.hover-stat-add-btn\s*\{[^}]*flex:\s*0 0 24px;/);
   } finally {
     env.cleanup();
   }

@@ -2846,6 +2846,20 @@
   position: relative;
 }
 
+.hover-block-type-card_header,
+.hover-block-type-hero,
+.hover-block-type-stat_row,
+.hover-block-type-meta_line {
+  align-items: center;
+}
+
+.hover-block-type-card_header > .hover-block-actions,
+.hover-block-type-hero > .hover-block-actions,
+.hover-block-type-stat_row > .hover-block-actions,
+.hover-block-type-meta_line > .hover-block-actions {
+  margin-top: 0;
+}
+
 .hover-block-row.has-section-gap {
   margin-top: 2px;
 }
@@ -3398,40 +3412,40 @@
 .hover-stat-grid {
   flex: 1 1 auto;
   min-width: 0;
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  align-items: stretch;
+  display: flex;
+  align-items: center;
   gap: var(--space-2);
 }
 
 .hover-stat-cells {
-  display: contents;
-}
-
-.hover-stat-grid[data-cols='1'] {
-  grid-template-columns: minmax(0, 1fr);
-}
-
-.hover-stat-grid[data-cols='2'] {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
-.hover-stat-grid[data-cols='3'] {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-
-.hover-stat-grid[data-cols='4'] {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: stretch;
+  justify-content: space-between;
+  gap: var(--space-3);
 }
 
 .hover-stat-cell {
+  flex: 0 1 auto;
   display: flex;
   flex-direction: column;
+  align-items: flex-start;
   gap: 2px;
   min-width: 0;
-  padding: 2px 4px;
-  margin: -2px -4px;
+  padding: 2px 5px;
+  margin: -2px -5px;
   border-radius: var(--radius-xs);
+}
+
+.hover-stat-cell:not(:first-child):not(:last-child) {
+  align-items: center;
+  text-align: center;
+}
+
+.hover-stat-cell:last-child:not(:first-child) {
+  align-items: flex-end;
+  text-align: right;
 }
 
 .hover-stat-cell.is-stat-dragging {
@@ -3479,20 +3493,18 @@
 }
 
 .hover-stat-add-btn {
+  flex: 0 0 24px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 100%;
-  height: 100%;
-  min-height: 30px;
-  min-width: 0;
-  align-self: stretch;
+  width: 24px;
+  height: 24px;
   padding: 0;
   border: 1px dashed color-mix(in srgb, var(--border-strong) 48%, transparent);
   border-radius: var(--radius-xs);
   background: color-mix(in srgb, var(--modern-surface-subtle) 50%, transparent);
   color: var(--text-muted);
-  opacity: 0.42;
+  opacity: 0.36;
   cursor: pointer;
   transition:
     opacity 140ms var(--ease-modern),
@@ -3799,7 +3811,18 @@
 
 .wm-hover-tip.is-hover-narrow .hover-stat-grid,
 .mount-live-hover-card.is-hover-narrow .hover-stat-grid {
-  gap: 4px;
+  gap: 6px;
+}
+
+.wm-hover-tip.is-hover-narrow .hover-stat-cells,
+.mount-live-hover-card.is-hover-narrow .hover-stat-cells {
+  gap: 10px;
+}
+
+.wm-hover-tip.is-hover-narrow .hover-stat-cell,
+.mount-live-hover-card.is-hover-narrow .hover-stat-cell {
+  padding: 2px 4px;
+  margin: -2px -4px;
 }
 
 .wm-hover-tip.is-hover-narrow .hover-stat-head,

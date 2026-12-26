@@ -3818,6 +3818,18 @@
     0 0 0 3px var(--accent-primary-border);
 }
 
+.hover-stat-cell.is-canvas-sub-editable {
+  border-radius: var(--radius-xs);
+}
+
+.hover-stat-cell.is-canvas-sub-editable:hover {
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent-primary) 26%, transparent);
+}
+
+.hover-stat-cell.is-canvas-sub-editable.is-canvas-menu-open {
+  box-shadow: 0 0 0 1.5px var(--accent-primary-border);
+}
+
 .canvas-sub-restore-bar {
   display: flex;
   align-items: center;
