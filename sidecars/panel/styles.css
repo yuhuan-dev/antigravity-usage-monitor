@@ -6110,16 +6110,25 @@ html[data-standalone="true"] .app-shell {
     width 240ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
+.cons-ranking-panel .cons-item-list.is-no-width-transition .progress-seg {
+  transition: background-color 80ms ease;
+}
+
 .cons-view-stage .progress-fill,
 .account-cards-stack .progress-fill {
   transition: width 240ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 @starting-style {
+  .cons-view-stage.is-ready .progress-seg,
   .cons-view-stage.is-ready .progress-fill,
   .models-analytics-pane .progress-seg,
   .account-cards-stack .progress-fill {
     width: 0%;
+  }
+
+  .cons-view-stage.is-ready .cons-ranking-panel .progress-seg {
+    width: var(--seg-w, 0%);
   }
 }
 

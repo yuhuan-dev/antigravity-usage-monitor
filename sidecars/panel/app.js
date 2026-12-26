@@ -45474,6 +45474,14 @@ const raw = segEl?.style?.getPropertyValue?.('--seg-w')|| '';
 const num = Number.parseFloat(raw);
 return Number.isFinite(num)&& num > 0 ? num : 0;
 }
+function isElementOrAncestorHidden(el){
+let cur = el;
+while(cur){
+if(cur.hasAttribute?.('hidden'))return true;
+cur = cur.parentNode || cur.host || null;
+}
+return false;
+}
 function findVisibleRowTrack(rowEl){
 if(!rowEl || typeof rowEl.querySelectorAll !== 'function')return null;
 const tracks = rowEl.querySelectorAll('.progress-track');
@@ -45482,22 +45490,23 @@ if(!tracks[i].hasAttribute?.('hidden'))return tracks[i];
 }
 return null;
 }
-function captureListBarFillPcts(listEl){
-const fills =[];
-if(!listEl || listEl.hasAttribute?.('hidden')|| !listEl.children)return fills;
-const canReadLiveLayout =
-activeBarAnims.size > 0 &&
-typeof window !== 'undefined' &&
-typeof window.getComputedStyle === 'function';
+function captureListBarSnapshots(listEl){
+const snapshots =[];
+if(!listEl || isElementOrAncestorHidden(listEl)|| !listEl.children)return snapshots;
+const canCheckComputed =
+typeof window !== 'undefined' && typeof window.getComputedStyle === 'function';
 for(let i = 0;i < listEl.children.length;i += 1){
 const track = findVisibleRowTrack(listEl.children[i]);
 if(!track){
-fills.push(0);
+snapshots.push({track: null,totalPct: 0,segPcts: null});
 continue;
 }
 const segs = track.querySelectorAll('.progress-seg');
-if(canReadLiveLayout && Number.parseFloat(window.getComputedStyle(track)?.width || '')> 0){
-const trackWidth = Number(track.getBoundingClientRect?.()?.width || 0);
+const segPcts = new Map();
+let useLiveRects = false;
+let trackWidth = 0;
+if(canCheckComputed && Number.parseFloat(window.getComputedStyle(track)?.width || '')> 0){
+trackWidth = Number(track.getBoundingClientRect?.()?.width || 0);
 if(trackWidth > 0){
 let filledPx = 0;
 for(let j = 0;j < segs.length;j += 1){
@@ -45505,21 +45514,38 @@ const sw = Number(segs[j].getBoundingClientRect?.()?.width || 0);
 if(sw > 0)filledPx += sw;
 }
 if(filledPx <= trackWidth + 1){
-fills.push(Math.min(100,Math.max(0,(filledPx / trackWidth)* 100)));
-continue;
+useLiveRects = true;
 }
 }
 }
 let sumPct = 0;
 for(let j = 0;j < segs.length;j += 1){
-sumPct += parseSegWidthPct(segs[j]);
+const pct = useLiveRects
+? Math.min(
+100,
+Math.max(0,(Number(segs[j].getBoundingClientRect?.()?.width || 0)/ trackWidth)* 100)
+)
+: parseSegWidthPct(segs[j]);
+segPcts.set(segs[j],pct);
+sumPct += pct;
 }
-fills.push(Math.min(100,Math.max(0,sumPct)));
+if(sumPct > 100){
+const norm = 100 / sumPct;
+for(const[el,val]of segPcts.entries()){
+segPcts.set(el,val * norm);
 }
-return fills;
+sumPct = 100;
+}
+snapshots.push({
+track,
+totalPct: Math.min(100,Math.max(0,sumPct)),
+segPcts,
+});
+}
+return snapshots;
 }
 function cancelActiveBarAnims(){
-if(activeBarAnims.size === 0)return;
+if(activeBarAnims.size === 0)return false;
 for(const anim of Array.from(activeBarAnims)){
 activeBarAnims.delete(anim);
 try{
@@ -45528,6 +45554,13 @@ anim.cancel?.();
 
 }
 }
+return true;
+}
+function suppressListWidthTransitions(listEl){
+if(!listEl || !listEl.classList)return;
+listEl.classList.add('is-no-width-transition');
+void listEl.offsetWidth;
+listEl.classList.remove('is-no-width-transition');
 }
 function runSegmentMorphAnim(segEl,fromPct,toPct){
 if(typeof segEl?.animate !== 'function')return;
@@ -45550,20 +45583,23 @@ anim.oncancel = cleanup;
 
 }
 }
-function animateListBarMorph(listEl,prevSlotFills){
+function animateListBarMorph(listEl,prevSnapshots,hadInterruptedAnims = false){
 if(
 !listEl ||
-listEl.hasAttribute?.('hidden')||
-!Array.isArray(prevSlotFills)||
-prevSlotFills.length === 0 ||
+isElementOrAncestorHidden(listEl)||
+!Array.isArray(prevSnapshots)||
+prevSnapshots.length === 0 ||
 (typeof window !== 'undefined' &&
 window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches)
 ){
 return;
 }
-const rowCount = Math.min(listEl.children?.length || 0,prevSlotFills.length);
+const rowCount = Math.min(listEl.children?.length || 0,prevSnapshots.length);
+const pendingAnims =[];
+let needsSuppressTransitions = hadInterruptedAnims;
 for(let i = 0;i < rowCount;i += 1){
-const fromTotal = Math.min(100,Math.max(0,Number(prevSlotFills[i])|| 0));
+const snap = prevSnapshots[i];
+const fromTotal = Math.min(100,Math.max(0,Number(snap?.totalPct)|| 0));
 const track = findVisibleRowTrack(listEl.children[i]);
 if(!track)continue;
 const segs = track.querySelectorAll('.progress-seg');
@@ -45575,17 +45611,84 @@ const toPct = parseSegWidthPct(segs[j]);
 targets.push(toPct);
 toTotal += toPct;
 }
+const sameTrack = Boolean(snap?.track && snap.track === track && snap.segPcts);
+if(sameTrack){
+const fromPcts = new Array(segs.length).fill(0);
+const matchedFlags = new Array(segs.length).fill(false);
+let matchedCapturedSum = 0;
+let unmatchedTargetSum = 0;
+for(let j = 0;j < segs.length;j += 1){
+if(snap.segPcts.has(segs[j])){
+const cap = Math.min(100,Math.max(0,Number(snap.segPcts.get(segs[j]))|| 0));
+fromPcts[j]= cap;
+matchedCapturedSum += cap;
+matchedFlags[j]= true;
+} else{
+unmatchedTargetSum += targets[j];
+}
+}
+const remainingFrom = Math.max(0,fromTotal - matchedCapturedSum);
+if(remainingFrom > 0 && unmatchedTargetSum > 0){
+for(let j = 0;j < segs.length;j += 1){
+if(!matchedFlags[j]&& targets[j]> 0){
+fromPcts[j]= remainingFrom *(targets[j]/ unmatchedTargetSum);
+}
+}
+}
+let fromSum = 0;
+for(let j = 0;j < fromPcts.length;j += 1)fromSum += fromPcts[j];
+if(fromSum > 100){
+const norm = 100 / fromSum;
+for(let j = 0;j < fromPcts.length;j += 1)fromPcts[j]*= norm;
+}
+for(let j = 0;j < segs.length;j += 1){
+const fromPct = fromPcts[j];
+const toPct = targets[j];
+if(Math.abs(fromPct - toPct)>= 0.2){
+pendingAnims.push({segEl: segs[j],fromPct,toPct});
+} else if(hadInterruptedAnims){
+needsSuppressTransitions = true;
+}
+}
+continue;
+}
+needsSuppressTransitions = true;
 if(Math.abs(fromTotal - toTotal)< 0.2)continue;
 if(toTotal > 0){
 const scale = fromTotal / toTotal;
+const fromPcts = targets.map((toPct)=>
+toPct > 0 ? Math.min(100,Math.max(0,toPct * scale)): 0
+);
+let fromSum = 0;
+for(let j = 0;j < fromPcts.length;j += 1)fromSum += fromPcts[j];
+if(fromSum > 100){
+const norm = 100 / fromSum;
+for(let j = 0;j < fromPcts.length;j += 1)fromPcts[j]*= norm;
+}
 for(let j = 0;j < segs.length;j += 1){
 const toPct = targets[j];
 if(toPct <= 0)continue;
-const fromPct = Math.min(100,Math.max(0,toPct * scale));
-runSegmentMorphAnim(segs[j],fromPct,toPct);
+const fromPct = fromPcts[j];
+pendingAnims.push({segEl: segs[j],fromPct,toPct});
 }
-} else if(fromTotal > 0){
-runSegmentMorphAnim(segs[0],fromTotal,0);
+} else if(
+fromTotal > 0 &&
+segs.length === 1 &&
+!segs[0].classList?.contains?.('seg-input')
+){
+pendingAnims.push({segEl: segs[0],fromPct: fromTotal,toPct: 0});
+}
+}
+const hasWaapi =
+typeof listEl.animate === 'function' ||
+(pendingAnims.length > 0 && typeof pendingAnims[0].segEl?.animate === 'function');
+if(hasWaapi &&(needsSuppressTransitions || pendingAnims.length > 0)){
+suppressListWidthTransitions(listEl);
+}
+if(hasWaapi && pendingAnims.length > 0){
+for(let i = 0;i < pendingAnims.length;i += 1){
+const{segEl,fromPct,toPct} = pendingAnims[i];
+runSegmentMorphAnim(segEl,fromPct,toPct);
 }
 }
 }
@@ -45863,7 +45966,8 @@ hasCompletedInitialDraw &&
 !tabSwitched &&
 nextSortSig !== lastAnimatedSortSig;
 const shouldMorphBars = rangeSwitched || tabSwitched || sortSwitched;
-let prevSlotFills = null;
+let prevSnapshots = null;
+let hadInterruptedAnims = false;
 if(shouldMorphBars){
 const prevActiveListEl =
 lastAnimatedRankingKey === 'workspaces'
@@ -45871,8 +45975,8 @@ lastAnimatedRankingKey === 'workspaces'
 : lastAnimatedRankingKey === 'sessions'
 ? topConvsListEl
 : modelsListEl;
-prevSlotFills = captureListBarFillPcts(prevActiveListEl);
-cancelActiveBarAnims();
+prevSnapshots = captureListBarSnapshots(prevActiveListEl);
+hadInterruptedAnims = cancelActiveBarAnims();
 }
 patchAttr(rankingSortWrap,'hidden',!showSortBar);
 patchAttr(modelsSortSwitch.el,'hidden',!showSortBar || !showModelsTab);
@@ -46004,8 +46108,8 @@ if(!rowConfig.showTokenFoot)hiddenItems.push({key: 'showTokenFoot',label: t('set
 if(!rowConfig.showPerfFoot)hiddenItems.push({key: 'showPerfFoot',label: t('settings.str.consRowPerfFoot')});
 syncCanvasSubRestoreBar(restoreBarEl,hiddenItems,onRestoreSubElement);
 }
-if(shouldMorphBars && prevSlotFills && prevSlotFills.length > 0){
-animateListBarMorph(activeRankingEl,prevSlotFills);
+if(shouldMorphBars && prevSnapshots && prevSnapshots.length > 0){
+animateListBarMorph(activeRankingEl,prevSnapshots,hadInterruptedAnims);
 }
 if(!hasCompletedInitialDraw){
 hasCompletedInitialDraw = true;

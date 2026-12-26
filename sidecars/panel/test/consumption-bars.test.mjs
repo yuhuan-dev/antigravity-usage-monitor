@@ -1220,3 +1220,319 @@ test('ConsumptionRankingPanel morphs progress bars continuously from current slo
   clickRankingBtn('models');
   assert.equal(animateCalls.length, 0);
 });
+
+test('ConsumptionRankingPanel: same-track rangeSwitched never overflows 100%, interrupted near-target suppresses CSS transition, hidden ancestor & 0-token row stay clean, and @starting-style stays scoped', async (t) => {
+  const prevLocale = i18nStore.getState().locale;
+  const prevDoc = globalThis.document;
+  const prevWin = globalThis.window;
+  const prevFetch = globalThis.fetch;
+  const prevTelState = { ...telemetryStore.getState() };
+  const prevUiState = { ...uiStore.getState() };
+
+  const { document } = createMockDom();
+  const animateCalls = [];
+  const noTransFlushes = [];
+  const liveWidths = new Map();
+
+  const rawCreateElement = document.createElement.bind(document);
+  document.createElement = (tag) => {
+    const el = rawCreateElement(tag);
+    el.animate = (keyframes, options) => {
+      const record = { el, keyframes, options, cancelled: false };
+      animateCalls.push(record);
+      return {
+        cancel() {
+          record.cancelled = true;
+        },
+        addEventListener() {},
+      };
+    };
+    const origGetRect = el.getBoundingClientRect.bind(el);
+    el.getBoundingClientRect = () => {
+      if (liveWidths.has(el)) {
+        return { left: 0, top: 0, right: liveWidths.get(el), bottom: 5, width: liveWidths.get(el), height: 5 };
+      }
+      return origGetRect();
+    };
+    let ownOffsetWidth = 0;
+    Object.defineProperty(el, 'offsetWidth', {
+      configurable: true,
+      get() {
+        if (el.classList?.contains('is-no-width-transition')) {
+          noTransFlushes.push(el);
+        }
+        return ownOffsetWidth;
+      },
+      set(v) {
+        ownOffsetWidth = v;
+      },
+    });
+    return el;
+  };
+
+  globalThis.document = document;
+  globalThis.window = {
+    location: { pathname: '/' },
+    addEventListener() {},
+    removeEventListener() {},
+    requestAnimationFrame: (cb) => {
+      cb();
+      return 1;
+    },
+    cancelAnimationFrame() {},
+    getComputedStyle: (el) => (liveWidths.has(el) ? { width: `${liveWidths.get(el)}px` } : {}),
+    matchMedia: () => ({ matches: false }),
+  };
+  globalThis.fetch = () => Promise.reject(new Error('offline in test'));
+
+  let view = null;
+  t.after(() => {
+    if (view) view.destroy();
+    setI18nLanguage(prevLocale);
+    telemetryStore.setState(prevTelState, { sync: true });
+    uiStore.setState(prevUiState, { sync: true });
+    globalThis.document = prevDoc;
+    globalThis.window = prevWin;
+    globalThis.fetch = prevFetch;
+  });
+
+  setI18nLanguage('zh-CN');
+  uiStore.setState({ monitorVisible: true, activeView: 'consumption', settingsOpen: false }, { sync: true });
+
+  const makePayload = (rangeKey, models) => {
+    const totalTokens = models.reduce((s, m) => s + Number(m.totalTokens || 0), 0);
+    const totalCost = models.reduce((s, m) => s + Number(m.costUsd || 0), 0);
+    const totalCalls = models.reduce((s, m) => s + Number(m.calls || 0), 0);
+    return {
+      modelBreakdown: models,
+      consumption: {
+        revision: 1,
+        selectedRange: { key: rangeKey, label: rangeKey, startMs: 1700000000000, endMs: 1700086400000 },
+        account: {
+          totalTokens,
+          inputTokens: models.reduce((s, m) => s + Number(m.inputTokens || 0), 0),
+          cacheReadTokens: models.reduce((s, m) => s + Number(m.cacheReadTokens || 0), 0),
+          responseTokens: models.reduce((s, m) => s + Number(m.responseTokens || 0), 0),
+          thinkingTokens: models.reduce((s, m) => s + Number(m.thinkingTokens || 0), 0),
+          costUsd: totalCost,
+          calls: totalCalls,
+        },
+        topConversations: [],
+        topWorkspaces: [],
+        sourcesBreakdown: [],
+        monthlySeries: [],
+        trendSeries: [],
+      },
+      settings: {},
+    };
+  };
+
+  // Initial range ('today'): single model at 100% total -> [input: 20%, cached: 70%, thinking: 2%, output: 8%]
+  telemetryStore.setState(
+    {
+      selectedTimeRange: 'today',
+      telemetry: makePayload('today', [
+        {
+          label: 'Gemini 4 Carbon',
+          shortName: '4-carbon',
+          totalTokens: 100_000,
+          inputTokens: 20_000,
+          cacheReadTokens: 70_000,
+          thinkingTokens: 2_000,
+          responseTokens: 8_000,
+          costUsd: 2.0,
+          calls: 20,
+          avgTokPerSec: 80,
+          avgTtftSec: 1.0,
+        },
+        {
+          label: 'Safety Monitor',
+          shortName: 'safety-zero',
+          totalTokens: 0,
+          inputTokens: 0,
+          cacheReadTokens: 0,
+          thinkingTokens: 0,
+          responseTokens: 0,
+          costUsd: 0,
+          calls: 10,
+          avgTokPerSec: null,
+          avgTtftSec: null,
+        },
+      ]),
+    },
+    { sync: true }
+  );
+
+  const hostPane = document.createElement('div');
+  view = ConsumptionView({});
+  hostPane.appendChild(view.el);
+  document.body.appendChild(hostPane);
+  assert.equal(animateCalls.length, 0);
+
+  // 1. rangeSwitched on same multi-segment track:
+  //    '4-carbon' shifts from [20%, 70%, 2%, 8%] (100%) -> [50%, 0%, 10%, 20%] (80%) as another model takes 20%.
+  //    Cached seg drops 70% -> 0%: MUST animate via WAAPI, no proportion teleport, t=0ms sum <= 100%!
+  animateCalls.length = 0;
+  telemetryStore.setState(
+    {
+      selectedTimeRange: '7d',
+      telemetry: makePayload('7d', [
+        {
+          label: 'Gemini 4 Carbon',
+          shortName: '4-carbon',
+          totalTokens: 80_000,
+          inputTokens: 50_000,
+          cacheReadTokens: 0,
+          thinkingTokens: 10_000,
+          responseTokens: 20_000,
+          costUsd: 2.0,
+          calls: 20,
+          avgTokPerSec: 80,
+          avgTtftSec: 1.0,
+        },
+        {
+          label: 'Claude Sonnet 4.6',
+          shortName: 'sonnet-4-6',
+          totalTokens: 20_000,
+          inputTokens: 10_000,
+          cacheReadTokens: 5_000,
+          thinkingTokens: 2_000,
+          responseTokens: 3_000,
+          costUsd: 0.5,
+          calls: 5,
+          avgTokPerSec: 100,
+          avgTtftSec: 0.9,
+        },
+        {
+          label: 'Safety Monitor',
+          shortName: 'safety-zero',
+          totalTokens: 0,
+          inputTokens: 0,
+          cacheReadTokens: 0,
+          thinkingTokens: 0,
+          responseTokens: 0,
+          costUsd: 0,
+          calls: 10,
+          avgTokPerSec: null,
+          avgTtftSec: null,
+        },
+      ]),
+    },
+    { sync: true }
+  );
+
+  const row0Track = view.el
+    .querySelector('.cons-ranking-panel .cons-item-row')
+    .querySelectorAll('.progress-track')
+    .find((tr) => !tr.hasAttribute('hidden'));
+  const row0Segs = row0Track.querySelectorAll('.progress-seg');
+  const row0Anims = animateCalls.filter((rec) => row0Segs.includes(rec.el));
+  assert.equal(row0Anims.length, 4, 'All 4 segments including cached 70%->0% must animate via WAAPI');
+  const byClass = (cls) => row0Anims.find((r) => r.el.classList.contains(cls));
+  assert.ok(Math.abs(Number.parseFloat(byClass('seg-input').keyframes[0].width) - 20) < 0.05);
+  assert.ok(Math.abs(Number.parseFloat(byClass('seg-input').keyframes[1].width) - 50) < 0.05);
+  assert.ok(Math.abs(Number.parseFloat(byClass('seg-cached').keyframes[0].width) - 70) < 0.05);
+  assert.ok(Math.abs(Number.parseFloat(byClass('seg-cached').keyframes[1].width) - 0) < 0.05);
+  const t0Sum = row0Anims.reduce((acc, r) => acc + Number.parseFloat(r.keyframes[0].width), 0);
+  assert.ok(t0Sum <= 100.05, `t=0ms total width must never exceed 100%, got ${t0Sum}`);
+
+  const clickRankingBtn = (val) => {
+    const btn = view.el
+      .querySelectorAll('.cons-ranking-panel .seg-btn')
+      .find((b) => b.getAttribute('data-seg-value') === val && !b.parentNode?.hasAttribute?.('hidden'));
+    assert.ok(btn, `expected visible ranking button for ${val}`);
+    btn.dispatchEvent({ type: 'click', stopPropagation() {}, preventDefault() {} });
+  };
+
+  // 2. Non-token bar ('calls', where Safety Monitor has 10/35 = 28.57% calls bar) -> 'tokens' (0 tokens):
+  //    must NOT flash segs[0] (.seg-input) on the 0-token row!
+  clickRankingBtn('calls');
+  animateCalls.length = 0;
+  clickRankingBtn('tokens');
+  const modelRows = view.el.querySelectorAll('.cons-ranking-panel .cons-item-row');
+  const zeroRow = modelRows.find((r) => (r.textContent || '').includes('Safety Monitor'));
+  assert.ok(zeroRow, 'expected 0-token row in ranking list');
+  const zeroRowSegs = zeroRow.querySelectorAll('.progress-seg');
+  const zeroRowAnims = animateCalls.filter((rec) => zeroRowSegs.includes(rec.el));
+  assert.equal(zeroRowAnims.length, 0, 'Morphing from non-token bar onto 0-token row must not flash seg-input');
+
+  // 3. Interrupting an in-flight morph near target (Math.abs(from - to) < 0.2) on the SAME track:
+  //    suppresses stale CSS width transition so it never jumps backwards to old --seg-w!
+  // Switch 'tokens' (80% / 20%) -> 'speed' (100% / 80%) so active WAAPI anims are genuinely in-flight.
+  animateCalls.length = 0;
+  clickRankingBtn('speed');
+  assert.ok(animateCalls.length > 0, 'Expected active in-flight WAAPI animations on speed switch');
+  const speedRow0 = view.el.querySelector('.cons-ranking-panel .cons-item-row');
+  const metricTrack = speedRow0.querySelector('.cons-metric-bar');
+  const metricFill = metricTrack.querySelector('.progress-seg');
+  // Simulate in-flight visual position at 99.95% while switching to '30d' where same row0 stays at 100.0% (delta 0.05 < 0.2)
+  liveWidths.set(metricTrack, 200);
+  liveWidths.set(metricFill, 199.9); // 99.95%
+  noTransFlushes.length = 0;
+  animateCalls.length = 0;
+  telemetryStore.setState(
+    {
+      selectedTimeRange: '30d',
+      telemetry: makePayload('30d', [
+        {
+          label: 'Claude Sonnet 4.6',
+          shortName: 'sonnet-4-6',
+          totalTokens: 20_000,
+          inputTokens: 10_000,
+          cacheReadTokens: 5_000,
+          thinkingTokens: 2_000,
+          responseTokens: 3_000,
+          costUsd: 0.5,
+          calls: 5,
+          avgTokPerSec: 100,
+          avgTtftSec: 0.9,
+        },
+        {
+          label: 'Gemini 4 Carbon',
+          shortName: '4-carbon',
+          totalTokens: 80_000,
+          inputTokens: 50_000,
+          cacheReadTokens: 0,
+          thinkingTokens: 10_000,
+          responseTokens: 20_000,
+          costUsd: 2.0,
+          calls: 20,
+          avgTokPerSec: 80,
+          avgTtftSec: 1.0,
+        },
+      ]),
+    },
+    { sync: true }
+  );
+  assert.equal(
+    animateCalls.filter((r) => r.el === metricFill).length,
+    0,
+    'Near-target delta (<0.2%) does not spawn redundant WAAPI animation'
+  );
+  assert.ok(
+    noTransFlushes.length > 0,
+    'Interrupting an in-flight morph near target must suppress underlying stale CSS width transition'
+  );
+  assert.equal(
+    view.el.querySelector('.cons-ranking-panel .cons-item-list').classList.contains('is-no-width-transition'),
+    false,
+    'is-no-width-transition class must be cleaned up synchronously after layout flush'
+  );
+  liveWidths.clear();
+
+  // 4. Ancestor pane with [hidden] attribute skips WAAPI cleanly
+  hostPane.setAttribute('hidden', '');
+  animateCalls.length = 0;
+  clickRankingBtn('cost');
+  assert.equal(animateCalls.length, 0, 'Hidden ancestor pane must skip WAAPI morph animations');
+  hostPane.removeAttribute('hidden');
+
+  // 5. CSS @starting-style keeps sibling ConsumptionBreakdownPanel entry transition and scopes suppression to .cons-ranking-panel
+  const { readFileSync } = await import('node:fs');
+  const consCss = readFileSync(new URL('../src/styles/views-consumption.css', import.meta.url), 'utf8');
+  assert.match(
+    consCss,
+    /@starting-style\s*\{[\s\S]*?\.cons-view-stage\.is-ready\s+\.progress-seg,[\s\S]*?width:\s*0%;[\s\S]*?\.cons-view-stage\.is-ready\s+\.cons-ranking-panel\s+\.progress-seg\s*\{\s*width:\s*var\(--seg-w,\s*0%\);\s*\}/,
+    '@starting-style must preserve .cons-view-stage.is-ready .progress-seg for sibling panels while overriding .cons-ranking-panel .progress-seg'
+  );
+});
