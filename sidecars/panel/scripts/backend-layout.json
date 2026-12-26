@@ -365,6 +365,10 @@
       "wave": 8,
       "loader": "vm"
     },
+    "backend/scanner/live-tail-probe.mjs": {
+      "wave": 8,
+      "loader": "vm"
+    },
     "backend/scanner/local-sources.mjs": {
       "wave": 8,
       "loader": "vm"
@@ -907,6 +911,7 @@
     "backend/scanner/local-sources.mjs",
     "backend/scanner/trajectory-steps.mjs",
     "backend/scanner/transcript-recovery.mjs",
+    "backend/scanner/live-tail-probe.mjs",
     "backend/scanner/incremental-activity.mjs",
     "backend/scanner/background-drain.mjs",
     "backend/scanner/trajectory-refresh.mjs",

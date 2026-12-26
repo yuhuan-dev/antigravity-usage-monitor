@@ -34,6 +34,7 @@ import {
   resetLocalCacheRebuildState,
   scheduleScannerBackgroundDrain,
 } from './background-drain.mjs';
+import { clearLocalLiveTailState } from './live-tail-probe.mjs';
 import {
   activeTasksMemo,
   liveActivityMemo,
@@ -43,6 +44,10 @@ import {
   sqliteIncrementalCursorMap,
   sqliteReconciledInputSigMap,
 } from './incremental-activity.mjs';
+import {
+  isRpcPromotedSideQuestion,
+  resolveLocalSideQuestionSqliteRunProbe,
+} from '../storage/sqlite/native-live.mjs';
 import {
   clearLocalDirListingMemos,
   clearScannerLiveCascadeIds,
@@ -184,6 +189,7 @@ export function clearScannerRuntimeMemos(endpointId = null, { totalHint = 0, arm
   resetLocalCacheRebuildState({ totalHint, armed });
   failedFetchCooldownMap.clear();
   liveActivityMemo.clear();
+  clearLocalLiveTailState();
   transcriptTailMemo.clear();
   transcriptBackfillMemo.clear();
   stepTitleProbeMemo.clear();
@@ -334,9 +340,36 @@ export async function enumerateAndSyncConversations({
     const localSum = localSummaryByLower.get(cidLower) || null;
     let cached = getEntry(cascadeId);
     const diskFiles = diskConvMap.get(cidLower) || [];
+    const sqParentInfo = mergedSideQuestionParents[cidLower] || null;
+    const isSideQuestion = Boolean(
+      sqParentInfo ||
+        item?.isSideQuestion ||
+        Number(item?.trajectoryType) === 22 ||
+        item?.trajectoryType === 'CORTEX_TRAJECTORY_TYPE_SIDE_QUESTION' ||
+        localSum?.isSideQuestion ||
+        Number(localSum?.trajectoryType) === 22 ||
+        cached?.isSideQuestion ||
+        cached?.subagentSpec?.typeName === 'side_question'
+    );
+    const sqParentLower = isSideQuestion
+      ? String(
+          sqParentInfo?.parentConversationId ||
+            cached?.rootConversationId ||
+            cached?.parentConversationId ||
+            ''
+        )
+          .trim()
+          .toLowerCase()
+      : '';
     const needsFreshDiskInfo =
       forceRefresh ||
       cidLower === reqLower ||
+      Boolean(
+        isSideQuestion &&
+          (!cached ||
+            (reqLower && sqParentLower === reqLower) ||
+            isRpcPromotedSideQuestion(cidLower, nowSweepMs))
+      ) ||
       Boolean(cached?.wasRunning || item?.notFullyIdle || localSum?.notFullyIdle) ||
       item?.status === 'CASCADE_RUN_STATUS_RUNNING' ||
       localSum?.status === 'CASCADE_RUN_STATUS_RUNNING';
@@ -374,18 +407,6 @@ export async function enumerateAndSyncConversations({
           diskFiles,
           cached?.appSource || 'standalone'
         );
-
-    const sqParentInfo = mergedSideQuestionParents[cidLower] || null;
-    const isSideQuestion = Boolean(
-      sqParentInfo ||
-        item?.isSideQuestion ||
-        Number(item?.trajectoryType) === 22 ||
-        item?.trajectoryType === 'CORTEX_TRAJECTORY_TYPE_SIDE_QUESTION' ||
-        localSum?.isSideQuestion ||
-        Number(localSum?.trajectoryType) === 22 ||
-        cached?.isSideQuestion ||
-        cached?.subagentSpec?.typeName === 'side_question'
-    );
 
     const {
       rawMeta,
@@ -441,7 +462,24 @@ export async function enumerateAndSyncConversations({
         : 'IDLE';
     const localRunning = !isRemote && summariesFromLocalDb && localSum &&
       item?.status === 'CASCADE_RUN_STATUS_RUNNING';
-    const baseConvStatus = !item || localRunning ? localStatus : isKilled ? 'IDLE' : item.status || '';
+    let baseConvStatus = !item || localRunning ? localStatus : isKilled ? 'IDLE' : item.status || '';
+    let sideQuestionInferredRunning = false;
+    let sideQuestionInferredStepIdx = -1;
+    if (!isRemote && !isKilled && isSideQuestion && !item && !localSum && sqliteAvailable && baseConvStatus !== 'CASCADE_RUN_STATUS_RUNNING') {
+      const sqProbe = resolveLocalSideQuestionSqliteRunProbe({
+        cidLower,
+        dbPath,
+        diskFileSig,
+        latestLocalTouchMs,
+        nowSweepMs,
+        maxActiveAgeMs: STALE_LOCAL_RUNNING_MAX_AGE_MS,
+      });
+      if (sqProbe) {
+        baseConvStatus = 'CASCADE_RUN_STATUS_RUNNING';
+        sideQuestionInferredRunning = true;
+        sideQuestionInferredStepIdx = sqProbe.lastOwnStepIdx;
+      }
+    }
     let activeBackgroundTasks = [];
     let isBackgroundTaskOnly = false;
     if (
@@ -511,17 +549,34 @@ export async function enumerateAndSyncConversations({
       }
     }
 
+    const baseConv = {
+      cascadeId,
+      status: resolvedConvStatus,
+      ...(sideQuestionInferredRunning
+        ? { sideQuestionInferredRunning: true, sideQuestionInferredStepIdx }
+        : {}),
+      ...(isBackgroundTaskOnly ? { isBackgroundTaskOnly: true } : {}),
+      ...(activeBackgroundTasks.length > 0 ? { activeBackgroundTasks } : {}),
+      killed: isKilled,
+      diskMtimeMs,
+      dbPath,
+      diskFileSig,
+      fallbackDiskSig,
+      appSource,
+      ...(workspaceUri ? { workspaceUri } : {}),
+      isSubagent,
+      isSideQuestion,
+      parentConversationId,
+      rootConversationId,
+      subagentSpec,
+      agentScriptName,
+      createdTimeMs,
+    };
+    const fallbackTitle = isSideQuestion ? '旁路提问' : cascadeId.slice(0, 8);
     if (item) {
-      const lastModifiedMs =
-        summaryMtimeMs || diskMtimeMs || cached?.lastModifiedMs || 0;
       const rawSummaryStepCount = Number(item?.stepCount || 0);
-      const modelStepCount = Array.isArray(cached?.steps)
-        ? cached.steps.length
-        : isSideQuestion
-          ? 0
-          : rawSummaryStepCount;
       rawConversations.push({
-        cascadeId,
+        ...baseConv,
         title:
           pickFirstMeaningfulTitle(cidLower, [
             sqParentInfo?.title,
@@ -529,29 +584,16 @@ export async function enumerateAndSyncConversations({
             item?.summary,
             localSum?.title,
             cached?.title,
-          ]) || (isSideQuestion ? '旁路提问' : cascadeId.slice(0, 8)),
-        stepCount: modelStepCount,
+          ]) || fallbackTitle,
+        stepCount: Array.isArray(cached?.steps)
+          ? cached.steps.length
+          : isSideQuestion
+            ? 0
+            : rawSummaryStepCount,
         rawStepCount: rawSummaryStepCount,
-        status: resolvedConvStatus,
-        ...(isBackgroundTaskOnly ? { isBackgroundTaskOnly: true } : {}),
-        ...(activeBackgroundTasks.length > 0 ? { activeBackgroundTasks } : {}),
-        killed: isKilled,
         lastModifiedTime,
-        lastModifiedMs,
-        diskMtimeMs,
-        dbPath,
-        diskFileSig,
-        fallbackDiskSig,
-        appSource,
-        ...(workspaceUri ? { workspaceUri } : {}),
+        lastModifiedMs: summaryMtimeMs || diskMtimeMs || cached?.lastModifiedMs || 0,
         inSummaries: true,
-        isSubagent,
-        isSideQuestion,
-        parentConversationId,
-        rootConversationId,
-        subagentSpec,
-        agentScriptName,
-        createdTimeMs,
         spawnOrder,
         subagentRefs,
       });
@@ -559,19 +601,12 @@ export async function enumerateAndSyncConversations({
       const lastStepMs = cached.steps?.[cached.steps.length - 1]?.createdAtMs || 0;
       const cachedStepCount = Number(cached.steps?.length || 0);
       rawConversations.push({
-        cascadeId,
+        ...baseConv,
         title:
-          pickFirstMeaningfulTitle(cidLower, [
-            sqParentInfo?.title,
-            localSum?.title,
-            cached.title,
-          ]) || (isSideQuestion ? '旁路提问' : cascadeId.slice(0, 8)),
+          pickFirstMeaningfulTitle(cidLower, [sqParentInfo?.title, localSum?.title, cached.title]) ||
+          fallbackTitle,
         stepCount: cachedStepCount,
         rawStepCount: localSum?.stepCount || cached.rawStepCount || cachedStepCount,
-        status: resolvedConvStatus,
-        ...(isBackgroundTaskOnly ? { isBackgroundTaskOnly: true } : {}),
-        ...(activeBackgroundTasks.length > 0 ? { activeBackgroundTasks } : {}),
-        killed: isKilled,
         lastModifiedTime: localSum?.lastModifiedTime || '',
         lastModifiedMs: Math.max(
           cached.lastModifiedMs || 0,
@@ -579,55 +614,23 @@ export async function enumerateAndSyncConversations({
           diskMtimeMs || 0,
           localSum?.lastModifiedMs || 0
         ),
-        diskMtimeMs,
-        dbPath,
-        diskFileSig,
-        fallbackDiskSig,
-        appSource,
-        ...(workspaceUri ? { workspaceUri } : {}),
         inSummaries: false,
-        isSubagent,
-        isSideQuestion,
-        parentConversationId,
-        rootConversationId,
-        subagentSpec,
-        agentScriptName,
-        createdTimeMs,
         spawnOrder,
         subagentRefs,
       });
     } else {
       rawConversations.push({
-        cascadeId,
+        ...baseConv,
         title:
-          pickFirstMeaningfulTitle(cidLower, [
-            sqParentInfo?.title,
-            localSum?.title,
-          ]) || (isSideQuestion ? '旁路提问' : cascadeId.slice(0, 8)),
+          pickFirstMeaningfulTitle(cidLower, [sqParentInfo?.title, localSum?.title]) ||
+          fallbackTitle,
         stepCount: 0,
         rawStepCount: localSum?.stepCount || 0,
-        status: resolvedConvStatus,
-        ...(isBackgroundTaskOnly ? { isBackgroundTaskOnly: true } : {}),
-        ...(activeBackgroundTasks.length > 0 ? { activeBackgroundTasks } : {}),
-        killed: isKilled,
         lastModifiedTime: localSum?.lastModifiedTime || '',
         lastModifiedMs: Math.max(diskMtimeMs || 0, localSum?.lastModifiedMs || 0),
-        diskMtimeMs,
-        dbPath,
-        diskFileSig,
-        fallbackDiskSig,
-        appSource,
-        ...(workspaceUri ? { workspaceUri } : {}),
         inSummaries: false,
         needsInitialLoad: true,
         ...(cidLower === probedRequestedCidLower ? { probedRequestedOnly: true } : {}),
-        isSubagent,
-        isSideQuestion,
-        parentConversationId,
-        rootConversationId,
-        subagentSpec,
-        agentScriptName,
-        createdTimeMs,
         spawnOrder: null,
         subagentRefs: null,
       });
@@ -664,14 +667,7 @@ export async function enumerateAndSyncConversations({
     return true;
   }
 
-  /**
-   * 检查缓存条目是否缺少最新分解字段（含 10 通道上下文细分字段 `toolResultsTokens`）。
-   */
-
-
-
-
-
+  /** 检查缓存条目是否缺少最新分解字段（含 10 通道上下文细分字段 `toolResultsTokens`）。 */
   const pollSwarmManifestByCid = new Map();
   const getPollSwarmManifest = (cascadeId) => {
     if (isRemote || !cascadeId) return null;
@@ -1185,6 +1181,7 @@ export async function enumerateAndSyncConversations({
       byId,
       deferredCidSet,
       endpoint,
+      lsEndpoint: !isRemote && endpoint?.isLocalVsCode ? endpoint : null,
       getHydratedEntry,
       getPollSwarmManifest,
       localSummaryByLower,
