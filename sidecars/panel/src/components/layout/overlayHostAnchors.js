@@ -1166,6 +1166,20 @@ function makeBeforeHostSiblingTarget(
   };
 }
 
+function isComposerGroupContainer(el) {
+  if (!el || !isHorizontalFlexContainer(el)) return false;
+  const tag = String(el.tagName || '').toLowerCase();
+  if (tag === 'button' || tag === 'a' || tag === 'input' || tag === 'select' || tag === 'textarea') {
+    return false;
+  }
+  const role = String(el.getAttribute?.('role') || '').trim().toLowerCase();
+  if (role === 'button' || role === 'menuitem' || role === 'tab' || role === 'combobox') {
+    return false;
+  }
+  if (el.hasAttribute?.('aria-haspopup')) return false;
+  return true;
+}
+
 function buildComposerZonesFromContext(ctx) {
   if (!ctx) return null;
   const { composerCard, bottomRowBtns, defaultRightDesc, capEl, porEl } = ctx;
@@ -1198,8 +1212,8 @@ function buildComposerZonesFromContext(ctx) {
     const rowChildren = getInFlowHostChildren(footerRow, capEl, porEl);
     if (
       rowChildren.length >= 2 &&
-      isHorizontalFlexContainer(rowChildren[0]) &&
-      isHorizontalFlexContainer(rowChildren[rowChildren.length - 1])
+      isComposerGroupContainer(rowChildren[0]) &&
+      isComposerGroupContainer(rowChildren[rowChildren.length - 1])
     ) {
       leftGroup = rowChildren[0];
       rightGroup = rowChildren[rowChildren.length - 1];
@@ -1256,7 +1270,7 @@ function buildComposerZonesFromContext(ctx) {
       );
     }
   }
-  if (!leftStartDesc) {
+  if (!leftStartDesc && !leftGroup) {
     const firstLeftBtn = addItem?.btn || modelItem?.btn || bottomRowBtns[0]?.btn || null;
     const lifted = liftNodeToMultiChildParent(firstLeftBtn, composerCard, capEl, porEl);
     if (lifted) {
@@ -1535,6 +1549,61 @@ export function resolveComposerZoneTargets(options = undefined) {
   return buildComposerZonesFromContext(ctx);
 }
 
+function pickSidePanelComposerButton(bottomRowBtns, containerRect, explicitFooter, capEl, porEl) {
+  if (!Array.isArray(bottomRowBtns) || bottomRowBtns.length === 0) return null;
+  const basePicked = pickAutoButtonFromRow(bottomRowBtns, containerRect, {
+    requireModelForFallback: false,
+  });
+  if (basePicked && basePicked.tier <= 2) {
+    return basePicked;
+  }
+
+  // If explicitFooter splits into [leftGroup, rightGroup] containers and rightGroup holds native buttons,
+  // anchor composer_right_start stably to the FIRST native button inside rightGroup so injected capsules
+  // between right-side buttons (e.g. composer_right_before_send) never shift Tier 3 gap splitting.
+  if (explicitFooter) {
+    const rowChildren = getInFlowHostChildren(explicitFooter, capEl, porEl);
+    if (
+      rowChildren.length >= 2 &&
+      isComposerGroupContainer(rowChildren[0]) &&
+      isComposerGroupContainer(rowChildren[rowChildren.length - 1])
+    ) {
+      const rightGroup = rowChildren[rowChildren.length - 1];
+      const firstRightBtn = bottomRowBtns.find((b) => rightGroup.contains?.(b.btn));
+      if (firstRightBtn) {
+        return { btn: firstRightBtn.btn, tier: 3 };
+      }
+    }
+  }
+
+  // When all native buttons live in the right half (no left-side model/+ buttons), always pick
+  // the leftmost right-half button regardless of gap widths introduced by our own sibling capsules.
+  const hasLeftSideBtn = bottomRowBtns.some(
+    (b) =>
+      isComposerModelButtonItem(b) ||
+      isComposerAddButtonItem(b) ||
+      (containerRect && b.centerX < containerRect.left + containerRect.width * 0.45)
+  );
+  if (!hasLeftSideBtn) {
+    return { btn: bottomRowBtns[0].btn, tier: 3 };
+  }
+
+  if (basePicked) return basePicked;
+
+  const rightHalfBtns = containerRect
+    ? bottomRowBtns.filter(
+        (b) =>
+          !isComposerModelButtonItem(b) &&
+          !isComposerAddButtonItem(b) &&
+          b.centerX >= containerRect.left + containerRect.width * 0.45
+      )
+    : bottomRowBtns.filter((b) => !isComposerModelButtonItem(b) && !isComposerAddButtonItem(b));
+  if (rightHalfBtns[0]) {
+    return { btn: rightHalfBtns[0].btn, tier: 3 };
+  }
+  return { btn: null, leftAnchorBtn: bottomRowBtns[bottomRowBtns.length - 1].btn, tier: 4 };
+}
+
 function findComposerContextWithinRoot(rootEl, capEl, porEl, patchedNode = null) {
   if (!rootEl || typeof rootEl.querySelectorAll !== 'function') return null;
   const rootRect = rootEl.getBoundingClientRect?.();
@@ -1568,12 +1637,23 @@ function findComposerContextWithinRoot(rootEl, capEl, porEl, patchedNode = null)
     let cur = ed.parentElement || ed.parentNode;
     for (let depth = 0; depth < 14 && cur; depth += 1) {
       if (cur === document.body || cur === document.documentElement) break;
+      if (explicitFooter && cur !== explicitFooter && !cur.contains?.(explicitFooter)) {
+        if (cur === rootEl) break;
+        cur = cur.parentElement || cur.parentNode;
+        continue;
+      }
       const cr = cur.getBoundingClientRect?.();
       if (cr && cr.width >= 160 && cr.height > 0 && cr.height <= 680) {
         const bottomRowBtns = collectComposerBottomButtons(cur, ed, er, capEl, porEl, {
-          withinRoot: rootEl,
+          withinRoot: explicitFooter || rootEl,
         });
-        const picked = pickAutoButtonFromRow(bottomRowBtns, cr, { requireModelForFallback: false });
+        const picked = pickSidePanelComposerButton(
+          bottomRowBtns,
+          cr,
+          explicitFooter && cur.contains?.(explicitFooter) ? explicitFooter : null,
+          capEl,
+          porEl
+        );
         if (picked) {
           if (picked.tier <= 2) {
             const desc = buildComposerDockDescriptor(
@@ -1646,9 +1726,15 @@ function findComposerContextWithinRoot(rootEl, capEl, porEl, patchedNode = null)
   const cr = cardCandidate?.getBoundingClientRect?.() || rootRect;
   if (!cardCandidate || (cr && (cr.width < 160 || cr.height <= 0))) return null;
   const bottomRowBtns = collectComposerBottomButtons(cardCandidate, null, null, capEl, porEl, {
-    withinRoot: rootEl,
+    withinRoot: explicitFooter || rootEl,
   });
-  const picked = pickAutoButtonFromRow(bottomRowBtns, cr, { requireModelForFallback: false });
+  const picked = pickSidePanelComposerButton(
+    bottomRowBtns,
+    cr,
+    explicitFooter && cardCandidate.contains?.(explicitFooter) ? explicitFooter : null,
+    capEl,
+    porEl
+  );
   if (!picked) return null;
   const desc =
     picked.tier <= 3 && picked.btn
@@ -1674,10 +1760,115 @@ function findComposerContextWithinRoot(rootEl, capEl, porEl, patchedNode = null)
     : null;
 }
 
+function isSidePanelComposerBoundaryNode(node) {
+  if (!node) return false;
+  if (node.hasAttribute?.('data-side-panel-composer')) return true;
+  const tid = node.getAttribute?.('data-testid') || '';
+  return tid === 'side-question-tab-composer' || tid === 'subagent-tab-composer';
+}
+
+function countSidePanelComposersIn(container) {
+  if (!container || typeof container.querySelectorAll !== 'function') return 0;
+  const nodes = querySimpleSelectorList(container, [
+    '[data-testid="side-question-tab-composer"]',
+    '[data-testid="subagent-tab-composer"]',
+    '[data-side-panel-composer]',
+  ]);
+  return nodes.filter(Boolean).length;
+}
+
+function findMatchingSidePanelConversation(
+  composerWrap,
+  paneContainer,
+  convTestId,
+  claimedConvEls = null
+) {
+  const isAvailableConv = (el) =>
+    Boolean(el) && !isSidePanelNodeOccluded(el) && !(claimedConvEls && claimedConvEls.has(el));
+  const directParent = composerWrap?.parentElement || composerWrap?.parentNode || null;
+  let siblingComposerCount = 0;
+  if (directParent) {
+    const siblingChildren = Array.from(directParent.children || []);
+    for (const sib of siblingChildren) {
+      if (isSidePanelComposerBoundaryNode(sib)) {
+        siblingComposerCount += 1;
+      }
+    }
+    const selfIdx = siblingChildren.indexOf(composerWrap);
+    if (selfIdx >= 0) {
+      const prevMatches = [];
+      for (let idx = selfIdx - 1; idx >= 0; idx -= 1) {
+        const sib = siblingChildren[idx];
+        if (!sib) continue;
+        if (isSidePanelComposerBoundaryNode(sib)) break;
+        if (sib.getAttribute?.('data-testid') === convTestId && isAvailableConv(sib)) {
+          prevMatches.push(sib);
+        }
+      }
+      if (prevMatches.length === 1) return prevMatches[0];
+      if (prevMatches.length > 1) return null;
+
+      // Only look forward across siblings when this is the sole structural composer in directParent;
+      // otherwise a following conversation belongs to the next sibling composer.
+      if (siblingComposerCount <= 1) {
+        const nextMatches = [];
+        for (let idx = selfIdx + 1; idx < siblingChildren.length; idx += 1) {
+          const sib = siblingChildren[idx];
+          if (!sib) continue;
+          if (isSidePanelComposerBoundaryNode(sib)) break;
+          if (sib.getAttribute?.('data-testid') === convTestId && isAvailableConv(sib)) {
+            nextMatches.push(sib);
+          }
+        }
+        if (nextMatches.length === 1) return nextMatches[0];
+        if (nextMatches.length > 1) return null;
+      }
+    }
+  }
+  if (siblingComposerCount > 1) return null;
+
+  const selector = `[data-testid="${convTestId}"]`;
+  if (paneContainer && typeof paneContainer.querySelectorAll === 'function') {
+    const paneComposerCount = countSidePanelComposersIn(paneContainer);
+    if (paneComposerCount <= 1) {
+      const convCandidates = Array.from(paneContainer.querySelectorAll(selector) || []).filter(
+        isAvailableConv
+      );
+      if (convCandidates.length === 1) {
+        return convCandidates[0];
+      }
+    } else {
+      let anc = directParent;
+      while (anc && anc !== paneContainer && anc !== document.body) {
+        if (countSidePanelComposersIn(anc) > 1) break;
+        const scopedConvs = Array.from(anc.querySelectorAll?.(selector) || []).filter(
+          isAvailableConv
+        );
+        if (scopedConvs.length === 1) return scopedConvs[0];
+        if (scopedConvs.length > 1) break;
+        anc = anc.parentElement || anc.parentNode;
+      }
+    }
+  } else if (paneContainer && typeof paneContainer.querySelector === 'function') {
+    const single = paneContainer.querySelector(selector);
+    if (isAvailableConv(single)) return single;
+  }
+  return null;
+}
+
+export function readSidePanelComposerModelText(composerWrap, capsuleNode = null, portalNode = null) {
+  if (!composerWrap || typeof composerWrap.querySelectorAll !== 'function') return '';
+  const btns = collectComposerBottomButtons(composerWrap, null, null, capsuleNode, portalNode, {
+    withinRoot: composerWrap,
+  });
+  const modelItem = btns.find(isComposerModelButtonItem) || null;
+  return modelItem ? modelItem.cleanText || cleanComposerButtonText(modelItem.btn) : '';
+}
+
 /**
- * 扫描当前窗口内所有可见、未遮蔽的支线提问右侧分屏输入框（`side-question-tab-composer`），
- * 绑定其同级消息容器上的 `data-cascade-id` 和外层父会话 `data-quotable-fallback-cascade-id`，
- * 并复用统一 7 分区解析逻辑返回精准的输入框胶囊挂载锚点列表。
+ * 扫描当前窗口内所有可见、未遮蔽的右侧分屏输入框（支线提问 `side-question-tab-composer` 和
+ * 子代理/蜂群 `subagent-tab-composer`），从同级消息容器精确读取 `data-cascade-id`，
+ * 并复用统一 7 分区解析逻辑返回输入框胶囊挂载锚点列表。
  *
  * @param {{
  *   capsuleNode?: Element | null,
@@ -1685,7 +1876,7 @@ function findComposerContextWithinRoot(rootEl, capEl, porEl, patchedNode = null)
  *   getPatchedNode?: (composerWrap: Element) => Element | null,
  * }} [options]
  */
-export function resolveSideQuestionComposerTargets(options = undefined) {
+export function resolveSidePanelComposerTargets(options = undefined) {
   if (typeof document === 'undefined' || typeof document.querySelectorAll !== 'function') {
     return [];
   }
@@ -1696,72 +1887,65 @@ export function resolveSideQuestionComposerTargets(options = undefined) {
 
   const candidates = querySimpleSelectorList(document, [
     '[data-testid="side-question-tab-composer"]',
+    '[data-testid="subagent-tab-composer"]',
     '[data-testid="side-question-tab-content"] [data-side-panel-composer]',
+    '[data-media-drop-scope="subpane"] [data-side-panel-composer]',
   ]);
   const results = [];
+  const claimedConvEls = new Set();
   for (const composerWrap of candidates) {
     if (!composerWrap || isInsideOverlayHost(composerWrap, capEl, porEl)) continue;
     if (isSidePanelNodeOccluded(composerWrap)) continue;
 
-    let tabContent = null;
+    let paneContainer = null;
     if (typeof composerWrap.closest === 'function') {
       try {
-        tabContent = composerWrap.closest('[data-testid="side-question-tab-content"]');
+        paneContainer = composerWrap.closest(
+          '[data-testid="side-question-tab-content"], [data-media-drop-scope="subpane"]'
+        );
       } catch {
-        tabContent = null;
+        paneContainer = null;
       }
     }
-    if (!tabContent) {
+    if (!paneContainer) {
       let cur = composerWrap.parentElement || composerWrap.parentNode;
       while (cur && cur !== document.body) {
-        if (cur.getAttribute?.('data-testid') === 'side-question-tab-content') {
-          tabContent = cur;
+        if (
+          cur.getAttribute?.('data-testid') === 'side-question-tab-content' ||
+          cur.getAttribute?.('data-media-drop-scope') === 'subpane'
+        ) {
+          paneContainer = cur;
           break;
         }
         cur = cur.parentElement || cur.parentNode;
       }
     }
 
-    const directParent = composerWrap.parentElement || composerWrap.parentNode || null;
-    let convEl = null;
-    if (directParent) {
-      const siblingChildren = directParent.children || [];
-      for (let idx = siblingChildren.length - 1; idx >= 0; idx -= 1) {
-        const sib = siblingChildren[idx];
-        if (!sib || sib === composerWrap) continue;
-        if (sib.getAttribute?.('data-testid') === 'side-question-tab-conversation') {
-          convEl = sib;
-          break;
-        }
-      }
-    }
-    if (!convEl && tabContent && typeof tabContent.querySelectorAll === 'function') {
-      const convCandidates = Array.from(
-        tabContent.querySelectorAll('[data-testid="side-question-tab-conversation"]') || []
-      );
-      if (convCandidates.length === 1) {
-        convEl = convCandidates[0];
-      } else if (convCandidates.length > 1) {
-        // Walk upward from composerWrap until reaching the smallest ancestor containing a unique conversation node
-        let anc = directParent;
-        while (anc && anc !== tabContent && anc !== document.body) {
-          const scopedConvs = Array.from(
-            anc.querySelectorAll?.('[data-testid="side-question-tab-conversation"]') || []
-          );
-          if (scopedConvs.length === 1) {
-            convEl = scopedConvs[0];
-            break;
-          }
-          if (scopedConvs.length > 1) break;
-          anc = anc.parentElement || anc.parentNode;
-        }
-      }
-    } else if (!convEl && tabContent && typeof tabContent.querySelector === 'function') {
-      convEl = tabContent.querySelector('[data-testid="side-question-tab-conversation"]');
-    }
+    const wrapTestId = String(composerWrap.getAttribute?.('data-testid') || '').trim();
+    const isSubagentTab =
+      wrapTestId === 'subagent-tab-composer' ||
+      (wrapTestId !== 'side-question-tab-composer' &&
+        paneContainer?.getAttribute?.('data-testid') !== 'side-question-tab-content' &&
+        Boolean(
+          findMatchingSidePanelConversation(
+            composerWrap,
+            paneContainer,
+            'subagent-tab-conversation',
+            claimedConvEls
+          )
+        ));
+    const kind = isSubagentTab ? 'subagent' : 'side_question';
+    const convTestId = isSubagentTab ? 'subagent-tab-conversation' : 'side-question-tab-conversation';
+    const convEl = findMatchingSidePanelConversation(
+      composerWrap,
+      paneContainer,
+      convTestId,
+      claimedConvEls
+    );
+    if (convEl) claimedConvEls.add(convEl);
     const cascadeId = String(convEl?.getAttribute?.('data-cascade-id') || '').trim();
     const parentCascadeId = String(
-      tabContent?.getAttribute?.('data-quotable-fallback-cascade-id') || ''
+      paneContainer?.getAttribute?.('data-quotable-fallback-cascade-id') || ''
     ).trim();
 
     const patchedNode = getPatchedNode ? getPatchedNode(composerWrap) : null;
@@ -1770,7 +1954,9 @@ export function resolveSideQuestionComposerTargets(options = undefined) {
     if (!resolved) continue;
 
     results.push({
+      kind,
       composerWrap,
+      paneContainer: paneContainer || composerWrap.parentElement || null,
       ...resolved,
       cascadeId,
       parentCascadeId,

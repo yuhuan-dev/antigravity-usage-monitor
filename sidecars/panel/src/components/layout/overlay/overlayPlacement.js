@@ -625,7 +625,9 @@ export function createOverlayPlacement({ capsuleHost, portalHost, capsuleBtn, mu
     let paneEl = null;
     if (typeof triggerHost?.closest === 'function') {
       try {
-        paneEl = triggerHost.closest('[data-testid="side-question-tab-content"], [data-pane-id]');
+        paneEl = triggerHost.closest(
+          '[data-testid="side-question-tab-content"], [data-media-drop-scope="subpane"], [data-side-panel-focus-scope="true"], [data-pane-id]'
+        );
       } catch {
         paneEl = null;
       }
@@ -635,6 +637,8 @@ export function createOverlayPlacement({ capsuleHost, portalHost, capsuleBtn, mu
       while (cur && cur !== document.body) {
         if (
           cur.getAttribute?.('data-testid') === 'side-question-tab-content' ||
+          cur.getAttribute?.('data-media-drop-scope') === 'subpane' ||
+          cur.getAttribute?.('data-side-panel-focus-scope') === 'true' ||
           cur.hasAttribute?.('data-pane-id')
         ) {
           paneEl = cur;

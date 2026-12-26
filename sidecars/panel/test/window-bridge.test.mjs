@@ -11388,6 +11388,7 @@ test('Side Question split-pane composer injects isolated per-side-question capsu
     assert.ok(sideHost, 'Side Question composer capsule injected into side-question-tab-composer');
     assert.equal(sqRightGrp.children.indexOf(sideHost), 0, 'Side Question capsule sits directly before its mode button');
     assert.equal(sideHost.getAttribute('data-side-cascade-id'), sqCid);
+    assert.equal(sideHost.getAttribute('data-side-kind'), 'side_question');
     assert.equal(sideHost.getAttribute('data-dock'), 'composer');
     assert.equal(sideHost.getAttribute('data-os'), 'default');
     const sideBtn = sideHost.shadowRoot.querySelector('.wm-capsule-btn');
@@ -11495,13 +11496,555 @@ test('Side Question split-pane composer injects isolated per-side-question capsu
   }
 });
 
-test('buildSideQuestionHoverTelemetry strictly isolates mainline sparkline/summaries/promptCache/running tasks and avoids fake token capacity', async () => {
-  const { buildSideQuestionHoverTelemetry, resolveSideQuestionAgentRecord } = await import(
+test('Subagent/Swarm split-pane composer (hideModelSelector, minimal right buttons) injects isolated subagent capsule, honors empty left group, clamps hover inside subpane, and cleans up', async () => {
+  const appJs = fs.readFileSync(new URL('../app.js', import.meta.url), 'utf8');
+  const stylesCss = fs.readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
+  const mainCid = '22222222-3333-4444-5555-666666666666';
+  const subCid = 'bbbbbbbb-cccc-dddd-eeee-ffffffffffff';
+
+  const {
+    body,
+    document: mockDocument,
+    makeElement: makeNode,
+  } = createMockDom({
+    rootRect: { left: 0, right: 1440, top: 0, bottom: 900, width: 1440, height: 900 },
+    defaultRect: { left: 1000, right: 1064, top: 810, bottom: 838, width: 64, height: 28 },
+    inheritAncestorRect: true,
+  });
+
+  // Topbar
+  const titlebar = makeNode('div', { left: 0, right: 820, top: 0, bottom: 38, width: 820, height: 38 });
+  titlebar.className = 'flex items-center @container/titlebar';
+  const titleLeft = makeNode('div', { left: 16, right: 260, top: 6, bottom: 32, width: 244, height: 26 });
+  titleLeft.textContent = 'Main Chat';
+  const titleRight = makeNode('div', { left: 560, right: 800, top: 6, bottom: 32, width: 240, height: 26 });
+  titleRight.className = 'shrink-0 flex items-center';
+  titleRight.appendChild(makeNode('button', { left: 760, right: 792, top: 6, bottom: 32, width: 32, height: 26 }));
+  titlebar.appendChild(titleLeft);
+  titlebar.appendChild(titleRight);
+  body.appendChild(titlebar);
+
+  // Main conversation pane (left half)
+  const mainConvView = makeNode('div', { left: 0, right: 820, top: 38, bottom: 900, width: 820, height: 862 });
+  mainConvView.setAttribute('data-testid', 'conversation-view');
+  mainConvView.setAttribute('data-cascade-id', mainCid);
+  const mainCard = makeNode('div', { left: 40, right: 780, top: 750, bottom: 848, width: 740, height: 98 });
+  mainCard.className = 'surface-composer-card flex flex-col';
+  const mainEditor = makeNode('div', { left: 52, right: 768, top: 758, bottom: 800, width: 716, height: 42 });
+  mainEditor.setAttribute('contenteditable', 'true');
+  mainEditor.setAttribute('role', 'textbox');
+  const mainFooter = makeNode('div', { left: 52, right: 768, top: 808, bottom: 840, width: 716, height: 32 });
+  mainFooter.className = 'agy-composer-footer @container/input-footer flex w-full items-center justify-between';
+  const mainLeftGrp = makeNode('div', { left: 52, right: 260, top: 808, bottom: 840, width: 208, height: 32 });
+  mainLeftGrp.className = 'flex items-center gap-1';
+  const mainModelBtn = makeNode('button', { left: 84, right: 240, top: 810, bottom: 838, width: 156, height: 28 });
+  mainModelBtn.setAttribute('data-testid', 'model-selector-trigger');
+  mainModelBtn.textContent = 'Gemini Neon High';
+  mainLeftGrp.appendChild(mainModelBtn);
+  const mainRightGrp = makeNode('div', { left: 610, right: 768, top: 808, bottom: 840, width: 158, height: 32 });
+  mainRightGrp.className = 'flex items-center gap-1';
+  const mainModeBtn = makeNode('button', { left: 610, right: 668, top: 810, bottom: 838, width: 58, height: 28 });
+  mainModeBtn.setAttribute('data-testid', 'permissions-selector-trigger');
+  mainModeBtn.textContent = '极速';
+  const mainSendBtn = makeNode('button', { left: 736, right: 768, top: 810, bottom: 838, width: 32, height: 28 });
+  mainSendBtn.setAttribute('aria-label', '发送');
+  mainRightGrp.appendChild(mainModeBtn);
+  mainRightGrp.appendChild(mainSendBtn);
+  mainFooter.appendChild(mainLeftGrp);
+  mainFooter.appendChild(mainRightGrp);
+  mainCard.appendChild(mainEditor);
+  mainCard.appendChild(mainFooter);
+  mainConvView.appendChild(mainCard);
+  body.appendChild(mainConvView);
+
+  // Right-pane sash at x=820
+  const sash = makeNode('div', { left: 820, right: 824, top: 0, bottom: 900, width: 4, height: 900 });
+  sash.setAttribute('data-testid', 'side-panel-sash');
+  body.appendChild(sash);
+
+  // Right-pane Subagent split container (matches live wEe + subagent-tab-conversation + subagent-tab-composer)
+  const sidePanelShell = makeNode('div', { left: 824, right: 1440, top: 0, bottom: 900, width: 616, height: 900 });
+  sidePanelShell.setAttribute('data-side-panel-open', 'true');
+  const subpaneRoot = makeNode('div', { left: 824, right: 1440, top: 40, bottom: 900, width: 616, height: 860 });
+  subpaneRoot.setAttribute('data-media-drop-scope', 'subpane');
+  const subConvEl = makeNode('div', { left: 824, right: 1440, top: 40, bottom: 740, width: 616, height: 700 });
+  subConvEl.setAttribute('data-testid', 'subagent-tab-conversation');
+  subConvEl.setAttribute('data-cascade-id', subCid);
+  const subComposerWrap = makeNode('div', { left: 836, right: 1428, top: 750, bottom: 848, width: 592, height: 98 });
+  subComposerWrap.setAttribute('data-testid', 'subagent-tab-composer');
+  subComposerWrap.setAttribute('data-side-panel-composer', '');
+  const subCard = makeNode('div', { left: 836, right: 1428, top: 750, bottom: 848, width: 592, height: 98 });
+  subCard.className = 'surface-composer-card flex flex-col';
+  const subEditor = makeNode('div', { left: 844, right: 1420, top: 758, bottom: 800, width: 576, height: 42 });
+  subEditor.setAttribute('contenteditable', 'true');
+  subEditor.setAttribute('role', 'textbox');
+  const subFooter = makeNode('div', { left: 844, right: 1420, top: 808, bottom: 840, width: 576, height: 32 });
+  subFooter.className = 'agy-composer-footer @container/input-footer flex w-full items-center justify-between';
+  // hideModelSelector: true -> left group empty; right group has only voice + send (no permissions button)
+  const subLeftGrp = makeNode('div', { left: 844, right: 860, top: 808, bottom: 840, width: 16, height: 32 });
+  subLeftGrp.className = 'flex items-center gap-1';
+  const subRightGrp = makeNode('div', { left: 1352, right: 1420, top: 808, bottom: 840, width: 68, height: 32 });
+  subRightGrp.className = 'flex items-center gap-1';
+  const subVoiceBtn = makeNode('button', { left: 1352, right: 1384, top: 810, bottom: 838, width: 32, height: 28 });
+  subVoiceBtn.setAttribute('aria-label', 'Voice input');
+  const subSendBtn = makeNode('button', { left: 1388, right: 1420, top: 810, bottom: 838, width: 32, height: 28 });
+  subSendBtn.setAttribute('aria-label', 'Send');
+  subRightGrp.appendChild(subVoiceBtn);
+  subRightGrp.appendChild(subSendBtn);
+  subFooter.appendChild(subLeftGrp);
+  subFooter.appendChild(subRightGrp);
+  subCard.appendChild(subEditor);
+  subCard.appendChild(subFooter);
+  subComposerWrap.appendChild(subCard);
+  subpaneRoot.appendChild(subConvEl);
+  subpaneRoot.appendChild(subComposerWrap);
+  sidePanelShell.appendChild(subpaneRoot);
+  body.appendChild(sidePanelShell);
+
+  mockDocument.activeElement = subEditor;
+
+  const mockSettings = {
+    windowMountMode: 'dual',
+    enableWindowOverlay: true,
+    showTopbarMultiSession: true,
+    topbarCapsuleSlots: ['tps', 'ttft', 'context'],
+    capsuleItemZones: { context: 'composer_right_start' },
+    capsuleHoverMode: 'slot',
+    hoverInteractive: true,
+    pluginUpdateMode: 'off',
+    autoUpdatePlugin: false,
+    language: 'zh-CN',
+  };
+
+  const buildTelemetryPayload = () => ({
+    uiBundleVersion: 'ver-subagent-capsule-1',
+    settings: { ...mockSettings },
+    cloudStatus: { updateAvailable: false, currentPluginVersion: '1.6.7' },
+    account: { tierName: 'Google AI Ultra', planName: 'Pro' },
+    runningConversations: [],
+    conversations: [],
+    activeConversation: {
+      cascadeId: mainCid,
+      title: 'Main Chat',
+      isRunning: false,
+      hasSubagents: true,
+      stepCount: 5,
+      latestTokPerSec: 61.5,
+      latestTtftSec: 2.1,
+      context: { totalTokens: 64000, limitTokens: 256000 },
+      agents: [
+        {
+          agentId: 'main',
+          cascadeId: mainCid,
+          isMain: true,
+          isRunning: false,
+          stepCount: 5,
+          latestTokPerSec: 61.5,
+          latestTtftSec: 2.1,
+          context: { totalTokens: 64000, limitTokens: 256000 },
+        },
+        {
+          agentId: subCid,
+          cascadeId: subCid,
+          isMain: false,
+          isSubagent: true,
+          agentKind: 'swarm_worker',
+          agentIndex: 1,
+          isRunning: true,
+          stepCount: 4,
+          latestTokPerSec: 112.4,
+          latestTtftSec: 0.7,
+          context: { totalTokens: 96000, limitTokens: 256000 },
+        },
+      ],
+      aggregated: {
+        agentId: 'all',
+        isRunning: true,
+        stepCount: 9,
+        latestTokPerSec: 61.5,
+        latestTtftSec: 2.1,
+        context: { totalTokens: 64000, limitTokens: 256000 },
+      },
+      recentSteps: [],
+      modelBreakdown: [],
+    },
+    consumption: { session: {}, account: {}, trendSeries: [], monthlySeries: [] },
+    quotas: { pools: [], weekly: {} },
+    modelBreakdown: [],
+  });
+
+  const mockWindow = {
+    innerWidth: 1440,
+    innerHeight: 900,
+    location: { pathname: `/c/${mainCid}`, reload() {} },
+    document: mockDocument,
+    __AGUsageMonitorBridge: {
+      port: 49156,
+      token: 'subagent-capsule-token',
+      bundleVersion: 'ver-subagent-capsule-1',
+      stylesCss,
+      initialTelemetry: buildTelemetryPayload(),
+    },
+    addEventListener() {},
+    removeEventListener() {},
+    getComputedStyle: () => ({ display: 'flex', flexDirection: 'row', justifyContent: 'flex-start', getPropertyValue: () => '' }),
+    fetch: async (url) => {
+      if (String(url).includes('/api/host-i18n')) return { ok: true, status: 200, json: async () => ({ ok: true, locale: 'off', depth: 'light', packs: [] }) };
+      return { ok: true, status: 200, json: async () => buildTelemetryPayload() };
+    },
+  };
+  mockWindow.window = mockWindow;
+  mockWindow.globalThis = mockWindow;
+
+  const sandbox = vm.createContext({
+    window: mockWindow,
+    globalThis: mockWindow,
+    document: mockDocument,
+    location: mockWindow.location,
+    navigator: {},
+    URLSearchParams,
+    AbortController,
+    setTimeout,
+    clearTimeout,
+    setInterval,
+    clearInterval,
+    queueMicrotask,
+    fetch: mockWindow.fetch,
+    console,
+  });
+
+  vm.runInContext(appJs, sandbox);
+  await new Promise((r) => setTimeout(r, 25));
+
+  const ov = mockWindow.__AGUsageMonitorOverlay;
+  assert.ok(ov, 'Overlay mounted cleanly for subagent tab');
+
+  try {
+    const readSlotVal = (root, metric) => {
+      const slot = root.querySelector(`.wm-cap-slot[data-metric="${metric}"]`);
+      const textEl = slot?.querySelector?.('.wm-slot-text');
+      if (!textEl) return '';
+      return textEl.getAttribute('data-od-value') || textEl.textContent || '';
+    };
+
+    // 1. Main composer satellite stays in mainRightGrp
+    const mainCompHost = mainRightGrp.children.find(
+      (c) => c.getAttribute?.('data-ag-overlay-host') === '1' && c.getAttribute?.('data-side-composer') !== '1'
+    );
+    assert.ok(mainCompHost, 'Main composer capsule stays docked inside main chat composer');
+    assert.equal(readSlotVal(mainCompHost.shadowRoot, 'context'), '25%');
+
+    // 2. Subagent composer receives isolated capsule before voice button despite hideModelSelector + no permissions btn
+    const subHost = subRightGrp.children.find((c) => c.getAttribute?.('data-side-composer') === '1');
+    assert.ok(subHost, 'Subagent composer capsule injected into subagent-tab-composer');
+    assert.equal(subRightGrp.children.indexOf(subHost), 0, 'Subagent capsule docks directly before voice button');
+    assert.equal(subHost.getAttribute('data-side-kind'), 'subagent');
+    assert.equal(subHost.getAttribute('data-side-cascade-id'), subCid);
+    const subBtn = subHost.shadowRoot.querySelector('.wm-capsule-btn');
+    assert.equal(subBtn.classList.contains('is-running'), true);
+    assert.equal(readSlotVal(subBtn, 'context'), '38%', 'Subagent capsule shows its own 37.5% -> 38% context');
+
+    // 3. Hovering subagent capsule opens hover card constrained inside [data-media-drop-scope="subpane"] (left >= 836)
+    const portalHost = mockDocument.getElementById('ag-usage-monitor-portal');
+    const hoverTip = portalHost.shadowRoot.querySelector('.wm-hover-tip');
+    hoverTip.offsetWidth = 320;
+    hoverTip.offsetHeight = 180;
+    hoverTip.getBoundingClientRect = () => ({ left: 0, right: 320, top: 0, bottom: 180, width: 320, height: 180 });
+    subHost.getBoundingClientRect = () => ({ left: 1280, right: 1344, top: 810, bottom: 838, width: 64, height: 28 });
+    subBtn.getBoundingClientRect = () => ({ left: 1280, right: 1344, top: 810, bottom: 838, width: 64, height: 28 });
+    const subCtxSlot = subBtn.querySelector('.wm-cap-slot[data-metric="context"]');
+    subCtxSlot.getBoundingClientRect = () => ({ left: 1284, right: 1340, top: 816, bottom: 832, width: 56, height: 16 });
+    subCtxSlot.dispatchEvent({ type: 'mouseenter', clientX: 1310, clientY: 824 });
+    assert.equal(hoverTip.hasAttribute('hidden'), false, 'Hover card opens for subagent capsule');
+    const tipLeft = parseFloat(hoverTip.style.left);
+    assert.ok(tipLeft >= 836, `Subagent hover card stays within right subpane (left=${tipLeft} >= 836)`);
+    assert.match(hoverTip.textContent, /96\.0k/, 'Subagent hover card shows 96.0k tokens (not main 64.0k)');
+
+    // 4. Dual right-side zones (composer_right_start + composer_right_before_send) stay stable on re-scan even after capsule widens voice/send gap >= 16px
+    mockSettings.capsuleItemZones = {
+      context: 'composer_right_start',
+      tps: 'composer_right_before_send',
+    };
+    ov.applySettings({ ...mockSettings });
+    await new Promise((r) => setTimeout(r, 15));
+    // Simulate injected before-send capsule shifting send button right by 60px (gap = 64px >= 16px)
+    subSendBtn.getBoundingClientRect = () => ({ left: 1448, right: 1480, top: 810, bottom: 838, width: 32, height: 28 });
+    assert.equal(ov.ensureAlive(), true);
+    const rightStartHost = subRightGrp.children.find(
+      (c) => c.getAttribute?.('data-side-composer') === '1' && c.getAttribute?.('data-zone-id') === 'composer_right_start'
+    );
+    const rightBeforeSendHost = subRightGrp.children.find(
+      (c) => c.getAttribute?.('data-side-composer') === '1' && c.getAttribute?.('data-zone-id') === 'composer_right_before_send'
+    );
+    assert.ok(rightStartHost && rightBeforeSendHost, 'Both right-side composer zones remain mounted');
+    assert.equal(
+      subRightGrp.children.indexOf(rightStartHost),
+      0,
+      'composer_right_start stays before voice button on re-scan instead of drifting to send button'
+    );
+    assert.ok(
+      subRightGrp.children.indexOf(rightBeforeSendHost) > subRightGrp.children.indexOf(subVoiceBtn) &&
+        subRightGrp.children.indexOf(rightBeforeSendHost) < subRightGrp.children.indexOf(subSendBtn),
+      'composer_right_before_send stays cleanly between voice and send'
+    );
+
+    // 5. Clicking subagent capsule opens popover; reusing the same DOM node to switch to a running-only worker not in activeConversation closes popover & restores scope
+    const popEl = portalHost.shadowRoot.querySelector('.wm-popover-panel');
+    popEl.offsetWidth = 540;
+    popEl.offsetHeight = 460;
+    popEl.getBoundingClientRect = () => ({ left: 0, right: 540, top: 0, bottom: 460, width: 540, height: 460 });
+    const rsBtn = rightStartHost.shadowRoot.querySelector('.wm-capsule-btn');
+    const rsCtxSlot = rsBtn.querySelector('.wm-cap-slot[data-metric="context"]');
+    rsBtn.dispatchEvent({ type: 'click', target: rsCtxSlot, stopPropagation() {} });
+    assert.equal(ov.isOpen(), true, 'Popover opens for active subagent');
+    // Switch same composer DOM to a non-active running-only worker
+    subConvEl.setAttribute('data-cascade-id', 'other-running-only-worker-999');
+    assert.equal(ov.ensureAlive(), true);
+    assert.equal(ov.isOpen(), false, 'Reused composer switching to non-active worker closes stale popover cleanly');
+    // Clicking non-active worker context slot does not reopen stale details
+    rsBtn.dispatchEvent({ type: 'click', target: rsCtxSlot, stopPropagation() {} });
+    assert.equal(ov.isOpen(), false, 'Clicking non-active worker conversation slot does not open wrong session details');
+    // Opening global view (consumption via cost slot) on non-active worker works, but navigating to steps closes popover instead of leaking main steps
+    mockSettings.capsuleClickAction = 'slot_target';
+    mockSettings.topbarCapsuleSlots = ['tps', 'ttft', 'context', 'cost'];
+    mockSettings.capsuleItemZones = { cost: 'composer_right_start' };
+    ov.applySettings({ ...mockSettings });
+    await new Promise((r) => setTimeout(r, 15));
+    const cHost = subRightGrp.children.find((c) => c.getAttribute?.('data-side-composer') === '1');
+    const cBtn = cHost.shadowRoot.querySelector('.wm-capsule-btn');
+    const cSlot = cBtn.querySelector('.wm-cap-slot[data-metric="cost"]');
+    cBtn.dispatchEvent({ type: 'click', target: cSlot, stopPropagation() {} });
+    assert.equal(ov.isOpen(), true, 'Global cost/consumption slot still opens on non-active worker');
+    const stepsNavTab = Array.from(popEl.querySelectorAll('.pill-tab') || []).find(
+      (btn) => btn.dataset?.pillValue === 'steps' || btn.getAttribute?.('data-pill-value') === 'steps'
+    );
+    assert.ok(stepsNavTab, 'Popover renders steps navigation tab');
+    stepsNavTab.dispatchEvent({ type: 'click', stopPropagation() {} });
+    await new Promise((r) => setTimeout(r, 15));
+    assert.equal(ov.isOpen(), false, 'Switching to steps inside non-active worker popover closes popover instead of leaking main steps');
+    // Restore active subagent id & open popover, then remove composer DOM before telemetry sync (race check #3)
+    subConvEl.setAttribute('data-cascade-id', subCid);
+    mockSettings.capsuleClickAction = 'toggle';
+    mockSettings.topbarCapsuleSlots = ['tps', 'ttft', 'context'];
+    mockSettings.capsuleItemZones = { context: 'composer_right_start' };
+    ov.applySettings({ ...mockSettings });
+    await new Promise((r) => setTimeout(r, 15));
+    const liveSubHost = subRightGrp.children.find((c) => c.getAttribute?.('data-side-composer') === '1');
+    const liveSubBtn = liveSubHost.shadowRoot.querySelector('.wm-capsule-btn');
+    const liveSubCtxSlot = liveSubBtn.querySelector('.wm-cap-slot[data-metric="context"]');
+    liveSubBtn.dispatchEvent({ type: 'click', target: liveSubCtxSlot, stopPropagation() {} });
+    assert.equal(ov.isOpen(), true);
+    // Detach composer DOM and immediately trigger telemetry refresh (non-noop push) before ensureAlive
+    subpaneRoot.removeChild(subComposerWrap);
+    mockSettings.hoverInteractive = false;
+    ov.applySettings({ ...mockSettings });
+    await new Promise((r) => setTimeout(r, 15));
+    assert.equal(ov.isOpen(), false, 'Detaching composer DOM before telemetry refresh still closes side popover and restores scope');
+    // Re-attach composer DOM for remaining checks
+    mockSettings.hoverInteractive = true;
+    subpaneRoot.appendChild(subComposerWrap);
+    ov.applySettings({ ...mockSettings });
+    await new Promise((r) => setTimeout(r, 15));
+    assert.equal(ov.ensureAlive(), true);
+
+    // 6. Configuring composer_left_start docks into empty subLeftGrp instead of leaking into subRightGrp
+    mockSettings.capsuleItemZones = { context: 'composer_left_start' };
+    ov.applySettings({ ...mockSettings });
+    await new Promise((r) => setTimeout(r, 15));
+    const leftDockedSubHost = subLeftGrp.children.find((c) => c.getAttribute?.('data-side-composer') === '1');
+    assert.ok(leftDockedSubHost, 'composer_left_start docks cleanly inside empty left group when hideModelSelector=true');
+    assert.equal(subRightGrp.children.some((c) => c.getAttribute?.('data-side-composer') === '1'), false);
+
+    // 7. Occluding subpane cleanly removes host and closes hover
+    sidePanelShell.setAttribute('data-side-panel-open', 'false');
+    assert.equal(ov.ensureAlive(), true);
+    assert.equal(ov.isHoverOpen(), false);
+    assert.equal(subLeftGrp.children.some((c) => c.getAttribute?.('data-side-composer') === '1'), false);
+  } finally {
+    ov.dispose();
+  }
+});
+
+test('Side-panel anchor edge cases: multi-sibling conversation matching skips hidden old convs, inline-flex native buttons are never treated as empty leftGroup, and text-only model buttons stay synced', async () => {
+  const {
+    resolveSidePanelComposerTargets,
+    readSidePanelComposerModelText,
+    resolveComposerZoneTargets,
+  } = await import('../src/components/layout/overlayHostAnchors.js');
+
+  const prevDoc = globalThis.document;
+  const prevWin = globalThis.window;
+  const {
+    body,
+    document: mockDoc,
+    makeElement: makeNode,
+  } = createMockDom({
+    rootRect: { left: 0, right: 1440, top: 0, bottom: 900, width: 1440, height: 900 },
+    defaultRect: { left: 1000, right: 1064, top: 810, bottom: 838, width: 64, height: 28 },
+    inheritAncestorRect: true,
+  });
+
+  // 1. Main composer with direct inline-flex <button> children (no wrapper divs) must NOT treat <button> as leftGroup
+  const mainCard = makeNode('div', { left: 40, right: 780, top: 750, bottom: 848, width: 740, height: 98 });
+  const mainEd = makeNode('div', { left: 52, right: 768, top: 758, bottom: 800, width: 716, height: 42 });
+  mainEd.setAttribute('contenteditable', 'true');
+  mainEd.setAttribute('role', 'textbox');
+  const mainFooter = makeNode('div', { left: 52, right: 768, top: 808, bottom: 840, width: 716, height: 32 });
+  mainFooter.className = 'agy-composer-footer flex w-full items-center justify-between';
+  const directModeBtn = makeNode('button', { left: 52, right: 112, top: 810, bottom: 838, width: 60, height: 28 });
+  directModeBtn.className = 'inline-flex items-center';
+  directModeBtn.textContent = '极速';
+  const directSendBtn = makeNode('button', { left: 736, right: 768, top: 810, bottom: 838, width: 32, height: 28 });
+  directSendBtn.className = 'inline-flex items-center';
+  directSendBtn.setAttribute('aria-label', '发送');
+  mainFooter.appendChild(directModeBtn);
+  mainFooter.appendChild(directSendBtn);
+  mainCard.appendChild(mainEd);
+  mainCard.appendChild(mainFooter);
+  body.appendChild(mainCard);
+
+  // 2. Shared subpane parent holding [hiddenOldConv, convA, composerA (text-only model button), convB, composerB]
+  const subpane = makeNode('div', { left: 824, right: 1440, top: 40, bottom: 900, width: 616, height: 860 });
+  subpane.setAttribute('data-media-drop-scope', 'subpane');
+
+  const hiddenOldConv = makeNode('div', { left: 824, right: 1440, top: 40, bottom: 300, width: 616, height: 260 });
+  hiddenOldConv.setAttribute('data-testid', 'subagent-tab-conversation');
+  hiddenOldConv.setAttribute('data-cascade-id', 'stale-hidden-conv');
+  hiddenOldConv.setAttribute('aria-hidden', 'true');
+
+  const convA = makeNode('div', { left: 824, right: 1440, top: 40, bottom: 300, width: 616, height: 260 });
+  convA.setAttribute('data-testid', 'subagent-tab-conversation');
+  convA.setAttribute('data-cascade-id', 'subagent-A');
+
+  const buildMiniComposer = (yTop, withTextModel) => {
+    const wrap = makeNode('div', { left: 836, right: 1428, top: yTop, bottom: yTop + 98, width: 592, height: 98 });
+    wrap.setAttribute('data-testid', 'subagent-tab-composer');
+    wrap.setAttribute('data-side-panel-composer', '');
+    const card = makeNode('div', { left: 836, right: 1428, top: yTop, bottom: yTop + 98, width: 592, height: 98 });
+    card.className = 'surface-composer-card flex flex-col';
+    // Editor wrapper with an auxiliary right-side clear button (must NOT steal tier3 from real .agy-composer-footer!)
+    const edWrap = makeNode('div', { left: 844, right: 1420, top: yTop + 8, bottom: yTop + 50, width: 576, height: 42 });
+    const ed = makeNode('div', { left: 844, right: 1380, top: yTop + 8, bottom: yTop + 50, width: 536, height: 42 });
+    ed.setAttribute('contenteditable', 'true');
+    ed.setAttribute('role', 'textbox');
+    const auxClearBtn = makeNode('button', { left: 1388, right: 1420, top: yTop + 14, bottom: yTop + 42, width: 32, height: 28 });
+    auxClearBtn.setAttribute('aria-label', 'Clear input');
+    edWrap.appendChild(ed);
+    edWrap.appendChild(auxClearBtn);
+    const footer = makeNode('div', { left: 844, right: 1420, top: yTop + 58, bottom: yTop + 90, width: 576, height: 32 });
+    footer.className = 'agy-composer-footer flex w-full items-center justify-between';
+    const leftG = makeNode('div', { left: 844, right: 1020, top: yTop + 58, bottom: yTop + 90, width: 176, height: 32 });
+    leftG.className = 'flex items-center';
+    if (withTextModel) {
+      // Model button without data-testid="model-selector-trigger"
+      const mBtn = makeNode('button', { left: 848, right: 1004, top: yTop + 60, bottom: yTop + 88, width: 156, height: 28 });
+      mBtn.textContent = 'Claude Sonnet 4.6';
+      leftG.appendChild(mBtn);
+    }
+    const rightG = makeNode('div', { left: 1352, right: 1420, top: yTop + 58, bottom: yTop + 90, width: 68, height: 32 });
+    rightG.className = 'flex items-center';
+    const sendB = makeNode('button', { left: 1388, right: 1420, top: yTop + 60, bottom: yTop + 88, width: 32, height: 28 });
+    sendB.setAttribute('aria-label', 'Send');
+    rightG.appendChild(sendB);
+    footer.appendChild(leftG);
+    footer.appendChild(rightG);
+    card.appendChild(edWrap);
+    card.appendChild(footer);
+    wrap.appendChild(card);
+    return { wrap, footer, rightG };
+  };
+
+  const compAObj = buildMiniComposer(310, true);
+  const compA = compAObj.wrap;
+  const convB = makeNode('div', { left: 824, right: 1440, top: 430, bottom: 720, width: 616, height: 290 });
+  convB.setAttribute('data-testid', 'subagent-tab-conversation');
+  convB.setAttribute('data-cascade-id', 'subagent-B');
+  const compBObj = buildMiniComposer(730, false);
+  const compB = compBObj.wrap;
+
+  subpane.appendChild(hiddenOldConv);
+  subpane.appendChild(convA);
+  subpane.appendChild(compA);
+  subpane.appendChild(convB);
+  subpane.appendChild(compB);
+  body.appendChild(subpane);
+
+  globalThis.document = mockDoc;
+  globalThis.window = {
+    innerWidth: 1440,
+    innerHeight: 900,
+    document: mockDoc,
+    getComputedStyle: (el) => ({
+      display: String(el?.className || '').includes('inline-flex') ? 'inline-flex' : 'flex',
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      getPropertyValue: () => '',
+    }),
+  };
+
+  try {
+    const mainResolved = resolveComposerZoneTargets();
+    assert.ok(mainResolved, 'Main composer resolves cleanly');
+    assert.notEqual(
+      mainResolved.zones.composer_left_start.targetContainer,
+      directModeBtn,
+      'inline-flex native <button> must never become targetContainer for composer_left_start'
+    );
+
+    const targets = resolveSidePanelComposerTargets();
+    assert.equal(targets.length, 2, 'Resolves both sibling subagent composers');
+    assert.equal(targets[0].cascadeId, 'subagent-A', 'First composer binds preceding convA (ignoring hiddenOldConv & convB)');
+    assert.equal(targets[1].cascadeId, 'subagent-B', 'Second composer binds preceding convB');
+    assert.equal(targets[0].footerRow, compAObj.footer, 'Explicit .agy-composer-footer beats auxiliary editor-wrapper buttons');
+    assert.equal(targets[1].footerRow, compBObj.footer, 'Minimal subagent composer anchors to real .agy-composer-footer, not editor clear button');
+    assert.equal(targets[0].modelText, 'Claude Sonnet 4.6');
+    assert.equal(
+      readSidePanelComposerModelText(compA),
+      'Claude Sonnet 4.6',
+      'Model refresh preserves non-testid model selector text consistently with anchor target'
+    );
+    assert.equal(readSidePanelComposerModelText(compB), '');
+
+    // When convA is hidden, compA must NOT borrow convB (stays empty ID while compB keeps subagent-B)
+    convA.setAttribute('aria-hidden', 'true');
+    const targetsHideA = resolveSidePanelComposerTargets();
+    assert.equal(targetsHideA[0].cascadeId, '', 'Hidden convA leaves compA empty instead of stealing convB');
+    assert.equal(targetsHideA[1].cascadeId, 'subagent-B', 'compB keeps its own convB');
+    convA.removeAttribute('aria-hidden');
+
+    // When convB is removed AND compA is hidden, compB must STILL NOT borrow convA via paneContainer fallback
+    subpane.removeChild(convB);
+    const targetsRemoveB = resolveSidePanelComposerTargets();
+    assert.equal(targetsRemoveB[0].cascadeId, 'subagent-A', 'compA keeps convA');
+    assert.equal(targetsRemoveB[1].cascadeId, '', 'Removed convB leaves compB empty instead of stealing convA');
+
+    compA.setAttribute('aria-hidden', 'true');
+    const targetsHideCompA = resolveSidePanelComposerTargets();
+    assert.equal(targetsHideCompA.length, 1, 'Hidden compA is skipped for injection');
+    assert.equal(targetsHideCompA[0].cascadeId, '', 'Hidden compA still blocks compB from borrowing convA');
+    compA.removeAttribute('aria-hidden');
+
+    // When explicit .agy-composer-footer temporarily has zero buttons, defer mounting instead of docking onto editor auxClearBtn
+    const sendBtnInB = compBObj.rightG.children[0];
+    compBObj.rightG.removeChild(sendBtnInB);
+    const targetsEmptyFooter = resolveSidePanelComposerTargets();
+    assert.equal(targetsEmptyFooter.length, 1, 'Empty explicit footer defers mounting instead of docking next to editor clear button');
+    assert.equal(targetsEmptyFooter[0].composerWrap, compA);
+  } finally {
+    globalThis.document = prevDoc;
+    globalThis.window = prevWin;
+  }
+});
+
+test('buildSidePanelHoverTelemetry strictly isolates mainline sparkline/summaries/promptCache/running tasks and avoids fake token capacity', async () => {
+  const { buildSidePanelHoverTelemetry, resolveSidePanelAgentRecord } = await import(
     '../src/components/layout/overlay/overlaySideComposerManager.js'
   );
   const { buildCapsuleSlotContext } = await import('../src/components/widgets/CapsuleBarWidget.js');
   const sqCid = 'sq-strict-1111';
   const sqOtherCid = 'sq-running-only-2222';
+  const sqBareCid = 'sq-running-bare-4444';
+  const swarmOtherCid = 'swarm-running-only-3333';
   const tel = {
     settings: {},
     runningConversations: [
@@ -11517,6 +12060,20 @@ test('buildSideQuestionHoverTelemetry strictly isolates mainline sparkline/summa
             isRunning: true,
             contextUsedPct: 42.5,
             latestTokPerSec: 88.1,
+          },
+          {
+            agentId: sqBareCid,
+            cascadeId: sqBareCid,
+            isRunning: true,
+            contextUsedPct: 19.0,
+          },
+          {
+            agentId: swarmOtherCid,
+            cascadeId: swarmOtherCid,
+            agentKind: 'swarm_worker',
+            isRunning: true,
+            contextUsedPct: 61.0,
+            latestTokPerSec: 120.5,
           },
         ],
       },
@@ -11554,7 +12111,7 @@ test('buildSideQuestionHoverTelemetry strictly isolates mainline sparkline/summa
     },
   };
 
-  const activeProj = buildSideQuestionHoverTelemetry(tel, sqCid);
+  const activeProj = buildSidePanelHoverTelemetry(tel, sqCid, 'side_question');
   assert.equal(activeProj.scopedData.activeConversation.hasSubagents, false);
   assert.equal(activeProj.scopedData.activeConversation.agents.length, 1);
   assert.deepEqual(activeProj.scopedData.activeConversation.sparklineSteps, []);
@@ -11562,7 +12119,7 @@ test('buildSideQuestionHoverTelemetry strictly isolates mainline sparkline/summa
   assert.equal(activeProj.scopedData.activeConversation.promptCache, null);
   assert.deepEqual(activeProj.scopedData.runningConversations, []);
 
-  const draftProj = buildSideQuestionHoverTelemetry(tel, '');
+  const draftProj = buildSidePanelHoverTelemetry(tel, '', 'side_question');
   assert.equal(draftProj.scopedData.activeConversation.ttftSummary, null);
   assert.equal(draftProj.scopedData.activeConversation.speedSummary, null);
   assert.equal(draftProj.scopedData.activeConversation.latestStreamSec, null);
@@ -11570,7 +12127,25 @@ test('buildSideQuestionHoverTelemetry strictly isolates mainline sparkline/summa
   assert.equal(draftProj.scopedData.activeConversation.activeModel, '');
   assert.deepEqual(draftProj.scopedData.runningConversations, []);
 
-  const runningRec = resolveSideQuestionAgentRecord(tel, sqOtherCid);
+  const subDraftProj = buildSidePanelHoverTelemetry(tel, '', 'subagent');
+  assert.equal(subDraftProj.ctxAgentId, '__subagent_draft__');
+  assert.equal(subDraftProj.scopedData.activeConversation.agents[0].agentKind, 'subagent');
+  assert.equal(subDraftProj.scopedData.activeConversation.agents[0].isSideQuestion, false);
+
+  const swarmProj = buildSidePanelHoverTelemetry(tel, swarmOtherCid, 'subagent');
+  assert.equal(swarmProj.scopedData.runningConversations.length, 1);
+  assert.equal(swarmProj.scopedData.runningConversations[0].runningSwarmCount, 1);
+  assert.equal(swarmProj.scopedData.runningConversations[0].runningSideQuestionCount, 0);
+
+  const bareSqProj = buildSidePanelHoverTelemetry(tel, sqBareCid, 'side_question');
+  assert.equal(bareSqProj.scopedData.runningConversations.length, 1);
+  assert.equal(
+    bareSqProj.scopedData.runningConversations[0].runningSideQuestionCount,
+    1,
+    'Running side question lacking agentKind/isSideQuestion keeps runningSideQuestionCount=1 via fallbackKind'
+  );
+
+  const runningRec = resolveSidePanelAgentRecord(tel, sqOtherCid, 'side_question');
   assert.equal(runningRec.agent.contextUsedPct, 42.5);
   assert.deepEqual(runningRec.agent.context, {}, 'Must not synthesize fake 100000 token capacity');
   const strictCtx = buildCapsuleSlotContext(tel, {

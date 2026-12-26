@@ -31,7 +31,7 @@ import {
   getElementCenterX,
   resolveHorizontalDirection,
 } from './overlayHoverMotion.js';
-import { buildSideQuestionHoverTelemetry } from './overlaySideComposerManager.js';
+import { buildSidePanelHoverTelemetry } from './overlaySideComposerManager.js';
 
 export function createOverlayPanels({ capsuleBtn, multiBtn, topbarUpdateBtn, zoneManager = null, sideComposerManager = null, getActiveTrigger = null, onPopoverClosed = null, carryOverPointer, isDisposed, positionFloatingElements, renderCapsuleTelemetry, inspectSessionInMonitor }) {
   const scope = createDisposableScope('OverlayPanels');
@@ -51,6 +51,7 @@ export function createOverlayPanels({ capsuleBtn, multiBtn, topbarUpdateBtn, zon
   let hoverCtxAgentOverride = null;
   let lastHoverCascadeId = '';
   let activeHoverSideCascadeId = null;
+  let activeHoverSideKind = 'side_question';
 
   function clearHighlightedSlot() {
     if (highlightedSlotEl) {
@@ -105,7 +106,11 @@ export function createOverlayPanels({ capsuleBtn, multiBtn, topbarUpdateBtn, zon
       return hoverCtxAgentOverride;
     }
     if (activeHoverSideCascadeId !== null) {
-      const projected = buildSideQuestionHoverTelemetry(telemetry, activeHoverSideCascadeId);
+      const projected = buildSidePanelHoverTelemetry(
+        telemetry,
+        activeHoverSideCascadeId,
+        activeHoverSideKind
+      );
       if (projected.ctxAgentId) {
         return projected.ctxAgentId;
       }
@@ -392,13 +397,15 @@ export function createOverlayPanels({ capsuleBtn, multiBtn, topbarUpdateBtn, zon
     singleSlotContainer.textContent = '';
   }
 
-  function setHoverScopeCascadeId(nextCascadeId = null) {
+  function setHoverScopeCascadeId(nextCascadeId = null, nextKind = 'side_question') {
     const normalized =
       nextCascadeId === null || nextCascadeId === undefined ? null : String(nextCascadeId);
-    if (activeHoverSideCascadeId === normalized) return;
+    const normalizedKind = nextKind === 'subagent' ? 'subagent' : 'side_question';
+    if (activeHoverSideCascadeId === normalized && activeHoverSideKind === normalizedKind) return;
     const prevAnchorX = tooltipOpen ? getCurrentHoverAnchorX() : NaN;
     const fromRect = tooltipOpen ? hoverMotion.captureRect() : null;
     activeHoverSideCascadeId = normalized;
+    activeHoverSideKind = normalizedKind;
     hoverCtxAgentOverride = null;
     if (tooltipOpen && !isDisposed()) {
       const nextAnchorX = getCurrentHoverAnchorX();
@@ -1001,7 +1008,11 @@ export function createOverlayPanels({ capsuleBtn, multiBtn, topbarUpdateBtn, zon
     const { telemetry, minuteTick } = telemetryStore.getState();
     const effectiveTelemetry =
       activeHoverSideCascadeId !== null
-        ? buildSideQuestionHoverTelemetry(telemetry, activeHoverSideCascadeId).scopedData
+        ? buildSidePanelHoverTelemetry(
+            telemetry,
+            activeHoverSideCascadeId,
+            activeHoverSideKind
+          ).scopedData
         : telemetry;
     const tick = Number(minuteTick || Math.floor(Date.now() / 30000));
     const hoverMode = getEffectiveCapsuleHoverMode();

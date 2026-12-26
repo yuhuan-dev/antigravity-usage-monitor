@@ -1,10 +1,10 @@
 /**
- * @fileoverview Side-question split-pane composer capsule manager (`overlaySideComposerManager.js`).
+ * @fileoverview Side-panel split-pane composer capsule manager (`overlaySideComposerManager.js`).
  *
  * Dynamically injects lightweight Shadow Host capsules into visible Antigravity Desktop
- * Side Question composer bars (`[data-testid="side-question-tab-composer"]`), bound strictly
- * to each side question's own `cascadeId` telemetry while sharing the single adopted
- * `CSSStyleSheet` and cleaning up deterministically when side panes close.
+ * side-panel composer bars (`[data-testid="side-question-tab-composer"]` and
+ * `[data-testid="subagent-tab-composer"]`), bound strictly to each pane's own `cascadeId`
+ * telemetry while sharing the single adopted `CSSStyleSheet` and cleaning up deterministically.
  */
 
 import {
@@ -28,7 +28,8 @@ import {
   isIdeExtensionChatFrame,
   isImmediatelyBeforeNode,
   isOverlayHostNode,
-  resolveSideQuestionComposerTargets,
+  readSidePanelComposerModelText,
+  resolveSidePanelComposerTargets,
 } from '../overlayHostAnchors.js';
 
 function attachSideComposerHostGuards(hostEl) {
@@ -63,10 +64,10 @@ function isSideHostAtEnd(hostEl, container) {
 }
 
 /**
- * Resolve which composer zones & metric slots should appear inside each side-question composer.
+ * Resolve which composer zones & metric slots should appear inside each side-panel composer.
  * Mirrors user-configured `composer_*` metric slots verbatim (excluding global multi-session/update);
  * in pure topbar mode (`dual` without composer slots), falls back to a sleek 1-slot `context` pill
- * at `composer_right_start` so side-question panes still display their own context usage.
+ * at `composer_right_start` so side-panel panes still display their own context usage.
  *
  * @param {Record<string, unknown> | null | undefined} settings
  * @returns {Array<{ zoneId: string, slots: string[] }>}
@@ -96,15 +97,23 @@ export function resolveSideComposerZones(settings) {
   return [{ zoneId: 'composer_right_start', slots: [fallbackSlot] }];
 }
 
+function inferSidePanelAgentKind(subRecord, fallbackKind = 'side_question') {
+  if (subRecord?.agentKind) return subRecord.agentKind;
+  if (subRecord?.isSideQuestion) return 'side_question';
+  return fallbackKind === 'subagent' ? 'subagent' : 'side_question';
+}
+
 /**
- * Look up a side-question agent record by its exact `cascadeId` inside the active telemetry snapshot.
+ * Look up a side-panel child agent record (side question, subagent, or swarm worker) by its exact
+ * `cascadeId` inside the active telemetry snapshot.
  * Checks `activeConversation.agents` first, then falls back to `runningConversations[].subagents`.
  *
  * @param {Record<string, any> | null | undefined} telemetry
  * @param {string} cascadeId
+ * @param {'side_question' | 'subagent'} [fallbackKind='side_question']
  * @returns {{ agent: Record<string, any> | null, inActiveConversation: boolean }}
  */
-export function resolveSideQuestionAgentRecord(telemetry, cascadeId) {
+export function resolveSidePanelAgentRecord(telemetry, cascadeId, fallbackKind = 'side_question') {
   const normId = String(cascadeId || '').trim().toLowerCase();
   if (!telemetry || !normId) {
     return { agent: null, inActiveConversation: false };
@@ -134,13 +143,14 @@ export function resolveSideQuestionAgentRecord(telemetry, cascadeId) {
     if (subMatch) {
       const pct = Number(subMatch.contextUsedPct);
       const hasPct = subMatch.contextUsedPct != null && Number.isFinite(pct) && pct >= 0;
+      const inferredKind = inferSidePanelAgentKind(subMatch, fallbackKind);
       return {
         agent: {
           agentId: subMatch.agentId || subMatch.cascadeId || cascadeId,
           cascadeId: subMatch.cascadeId || cascadeId,
           isMain: false,
-          isSideQuestion: true,
-          agentKind: 'side_question',
+          isSideQuestion: inferredKind === 'side_question',
+          agentKind: inferredKind,
           isRunning: Boolean(subMatch.isRunning),
           latestTokPerSec: subMatch.latestTokPerSec ?? null,
           latestTtftSec: subMatch.latestTtftSec ?? null,
@@ -156,14 +166,15 @@ export function resolveSideQuestionAgentRecord(telemetry, cascadeId) {
   return { agent: null, inActiveConversation: false };
 }
 
-function makeEmptySideScopedConversation(cascadeId) {
+function makeEmptySidePanelScopedConversation(cascadeId, kind = 'side_question') {
+  const isSideQ = kind !== 'subagent';
   return {
-    agentId: cascadeId || '__side_question_draft__',
+    agentId: cascadeId || (isSideQ ? '__side_question_draft__' : '__subagent_draft__'),
     cascadeId: cascadeId || '',
     title: '',
     isMain: false,
-    isSideQuestion: true,
-    agentKind: 'side_question',
+    isSideQuestion: isSideQ,
+    agentKind: isSideQ ? 'side_question' : 'subagent',
     isRunning: false,
     stepCount: 0,
     turnCount: 0,
@@ -247,7 +258,7 @@ function buildStrictSideConversationProjection(scopedObj, cascadeId) {
   };
 }
 
-function filterRunningConversationsForSideQuestion(runningList, cascadeId) {
+function filterRunningConversationsForSidePanel(runningList, cascadeId, kind = 'side_question') {
   const normId = String(cascadeId || '').trim().toLowerCase();
   if (!normId || !Array.isArray(runningList) || runningList.length === 0) return [];
   const filtered = [];
@@ -260,22 +271,25 @@ function filterRunningConversationsForSideQuestion(runningList, cascadeId) {
           String(s.agentId || '').trim().toLowerCase() === normId)
     );
     if (matchedSubs.length === 0) continue;
-    const sq = matchedSubs[0];
-    if (!sq.isRunning) continue;
+    const sub = matchedSubs[0];
+    if (!sub.isRunning) continue;
+    const inferredKind = inferSidePanelAgentKind(sub, kind);
+    const isSwarm = inferredKind === 'swarm_worker';
+    const isSideQ = inferredKind === 'side_question';
     filtered.push({
       ...conv,
-      cascadeId: sq.cascadeId || cascadeId,
-      title: sq.title || conv.title || '',
+      cascadeId: sub.cascadeId || cascadeId,
+      title: sub.title || conv.title || '',
       isRunning: true,
       mainIsRunning: false,
-      mainActivity: sq.liveActivity || null,
+      mainActivity: sub.liveActivity || null,
       subagents: matchedSubs,
       subagentCount: matchedSubs.length,
       runningSubagentCount: matchedSubs.length,
-      runningSwarmCount: 0,
-      runningSideQuestionCount: matchedSubs.length,
-      latestTokPerSec: sq.latestTokPerSec ?? null,
-      contextUsedPct: sq.contextUsedPct ?? null,
+      runningSwarmCount: isSwarm ? matchedSubs.length : 0,
+      runningSideQuestionCount: isSideQ ? matchedSubs.length : 0,
+      latestTokPerSec: sub.latestTokPerSec ?? null,
+      contextUsedPct: sub.contextUsedPct ?? null,
     });
   }
   return filtered;
@@ -283,21 +297,23 @@ function filterRunningConversationsForSideQuestion(runningList, cascadeId) {
 
 /**
  * Project a telemetry snapshot so hover widgets (`ContextWindowWidget`, `MetricMatrixWidget`,
- * `HoverCanvasHost`, `LiveActivityWidget`) render metrics strictly for the hovered side question
- * without leaking mainline steps, summaries, prompt cache, other agents, or unrelated running tasks.
+ * `HoverCanvasHost`, `LiveActivityWidget`) render metrics strictly for the hovered side-panel
+ * conversation (side question, subagent, or swarm worker) without leaking mainline data.
  *
  * @param {Record<string, any> | null | undefined} telemetry
  * @param {string} cascadeId
+ * @param {'side_question' | 'subagent'} [kind='side_question']
  * @returns {{ scopedData: Record<string, any> | null, ctxAgentId: string | null }}
  */
-export function buildSideQuestionHoverTelemetry(telemetry, cascadeId) {
+export function buildSidePanelHoverTelemetry(telemetry, cascadeId, kind = 'side_question') {
   if (!telemetry) return { scopedData: null, ctxAgentId: null };
-  const { agent } = resolveSideQuestionAgentRecord(telemetry, cascadeId);
-  const scopedObj = agent || makeEmptySideScopedConversation(cascadeId);
+  const { agent } = resolveSidePanelAgentRecord(telemetry, cascadeId, kind);
+  const scopedObj = agent || makeEmptySidePanelScopedConversation(cascadeId, kind);
   const projectedActive = buildStrictSideConversationProjection(scopedObj, cascadeId);
-  const filteredRunning = filterRunningConversationsForSideQuestion(
+  const filteredRunning = filterRunningConversationsForSidePanel(
     telemetry.runningConversations,
-    cascadeId
+    cascadeId,
+    kind
   );
   return {
     scopedData: {
@@ -305,7 +321,11 @@ export function buildSideQuestionHoverTelemetry(telemetry, cascadeId) {
       activeConversation: projectedActive,
       runningConversations: filteredRunning,
     },
-    ctxAgentId: String(scopedObj.agentId || scopedObj.cascadeId || '__side_question_draft__'),
+    ctxAgentId: String(
+      scopedObj.agentId ||
+        scopedObj.cascadeId ||
+        (kind === 'subagent' ? '__subagent_draft__' : '__side_question_draft__')
+    ),
   };
 }
 
@@ -357,9 +377,10 @@ export function createOverlaySideComposerManager({
 
   function createZoneHostEntry(pane, zoneId) {
     const host = document.createElement('div');
-    host.className = 'wm-capsule-host wm-zone-satellite wm-side-question-capsule';
+    host.className = 'wm-capsule-host wm-zone-satellite wm-side-panel-capsule';
     host.setAttribute(OVERLAY_HOST_ATTR, '1');
     host.setAttribute('data-side-composer', '1');
+    host.setAttribute('data-side-kind', pane.kind || 'side_question');
     host.setAttribute('data-zone-id', zoneId);
     host.setAttribute('data-dock', 'composer');
     host.setAttribute('data-layout', 'wide');
@@ -396,6 +417,9 @@ export function createOverlaySideComposerManager({
       hasMulti: false,
       isUpdateOwner: false,
       isSideComposer: true,
+      get kind() {
+        return pane.kind || 'side_question';
+      },
       get cascadeId() {
         return pane.cascadeId;
       },
@@ -463,8 +487,8 @@ export function createOverlaySideComposerManager({
 
   function buildSlotCtxForPane(telemetry, pane) {
     if (!telemetry) return { hasTelemetry: false };
-    const { agent } = resolveSideQuestionAgentRecord(telemetry, pane.cascadeId);
-    const scoped = agent || makeEmptySideScopedConversation(pane.cascadeId);
+    const { agent } = resolveSidePanelAgentRecord(telemetry, pane.cascadeId, pane.kind);
+    const scoped = agent || makeEmptySidePanelScopedConversation(pane.cascadeId, pane.kind);
     const slotCtx = buildCapsuleSlotContext(telemetry, {
       scopedConv: scoped,
       overviewConv: scoped,
@@ -482,15 +506,9 @@ export function createOverlaySideComposerManager({
   }
 
   function refreshPaneModelText(pane) {
-    if (!pane?.composerWrap || typeof pane.composerWrap.querySelector !== 'function') return false;
-    const trigger = pane.composerWrap.querySelector('[data-testid="model-selector-trigger"]');
-    if (!trigger) return false;
-    const nextText = String(trigger.textContent || '')
-      .replace(/[\u200B-\u200D\uFEFF]/g, '')
-      .replace(/\s+/g, ' ')
-      .replace(/^[⌃⌄▾▴∨∧^<>›‹+\s]+|[⌃⌄▾▴∨∧^<>›‹\s]+$/g, '')
-      .trim();
-    if (nextText && nextText !== pane.modelText) {
+    if (!pane?.composerWrap) return false;
+    const nextText = readSidePanelComposerModelText(pane.composerWrap, capsuleHost, portalHost);
+    if (nextText !== (pane.modelText || '')) {
       pane.modelText = nextText;
       return true;
     }
@@ -509,6 +527,7 @@ export function createOverlaySideComposerManager({
       syncCapsuleSlotNodes(entry.slots, entry.seps, keys, slotCtx);
       const isSingleSlot = keys.length === 1;
       const useSlotHoverMode = isSlotHoverMode && keys.length > 1;
+      patchAttr(entry.host, 'data-side-kind', pane.kind || 'side_question');
       patchAttr(entry.host, 'data-side-cascade-id', pane.cascadeId || '');
       patchAttr(entry.capsuleBtn, 'hidden', keys.length === 0);
       patchAttr(entry.capsuleBtn, 'data-zone-id', entry.zoneId);
@@ -577,7 +596,7 @@ export function createOverlaySideComposerManager({
       return [];
     }
 
-    const targets = resolveSideQuestionComposerTargets({
+    const targets = resolveSidePanelComposerTargets({
       capsuleNode: capsuleHost,
       portalNode: portalHost,
       getPatchedNode: (wrap) => panes.get(wrap)?.patchedActionToolbar || null,
@@ -599,6 +618,7 @@ export function createOverlaySideComposerManager({
       let pane = panes.get(target.composerWrap);
       if (!pane) {
         pane = {
+          kind: target.kind || 'side_question',
           composerWrap: target.composerWrap,
           cascadeId: target.cascadeId,
           parentCascadeId: target.parentCascadeId,
@@ -612,6 +632,7 @@ export function createOverlaySideComposerManager({
         panes.set(target.composerWrap, pane);
         topologyChanged = true;
       } else {
+        pane.kind = target.kind || 'side_question';
         pane.cascadeId = target.cascadeId;
         pane.parentCascadeId = target.parentCascadeId;
         pane.modelText = target.modelText || '';
@@ -652,7 +673,7 @@ export function createOverlaySideComposerManager({
     const sigParts = [];
     for (const pane of panes.values()) {
       for (const entry of pane.entries.values()) {
-        sigParts.push(`${pane.cascadeId}|${entry.zoneId}|${entry.slotKeys.join(',')}`);
+        sigParts.push(`${pane.kind || 'side_question'}|${pane.cascadeId}|${entry.zoneId}|${entry.slotKeys.join(',')}`);
       }
     }
     const nextSig = sigParts.join(';');
@@ -709,7 +730,7 @@ export function createOverlaySideComposerManager({
     const desiredZones = resolveSideComposerZones(curTel?.settings || null);
     const liveTargets =
       desiredZones.length > 0
-        ? resolveSideQuestionComposerTargets({
+        ? resolveSidePanelComposerTargets({
             capsuleNode: capsuleHost,
             portalNode: portalHost,
             getPatchedNode: (wrap) => panes.get(wrap)?.patchedActionToolbar || null,
@@ -720,6 +741,7 @@ export function createOverlaySideComposerManager({
       const pane = panes.get(target.composerWrap);
       if (!pane) return false;
       if (
+        (pane.kind || 'side_question') !== (target.kind || 'side_question') ||
         pane.cascadeId !== target.cascadeId ||
         pane.parentCascadeId !== target.parentCascadeId ||
         (pane.modelText || '') !== (target.modelText || '')
