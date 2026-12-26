@@ -14,7 +14,11 @@ import {
   normalizeEnableSidePanelComposerCapsule,
   normalizeTopbarCapsuleSlots,
 } from '../../../../shared/settings-normalization.mjs';
-import { isForceTopbarOverlay, resolveClientEffectiveOverlayMountMode } from '../../../../shared/window-bridge-protocol.mjs';
+import {
+  isForceTopbarOverlay,
+  isVsCodeExtensionHost,
+  resolveClientEffectiveOverlayMountMode,
+} from '../../../../shared/window-bridge-protocol.mjs';
 import { h, isEventInside, patchAttr, patchClasses } from '../../../core/domPatch.js';
 import { applyHostSelectedModelToQuotas } from '../../../../shared/telemetry-display-rules.mjs';
 import { t } from '../../../i18n/index.js';
@@ -29,7 +33,7 @@ import {
   isIdeExtensionChatFrame,
   isImmediatelyBeforeNode,
   isOverlayHostNode,
-  readSidePanelComposerModelText,
+  readSidePanelComposerModelButton,
   resolveSidePanelComposerTargets,
 } from '../overlayHostAnchors.js';
 
@@ -74,7 +78,7 @@ function isSideHostAtEnd(hostEl, container) {
  * @returns {Array<{ zoneId: string, slots: string[] }>}
  */
 export function resolveSideComposerZones(settings) {
-  if (isIdeExtensionChatFrame() || isForceTopbarOverlay()) {
+  if (isIdeExtensionChatFrame() || isVsCodeExtensionHost() || isForceTopbarOverlay()) {
     return [];
   }
   if (!normalizeEnableSidePanelComposerCapsule(settings?.enableSidePanelComposerCapsule)) {
@@ -301,15 +305,22 @@ function filterRunningConversationsForSidePanel(runningList, cascadeId, kind = '
 
 /**
  * Project a telemetry snapshot so hover widgets (`ContextWindowWidget`, `MetricMatrixWidget`,
- * `HoverCanvasHost`, `LiveActivityWidget`) render metrics strictly for the hovered side-panel
- * conversation (side question, subagent, or swarm worker) without leaking mainline data.
+ * `HoverCanvasHost`, `LiveActivityWidget`, `QuotaPoolsWidget`) render metrics strictly for the
+ * hovered side-panel conversation (side question, subagent, or swarm worker) without leaking
+ * mainline data, and apply the side composer's selected model to `quotas.activePool`.
  *
  * @param {Record<string, any> | null | undefined} telemetry
  * @param {string} cascadeId
  * @param {'side_question' | 'subagent'} [kind='side_question']
+ * @param {string} [modelText='']
  * @returns {{ scopedData: Record<string, any> | null, ctxAgentId: string | null }}
  */
-export function buildSidePanelHoverTelemetry(telemetry, cascadeId, kind = 'side_question') {
+export function buildSidePanelHoverTelemetry(
+  telemetry,
+  cascadeId,
+  kind = 'side_question',
+  modelText = ''
+) {
   if (!telemetry) return { scopedData: null, ctxAgentId: null };
   const { agent } = resolveSidePanelAgentRecord(telemetry, cascadeId, kind);
   const scopedObj = agent || makeEmptySidePanelScopedConversation(cascadeId, kind);
@@ -319,9 +330,15 @@ export function buildSidePanelHoverTelemetry(telemetry, cascadeId, kind = 'side_
     cascadeId,
     kind
   );
+  const trimmedModelText = String(modelText || '').trim();
+  const effectiveQuotas =
+    trimmedModelText && telemetry.quotas
+      ? applyHostSelectedModelToQuotas(telemetry.quotas, trimmedModelText)
+      : telemetry.quotas;
   return {
     scopedData: {
       ...telemetry,
+      ...(effectiveQuotas !== telemetry.quotas ? { quotas: effectiveQuotas } : {}),
       activeConversation: projectedActive,
       runningConversations: filteredRunning,
     },
@@ -430,6 +447,9 @@ export function createOverlaySideComposerManager({
       get parentCascadeId() {
         return pane.parentCascadeId;
       },
+      get modelText() {
+        return pane.modelText || '';
+      },
     };
 
     const btn = h(
@@ -511,7 +531,12 @@ export function createOverlaySideComposerManager({
 
   function refreshPaneModelText(pane) {
     if (!pane?.composerWrap) return false;
-    const nextText = readSidePanelComposerModelText(pane.composerWrap, capsuleHost, portalHost);
+    const { btn, text: nextText } = readSidePanelComposerModelButton(
+      pane.composerWrap,
+      capsuleHost,
+      portalHost
+    );
+    pane.modelBtn = btn || null;
     if (nextText !== (pane.modelText || '')) {
       pane.modelText = nextText;
       return true;
@@ -626,6 +651,7 @@ export function createOverlaySideComposerManager({
           composerWrap: target.composerWrap,
           cascadeId: target.cascadeId,
           parentCascadeId: target.parentCascadeId,
+          modelBtn: target.modelBtn || null,
           modelText: target.modelText || '',
           footerRow: target.footerRow || null,
           zones: target.zones || {},
@@ -639,6 +665,7 @@ export function createOverlaySideComposerManager({
         pane.kind = target.kind || 'side_question';
         pane.cascadeId = target.cascadeId;
         pane.parentCascadeId = target.parentCascadeId;
+        pane.modelBtn = target.modelBtn || null;
         pane.modelText = target.modelText || '';
         pane.footerRow = target.footerRow || null;
         pane.zones = target.zones || {};
@@ -677,7 +704,7 @@ export function createOverlaySideComposerManager({
     const sigParts = [];
     for (const pane of panes.values()) {
       for (const entry of pane.entries.values()) {
-        sigParts.push(`${pane.kind || 'side_question'}|${pane.cascadeId}|${entry.zoneId}|${entry.slotKeys.join(',')}`);
+        sigParts.push(`${pane.kind || 'side_question'}|${pane.cascadeId}|${pane.modelText || ''}|${entry.zoneId}|${entry.slotKeys.join(',')}`);
       }
     }
     const nextSig = sigParts.join(';');
@@ -695,11 +722,15 @@ export function createOverlaySideComposerManager({
     if (desiredZones.length === 0) {
       if (panes.size > 0) {
         syncDock({ telemetry: curTel });
+        return true;
       }
-      return;
+      return false;
+    }
+    if (panes.size === 0) {
+      return false;
     }
     const desiredZoneMap = new Map(desiredZones.map((z) => [z.zoneId, z.slots]));
-    let needsResync = panes.size === 0;
+    let needsResync = false;
     for (const pane of panes.values()) {
       if (!pane.composerWrap?.isConnected) {
         needsResync = true;
@@ -722,11 +753,12 @@ export function createOverlaySideComposerManager({
     }
     if (needsResync) {
       syncDock({ telemetry: curTel });
-      return;
+      return true;
     }
     for (const pane of panes.values()) {
       renderPaneTelemetry(pane, curTel);
     }
+    return false;
   }
 
   function isPlacementSynced() {
@@ -805,8 +837,28 @@ export function createOverlaySideComposerManager({
     const out = [];
     for (const pane of panes.values()) {
       if (pane.footerRow) out.push(pane.footerRow);
+      else if (pane.composerWrap) out.push(pane.composerWrap);
     }
     return out;
+  }
+
+  function isNodeInsideSideModelButton(node) {
+    if (!node || panes.size === 0) return false;
+    for (const pane of panes.values()) {
+      if (pane.modelBtn?.isConnected && pane.modelBtn.contains?.(node)) {
+        return true;
+      }
+      if (pane.composerWrap?.isConnected && pane.composerWrap.contains?.(node)) {
+        const tag = String(node.tagName || '').toUpperCase();
+        if (tag === 'BUTTON') return true;
+        let cur = node.parentElement || node.parentNode;
+        while (cur && cur !== pane.composerWrap) {
+          if (String(cur.tagName || '').toUpperCase() === 'BUTTON') return true;
+          cur = cur.parentElement || cur.parentNode;
+        }
+      }
+    }
+    return false;
   }
 
   function getEntryForButton(btn) {
@@ -885,6 +937,7 @@ export function createOverlaySideComposerManager({
     getAllHosts,
     getAllCapsuleButtons,
     getObservedFooterRows,
+    isNodeInsideSideModelButton,
     getEntryForButton,
     getEntryForSlotEl,
     isEventInsideAnyHost,

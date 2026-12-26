@@ -52,6 +52,7 @@ export function createOverlayPanels({ capsuleBtn, multiBtn, topbarUpdateBtn, zon
   let lastHoverCascadeId = '';
   let activeHoverSideCascadeId = null;
   let activeHoverSideKind = 'side_question';
+  let activeHoverSideModelText = '';
 
   function clearHighlightedSlot() {
     if (highlightedSlotEl) {
@@ -397,15 +398,27 @@ export function createOverlayPanels({ capsuleBtn, multiBtn, topbarUpdateBtn, zon
     singleSlotContainer.textContent = '';
   }
 
-  function setHoverScopeCascadeId(nextCascadeId = null, nextKind = 'side_question') {
+  function setHoverScopeCascadeId(
+    nextCascadeId = null,
+    nextKind = 'side_question',
+    nextModelText = ''
+  ) {
     const normalized =
       nextCascadeId === null || nextCascadeId === undefined ? null : String(nextCascadeId);
     const normalizedKind = nextKind === 'subagent' ? 'subagent' : 'side_question';
-    if (activeHoverSideCascadeId === normalized && activeHoverSideKind === normalizedKind) return;
+    const normalizedModelText = normalized === null ? '' : String(nextModelText || '').trim();
+    if (
+      activeHoverSideCascadeId === normalized &&
+      activeHoverSideKind === normalizedKind &&
+      activeHoverSideModelText === normalizedModelText
+    ) {
+      return;
+    }
     const prevAnchorX = tooltipOpen ? getCurrentHoverAnchorX() : NaN;
     const fromRect = tooltipOpen ? hoverMotion.captureRect() : null;
     activeHoverSideCascadeId = normalized;
     activeHoverSideKind = normalizedKind;
+    activeHoverSideModelText = normalizedModelText;
     hoverCtxAgentOverride = null;
     if (tooltipOpen && !isDisposed()) {
       const nextAnchorX = getCurrentHoverAnchorX();
@@ -890,6 +903,7 @@ export function createOverlayPanels({ capsuleBtn, multiBtn, topbarUpdateBtn, zon
     } else {
       hoverCtxAgentOverride = null;
       activeHoverSideCascadeId = null;
+      activeHoverSideModelText = '';
       activeHoverSlotEl = null;
       syncActiveSlotHighlight();
       hoverWidgetHost.pauseTickers();
@@ -1006,12 +1020,20 @@ export function createOverlayPanels({ capsuleBtn, multiBtn, topbarUpdateBtn, zon
 
   function renderHoverWidgets() {
     const { telemetry, minuteTick } = telemetryStore.getState();
+    const activeTrig = typeof getActiveTrigger === 'function' ? getActiveTrigger() : null;
+    const activeSideEntry = activeTrig?.isSideComposer
+      ? sideComposerManager?.getEntryForButton?.(activeTrig.btn) || null
+      : null;
+    const hoverSideModelText = activeSideEntry
+      ? activeSideEntry.modelText || ''
+      : activeHoverSideModelText;
     const effectiveTelemetry =
       activeHoverSideCascadeId !== null
         ? buildSidePanelHoverTelemetry(
             telemetry,
             activeHoverSideCascadeId,
-            activeHoverSideKind
+            activeHoverSideKind,
+            hoverSideModelText
           ).scopedData
         : telemetry;
     const tick = Number(minuteTick || Math.floor(Date.now() / 30000));
@@ -1118,6 +1140,7 @@ export function createOverlayPanels({ capsuleBtn, multiBtn, topbarUpdateBtn, zon
     patchAttr(multiEmptyEl, 'hidden', false);
     hoverCtxAgentOverride = null;
     activeHoverSideCascadeId = null;
+    activeHoverSideModelText = '';
     clearHighlightedSlot();
     multiRunningWidget.refs.stopLiveTicker();
 
@@ -1182,6 +1205,7 @@ export function createOverlayPanels({ capsuleBtn, multiBtn, topbarUpdateBtn, zon
     multiMotion.cancelMorph();
     hoverCtxAgentOverride = null;
     activeHoverSideCascadeId = null;
+    activeHoverSideModelText = '';
     activeHoverSlotEl = null;
     clearHighlightedSlot();
     multiRunningWidget.refs.stopLiveTicker();
@@ -1219,6 +1243,7 @@ export function createOverlayPanels({ capsuleBtn, multiBtn, topbarUpdateBtn, zon
       activeHoverSlotKey = '';
       activeHoverSlotEl = null;
       activeHoverSideCascadeId = null;
+      activeHoverSideModelText = '';
       hoverCtxAgentOverride = null;
       clearHighlightedSlot();
     },

@@ -878,6 +878,43 @@ test('enableSidePanelComposerCapsule normalizes cleanly across schema, portable 
     false,
     'isEquivalentTelemetry must detect enableSidePanelComposerCapsule toggles'
   );
+
+  // resolveSideComposerZones honors isVsCodeExtensionHost() to stay aligned with MountSettingsSection
+  const { resolveSideComposerZones } = await import(
+    '../src/components/layout/overlay/overlaySideComposerManager.js'
+  );
+  const prevWin = globalThis.window;
+  try {
+    globalThis.window = {
+      location: { href: 'http://localhost/', search: '' },
+      __AGUsageMonitorBridge: { isVsCodeHost: true, forceTopbarMode: false },
+    };
+    assert.deepEqual(
+      resolveSideComposerZones({
+        enableSidePanelComposerCapsule: true,
+        windowMountMode: 'dual',
+        vsCodeMountMode: 'dual',
+        topbarCapsuleSlots: ['tps', 'context'],
+        capsuleItemZones: { context: 'composer_right_start' },
+      }),
+      [],
+      'VS Code extension host must suppress side-panel composer capsules'
+    );
+
+    globalThis.window = {
+      location: { href: 'http://localhost/', search: '' },
+      __AGUsageMonitorBridge: { isVsCodeHost: false, forceTopbarMode: false },
+    };
+    const desktopZones = resolveSideComposerZones({
+      enableSidePanelComposerCapsule: true,
+      windowMountMode: 'dual',
+      topbarCapsuleSlots: ['tps', 'context'],
+      capsuleItemZones: { context: 'composer_right_start' },
+    });
+    assert.deepEqual(desktopZones, [{ zoneId: 'composer_right_start', slots: ['context'] }]);
+  } finally {
+    globalThis.window = prevWin;
+  }
 });
 
 test('Dual-bar CapsuleBarWidget animates live intra-zone slot permutation, cross-zone parting, preview sync, and Escape revert without oscillation', () => {

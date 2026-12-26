@@ -1529,6 +1529,7 @@ function buildComposerZonesFromContext(ctx) {
     rightGroup,
     zones,
     defaultRightDesc: zones.composer_right_start,
+    modelBtn: modelItem ? modelItem.btn : null,
     modelText: modelItem ? modelItem.cleanText || cleanComposerButtonText(modelItem.btn) : '',
   };
 }
@@ -1760,6 +1761,20 @@ function findComposerContextWithinRoot(rootEl, capEl, porEl, patchedNode = null)
     : null;
 }
 
+function filterOutNestedElements(nodes) {
+  if (!Array.isArray(nodes) || nodes.length <= 1) return nodes || [];
+  const nodeSet = new Set(nodes);
+  return nodes.filter((node) => {
+    if (!node) return false;
+    let cur = node.parentElement || node.parentNode;
+    while (cur) {
+      if (nodeSet.has(cur)) return false;
+      cur = cur.parentElement || cur.parentNode;
+    }
+    return true;
+  });
+}
+
 function isSidePanelComposerBoundaryNode(node) {
   if (!node) return false;
   if (node.hasAttribute?.('data-side-panel-composer')) return true;
@@ -1774,7 +1789,7 @@ function countSidePanelComposersIn(container) {
     '[data-testid="subagent-tab-composer"]',
     '[data-side-panel-composer]',
   ]);
-  return nodes.filter(Boolean).length;
+  return filterOutNestedElements(nodes.filter(Boolean)).length;
 }
 
 function findMatchingSidePanelConversation(
@@ -1856,13 +1871,22 @@ function findMatchingSidePanelConversation(
   return null;
 }
 
-export function readSidePanelComposerModelText(composerWrap, capsuleNode = null, portalNode = null) {
-  if (!composerWrap || typeof composerWrap.querySelectorAll !== 'function') return '';
+export function readSidePanelComposerModelButton(composerWrap, capsuleNode = null, portalNode = null) {
+  if (!composerWrap || typeof composerWrap.querySelectorAll !== 'function') {
+    return { btn: null, text: '' };
+  }
   const btns = collectComposerBottomButtons(composerWrap, null, null, capsuleNode, portalNode, {
     withinRoot: composerWrap,
   });
   const modelItem = btns.find(isComposerModelButtonItem) || null;
-  return modelItem ? modelItem.cleanText || cleanComposerButtonText(modelItem.btn) : '';
+  return {
+    btn: modelItem ? modelItem.btn : null,
+    text: modelItem ? modelItem.cleanText || cleanComposerButtonText(modelItem.btn) : '',
+  };
+}
+
+export function readSidePanelComposerModelText(composerWrap, capsuleNode = null, portalNode = null) {
+  return readSidePanelComposerModelButton(composerWrap, capsuleNode, portalNode).text;
 }
 
 /**
@@ -1885,18 +1909,20 @@ export function resolveSidePanelComposerTargets(options = undefined) {
   const getPatchedNode =
     typeof options?.getPatchedNode === 'function' ? options.getPatchedNode : null;
 
-  const candidates = querySimpleSelectorList(document, [
+  const rawCandidates = querySimpleSelectorList(document, [
     '[data-testid="side-question-tab-composer"]',
     '[data-testid="subagent-tab-composer"]',
     '[data-testid="side-question-tab-content"] [data-side-panel-composer]',
     '[data-media-drop-scope="subpane"] [data-side-panel-composer]',
-  ]);
+  ]).filter(
+    (node) => node && !isInsideOverlayHost(node, capEl, porEl) && !isSidePanelNodeOccluded(node)
+  );
+  const candidates = filterOutNestedElements(rawCandidates);
   const results = [];
   const claimedConvEls = new Set();
+  const seenFooters = new Set();
+  const seenCards = new Set();
   for (const composerWrap of candidates) {
-    if (!composerWrap || isInsideOverlayHost(composerWrap, capEl, porEl)) continue;
-    if (isSidePanelNodeOccluded(composerWrap)) continue;
-
     let paneContainer = null;
     if (typeof composerWrap.closest === 'function') {
       try {
@@ -1921,10 +1947,29 @@ export function resolveSidePanelComposerTargets(options = undefined) {
       }
     }
 
+    const patchedNode = getPatchedNode ? getPatchedNode(composerWrap) : null;
+    const ctx = findComposerContextWithinRoot(composerWrap, capEl, porEl, patchedNode);
+    const resolved = buildComposerZonesFromContext(ctx);
+    if (!resolved) continue;
+    if (
+      (resolved.footerRow && seenFooters.has(resolved.footerRow)) ||
+      (resolved.composerCard && seenCards.has(resolved.composerCard))
+    ) {
+      continue;
+    }
+
     const wrapTestId = String(composerWrap.getAttribute?.('data-testid') || '').trim();
+    const hasNestedSubagentTestId =
+      wrapTestId !== 'side-question-tab-composer' &&
+      Boolean(composerWrap.querySelector?.('[data-testid="subagent-tab-composer"]'));
+    const hasNestedSideQuestionTestId =
+      wrapTestId !== 'subagent-tab-composer' &&
+      Boolean(composerWrap.querySelector?.('[data-testid="side-question-tab-composer"]'));
     const isSubagentTab =
       wrapTestId === 'subagent-tab-composer' ||
+      hasNestedSubagentTestId ||
       (wrapTestId !== 'side-question-tab-composer' &&
+        !hasNestedSideQuestionTestId &&
         paneContainer?.getAttribute?.('data-testid') !== 'side-question-tab-content' &&
         Boolean(
           findMatchingSidePanelConversation(
@@ -1943,15 +1988,12 @@ export function resolveSidePanelComposerTargets(options = undefined) {
       claimedConvEls
     );
     if (convEl) claimedConvEls.add(convEl);
+    if (resolved.footerRow) seenFooters.add(resolved.footerRow);
+    if (resolved.composerCard) seenCards.add(resolved.composerCard);
     const cascadeId = String(convEl?.getAttribute?.('data-cascade-id') || '').trim();
     const parentCascadeId = String(
       paneContainer?.getAttribute?.('data-quotable-fallback-cascade-id') || ''
     ).trim();
-
-    const patchedNode = getPatchedNode ? getPatchedNode(composerWrap) : null;
-    const ctx = findComposerContextWithinRoot(composerWrap, capEl, porEl, patchedNode);
-    const resolved = buildComposerZonesFromContext(ctx);
-    if (!resolved) continue;
 
     results.push({
       kind,

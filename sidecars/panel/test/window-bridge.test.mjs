@@ -12180,4 +12180,629 @@ test('buildSidePanelHoverTelemetry strictly isolates mainline sparkline/summarie
   assert.equal(strictCtx.usedPct, 42.5, 'Strict capsule slot ring preserves real percentage without fake token limit');
   assert.equal(strictCtx.tps, 88.1);
   assert.equal(strictCtx.ttft, null, 'Strict scope never leaks mainline 4.4s TTFT');
+
+  // P1 #2: buildSidePanelHoverTelemetry applies side composer modelText to quotas.activePool
+  const geminiPool = { poolKey: 'Gemini', poolLabel: 'Gemini', family: 'Gemini', usedPct: 20, remainingPct: 80 };
+  const claudePool = { poolKey: 'Claude & GPT', poolLabel: 'Claude & GPT', family: 'Claude', usedPct: 85, remainingPct: 15 };
+  const telWithQuotas = {
+    ...tel,
+    quotas: {
+      pools: [geminiPool, claudePool],
+      activePool: geminiPool,
+      weekly: { isOfficial: false, usedPct: 77, remainingPct: 23, title: 'Weekly' },
+    },
+  };
+  const claudeHoverProj = buildSidePanelHoverTelemetry(telWithQuotas, sqCid, 'side_question', 'Claude Sonnet 4.6');
+  assert.equal(
+    claudeHoverProj.scopedData.quotas.activePool.poolKey,
+    'Claude & GPT',
+    'Non-empty side modelText switches hover quotas.activePool to the side composer model pool'
+  );
+  const emptyModelProj = buildSidePanelHoverTelemetry(telWithQuotas, sqCid, 'side_question', '');
+  assert.equal(
+    emptyModelProj.scopedData.quotas.activePool.poolKey,
+    'Gemini',
+    'Empty side modelText preserves telemetry quotas without mutating activePool'
+  );
+});
+
+test('Side-panel nested composer deduplication prevents duplicate capsules on nested [data-testid="*-tab-composer"] + [data-side-panel-composer]', async () => {
+  const { resolveSidePanelComposerTargets } = await import(
+    '../src/components/layout/overlayHostAnchors.js'
+  );
+  const prevDoc = globalThis.document;
+  const prevWin = globalThis.window;
+  const {
+    body,
+    document: mockDoc,
+    makeElement: makeNode,
+  } = createMockDom({
+    rootRect: { left: 0, right: 1440, top: 0, bottom: 900, width: 1440, height: 900 },
+    defaultRect: { left: 1000, right: 1064, top: 810, bottom: 838, width: 64, height: 28 },
+    inheritAncestorRect: true,
+  });
+
+  const buildCardTree = (yTop) => {
+    const card = makeNode('div', { left: 836, right: 1428, top: yTop, bottom: yTop + 98, width: 592, height: 98 });
+    card.className = 'surface-composer-card flex flex-col';
+    const ed = makeNode('div', { left: 844, right: 1420, top: yTop + 8, bottom: yTop + 50, width: 576, height: 42 });
+    ed.setAttribute('contenteditable', 'true');
+    ed.setAttribute('role', 'textbox');
+    const footer = makeNode('div', { left: 844, right: 1420, top: yTop + 58, bottom: yTop + 90, width: 576, height: 32 });
+    footer.className = 'agy-composer-footer flex w-full items-center justify-between';
+    const leftG = makeNode('div', { left: 844, right: 1020, top: yTop + 58, bottom: yTop + 90, width: 176, height: 32 });
+    leftG.className = 'flex items-center';
+    const rightG = makeNode('div', { left: 1352, right: 1420, top: yTop + 58, bottom: yTop + 90, width: 68, height: 32 });
+    rightG.className = 'flex items-center';
+    const sendB = makeNode('button', { left: 1388, right: 1420, top: yTop + 60, bottom: yTop + 88, width: 32, height: 28 });
+    sendB.setAttribute('aria-label', 'Send');
+    rightG.appendChild(sendB);
+    footer.appendChild(leftG);
+    footer.appendChild(rightG);
+    card.appendChild(ed);
+    card.appendChild(footer);
+    return { card, footer };
+  };
+
+  // Case 1: Outer [data-testid="side-question-tab-composer"] wrapping inner [data-side-panel-composer]
+  const sqPane = makeNode('div', { left: 824, right: 1440, top: 40, bottom: 440, width: 616, height: 400 });
+  sqPane.setAttribute('data-testid', 'side-question-tab-content');
+  const sqConv = makeNode('div', { left: 824, right: 1440, top: 40, bottom: 300, width: 616, height: 260 });
+  sqConv.setAttribute('data-testid', 'side-question-tab-conversation');
+  sqConv.setAttribute('data-cascade-id', 'nested-sq-111');
+  const sqOuterWrap = makeNode('div', { left: 836, right: 1428, top: 310, bottom: 408, width: 592, height: 98 });
+  sqOuterWrap.setAttribute('data-testid', 'side-question-tab-composer');
+  const sqInnerWrap = makeNode('div', { left: 836, right: 1428, top: 310, bottom: 408, width: 592, height: 98 });
+  sqInnerWrap.setAttribute('data-side-panel-composer', '');
+  const sqCardTree = buildCardTree(310);
+  sqInnerWrap.appendChild(sqCardTree.card);
+  sqOuterWrap.appendChild(sqInnerWrap);
+  sqPane.appendChild(sqConv);
+  sqPane.appendChild(sqOuterWrap);
+  body.appendChild(sqPane);
+
+  // Case 2: Outer [data-side-panel-composer] inside subpane wrapping inner draft [data-testid="subagent-tab-composer"]
+  const subPane = makeNode('div', { left: 824, right: 1440, top: 460, bottom: 900, width: 616, height: 440 });
+  subPane.setAttribute('data-media-drop-scope', 'subpane');
+  const subOuterWrap = makeNode('div', { left: 836, right: 1428, top: 750, bottom: 848, width: 592, height: 98 });
+  subOuterWrap.setAttribute('data-side-panel-composer', '');
+  const subInnerWrap = makeNode('div', { left: 836, right: 1428, top: 750, bottom: 848, width: 592, height: 98 });
+  subInnerWrap.setAttribute('data-testid', 'subagent-tab-composer');
+  const subCardTree = buildCardTree(750);
+  subInnerWrap.appendChild(subCardTree.card);
+  subOuterWrap.appendChild(subInnerWrap);
+  subPane.appendChild(subOuterWrap);
+  body.appendChild(subPane);
+
+  globalThis.document = mockDoc;
+  globalThis.window = {
+    innerWidth: 1440,
+    innerHeight: 900,
+    document: mockDoc,
+    getComputedStyle: () => ({ display: 'flex', flexDirection: 'row', justifyContent: 'space-between', getPropertyValue: () => '' }),
+  };
+
+  try {
+    const targets = resolveSidePanelComposerTargets();
+    assert.equal(targets.length, 2, 'Each nested composer resolves to exactly one target (no duplicate injection)');
+    const sqTarget = targets.find((t) => t.footerRow === sqCardTree.footer);
+    const subTarget = targets.find((t) => t.footerRow === subCardTree.footer);
+    assert.ok(sqTarget, 'Outer side-question composer resolves once');
+    assert.equal(sqTarget.composerWrap, sqOuterWrap, 'Keeps outermost matching side-question wrapper');
+    assert.equal(sqTarget.kind, 'side_question');
+    assert.equal(sqTarget.cascadeId, 'nested-sq-111');
+    assert.ok(subTarget, 'Outer subpane wrapper around nested subagent-tab-composer resolves once');
+    assert.equal(subTarget.composerWrap, subOuterWrap, 'Keeps outermost matching subpane wrapper');
+    assert.equal(subTarget.kind, 'subagent', 'Preserves subagent kind from nested subagent-tab-composer even in draft state');
+  } finally {
+    globalThis.document = prevDoc;
+    globalThis.window = prevWin;
+  }
+});
+
+test('Side-panel regressions: telemetry-first dock/ResizeObserver sync, zero scan when panes=0, side quota_current hover model, programmatic open/toggle anchor, and DOM observer occlusion/model swap', async () => {
+  const appJs = fs.readFileSync(new URL('../app.js', import.meta.url), 'utf8');
+  const stylesCss = fs.readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
+  const mainCid = '33333333-4444-5555-6666-777777777777';
+  const sqCid = 'cccccccc-dddd-eeee-ffff-111111111111';
+
+  const {
+    body,
+    document: mockDocument,
+    makeElement: makeNode,
+  } = createMockDom({
+    rootRect: { left: 0, right: 1440, top: 0, bottom: 900, width: 1440, height: 900 },
+    defaultRect: { left: 1000, right: 1064, top: 810, bottom: 838, width: 64, height: 28 },
+    inheritAncestorRect: true,
+  });
+
+  // Track ResizeObserver & MutationObserver instances + rAF queue
+  const resizeObservers = [];
+  class MockResizeObserver {
+    constructor(cb) {
+      this.cb = cb;
+      this.observed = new Set();
+      resizeObservers.push(this);
+    }
+    observe(el) {
+      this.observed.add(el);
+    }
+    unobserve(el) {
+      this.observed.delete(el);
+    }
+    disconnect() {
+      this.observed.clear();
+    }
+  }
+  const mutationObservers = [];
+  class TrackedMutationObserver extends MockMutationObserver {
+    constructor(cb) {
+      super(cb, mutationObservers);
+    }
+  }
+  const rafQueue = [];
+  let nextRafId = 1;
+  const mockRaf = (cb) => {
+    const id = nextRafId++;
+    rafQueue.push({ id, cb });
+    return id;
+  };
+  const mockCancelRaf = (id) => {
+    const idx = rafQueue.findIndex((item) => item.id === id);
+    if (idx >= 0) rafQueue.splice(idx, 1);
+  };
+  const flushRafs = () => {
+    let guard = 0;
+    while (rafQueue.length > 0 && guard < 20) {
+      guard += 1;
+      const batch = rafQueue.splice(0, rafQueue.length);
+      for (const item of batch) item.cb(Date.now());
+    }
+  };
+
+  // Workbench node so theme.hasObservedWorkbench() becomes true
+  const workbenchEl = makeNode('div', { left: 0, right: 1440, top: 0, bottom: 900, width: 1440, height: 900 });
+  workbenchEl.className = 'monaco-workbench';
+  body.appendChild(workbenchEl);
+
+  // Topbar
+  const titlebar = makeNode('div', { left: 0, right: 820, top: 0, bottom: 38, width: 820, height: 38 });
+  titlebar.className = 'flex items-center @container/titlebar';
+  const titleLeft = makeNode('div', { left: 16, right: 260, top: 6, bottom: 32, width: 244, height: 26 });
+  titleLeft.textContent = 'Main Chat';
+  const titleRight = makeNode('div', { left: 560, right: 800, top: 6, bottom: 32, width: 240, height: 26 });
+  titleRight.className = 'shrink-0 flex items-center';
+  titleRight.appendChild(makeNode('button', { left: 760, right: 792, top: 6, bottom: 32, width: 32, height: 26 }));
+  titlebar.appendChild(titleLeft);
+  titlebar.appendChild(titleRight);
+  workbenchEl.appendChild(titlebar);
+
+  // Main composer (Gemini Neon High)
+  const mainConvView = makeNode('div', { left: 0, right: 820, top: 38, bottom: 900, width: 820, height: 862 });
+  mainConvView.setAttribute('data-testid', 'conversation-view');
+  mainConvView.setAttribute('data-cascade-id', mainCid);
+  const mainCard = makeNode('div', { left: 40, right: 780, top: 750, bottom: 848, width: 740, height: 98 });
+  mainCard.className = 'surface-composer-card flex flex-col';
+  const mainEditor = makeNode('div', { left: 52, right: 768, top: 758, bottom: 800, width: 716, height: 42 });
+  mainEditor.setAttribute('contenteditable', 'true');
+  mainEditor.setAttribute('role', 'textbox');
+  const mainFooter = makeNode('div', { left: 52, right: 768, top: 808, bottom: 840, width: 716, height: 32 });
+  mainFooter.className = 'agy-composer-footer @container/input-footer flex w-full items-center justify-between';
+  const mainLeftGrp = makeNode('div', { left: 52, right: 260, top: 808, bottom: 840, width: 208, height: 32 });
+  mainLeftGrp.className = 'flex items-center gap-1';
+  const mainModelBtn = makeNode('button', { left: 84, right: 240, top: 810, bottom: 838, width: 156, height: 28 });
+  mainModelBtn.setAttribute('data-testid', 'model-selector-trigger');
+  mainModelBtn.textContent = 'Gemini Neon High';
+  mainLeftGrp.appendChild(mainModelBtn);
+  const mainRightGrp = makeNode('div', { left: 610, right: 768, top: 808, bottom: 840, width: 158, height: 32 });
+  mainRightGrp.className = 'flex items-center gap-1';
+  const mainModeBtn = makeNode('button', { left: 610, right: 668, top: 810, bottom: 838, width: 58, height: 28 });
+  mainModeBtn.setAttribute('data-testid', 'permissions-selector-trigger');
+  mainModeBtn.textContent = '极速';
+  const mainSendBtn = makeNode('button', { left: 736, right: 768, top: 810, bottom: 838, width: 32, height: 28 });
+  mainSendBtn.setAttribute('aria-label', '发送');
+  mainRightGrp.appendChild(mainModeBtn);
+  mainRightGrp.appendChild(mainSendBtn);
+  mainFooter.appendChild(mainLeftGrp);
+  mainFooter.appendChild(mainRightGrp);
+  mainCard.appendChild(mainEditor);
+  mainCard.appendChild(mainFooter);
+  mainConvView.appendChild(mainCard);
+  workbenchEl.appendChild(mainConvView);
+
+  const sash = makeNode('div', { left: 820, right: 824, top: 0, bottom: 900, width: 4, height: 900 });
+  sash.setAttribute('data-testid', 'side-panel-sash');
+  workbenchEl.appendChild(sash);
+
+  // Helper to build a side question composer with configurable width & text-only model button (with inner span)
+  const buildSidePaneComposer = ({ left = 836, width = 592, modelLabel = 'Claude Sonnet 4.6' } = {}) => {
+    const right = left + width;
+    const footerLeft = left + 8;
+    const footerRight = right - 8;
+    const footerW = footerRight - footerLeft;
+    const wrap = makeNode('div', { left, right, top: 750, bottom: 848, width, height: 98 });
+    wrap.setAttribute('data-testid', 'side-question-tab-composer');
+    wrap.setAttribute('data-side-panel-composer', '');
+    const card = makeNode('div', { left, right, top: 750, bottom: 848, width, height: 98 });
+    card.className = 'surface-composer-card flex flex-col';
+    const editor = makeNode('div', { left: footerLeft, right: footerRight, top: 758, bottom: 800, width: footerW, height: 42 });
+    editor.setAttribute('contenteditable', 'true');
+    editor.setAttribute('role', 'textbox');
+    const footer = makeNode('div', { left: footerLeft, right: footerRight, top: 808, bottom: 840, width: footerW, height: 32 });
+    footer.className = 'agy-composer-footer @container/input-footer flex w-full items-center justify-between';
+    const leftGrp = makeNode('div', { left: footerLeft, right: footerLeft + 140, top: 808, bottom: 840, width: 140, height: 32 });
+    leftGrp.className = 'flex items-center gap-1';
+    // Text-only model button (no data-testid) with child <span> to verify benign-streaming exemption
+    const modelBtn = makeNode('button', { left: footerLeft, right: footerLeft + 136, top: 810, bottom: 838, width: 136, height: 28 });
+    const modelSpan = makeNode('span');
+    modelSpan.textContent = modelLabel;
+    modelBtn.appendChild(modelSpan);
+    leftGrp.appendChild(modelBtn);
+    const rightGrp = makeNode('div', { left: footerRight - 96, right: footerRight, top: 808, bottom: 840, width: 96, height: 32 });
+    rightGrp.className = 'flex items-center gap-1';
+    const modeBtn = makeNode('button', { left: footerRight - 96, right: footerRight - 38, top: 810, bottom: 838, width: 58, height: 28 });
+    modeBtn.setAttribute('data-testid', 'permissions-selector-trigger');
+    modeBtn.textContent = '极速';
+    const sendBtn = makeNode('button', { left: footerRight - 32, right: footerRight, top: 810, bottom: 838, width: 32, height: 28 });
+    sendBtn.setAttribute('aria-label', '发送');
+    rightGrp.appendChild(modeBtn);
+    rightGrp.appendChild(sendBtn);
+    footer.appendChild(leftGrp);
+    footer.appendChild(rightGrp);
+    card.appendChild(editor);
+    card.appendChild(footer);
+    wrap.appendChild(card);
+    return { wrap, footer, leftGrp, rightGrp, modelBtn, modelSpan };
+  };
+
+  // Instrument querySelectorAll to count side-panel composer scans while panes.size === 0
+  let sideScanCount = 0;
+  const origDocQsa = mockDocument.querySelectorAll.bind(mockDocument);
+  mockDocument.querySelectorAll = (sel) => {
+    if (
+      String(sel).includes('side-question-tab-composer') ||
+      String(sel).includes('subagent-tab-composer') ||
+      String(sel).includes('data-side-panel-composer')
+    ) {
+      sideScanCount += 1;
+    }
+    return origDocQsa(sel);
+  };
+
+  const mockSettings = {
+    windowMountMode: 'dual',
+    enableWindowOverlay: true,
+    enableSidePanelComposerCapsule: true,
+    showTopbarMultiSession: true,
+    topbarCapsuleSlots: ['quota_current', 'tps', 'context'],
+    capsuleItemZones: {
+      quota_current: 'composer_right_start',
+      tps: 'composer_right_start',
+      context: 'composer_right_start',
+    },
+    capsuleHoverMode: 'slot',
+    hoverInteractive: true,
+    pluginUpdateMode: 'off',
+    autoUpdatePlugin: false,
+    language: 'zh-CN',
+  };
+
+  const geminiPool = {
+    poolKey: 'Gemini',
+    poolLabel: 'Gemini',
+    family: 'Gemini',
+    usedPct: 20,
+    remainingPct: 80,
+    resetTime: new Date(Date.now() + 3600_000).toISOString(),
+  };
+  const claudePool = {
+    poolKey: 'Claude & GPT',
+    poolLabel: 'Claude & GPT',
+    family: 'Claude',
+    usedPct: 85,
+    remainingPct: 15,
+    resetTime: new Date(Date.now() + 3600_000).toISOString(),
+  };
+
+  const buildTelemetryPayload = () => ({
+    uiBundleVersion: 'ver-side-reg-1',
+    hostPlatform: 'darwin',
+    settings: { ...mockSettings },
+    cloudStatus: { updateAvailable: false, currentPluginVersion: '1.6.7' },
+    account: { tierName: 'Google AI Ultra', planName: 'Pro' },
+    runningConversations: [],
+    conversations: [],
+    activeConversation: {
+      cascadeId: mainCid,
+      title: 'Main Chat',
+      isRunning: false,
+      hasSubagents: true,
+      stepCount: 5,
+      latestTokPerSec: 61.5,
+      latestTtftSec: 2.1,
+      context: { totalTokens: 64000, limitTokens: 256000 },
+      agents: [
+        {
+          agentId: 'main',
+          cascadeId: mainCid,
+          isMain: true,
+          isRunning: false,
+          stepCount: 5,
+          latestTokPerSec: 61.5,
+          latestTtftSec: 2.1,
+          context: { totalTokens: 64000, limitTokens: 256000 },
+        },
+        {
+          agentId: sqCid,
+          cascadeId: sqCid,
+          isMain: false,
+          isSideQuestion: true,
+          agentKind: 'side_question',
+          isRunning: false,
+          stepCount: 2,
+          latestTokPerSec: 94.2,
+          latestTtftSec: 0.9,
+          context: { totalTokens: 32000, limitTokens: 256000 },
+        },
+      ],
+      aggregated: {
+        agentId: 'all',
+        isRunning: false,
+        stepCount: 7,
+        latestTokPerSec: 61.5,
+        latestTtftSec: 2.1,
+        context: { totalTokens: 64000, limitTokens: 256000 },
+      },
+      recentSteps: [],
+      modelBreakdown: [],
+    },
+    consumption: { session: {}, account: {}, trendSeries: [], monthlySeries: [] },
+    quotas: {
+      pools: [geminiPool, claudePool],
+      activePool: geminiPool,
+      weekly: {
+        isOfficial: false,
+        usedPct: 77,
+        remainingPct: 23,
+        title: 'Custom Weekly',
+        resetTime: new Date(Date.now() + 86400_000).toISOString(),
+      },
+    },
+    modelBreakdown: [],
+  });
+
+  const mockWindow = {
+    innerWidth: 1440,
+    innerHeight: 900,
+    location: { pathname: `/c/${mainCid}`, reload() {} },
+    document: mockDocument,
+    requestAnimationFrame: mockRaf,
+    cancelAnimationFrame: mockCancelRaf,
+    ResizeObserver: MockResizeObserver,
+    MutationObserver: TrackedMutationObserver,
+    __AGUsageMonitorBridge: {
+      port: 49157,
+      token: 'side-reg-token',
+      bundleVersion: 'ver-side-reg-1',
+      stylesCss,
+      initialTelemetry: buildTelemetryPayload(),
+    },
+    addEventListener() {},
+    removeEventListener() {},
+    getComputedStyle: (el) => ({
+      display: 'flex',
+      flexDirection: 'row',
+      justifyContent: 'flex-start',
+      getPropertyValue: (prop) => (prop === '--background' && el === mockDocument.documentElement ? '#111111' : ''),
+    }),
+    fetch: async (url) => {
+      if (String(url).includes('/api/host-i18n')) return { ok: true, status: 200, json: async () => ({ ok: true, locale: 'off', depth: 'light', packs: [] }) };
+      return { ok: true, status: 200, json: async () => buildTelemetryPayload() };
+    },
+  };
+  mockWindow.window = mockWindow;
+  mockWindow.globalThis = mockWindow;
+
+  const sandbox = vm.createContext({
+    window: mockWindow,
+    globalThis: mockWindow,
+    document: mockDocument,
+    location: mockWindow.location,
+    navigator: {},
+    ResizeObserver: MockResizeObserver,
+    MutationObserver: TrackedMutationObserver,
+    requestAnimationFrame: mockRaf,
+    cancelAnimationFrame: mockCancelRaf,
+    URLSearchParams,
+    AbortController,
+    setTimeout,
+    clearTimeout,
+    setInterval,
+    clearInterval,
+    queueMicrotask,
+    fetch: mockWindow.fetch,
+    console,
+  });
+
+  vm.runInContext(appJs, sandbox);
+  flushRafs();
+  await new Promise((r) => setTimeout(r, 20));
+
+  const ov = mockWindow.__AGUsageMonitorOverlay;
+  assert.ok(ov, 'Overlay mounted cleanly');
+
+  try {
+    const readSlotVal = (root, metric) => {
+      const slot = root.querySelector(`.wm-cap-slot[data-metric="${metric}"]`);
+      const textEl = slot?.querySelector?.('.wm-slot-text');
+      if (!textEl) return '';
+      return textEl.getAttribute('data-od-value') || textEl.textContent || '';
+    };
+
+    // P2 #4a: hostDomObserver attributeFilter includes 'aria-hidden' and 'hidden'
+    const hostDomObs = mutationObservers.find((obs) =>
+      obs.targets.some(
+        (t) =>
+          t.target === body &&
+          t.options?.childList === true &&
+          t.options?.subtree === true &&
+          Array.isArray(t.options?.attributeFilter)
+      )
+    );
+    assert.ok(hostDomObs, 'hostDomObserver attached to document.body');
+    const bodyFilter = hostDomObs.targets.find((t) => t.target === body && t.options?.childList === true).options.attributeFilter;
+    assert.ok(bodyFilter.includes('aria-hidden'), 'hostDomObserver watches aria-hidden');
+    assert.ok(bodyFilter.includes('hidden'), 'hostDomObserver watches hidden');
+
+    // P2 #1: No side-panel full-DOM scan during steady-state telemetry renders when panes.size === 0
+    sideScanCount = 0;
+    mockSettings.hoverInteractive = false;
+    ov.applySettings({ ...mockSettings });
+    await new Promise((r) => setTimeout(r, 15));
+    assert.equal(sideScanCount, 0, 'Telemetry sync skips 4x side-panel querySelectorAll scan when panes.size === 0');
+    mockSettings.hoverInteractive = true;
+    ov.applySettings({ ...mockSettings });
+    await new Promise((r) => setTimeout(r, 15));
+    assert.equal(sideScanCount, 0, 'Repeated telemetry syncs remain zero-scan while no side panes are docked');
+
+    // Now mount side question panel into DOM and discover via hostDomObserver -> ensureCapsuleDocked
+    const sideShell = makeNode('div', { left: 824, right: 1440, top: 0, bottom: 900, width: 616, height: 900 });
+    sideShell.setAttribute('data-side-panel-open', 'true');
+    const sqContent = makeNode('div', { left: 824, right: 1440, top: 40, bottom: 900, width: 616, height: 860 });
+    sqContent.setAttribute('data-testid', 'side-question-tab-content');
+    const sqConv = makeNode('div', { left: 824, right: 1440, top: 40, bottom: 740, width: 616, height: 700 });
+    sqConv.setAttribute('data-testid', 'side-question-tab-conversation');
+    sqConv.setAttribute('data-cascade-id', sqCid);
+    const sqStreamP = makeNode('p');
+    sqConv.appendChild(sqStreamP);
+    const comp1 = buildSidePaneComposer({ left: 836, width: 592, modelLabel: 'Claude Sonnet 4.6' });
+    sqContent.appendChild(sqConv);
+    sqContent.appendChild(comp1.wrap);
+    sideShell.appendChild(sqContent);
+    workbenchEl.appendChild(sideShell);
+
+    hostDomObs.cb([{ type: 'childList', target: workbenchEl, addedNodes: [sideShell], removedNodes: [] }]);
+    flushRafs();
+
+    const sideHost1 = comp1.rightGrp.children.find((c) => c.getAttribute?.('data-side-composer') === '1');
+    assert.ok(sideHost1, 'Side composer docks cleanly via hostDomObserver');
+    assert.equal(sideHost1.getAttribute('data-os'), 'mac', 'Newly docked side host receives mac data-os attr');
+    const resizeObs = resizeObservers.find((obs) => obs.observed.has(body));
+    assert.ok(resizeObs, 'Placement ResizeObserver attached to document.body');
+    assert.ok(resizeObs.observed.has(comp1.footer), 'Side composer footerRow is registered with ResizeObserver');
+
+    // P1 #2: Hovering quota_current on side capsule uses side composer selected model (Claude & GPT) for activePool
+    const sideBtn1 = sideHost1.shadowRoot.querySelector('.wm-capsule-btn');
+    assert.equal(readSlotVal(sideBtn1, 'quota_current'), '15%', 'Side capsule quota_current reflects side Claude model (15% remaining, vs main Gemini 80%)');
+    const portalHost = mockDocument.getElementById('ag-usage-monitor-portal');
+    const hoverTip = portalHost.shadowRoot.querySelector('.wm-hover-tip');
+    hoverTip.offsetWidth = 320;
+    hoverTip.offsetHeight = 180;
+    hoverTip.getBoundingClientRect = () => ({ left: 0, right: 320, top: 0, bottom: 180, width: 320, height: 180 });
+    sideHost1.getBoundingClientRect = () => ({ left: 1180, right: 1320, top: 810, bottom: 838, width: 140, height: 28 });
+    sideBtn1.getBoundingClientRect = () => ({ left: 1180, right: 1320, top: 810, bottom: 838, width: 140, height: 28 });
+    const sideQuotaSlot = sideBtn1.querySelector('.wm-cap-slot[data-metric="quota_current"]');
+    sideQuotaSlot.getBoundingClientRect = () => ({ left: 1184, right: 1230, top: 816, bottom: 832, width: 46, height: 16 });
+    sideQuotaSlot.dispatchEvent({ type: 'mouseenter', clientX: 1200, clientY: 824 });
+    assert.equal(hoverTip.hasAttribute('hidden'), false, 'Hover card opens for side quota_current slot');
+    const singleSlotHost = hoverTip.querySelector('.wm-hover-single-slot');
+    const quotaRowsOnSide = singleSlotHost.querySelectorAll('.quota-pool-row');
+    assert.equal(quotaRowsOnSide.length, 2, 'Hover quota card renders both Gemini and Claude pools');
+    assert.doesNotMatch(quotaRowsOnSide[0].textContent, /77(?:\.0)?%/, 'Gemini row does NOT receive activePool custom weekly 77% when side composer selects Claude');
+    assert.match(quotaRowsOnSide[1].textContent, /77(?:\.0)?%/, 'Claude & GPT row receives activePool custom weekly 77% from side composer model');
+
+    // P2 #3: Programmatic ov.open() / ov.toggle() after hovering a side capsule must anchor to MAIN trigger, not stale activeSideHoverTrigger
+    hoverTip.dispatchEvent({ type: 'mouseleave', clientX: 10, clientY: 10 });
+    ov.open();
+    const popoverEl = portalHost.shadowRoot.querySelector('.wm-popover-panel');
+    assert.equal(ov.isOpen(), true, 'Programmatic ov.open() opens popover');
+    assert.equal(sideBtn1.classList.contains('is-open'), false, 'Side capsule must NOT be marked is-open on programmatic ov.open()');
+    const mainCompHost = mainRightGrp.children.find(
+      (c) => c.getAttribute?.('data-ag-overlay-host') === '1' && c.getAttribute?.('data-side-composer') !== '1'
+    );
+    const mainTopbarBtn = mockDocument.getElementById('ag-usage-monitor-capsule').shadowRoot.querySelector('.wm-capsule-btn');
+    const mainCompBtn = mainCompHost?.shadowRoot?.querySelector('.wm-capsule-btn');
+    assert.ok(
+      mainTopbarBtn.classList.contains('is-open') || mainCompBtn?.classList.contains('is-open'),
+      'Programmatic ov.open() anchors to main capsule trigger'
+    );
+    ov.close();
+
+    // Hover side capsule again, then call ov.toggle() programmatically
+    sideQuotaSlot.dispatchEvent({ type: 'mouseenter', clientX: 1200, clientY: 824 });
+    assert.equal(ov.isHoverOpen(), true);
+    ov.toggle();
+    assert.equal(ov.isOpen(), true);
+    assert.equal(sideBtn1.classList.contains('is-open'), false, 'Programmatic ov.toggle() ignores stale activeSideHoverTrigger');
+    assert.ok(
+      mainTopbarBtn.classList.contains('is-open') || mainCompBtn?.classList.contains('is-open'),
+      'Programmatic ov.toggle() anchors to main capsule trigger'
+    );
+    ov.close();
+
+    // P2 #4b: Benign streaming inside conversation is skipped, while side-panel model button text mutation reacts immediately
+    rafQueue.length = 0;
+    const textChunk = makeNode('#text');
+    hostDomObs.cb([{ type: 'childList', target: sqStreamP, addedNodes: [textChunk], removedNodes: [] }]);
+    assert.equal(rafQueue.length, 0, 'Pure benign streaming text mutation in side conversation stays short-circuited');
+
+    comp1.modelSpan.textContent = 'Gemini Neon High';
+    const nextModelTextNode = makeNode('#text');
+    hostDomObs.cb([{ type: 'childList', target: comp1.modelSpan, addedNodes: [nextModelTextNode], removedNodes: [] }]);
+    assert.ok(rafQueue.length > 0, 'Mutation inside side-panel model button bypasses benign streaming filter');
+    flushRafs();
+    assert.equal(readSlotVal(sideBtn1, 'quota_current'), '80%', 'Side capsule quota_current updates immediately after side model swap to Gemini (80% remaining)');
+
+    // P2 #4c: aria-hidden="true" attribute mutation triggers immediate occlusion teardown
+    sideShell.setAttribute('aria-hidden', 'true');
+    hostDomObs.cb([{ type: 'attributes', target: sideShell, attributeName: 'aria-hidden' }]);
+    flushRafs();
+    assert.equal(
+      comp1.rightGrp.children.some((c) => c.getAttribute?.('data-side-composer') === '1'),
+      false,
+      'aria-hidden="true" removes side capsule immediately via hostDomObserver'
+    );
+    sideShell.removeAttribute('aria-hidden');
+    hostDomObs.cb([{ type: 'attributes', target: sideShell, attributeName: 'aria-hidden' }]);
+    flushRafs();
+    assert.ok(
+      comp1.rightGrp.children.find((c) => c.getAttribute?.('data-side-composer') === '1'),
+      'Clearing aria-hidden immediately re-docks side capsule'
+    );
+
+    // P1 #1: Telemetry-first resync when composer DOM is replaced by a NARROW pane (260px) before hostDomObserver flushes
+    // Must compute collapsed data-layout (NOT stuck at 'wide'), sync data-os, AND register new footerRow in ResizeObserver!
+    sqContent.removeChild(comp1.wrap);
+    const compNarrow = buildSidePaneComposer({ left: 1170, width: 260, modelLabel: 'Claude Sonnet 4.6' });
+    sqContent.appendChild(compNarrow.wrap);
+    // Fire telemetry update BEFORE hostDomObserver / ensureAlive runs
+    mockSettings.hoverInteractive = false;
+    ov.applySettings({ ...mockSettings });
+    await new Promise((r) => setTimeout(r, 15));
+
+    const narrowSideHost = compNarrow.rightGrp.children.find((c) => c.getAttribute?.('data-side-composer') === '1');
+    assert.ok(narrowSideHost, 'Telemetry-first resync docks replacement narrow side composer');
+    assert.equal(narrowSideHost.getAttribute('data-os'), 'mac', 'Telemetry-first resync applies data-os to new side host');
+    assert.notEqual(
+      narrowSideHost.getAttribute('data-layout'),
+      'wide',
+      `Narrow replacement side capsule must collapse instead of staying stuck in wide (got ${narrowSideHost.getAttribute('data-layout')})`
+    );
+    assert.ok(
+      resizeObs?.observed.has(compNarrow.footer),
+      'Telemetry-first resync registers new side footerRow in ResizeObserver'
+    );
+    // Widening footerRow and triggering ResizeObserver immediately expands layout back to wide
+    compNarrow.footer.setRect({ left: 844, right: 1420, top: 808, bottom: 840, width: 576, height: 32 });
+    compNarrow.rightGrp.setRect({ left: 1324, right: 1420, top: 808, bottom: 840, width: 96, height: 32 });
+    resizeObs.cb([{ target: compNarrow.footer }]);
+    flushRafs();
+    assert.equal(
+      narrowSideHost.getAttribute('data-layout'),
+      'wide',
+      'ResizeObserver callback on newly registered side footerRow updates responsive layout back to wide'
+    );
+  } finally {
+    ov.dispose();
+  }
 });

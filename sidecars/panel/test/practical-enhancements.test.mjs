@@ -3003,8 +3003,9 @@ test('P2 regressions: bundler regex-after-paren lexer, shared URI/prompt/atomic 
     accountQuotaRefreshMinutes: 180,
   });
   const parsedExport = JSON.parse(exported);
-  assert.equal(Object.keys(parsedExport.settings).length, 81);
+  assert.equal(Object.keys(parsedExport.settings).length, 82);
   assert.equal(parsedExport.settings.enableVsCodeIntegration, true);
+  assert.equal(parsedExport.settings.enableSidePanelComposerCapsule, true);
   assert.equal(parsedExport.settings.tokenUnitMode, 'compact');
   assert.equal(parsedExport.settings.modelHideVendorPrefix, true);
   assert.equal(parsedExport.settings.modelPlaceholderCodeMode, 'off');
@@ -3048,6 +3049,7 @@ test('P2 regressions: bundler regex-after-paren lexer, shared URI/prompt/atomic 
   assert.equal('modernUi' in reimported.patch, false);
   assert.equal('experimentalModernUi' in reimported.patch, false);
   assert.equal(reimported.patch.vsCodeMountMode, 'dual');
+  assert.equal(reimported.patch.enableSidePanelComposerCapsule, true);
   assert.equal(reimported.patch.topbarMultiSessionMode, 'running_only');
   assert.equal(reimported.patch.showTopbarMultiSession, true);
   const legacyMultiImport = parseImportedSettingsJson(

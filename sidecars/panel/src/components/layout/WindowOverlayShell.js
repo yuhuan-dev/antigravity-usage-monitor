@@ -154,7 +154,7 @@ export function mountWindowOverlay() {
       });
       void selectConversation(cascadeId);
       setMultiOpen(false);
-      setPopoverOpen(true);
+      openMainPopover();
     }
 
     // --- 1. 创建顶栏/输入框双胶囊 Shadow Host（左：多会话实时信息；右：单会话指标胶囊） ---
@@ -277,7 +277,7 @@ export function mountWindowOverlay() {
               navigateToPluginUpdateFailure(res?.message || t('settings.gen.updateSkippedMsg'), {
                 tone: res?.skipped ? 'warn' : 'error',
               });
-              setPopoverOpen(true);
+              openMainPopover();
             }
           } catch (error) {
             console.error('Overlay plugin update failed', error);
@@ -285,7 +285,7 @@ export function mountWindowOverlay() {
               navigateToPluginUpdateFailure(error?.message || t('settings.gen.updateFailedMsg'), {
                 tone: 'error',
               });
-              setPopoverOpen(true);
+              openMainPopover();
             }
           } finally {
             isTopbarUpdating = false;
@@ -343,9 +343,24 @@ export function mountWindowOverlay() {
       }
     }
 
+    function openMainPopover(opts = undefined) {
+      activePopoverTrigger = null;
+      activeSideHoverTrigger = null;
+      restoreMainUiScopeAfterSidePopover();
+      setPopoverOpen(true, opts);
+    }
+
     function getActiveTrigger() {
-      if (panels.popoverOpen && isTriggerConnected(activePopoverTrigger)) {
-        return activePopoverTrigger;
+      if (panels.popoverOpen) {
+        if (isTriggerConnected(activePopoverTrigger)) {
+          return activePopoverTrigger;
+        }
+        return {
+          btn: zoneManager.getActiveTriggerButton(),
+          host: zoneManager.getActiveTriggerHost(),
+          isSideComposer: false,
+          cascadeId: '',
+        };
       }
       if (isTriggerConnected(activeSideHoverTrigger)) {
         return activeSideHoverTrigger;
@@ -446,6 +461,7 @@ export function mountWindowOverlay() {
           isSideComposer: true,
           kind: sideEntry.kind || 'side_question',
           cascadeId: sideEntry.cascadeId || '',
+          modelText: sideEntry.modelText || '',
         };
       }
       const ownerEntry = zoneManager.getEntryForButton(sourceBtn);
@@ -530,7 +546,11 @@ export function mountWindowOverlay() {
       if (panels.popoverOpen) return;
       if (sideEntry?.isSideComposer) {
         activeSideHoverTrigger = buildTriggerRecord(sourceBtn, sideEntry);
-        panels.setHoverScopeCascadeId(sideEntry.cascadeId || '', sideEntry.kind);
+        panels.setHoverScopeCascadeId(
+          sideEntry.cascadeId || '',
+          sideEntry.kind,
+          sideEntry.modelText || ''
+        );
       } else {
         activeSideHoverTrigger = null;
         zoneManager?.setActiveTriggerButton(sourceBtn);
@@ -585,7 +605,11 @@ export function mountWindowOverlay() {
       recordPointerCoords(e);
       if (panels.popoverOpen) return;
       activeSideHoverTrigger = buildTriggerRecord(sourceBtn, sideEntry);
-      panels.setHoverScopeCascadeId(sideEntry.cascadeId || '', sideEntry.kind);
+      panels.setHoverScopeCascadeId(
+        sideEntry.cascadeId || '',
+        sideEntry.kind,
+        sideEntry.modelText || ''
+      );
       const metricKey = slotEl?.getAttribute?.('data-metric') || '';
       if (metricKey && metricKey !== 'none') {
         panels.setHoveredSlot(metricKey, slotEl);
@@ -705,14 +729,17 @@ export function mountWindowOverlay() {
           } else {
             const nextCid = liveEntry.cascadeId || '';
             const nextKind = liveEntry.kind || 'side_question';
+            const nextModelText = liveEntry.modelText || '';
             if (
               activeSideHoverTrigger.cascadeId !== nextCid ||
-              activeSideHoverTrigger.kind !== nextKind
+              activeSideHoverTrigger.kind !== nextKind ||
+              (activeSideHoverTrigger.modelText || '') !== nextModelText
             ) {
               activeSideHoverTrigger.cascadeId = nextCid;
               activeSideHoverTrigger.kind = nextKind;
+              activeSideHoverTrigger.modelText = nextModelText;
               if (panels.tooltipOpen) {
-                panels.setHoverScopeCascadeId(nextCid, nextKind);
+                panels.setHoverScopeCascadeId(nextCid, nextKind, nextModelText);
               }
             }
           }
@@ -1178,13 +1205,18 @@ export function mountWindowOverlay() {
           composerAvailable: composerAvailableFlag,
           popoverOpen: Boolean(panels.popoverOpen && !getActiveTrigger().isSideComposer),
         });
+        let sideResynced = false;
         if (needsDockAfterTopology) {
           needsDockAfterTopology = false;
           ensureCapsuleDocked();
         } else {
-          sideComposerManager.syncTelemetry(null);
+          sideResynced = Boolean(sideComposerManager.syncTelemetry(null));
+          if (sideResynced) {
+            syncCapsuleOsAttr();
+            ensureWorkbenchThemeObserved();
+          }
         }
-        if (showMulti !== lastShowMulti || slotKeys.length !== lastSlotCount) {
+        if (sideResynced || showMulti !== lastShowMulti || slotKeys.length !== lastSlotCount) {
           lastShowMulti = showMulti;
           lastSlotCount = slotKeys.length;
           updateResponsiveLayout();
@@ -1332,11 +1364,16 @@ export function mountWindowOverlay() {
           needsDockAfterTopology = false;
           ensureCapsuleDocked();
         } else {
-          sideComposerManager.syncTelemetry(telemetry);
+          if (sideComposerManager.syncTelemetry(telemetry)) {
+            syncCapsuleOsAttr();
+            ensureWorkbenchThemeObserved();
+          }
           updateResponsiveLayout();
         }
-      } else {
-        sideComposerManager.syncTelemetry(telemetry);
+      } else if (sideComposerManager.syncTelemetry(telemetry)) {
+        syncCapsuleOsAttr();
+        ensureWorkbenchThemeObserved();
+        updateResponsiveLayout();
       }
       syncPortalAppearance(telemetry?.settings);
       syncOverlayPromptCacheAlert(telemetry);
@@ -1658,13 +1695,17 @@ export function mountWindowOverlay() {
         return false;
       }
       if (
-        cachedComposerModelBtn?.isConnected &&
-        records.some((r) => r?.target && cachedComposerModelBtn.contains?.(r.target))
+        records.some(
+          (r) =>
+            r?.target &&
+            ((cachedComposerModelBtn?.isConnected && cachedComposerModelBtn.contains?.(r.target)) ||
+              sideComposerManager.isNodeInsideSideModelButton(r.target))
+        )
       ) {
         return false;
       }
       if (!theme.hasObservedWorkbench()) return false;
-      const zones = zoneManager.getActiveZoneEntries?.() || [];
+      const zones = zoneManager.getAllEntries?.() || [];
       if (zones.length === 0 || !portalHost?.isConnected) return false;
       for (let i = 0; i < zones.length; i += 1) {
         const hEl = zones[i]?.host;
@@ -1727,6 +1768,8 @@ export function mountWindowOverlay() {
             'data-aux-pane-open',
             'data-split-overlaid',
             'inert',
+            'aria-hidden',
+            'hidden',
           ],
         });
       }
@@ -1803,7 +1846,7 @@ export function mountWindowOverlay() {
         return deliverCdpBridgeResponses(responses);
       },
       open() {
-        setPopoverOpen(true);
+        openMainPopover();
       },
       close() {
         closePopoverAndRestoreScope();
@@ -1812,7 +1855,7 @@ export function mountWindowOverlay() {
         if (panels.popoverOpen) {
           closePopoverAndRestoreScope();
         } else {
-          setPopoverOpen(true);
+          openMainPopover();
         }
       },
       openMulti(pinned = true) {
