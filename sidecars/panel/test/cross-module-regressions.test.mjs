@@ -1884,6 +1884,183 @@ const { buildStepsCsv, buildStepsMarkdownReport, buildStepsXlsx } = await import
 
       fitNav.destroy();
       assert.equal(roDisconnected, true, 'TopLongPillNav disconnects ResizeObserver on destroy');
+
+      // 6. Wide panel with 1px DPI / subpixel rounding on both label and badge must NOT falsely hide badge
+      const prevWin = globalThis.window;
+      const prevRaf = globalThis.requestAnimationFrame;
+      const prevCancelRaf = globalThis.cancelAnimationFrame;
+      let nextRafId = 1;
+      const pendingRafs = new Map();
+      const cancelledRafIds = [];
+      let mockBtnStyle = {
+        fontSize: '12px',
+        fontWeight: '500',
+        paddingLeft: '8px',
+        paddingRight: '8px',
+        columnGap: '5px',
+      };
+      let mockBadgeStyle = { display: 'block', marginLeft: '-2px', marginRight: '0px' };
+      let mockIconStyle = { display: 'block', width: '14px' };
+      let mockLabelStyle = { display: 'block' };
+
+      globalThis.requestAnimationFrame = (cb) => {
+        const id = nextRafId++;
+        pendingRafs.set(id, cb);
+        return id;
+      };
+      globalThis.cancelAnimationFrame = (id) => {
+        cancelledRafIds.push(id);
+        pendingRafs.delete(id);
+      };
+      const flushRafs = () => {
+        const entries = Array.from(pendingRafs.entries());
+        pendingRafs.clear();
+        for (const [, cb] of entries) cb();
+      };
+
+      try {
+        roCallback = null;
+        roDisconnected = false;
+        const guardNav = TopLongPillNav({
+          modelValue: 'overview',
+          items: [
+            { value: 'overview', label: '实时监控', icon: 'activity' },
+            { value: 'steps', label: '调用明细', icon: 'list', badge: 8376 },
+          ],
+        });
+        const guardEntry = guardNav.refs.tabButtons.get('steps');
+        const { btn: gBtn, iconEl: gIcon, labelEl: gLabel, badgeEl: gBadge } = guardEntry;
+        globalThis.window = {
+          getComputedStyle(el) {
+            if (el === gBtn) return mockBtnStyle;
+            if (el === gBadge) return mockBadgeStyle;
+            if (el === gIcon) return mockIconStyle;
+            if (el === gLabel) return mockLabelStyle;
+            return {};
+          },
+        };
+
+        gBtn.offsetHeight = 28;
+        if (gIcon) gIcon.offsetWidth = 14;
+
+        // 6a. Wide button (240px) with 1px subpixel rounding on both label & badge (and even 2px overhang on label):
+        // naturalTotalW = 16 + 14 + 54 + 45 + 10 - 2 = 137 <= 240 -> must stay visible!
+        gBtn.clientWidth = 240;
+        gBtn.scrollWidth = 240;
+        gLabel.clientWidth = 52;
+        gLabel.scrollWidth = 54;
+        gBadge.clientWidth = 44;
+        gBadge.scrollWidth = 45;
+        roCallback?.();
+        assert.equal(pendingRafs.size, 1, 'ResizeObserver defers measurement into requestAnimationFrame');
+        roCallback?.();
+        assert.equal(pendingRafs.size, 1, 'Burst ResizeObserver notifications coalesce into one rAF');
+        flushRafs();
+        assert.equal(
+          gBtn.classList.contains('is-badge-compact'),
+          false,
+          'Wide button with subpixel rounding must never falsely hide badge'
+        );
+
+        // 6b. Truly squeezed button (112px < natural 134px): hides badge cleanly
+        gBtn.clientWidth = 112;
+        gBtn.scrollWidth = 112;
+        gLabel.clientWidth = 52;
+        gLabel.scrollWidth = 52;
+        gBadge.clientWidth = 22;
+        gBadge.scrollWidth = 44;
+        roCallback?.();
+        flushRafs();
+        assert.equal(gBtn.classList.contains('is-badge-compact'), true, 'Genuinely squeezed button enters compact mode');
+
+        // 6c. 2s step count tick (8376 -> 8377 -> 10000) while compact and btnW < minBadgeBtnWidth:
+        // must NOT remove is-badge-compact or force reflow reading badgeEl.scrollWidth!
+        let unhideCount = 0;
+        let badgeMeasureReads = 0;
+        const origRemove = gBtn.classList.remove.bind(gBtn.classList);
+        const origToggle = gBtn.classList.toggle.bind(gBtn.classList);
+        gBtn.classList.remove = (...tokens) => {
+          if (tokens.includes('is-badge-compact')) unhideCount += 1;
+          return origRemove(...tokens);
+        };
+        gBtn.classList.toggle = (token, force) => {
+          if (token === 'is-badge-compact' && force === false && gBtn.classList.contains('is-badge-compact')) {
+            unhideCount += 1;
+          }
+          return origToggle(token, force);
+        };
+        let badgeScrollBacking = 44;
+        Object.defineProperty(gBadge, 'scrollWidth', {
+          configurable: true,
+          get() {
+            badgeMeasureReads += 1;
+            return badgeScrollBacking;
+          },
+          set(v) {
+            badgeScrollBacking = v;
+          },
+        });
+        guardNav.setProps({
+          modelValue: 'overview',
+          items: [
+            { value: 'overview', label: '实时监控', icon: 'activity' },
+            { value: 'steps', label: '调用明细', icon: 'list', badge: 8377 },
+          ],
+        });
+        guardNav.setProps({
+          modelValue: 'overview',
+          items: [
+            { value: 'overview', label: '实时监控', icon: 'activity' },
+            { value: 'steps', label: '调用明细', icon: 'list', badge: 10000 },
+          ],
+        });
+        assert.equal(unhideCount, 0, '2s badge tick while compact must not un-hide and thrash');
+        assert.equal(badgeMeasureReads, 0, '2s badge tick while compact must not force badge layout reflow');
+        assert.equal(gBtn.classList.contains('is-badge-compact'), true);
+
+        // 6d. Switching active tab (isActive false -> true, font-weight 500 -> 600) invalidates fitSig cleanly
+        mockBtnStyle = { ...mockBtnStyle, fontWeight: '600' };
+        gBtn.clientWidth = 132;
+        gBtn.scrollWidth = 132;
+        gBadge.clientWidth = 44;
+        badgeScrollBacking = 44;
+        guardNav.setProps({
+          modelValue: 'steps',
+          items: [
+            { value: 'overview', label: '实时监控', icon: 'activity' },
+            { value: 'steps', label: '调用明细', icon: 'list', badge: 10000 },
+          ],
+        });
+        assert.ok(unhideCount >= 1, 'Active tab change invalidates cached compact state and re-measures');
+
+        // 6e. Changing effective fontSize / @container padding invalidates stale minBadgeBtnWidth
+        gBtn.clientWidth = 112;
+        gBtn.scrollWidth = 112;
+        gBadge.clientWidth = 22;
+        badgeScrollBacking = 44;
+        roCallback?.();
+        flushRafs();
+        assert.equal(gBtn.classList.contains('is-badge-compact'), true);
+        const prevUnhide = unhideCount;
+        mockBtnStyle = { ...mockBtnStyle, fontSize: '11px', paddingLeft: '4px', paddingRight: '4px', columnGap: '3.5px' };
+        mockBadgeStyle = { display: 'none', marginLeft: '-2px', marginRight: '0px' };
+        roCallback?.();
+        flushRafs();
+        assert.ok(unhideCount > prevUnhide, '@container font-size/padding change clears stale JS compact state');
+        assert.equal(gBtn.classList.contains('is-badge-compact'), false, 'CSS @container owns badge hiding without stale JS class');
+
+        // 6f. destroy() cancels pending rAF cleanly
+        roCallback?.();
+        assert.equal(pendingRafs.size, 1);
+        const pendingId = pendingRafs.keys().next().value;
+        guardNav.destroy();
+        assert.equal(roDisconnected, true);
+        assert.ok(cancelledRafIds.includes(pendingId), 'destroy() cancels pending ResizeObserver rAF');
+      } finally {
+        globalThis.window = prevWin;
+        globalThis.requestAnimationFrame = prevRaf;
+        globalThis.cancelAnimationFrame = prevCancelRaf;
+      }
     } finally {
       globalThis.ResizeObserver = prevRO;
       setI18nLanguage('en-US');

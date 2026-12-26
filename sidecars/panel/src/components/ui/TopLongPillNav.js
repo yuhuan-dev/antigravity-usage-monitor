@@ -24,13 +24,24 @@ export const TopLongPillNav = defineComponent({
     );
 
     const tabButtons = new Map();
+    const parseCssPx = (raw) => {
+      const n = Number.parseFloat(raw);
+      return Number.isFinite(n) ? n : 0;
+    };
 
     function syncBadgeFit() {
+      const getStyle =
+        typeof window !== 'undefined' && typeof window.getComputedStyle === 'function'
+          ? (el) => window.getComputedStyle(el)
+          : null;
+
       for (const entry of tabButtons.values()) {
-        const { btn, labelEl, badgeEl } = entry;
+        const { btn, iconEl, labelEl, badgeEl } = entry;
         if (!entry.hasBadge) {
           entry.minBadgeBtnWidth = 0;
+          entry.compactBadgeLen = 0;
           entry.fitSig = '';
+          entry.fitBadgeText = '';
           patchClasses(btn, { 'is-badge-compact': false });
           continue;
         }
@@ -38,24 +49,60 @@ export const TopLongPillNav = defineComponent({
         if (!(btnW > 0)) continue;
 
         const btnH = Math.round(Number(btn.offsetHeight || 0));
-        const fitSig = `${entry.labelText}\0${entry.badgeText}\0${btnH}`;
-        if (entry.fitSig !== fitSig) {
-          entry.fitSig = fitSig;
-          entry.minBadgeBtnWidth = 0;
-          patchClasses(btn, { 'is-badge-compact': false });
-        }
+        const btnStyle = getStyle ? getStyle(btn) : null;
+        const iconStyle = iconEl && getStyle ? getStyle(iconEl) : null;
+        const labelStyle = getStyle ? getStyle(labelEl) : null;
+        const fontSize = btnStyle?.fontSize || '';
+        const fontWeight = btnStyle?.fontWeight || '';
+        const padLeft = btnStyle?.paddingLeft || '';
+        const padRight = btnStyle?.paddingRight || '';
+        const gapStr = btnStyle?.columnGap || btnStyle?.gap || '';
+        const iconDisp = iconStyle?.display || '';
+        const iconStyleW = iconStyle?.width || '';
+        const labelDisp = labelStyle?.display || '';
+        const layoutSig = `${entry.labelText}\0${entry.isActive ? 1 : 0}\0${btnH}\0${fontSize}\0${fontWeight}\0${padLeft}\0${padRight}\0${gapStr}\0${iconDisp}\0${iconStyleW}\0${labelDisp}`;
+        const layoutChanged = entry.fitSig !== layoutSig;
+        const isCompact = Boolean(btn.classList?.contains?.('is-badge-compact'));
 
-        if (btn.classList?.contains?.('is-badge-compact')) {
-          if (entry.minBadgeBtnWidth > 0 && btnW < entry.minBadgeBtnWidth) {
+        if (layoutChanged) {
+          entry.fitSig = layoutSig;
+          entry.fitBadgeText = entry.badgeText;
+          entry.minBadgeBtnWidth = 0;
+          entry.compactBadgeLen = 0;
+          if (isCompact) {
+            patchClasses(btn, { 'is-badge-compact': false });
+          }
+        } else if (isCompact) {
+          const badgeChanged = entry.fitBadgeText !== entry.badgeText;
+          const canStayCompact =
+            entry.minBadgeBtnWidth > 0 &&
+            btnW < entry.minBadgeBtnWidth &&
+            (!badgeChanged ||
+              (entry.compactBadgeLen > 0 && entry.badgeText.length >= entry.compactBadgeLen));
+          if (canStayCompact) {
+            entry.fitBadgeText = entry.badgeText;
             continue;
           }
+          entry.fitBadgeText = entry.badgeText;
+          entry.minBadgeBtnWidth = 0;
+          entry.compactBadgeLen = 0;
           patchClasses(btn, { 'is-badge-compact': false });
+        } else {
+          entry.fitBadgeText = entry.badgeText;
+        }
+
+        const badgeStyle = getStyle ? getStyle(badgeEl) : null;
+        if (badgeStyle?.display === 'none') {
+          entry.minBadgeBtnWidth = 0;
+          entry.compactBadgeLen = 0;
+          continue;
         }
 
         const badgeScrollW = Number(badgeEl.scrollWidth || 0);
         const badgeClientW = Number(badgeEl.clientWidth || 0);
         if (!(badgeScrollW > 0 || badgeClientW > 0)) {
           entry.minBadgeBtnWidth = 0;
+          entry.compactBadgeLen = 0;
           continue;
         }
 
@@ -64,13 +111,49 @@ export const TopLongPillNav = defineComponent({
         const labelDeficit = Math.max(0, labelScrollW - labelClientW);
         const badgeDeficit = Math.max(0, badgeScrollW - badgeClientW);
         const btnDeficit = Math.max(0, Number(btn.scrollWidth || 0) - btnW);
-        const deficit = Math.max(labelDeficit + badgeDeficit, btnDeficit);
+        const rawDeficit = Math.max(labelDeficit + badgeDeficit, btnDeficit);
+        const maxSingleDeficit = Math.max(labelDeficit, badgeDeficit, btnDeficit);
 
-        if (deficit > 0.5) {
-          entry.minBadgeBtnWidth = btnW + deficit + 2;
+        const padL = parseCssPx(padLeft);
+        const padR = parseCssPx(padRight);
+        const hasStyleBox = padL + padR > 0;
+        let effectiveDeficit = rawDeficit;
+        let isTight = true;
+        if (hasStyleBox) {
+          const gapPx = parseCssPx(gapStr);
+          const badgeMarginL = parseCssPx(badgeStyle?.marginLeft);
+          const badgeMarginR = parseCssPx(badgeStyle?.marginRight);
+          const iconW =
+            iconEl && iconDisp !== 'none'
+              ? parseCssPx(iconStyleW) ||
+                Number(iconEl.offsetWidth || 0) ||
+                Number(iconEl.getBoundingClientRect?.()?.width || 0)
+              : 0;
+          const labelNaturalW = Math.max(labelScrollW, labelClientW);
+          const badgeNaturalW = Math.max(badgeScrollW, badgeClientW);
+          const visibleItems =
+            (iconW > 0 ? 1 : 0) + (labelNaturalW > 0 ? 1 : 0) + (badgeNaturalW > 0 ? 1 : 0);
+          const naturalTotalW =
+            padL +
+            padR +
+            iconW +
+            labelNaturalW +
+            badgeNaturalW +
+            Math.max(0, visibleItems - 1) * gapPx +
+            badgeMarginL +
+            badgeMarginR;
+          const naturalDeficit = Math.max(0, naturalTotalW - btnW);
+          isTight = naturalDeficit >= 2 || btnDeficit >= 2;
+          effectiveDeficit = Math.max(naturalDeficit, btnDeficit);
+        }
+
+        if (isTight && effectiveDeficit >= 2 && (hasStyleBox || maxSingleDeficit >= 2)) {
+          entry.minBadgeBtnWidth = btnW + Math.max(effectiveDeficit, rawDeficit) + 2;
+          entry.compactBadgeLen = entry.badgeText.length;
           patchClasses(btn, { 'is-badge-compact': true });
         } else {
           entry.minBadgeBtnWidth = 0;
+          entry.compactBadgeLen = 0;
         }
       }
     }
@@ -138,12 +221,16 @@ export const TopLongPillNav = defineComponent({
           );
           entry = {
             btn,
+            iconEl,
             labelEl,
             badgeEl,
             hasBadge: false,
+            isActive: false,
             labelText: '',
             badgeText: '',
             fitSig: '',
+            fitBadgeText: '',
+            compactBadgeLen: 0,
             minBadgeBtnWidth: 0,
           };
           tabButtons.set(item.value, entry);
@@ -165,6 +252,7 @@ export const TopLongPillNav = defineComponent({
         patchAttr(entry.btn, 'title', hasBadge ? `${item.label} (${item.badge})` : item.label);
 
         const isActive = item.value === modelValue;
+        entry.isActive = isActive;
         patchClasses(entry.btn, { 'is-active': isActive });
         patchAttr(entry.btn, 'aria-selected', isActive ? 'true' : 'false');
         patchAttr(entry.btn, 'tabindex', isActive ? '0' : '-1');
@@ -179,15 +267,45 @@ export const TopLongPillNav = defineComponent({
       syncBadgeFit();
     }
 
+    let resizeRafId = 0;
+    function scheduleBadgeFit() {
+      const rafFn =
+        typeof requestAnimationFrame === 'function'
+          ? requestAnimationFrame
+          : typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function'
+            ? (cb) => window.requestAnimationFrame(cb)
+            : null;
+      if (!rafFn) {
+        syncBadgeFit();
+        return;
+      }
+      if (resizeRafId) return;
+      resizeRafId = rafFn(() => {
+        resizeRafId = 0;
+        syncBadgeFit();
+      });
+    }
+
     let resizeObs = null;
     if (typeof ResizeObserver === 'function') {
       resizeObs = new ResizeObserver(() => {
-        syncBadgeFit();
+        scheduleBadgeFit();
       });
       resizeObs.observe(navEl);
     }
 
     onCleanup(() => {
+      if (resizeRafId) {
+        if (typeof cancelAnimationFrame === 'function') {
+          cancelAnimationFrame(resizeRafId);
+        } else if (
+          typeof window !== 'undefined' &&
+          typeof window.cancelAnimationFrame === 'function'
+        ) {
+          window.cancelAnimationFrame(resizeRafId);
+        }
+        resizeRafId = 0;
+      }
       if (resizeObs) {
         resizeObs.disconnect();
         resizeObs = null;
