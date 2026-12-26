@@ -26,7 +26,15 @@ import {
   sanitizeSubagentSpec,
 } from './trajectory-steps.mjs';
 import { hasMissingStepFields } from './trajectory-refresh.mjs';
+import { callLsRpc } from '../upstream/rpc.mjs';
 import { isParkedOnSwarmWait, parseSwarmWorkerRole } from '../metrics/activity.mjs';
+import { inspectLiveTailOwnRunState } from '../metrics/measurement.mjs';
+import {
+  clearRpcPromotedSideQuestion,
+  clearSideQuestionTerminalDemotion,
+  markRpcPromotedSideQuestion,
+  recordSideQuestionTerminalDemotion,
+} from '../storage/sqlite/native-live.mjs';
 import { readTranscriptTailSteps } from './transcript-recovery.mjs';
 import {
   probeLocalRunningLiveTailSteps,
@@ -374,25 +382,75 @@ export async function finalizeScannerConversations({
   hiddenArchivedIds,
   callLsRpcFn = null,
   lsEndpoint = null,
+  nowMs = Date.now(),
 }) {
   const localLiveTailByLower = !isRemote
     ? await probeLocalRunningLiveTailSteps({
         rawConversations,
         getEntry,
         reqLower,
-        callLsRpcFn,
+        callLsRpcFn: typeof callLsRpcFn === 'function' ? callLsRpcFn : callLsRpc,
+        useDefaultRpc: !callLsRpcFn || callLsRpcFn === callLsRpc,
         lsEndpoint,
+        nowMs,
       })
     : null;
 
   // 确保所有处于 RUNNING 状态的会话（含本轮未触发 RPC 拉取的会话）都同步了最新的实时动作摘要，并剔除已进入 swarm_wait 待命的假运行态
   for (const conv of rawConversations) {
+    const cidLower = conv.cascadeId.toLowerCase();
+    const liveTailSteps = localLiveTailByLower?.get(cidLower) || null;
+    if (
+      !isRemote &&
+      conv.isSideQuestion &&
+      !conv.killed &&
+      conv.status !== 'CASCADE_RUN_STATUS_RUNNING' &&
+      liveTailSteps &&
+      liveTailSteps.length > 0
+    ) {
+      const tailRun = inspectLiveTailOwnRunState(liveTailSteps, { nowMs });
+      if (
+        (tailRun.state === 'active' ||
+          tailRun.state === 'pending_user_input' ||
+          tailRun.state === 'pending_tool') &&
+        !isParkedOnSwarmWait(liveTailSteps)
+      ) {
+        conv.status = 'CASCADE_RUN_STATUS_RUNNING';
+        markRpcPromotedSideQuestion(cidLower, nowMs);
+        clearSideQuestionTerminalDemotion(cidLower);
+      } else if (tailRun.state === 'idle' && tailRun.confirmedTerminal) {
+        clearRpcPromotedSideQuestion(cidLower);
+      }
+    }
     if (conv.status === 'CASCADE_RUN_STATUS_RUNNING') {
-      const cidLower = conv.cascadeId.toLowerCase();
       const hasActiveBgTasks =
         Array.isArray(conv.activeBackgroundTasks) && conv.activeBackgroundTasks.length > 0;
-      const liveTailSteps = localLiveTailByLower?.get(cidLower) || null;
       if (liveTailSteps && liveTailSteps.length > 0) {
+        if (conv.sideQuestionInferredRunning && !hasActiveBgTasks) {
+          const tailRun = inspectLiveTailOwnRunState(liveTailSteps, { nowMs });
+          const inferredIdx = Number(conv.sideQuestionInferredStepIdx);
+          if (
+            tailRun.state === 'idle' &&
+            tailRun.confirmedTerminal &&
+            (!Number.isFinite(inferredIdx) || inferredIdx < 0 || tailRun.lastIdx >= inferredIdx)
+          ) {
+            conv.status = 'IDLE';
+            conv.liveActivity = null;
+            activeLiveActivityMemo.delete(cidLower);
+            clearRpcPromotedSideQuestion(cidLower);
+            recordSideQuestionTerminalDemotion(
+              cidLower,
+              conv.dbPath,
+              conv.diskFileSig,
+              inferredIdx
+            );
+            const cachedSq = getEntry(conv.cascadeId);
+            if (cachedSq?.wasRunning) {
+              setEntry(conv.cascadeId, { ...cachedSq, wasRunning: false });
+            }
+            continue;
+          }
+        }
         const mergedTailSteps = hasActiveBgTasks
           ? mergeLiveStepsWithActiveBackgroundTasks(liveTailSteps, conv.activeBackgroundTasks)
           : liveTailSteps;

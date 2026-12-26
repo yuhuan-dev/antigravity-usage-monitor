@@ -7,10 +7,13 @@ import {
   isUserInputRawStep,
   resolveTurnTaskStepsFromRaw,
 } from './trajectory-steps.mjs';
-import { callLsRpc } from '../upstream/rpc.mjs';
 import { extractLiveActivity, getMaxMeaningfulStepIndex } from '../metrics/activity.mjs';
 import { lsRuntimeEndpoint } from '../core/environment.mjs';
-import { readLocalSqliteActiveTasks } from '../storage/sqlite/native-live.mjs';
+import {
+  clearSideQuestionLiveStateMemos,
+  isRpcPromotedSideQuestion,
+  readLocalSqliteActiveTasks,
+} from '../storage/sqlite/native-live.mjs';
 import { readTranscriptTailSteps } from './transcript-recovery.mjs';
 
 export const liveActivityMemo = new Map();
@@ -23,6 +26,7 @@ const MAX_ACTIVE_TASKS_MEMO = 32;
 export const sqliteReconciledInputSigMap = new Map();
 const MAX_SQLITE_RECONCILED_SIGS = 512;
 const LOCAL_LIVE_TAIL_MAX_CONVS = 6;
+const LOCAL_LIVE_TAIL_MAX_SPECULATIVE_SIDE_QUESTIONS = 2;
 const LOCAL_LIVE_TAIL_TIMEOUT_MS = 1200;
 const LOCAL_LIVE_TAIL_ERROR_COOLDOWN_MS = 30_000;
 const MAX_LOCAL_LIVE_TAIL_COOLDOWNS = 256;
@@ -34,6 +38,7 @@ const localLiveTailUnsupportedEndpoints = new Set();
 export function clearLocalLiveTailState() {
   localLiveTailErrorCooldownMap.clear();
   localLiveTailUnsupportedEndpoints.clear();
+  clearSideQuestionLiveStateMemos();
 }
 
 function recordLocalLiveTailCooldown(cidLower, nowMs) {
@@ -85,16 +90,19 @@ export async function probeLocalRunningLiveTailSteps({
   reqLower = '',
   callLsRpcFn = null,
   lsEndpoint = null,
+  useDefaultRpc = false,
   nowMs = Date.now(),
 } = {}) {
   const results = new Map();
   if (!Array.isArray(rawConversations) || rawConversations.length === 0) {
     return results;
   }
+  if (typeof callLsRpcFn !== 'function') {
+    return results;
+  }
   const effectiveLsEndpoint = lsEndpoint || lsRuntimeEndpoint;
-  const isDefaultRpc = !callLsRpcFn || callLsRpcFn === callLsRpc;
   if (
-    isDefaultRpc &&
+    useDefaultRpc &&
     (!effectiveLsEndpoint?.baseUrl ||
       String(effectiveLsEndpoint.addr || '').trim() === 'test.invalid')
   ) {
@@ -104,13 +112,56 @@ export async function probeLocalRunningLiveTailSteps({
   if (localLiveTailUnsupportedEndpoints.has(endpointKey)) {
     return results;
   }
-  const rpcInvoker = typeof callLsRpcFn === 'function' ? callLsRpcFn : callLsRpc;
+  const rpcInvoker = callLsRpcFn;
   const targetReqLower = String(reqLower || '').trim().toLowerCase();
+  const parentRawStepCountByLower = new Map();
+  const rootGroupModMsByLower = new Map();
+  for (let i = 0; i < rawConversations.length; i += 1) {
+    const c = rawConversations[i];
+    if (!c) continue;
+    const lower = String(c.cascadeId || '').trim().toLowerCase();
+    if (!lower) continue;
+    const modMs = Number(c.lastModifiedMs || 0);
+    if (!c.isSubagent && !c.isSideQuestion) {
+      const cachedRoot = typeof getEntry === 'function' ? getEntry(c.cascadeId) : null;
+      parentRawStepCountByLower.set(
+        lower,
+        Math.max(
+          0,
+          Math.floor(Number(c.rawStepCount || 0)),
+          Math.floor(Number(cachedRoot?.rawStepCount || 0))
+        )
+      );
+      if (!c.killed) {
+        const prevMod = rootGroupModMsByLower.get(lower) ?? -1;
+        if (modMs > prevMod) rootGroupModMsByLower.set(lower, modMs);
+      }
+    } else if (!c.killed) {
+      const rootKey = String(c.rootConversationId || c.parentConversationId || '')
+        .trim()
+        .toLowerCase();
+      if (rootKey && rootKey !== lower) {
+        const prevMod = rootGroupModMsByLower.get(rootKey) ?? -1;
+        if (modMs > prevMod) rootGroupModMsByLower.set(rootKey, modMs);
+      }
+    }
+  }
+  let autoFocusRootLower = '';
+  let autoFocusRootModMs = -1;
+  for (const [rootLower, groupModMs] of rootGroupModMsByLower.entries()) {
+    if (!parentRawStepCountByLower.has(rootLower)) continue;
+    if (groupModMs >= autoFocusRootModMs) {
+      autoFocusRootModMs = groupModMs;
+      autoFocusRootLower = rootLower;
+    }
+  }
+  const effectiveFocusLower = targetReqLower || autoFocusRootLower;
 
   const candidates = [];
+  const speculativeSideCandidates = [];
   for (let i = 0; i < rawConversations.length; i += 1) {
     const conv = rawConversations[i];
-    if (!conv || conv.status !== 'CASCADE_RUN_STATUS_RUNNING') continue;
+    if (!conv || conv.killed) continue;
     if (conv.isBackgroundTaskOnly) continue;
     if (conv.appSource === 'cli' && !conv.inSummaries) continue;
     const cid = String(conv.cascadeId || '').trim();
@@ -120,24 +171,53 @@ export async function probeLocalRunningLiveTailSteps({
     const parentOrRoot = String(conv.rootConversationId || conv.parentConversationId || '')
       .trim()
       .toLowerCase();
-    const priority =
-      targetReqLower && cidLower === targetReqLower
-        ? 0
-        : targetReqLower && parentOrRoot === targetReqLower
-          ? 1
-          : 2;
-    candidates.push({ conv, cid, cidLower, priority });
+    const isTrackedRpcSide = Boolean(conv.isSideQuestion && isRpcPromotedSideQuestion(cidLower, nowMs));
+    if (conv.status === 'CASCADE_RUN_STATUS_RUNNING' || isTrackedRpcSide) {
+      const priority =
+        effectiveFocusLower && cidLower === effectiveFocusLower
+          ? 0
+          : effectiveFocusLower && parentOrRoot === effectiveFocusLower
+            ? 1
+            : 2;
+      candidates.push({ conv, cid, cidLower, priority, isSpeculative: false });
+    } else if (
+      conv.isSideQuestion &&
+      !conv.inSummaries &&
+      effectiveFocusLower &&
+      (cidLower === effectiveFocusLower || parentOrRoot === effectiveFocusLower)
+    ) {
+      const cached = typeof getEntry === 'function' ? getEntry(cid) : null;
+      const baseStepCount = Math.max(
+        0,
+        Math.floor(Number(conv.rawStepCount || 0)),
+        Math.floor(Number(cached?.rawStepCount || 0))
+      );
+      const parentRawSteps = parentRawStepCountByLower.get(parentOrRoot) ?? Infinity;
+      if (baseStepCount > 0 || parentRawSteps <= LOCAL_LIVE_TAIL_MAX_STEPS) {
+        speculativeSideCandidates.push({ conv, cid, cidLower, priority: 3, isSpeculative: true });
+      }
+    }
   }
-  if (candidates.length === 0) return results;
+  if (candidates.length === 0 && speculativeSideCandidates.length === 0) return results;
 
   candidates.sort((a, b) => {
     if (a.priority !== b.priority) return a.priority - b.priority;
     return Number(b.conv.lastModifiedMs || 0) - Number(a.conv.lastModifiedMs || 0);
   });
   const selected = candidates.slice(0, LOCAL_LIVE_TAIL_MAX_CONVS);
+  const remainingSlots = Math.min(
+    LOCAL_LIVE_TAIL_MAX_SPECULATIVE_SIDE_QUESTIONS,
+    LOCAL_LIVE_TAIL_MAX_CONVS - selected.length
+  );
+  if (remainingSlots > 0 && speculativeSideCandidates.length > 0) {
+    speculativeSideCandidates.sort(
+      (a, b) => Number(b.conv.lastModifiedMs || 0) - Number(a.conv.lastModifiedMs || 0)
+    );
+    selected.push(...speculativeSideCandidates.slice(0, remainingSlots));
+  }
 
   await Promise.all(
-    selected.map(async ({ conv, cid, cidLower }) => {
+    selected.map(async ({ conv, cid, cidLower, isSpeculative }) => {
       if (localLiveTailUnsupportedEndpoints.has(endpointKey)) return;
       const cached = typeof getEntry === 'function' ? getEntry(cid) : null;
       const baseStepCount = Math.max(
@@ -155,29 +235,45 @@ export async function probeLocalRunningLiveTailSteps({
         );
         const rawTailSteps = Array.isArray(res?.steps) ? res.steps : [];
         if (rawTailSteps.length === 0) return;
-        const firstOriginCid = String(
-          rawTailSteps[0]?.metadata?.sourceTrajectoryStepInfo?.cascadeId || ''
-        )
-          .trim()
-          .toLowerCase();
-        const firstExplicitIdx =
-          !firstOriginCid || firstOriginCid === cidLower
-            ? rawTailSteps[0]?.metadata?.sourceTrajectoryStepInfo?.stepIndex
-            : undefined;
-        const serverIgnoredOffset =
-          stepOffset >= 8 &&
-          ((firstExplicitIdx !== undefined &&
-            Number.isFinite(Number(firstExplicitIdx)) &&
-            Number(firstExplicitIdx) < stepOffset - 1) ||
-            (baseStepCount > 0 && rawTailSteps.length >= baseStepCount) ||
+        let derivedFirstIdx = undefined;
+        for (let k = 0; k < rawTailSteps.length; k += 1) {
+          const candOrigin = String(
+            rawTailSteps[k]?.metadata?.sourceTrajectoryStepInfo?.cascadeId || ''
+          )
+            .trim()
+            .toLowerCase();
+          if (candOrigin && candOrigin !== cidLower) continue;
+          const candIdx = rawTailSteps[k]?.metadata?.sourceTrajectoryStepInfo?.stepIndex;
+          if (candIdx !== undefined && Number.isFinite(Number(candIdx))) {
+            derivedFirstIdx = Number(candIdx) - k;
+            break;
+          }
+        }
+        const hasExplicitFirstIdx = derivedFirstIdx !== undefined;
+        const explicitOffsetViolation = hasExplicitFirstIdx && derivedFirstIdx < stepOffset - 1;
+        const ambiguousOversized =
+          !hasExplicitFirstIdx &&
+          ((baseStepCount > 0 && rawTailSteps.length >= baseStepCount) ||
             rawTailSteps.length > LOCAL_LIVE_TAIL_MAX_STEPS);
-        if (serverIgnoredOffset) {
-          localLiveTailUnsupportedEndpoints.add(endpointKey);
+        if (stepOffset >= 8 && (explicitOffsetViolation || ambiguousOversized)) {
+          if (
+            explicitOffsetViolation ||
+            (!conv.isSideQuestion && !isSpeculative && rawTailSteps.length > LOCAL_LIVE_TAIL_MAX_STEPS)
+          ) {
+            localLiveTailUnsupportedEndpoints.add(endpointKey);
+          } else {
+            recordLocalLiveTailCooldown(cidLower, nowMs);
+          }
           return;
         }
+        const offsetShift =
+          rawTailSteps.length > LOCAL_LIVE_TAIL_MAX_STEPS
+            ? rawTailSteps.length - LOCAL_LIVE_TAIL_MAX_STEPS
+            : 0;
+        const boundedTailSteps = offsetShift > 0 ? rawTailSteps.slice(offsetShift) : rawTailSteps;
         const normalized = [];
-        for (let localIdx = 0; localIdx < rawTailSteps.length; localIdx += 1) {
-          const st = rawTailSteps[localIdx];
+        for (let localIdx = 0; localIdx < boundedTailSteps.length; localIdx += 1) {
+          const st = boundedTailSteps[localIdx];
           if (!st || typeof st !== 'object') continue;
           const originCid = String(st?.metadata?.sourceTrajectoryStepInfo?.cascadeId || '')
             .trim()
@@ -195,7 +291,7 @@ export async function probeLocalRunningLiveTailSteps({
           const globalIdx =
             explicitMetaIdx !== undefined && Number.isFinite(Number(explicitMetaIdx))
               ? Number(explicitMetaIdx)
-              : stepOffset + localIdx;
+              : stepOffset + offsetShift + localIdx;
           normalized.push({
             ...st,
             stepIndex: globalIdx,

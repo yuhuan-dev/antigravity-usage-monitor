@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import { computeSqliteWalSig, isSqliteDbReadyForRead, withReadOnlySqliteDb } from '../backend/storage/sqlite/client.mjs';
 import { readLocalImageDimensionsFromUri } from '../backend/storage/sqlite/native-step.mjs';
 import { readLocalSqliteTrajectory } from '../backend/storage/sqlite/native-trajectory.mjs';
+import { readLocalSqliteSideQuestionRunningState } from '../backend/storage/sqlite/native-live.mjs';
 import { readTranscriptJsonlLines, resolveTranscriptPathInLogsDir } from '../backend/sources/transcript-fallback.mjs';
 import { resolveCliLocalSessionMetrics } from '../cli-statusline.mjs';
 import { extractModelSteps } from '../backend/metrics/model-steps.mjs';
@@ -2436,4 +2437,257 @@ test('signature-matched poisoned SQLite ledger entry for standalone /fork self-h
   assert.equal(Boolean(persistedAfterPoll2.meta?.isSubagent), false);
   assert.equal(persistedAfterPoll2.meta?.parentConversationId, undefined);
   assert.equal(persistedAfterPoll2.meta?.rootConversationId, undefined);
+});
+
+test('Local side question without conversation_summaries row detects SQLite running state, ignores cloned running parent steps, and drops cleanly on completion', async (t) => {
+  const sqliteMod =
+    typeof process.getBuiltinModule === 'function' ? process.getBuiltinModule('node:sqlite') : null;
+  if (!sqliteMod?.DatabaseSync) {
+    t.skip('node:sqlite DatabaseSync unavailable');
+    return;
+  }
+  const { DatabaseSync } = sqliteMod;
+  const tempRoot = mkdtempSync(join(tmpdir(), 'agy-sq-live-running-'));
+  t.after(() => rmSync(tempRoot, { recursive: true, force: true }));
+
+  const agDir = join(tempRoot, 'antigravity');
+  const convDir = join(agDir, 'conversations');
+  const sidecarDataDir = join(tempRoot, 'sidecar-data');
+  mkdirSync(convDir, { recursive: true });
+  mkdirSync(sidecarDataDir, { recursive: true });
+
+  const mainCid = '10101010-1111-4111-8111-111111111111';
+  const sqCid = '20202020-2222-4222-8222-222222222222';
+  const nowSec = Math.floor(Date.now() / 1000);
+  const nowIso = new Date(nowSec * 1000).toISOString();
+
+  // 1. Create conversation_summaries.db with ONLY mainCid (IDLE) + sideQuestion annotation + conversation_parents link
+  const sumDb = new DatabaseSync(join(agDir, 'conversation_summaries.db'));
+  sumDb.exec(`
+    PRAGMA journal_mode = WAL;
+    CREATE TABLE conversation_summaries (
+      conversation_id TEXT PRIMARY KEY,
+      title TEXT,
+      status TEXT,
+      parent_conversation_id TEXT,
+      agent_name TEXT,
+      not_fully_idle INTEGER,
+      killed INTEGER,
+      step_count INTEGER,
+      last_modified_time TEXT,
+      workspace_uris TEXT,
+      raw_summary BLOB,
+      app_data_dir TEXT
+    );
+    CREATE TABLE conversation_parents (
+      conversation_id TEXT PRIMARY KEY,
+      parent_id TEXT
+    );
+  `);
+  const mainSummaryBlob = encodeSummaryBlob({
+    title: 'Main Idle Session',
+    stepCount: 2,
+    lastModSec: nowSec - 60,
+    statusInt: 1,
+    sideQuestionIds: [sqCid],
+    sideQuestionTitles: { [sqCid]: 'Number 1 Meaning' },
+  });
+  sumDb
+    .prepare(
+      `INSERT INTO conversation_summaries VALUES (?, ?, 'CASCADE_RUN_STATUS_IDLE', '', '', 0, 0, 2, ?, '["file:///repo"]', ?, 'antigravity')`
+    )
+    .run(mainCid, 'Main Idle Session', nowIso, mainSummaryBlob);
+  sumDb.prepare(`INSERT INTO conversation_parents VALUES (?, ?)`).run(sqCid, mainCid);
+  sumDb.close();
+
+  const createTrajectoryDb = (filePath, { cid, trajectoryType, steps, gens = [] }) => {
+    const db = new DatabaseSync(filePath);
+    db.exec(`
+      PRAGMA journal_mode = WAL;
+      CREATE TABLE trajectory_meta (trajectory_id TEXT, cascade_id TEXT, trajectory_type INTEGER, source INTEGER);
+      CREATE TABLE steps (idx INTEGER PRIMARY KEY, step_type INTEGER, status INTEGER, metadata BLOB, step_payload BLOB, task_details BLOB);
+      CREATE TABLE gen_metadata (idx INTEGER PRIMARY KEY, data BLOB);
+    `);
+    db.prepare(`INSERT INTO trajectory_meta VALUES (?, ?, ?, 1)`).run(cid, cid, trajectoryType);
+    const insStep = db.prepare(`INSERT INTO steps VALUES (?, ?, ?, ?, ?, NULL)`);
+    for (const s of steps) {
+      insStep.run(s.idx, s.stepType, s.status, s.meta, s.payload || null);
+    }
+    const insGen = db.prepare(`INSERT INTO gen_metadata VALUES (?, ?)`);
+    for (const g of gens) {
+      insGen.run(g.idx, g.data);
+    }
+    db.close();
+  };
+
+  createTrajectoryDb(join(convDir, `${mainCid}.db`), {
+    cid: mainCid,
+    trajectoryType: 4,
+    steps: [
+      {
+        idx: 0,
+        stepType: 14,
+        status: 3,
+        meta: encodeStepMeta({ createdSec: nowSec - 90, stepIndex: 0, originCascadeId: mainCid }),
+        payload: encodeUserInputPayload('Main prompt'),
+      },
+      {
+        idx: 1,
+        stepType: 15,
+        status: 3,
+        meta: encodeStepMeta({
+          createdSec: nowSec - 88,
+          finishedSec: nowSec - 85,
+          stepIndex: 1,
+          originCascadeId: mainCid,
+          modelEnumInt: 535,
+          inputTokens: 1200,
+          outputTokens: 200,
+        }),
+        payload: encodePlannerResponsePayload('Main answer'),
+      },
+    ],
+    gens: [
+      {
+        idx: 0,
+        data: encodeGenMeta({
+          stepIndex: 1,
+          cascadeId: mainCid,
+          responseModel: 'gemini-4-neon',
+          modelDisplayName: 'Gemini Neon',
+        }),
+      },
+    ],
+  });
+
+  const sqDbPath = join(convDir, `${sqCid}.db`);
+  // Phase A: Cloned parent step in status=RUNNING (2) with NO own steps -> must be 'idle'
+  createTrajectoryDb(sqDbPath, {
+    cid: sqCid,
+    trajectoryType: 22,
+    steps: [
+      {
+        idx: 0,
+        stepType: 15,
+        status: 2,
+        meta: encodeStepMeta({ createdSec: nowSec - 10, stepIndex: 0, originCascadeId: mainCid }),
+        payload: encodePlannerResponsePayload('Cloned running parent step'),
+      },
+    ],
+  });
+  assert.equal(
+    readLocalSqliteSideQuestionRunningState(sqDbPath, { cascadeId: sqCid }).state,
+    'idle',
+    'cloned parent step in RUNNING status must never mark side question running'
+  );
+
+  // Phase B: Own USER_INPUT (DONE) written -> pending_user_input -> full telemetry poll surfaces runningConversations
+  const sqDb1 = new DatabaseSync(sqDbPath);
+  sqDb1
+    .prepare(`INSERT INTO steps VALUES (1, 14, 3, ?, ?, NULL)`)
+    .run(
+      encodeStepMeta({ createdSec: nowSec - 1, stepIndex: 1, originCascadeId: sqCid }),
+      encodeUserInputPayload('1')
+    );
+  sqDb1.close();
+  assert.equal(
+    readLocalSqliteSideQuestionRunningState(sqDbPath, { cascadeId: sqCid }).state,
+    'pending_user_input'
+  );
+
+  const builderUrl = new URL('../backend/telemetry/service.mjs', import.meta.url).href;
+  const runTelemetryPoll = async () => {
+    const { stdout } = await promisify(execFile)(
+      process.execPath,
+      [
+        '--input-type=module',
+        '-e',
+        `const { buildTelemetryPayload } = await import(${JSON.stringify(builderUrl)});
+         const res = await buildTelemetryPayload(${JSON.stringify(mainCid)}, false, { range: 'all' });
+         process.stdout.write(JSON.stringify(res));`,
+      ],
+      {
+        env: {
+          ...process.env,
+          ANTIGRAVITY_GEMINI_DIR: tempRoot,
+          ANTIGRAVITY_APP_DATA_DIR: '',
+          USAGE_MONITOR_APP_DATA_DIR: '',
+          ANTIGRAVITY_EXECUTABLE_DATA_DIR: '',
+          USAGE_MONITOR_DATA_DIR: sidecarDataDir,
+          ANTIGRAVITY_LS_ADDRESS: 'test.invalid',
+        },
+        encoding: 'utf8',
+        maxBuffer: 16 * 1024 * 1024,
+      }
+    );
+    return JSON.parse(stdout);
+  };
+
+  const pollPending = await runTelemetryPoll();
+  assert.equal(pollPending.runningConversations.length, 1);
+  assert.equal(pollPending.runningConversations[0].cascadeId, mainCid);
+  assert.equal(pollPending.runningConversations[0].isMainRunning, false);
+  assert.equal(pollPending.runningConversations[0].runningSubagentCount, 1);
+  assert.equal(pollPending.runningConversations[0].runningSideQuestionCount, 1);
+  assert.equal(
+    pollPending.runningConversations[0].mainActivity?.actionKey,
+    'running_side_question'
+  );
+  assert.equal(pollPending.runningConversations[0].subagents?.[0]?.isRunning, true);
+  assert.equal(pollPending.runningConversations[0].subagents?.[0]?.isSideQuestion, true);
+
+  // Phase C: Own PLANNER_RESPONSE in GENERATING (8) -> active
+  const sqDb2 = new DatabaseSync(sqDbPath);
+  sqDb2
+    .prepare(`INSERT INTO steps VALUES (2, 15, 8, ?, ?, NULL)`)
+    .run(
+      encodeStepMeta({ createdSec: nowSec, stepIndex: 2, originCascadeId: sqCid }),
+      encodePlannerResponsePayload('')
+    );
+  sqDb2.close();
+  assert.equal(readLocalSqliteSideQuestionRunningState(sqDbPath, { cascadeId: sqCid }).state, 'active');
+
+  const pollGenerating = await runTelemetryPoll();
+  assert.equal(pollGenerating.runningConversations.length, 1);
+  assert.equal(pollGenerating.runningConversations[0].runningSideQuestionCount, 1);
+  assert.equal(
+    pollGenerating.runningConversations[0].subagents?.[0]?.liveActivity?.actionKey,
+    'waiting_response'
+  );
+
+  // Phase D: Own PLANNER_RESPONSE finishes (DONE=3) -> idle, runningConversations empties, billable step recorded
+  const sqDb3 = new DatabaseSync(sqDbPath);
+  sqDb3
+    .prepare(`UPDATE steps SET status = 3, metadata = ?, step_payload = ? WHERE idx = 2`)
+    .run(
+      encodeStepMeta({
+        createdSec: nowSec,
+        finishedSec: nowSec + 2,
+        stepIndex: 2,
+        originCascadeId: sqCid,
+        modelEnumInt: 535,
+        inputTokens: 900,
+        outputTokens: 120,
+      }),
+      encodePlannerResponsePayload('Done answer')
+    );
+  sqDb3
+    .prepare(`INSERT INTO gen_metadata VALUES (0, ?)`)
+    .run(
+      encodeGenMeta({
+        stepIndex: 2,
+        cascadeId: sqCid,
+        responseModel: 'gemini-4-neon',
+        modelDisplayName: 'Gemini Neon',
+      })
+    );
+  sqDb3.close();
+  assert.equal(readLocalSqliteSideQuestionRunningState(sqDbPath, { cascadeId: sqCid }).state, 'idle');
+
+  const pollDone = await runTelemetryPoll();
+  assert.equal(pollDone.runningConversations.length, 0);
+  const sideAgent = (pollDone.activeConversation?.agents || []).find((a) => a.isSideQuestion);
+  assert.ok(sideAgent, 'completed side question must remain attached to parent family');
+  assert.equal(sideAgent.stepCount, 1);
+  assert.equal(sideAgent.inputTokens, 900);
 });
