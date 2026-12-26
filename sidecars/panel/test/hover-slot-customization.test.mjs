@@ -1,6 +1,6 @@
 /**
  * @fileoverview Verification suite for Composable Hover Blocks & Per-Slot Hover Customization (v2):
- * 1. Schema normalization: 35 atoms, 6 atomic block types, card_break cleanup, 4 starter presets,
+ * 1. Schema normalization: 44 atoms, 6 atomic block types, card_break cleanup, 4 starter presets,
  *    legacy module migration, card grouping, width derivation, & strict lazy consumption gating;
  * 2. Full settings schema (`hoverBlocks`), portable backup round-trip, structure presets, & cross-window equivalence;
  * 3. `HoverComposedCard` & `HoverCanvasHost`: adjacent atomic block merging, `card_break` splitting,
@@ -119,9 +119,9 @@ function setupDomEnv(fetchImpl = null) {
   };
 }
 
-test('1. Composable hover block schema: 35 atoms, grouping, card_break cleanup, legacy migration & lazy consumption gating', () => {
+test('1. Composable hover block schema: 44 atoms, grouping, card_break cleanup, legacy migration & lazy consumption gating', () => {
   assert.equal(OVERVIEW_MODULE_KEYS.length, 4);
-  assert.equal(HOVER_ATOM_KEYS.length, 35);
+  assert.equal(HOVER_ATOM_KEYS.length, 44);
   assert.equal(HOVER_ATOMIC_BLOCK_TYPES.length, 6);
   assert.equal(HOVER_BLOCK_PRESET_KEYS.length, 4);
 
@@ -2328,6 +2328,303 @@ test('11. Quota capability detection gates Gemini/Claude/Argon and 5h/weekly win
     assert.equal(chipLabelsPro.includes('Gemini'), true);
     assert.equal(chipLabelsPro.includes('Claude'), true);
     assert.equal(chipLabelsPro.includes('Argon'), true);
+
+    tab.destroy();
+  } finally {
+    env.cleanup();
+  }
+});
+
+test('12. Fine-grained per-atom itemConfigs, 9 new atoms (44 total), ratio_bar sort/limit/legend, universal StageRuleEditor & live hover preview', async () => {
+  const savedPatches = [];
+  const env = setupDomEnv(async (url, opts) => {
+    if (String(url).includes('/api/settings') && opts?.method === 'POST') {
+      const body = JSON.parse(opts.body);
+      savedPatches.push(body);
+      return { ok: true, status: 200, json: async () => ({ ok: true, settings: body }) };
+    }
+    return { ok: true, status: 200, json: async () => ({ ok: true, settings: {} }) };
+  });
+  try {
+    setI18nLanguage('zh-CN');
+    const mockData = buildStructurePreviewTelemetry({}, {});
+    const nowMs = Date.now();
+    const richData = {
+      ...mockData,
+      quotas: {
+        activePool: {
+          poolKey: 'Gemini',
+          family: 'Gemini',
+          poolLabel: 'Gemini',
+          has5h: true,
+          hasWeekly: true,
+          usedPct: 24.5,
+          remainingPct: 75.5,
+          resetTime: new Date(nowMs + 2 * 3600_000 + 15 * 60_000).toISOString(),
+          weeklyUsedPct: 68.0,
+          weeklyRemainingPct: 32.0,
+          weeklyResetTime: new Date(nowMs + 48 * 3600_000).toISOString(),
+        },
+        pools: [
+          {
+            poolKey: 'Gemini',
+            family: 'Gemini',
+            poolLabel: 'Gemini',
+            has5h: true,
+            hasWeekly: true,
+            usedPct: 24.5,
+            remainingPct: 75.5,
+            resetTime: new Date(nowMs + 2 * 3600_000 + 15 * 60_000).toISOString(),
+            weeklyUsedPct: 68.0,
+            weeklyRemainingPct: 32.0,
+            weeklyResetTime: new Date(nowMs + 48 * 3600_000).toISOString(),
+          },
+          {
+            poolKey: 'Claude & GPT',
+            family: 'Claude & GPT',
+            poolLabel: 'Claude & GPT',
+            has5h: true,
+            hasWeekly: true,
+            usedPct: 82.0,
+            remainingPct: 18.0,
+            resetTime: new Date(nowMs + 90 * 60_000).toISOString(),
+            weeklyUsedPct: 40.0,
+            weeklyRemainingPct: 60.0,
+            weeklyResetTime: new Date(nowMs + 72 * 3600_000).toISOString(),
+          },
+        ],
+      },
+      settings: normalizeFullSettings({
+        quotaDisplayMode: 'used',
+        quotaResetTimeFormat: 'relative',
+        displayCurrency: 'CNY',
+      }),
+    };
+
+    // 12a. All 9 new atoms resolve cleanly & week_calls / month_calls trigger lazy consumption ranges
+    const active = richData.activeConversation;
+    const atomCtx = {
+      data: richData,
+      active,
+      ctx: active.context,
+      steps: active.recentSteps || [],
+      latestStep: active.recentSteps?.[0] || null,
+      settings: richData.settings,
+      showResetTime: true,
+      nowMs,
+    };
+    const newAtomKeys = [
+      'thinking_tokens',
+      'latest_duration',
+      'turn_count',
+      'step_count',
+      'cache_ttl',
+      'account_tier',
+      'quota_tightest',
+      'week_calls',
+      'month_calls',
+    ];
+    for (const k of newAtomKeys) {
+      const res = resolveHoverAtom(k, atomCtx);
+      assert.ok(res.text && res.text !== '—', `new atom ${k} resolves non-empty value (got "${res.text}")`);
+    }
+    assert.match(resolveHoverAtom('quota_tightest', atomCtx).text, /82\.0%/, 'quota_tightest picks tightest 82% Claude 5h pool');
+    assert.match(resolveHoverAtom('account_tier', atomCtx).text, /Ultra/i);
+    const turnFull = resolveHoverAtom('turn_count', atomCtx).text;
+    const turnCompact = resolveHoverAtom('turn_count', { ...atomCtx, itemConfig: { unitMode: 'compact' } }).text;
+    assert.match(turnFull, /轮/);
+    assert.match(turnCompact, /^\d+$/);
+    const stepCompact = resolveHoverAtom('step_count', { ...atomCtx, itemConfig: { unitMode: 'compact' } }).text;
+    assert.match(stepCompact, /^\d+$/);
+    assert.deepEqual(
+      getRequiredHoverConsumptionRanges({
+        blocks: [{ id: 's_calls', type: 'stat_row', items: ['week_calls', 'month_calls'] }],
+      }),
+      ['7d', '30d'],
+      'week_calls and month_calls register 7d and 30d lazy consumption ranges'
+    );
+
+    // 12b. Sparse itemConfigs normalization & automatic pruning of removed/invalid entries
+    const normBlocks = normalizeHoverBlocks([
+      {
+        id: 'kv_norm',
+        type: 'kv_list',
+        items: ['quota_current_5h', 'context_exact', 'session_cost'],
+        itemConfigs: {
+          quota_current_5h: {
+            quotaParts: 'pct',
+            quotaMode: 'remaining',
+            resetFormat: 'exact',
+            label: '  5h自定  ',
+            hideLabel: true, // ignored on kv_list
+          },
+          context_exact: { contextFormat: 'compact', unitMode: 'invalid' },
+          session_cost: { showSecondaryCurrency: true },
+          orphan_removed_atom: { label: 'Ghost' },
+        },
+      },
+      {
+        id: 'rb_norm',
+        type: 'ratio_bar',
+        source: 'top_models',
+        range: '7d',
+        sortBy: 'cost',
+        limit: 5,
+        showLegend: true,
+      },
+    ]);
+    assert.deepEqual(normBlocks[0].itemConfigs.quota_current_5h, {
+      quotaParts: 'pct',
+      quotaMode: 'remaining',
+      resetFormat: 'exact',
+      label: '5h自定',
+    });
+    assert.deepEqual(normBlocks[0].itemConfigs.context_exact, { contextFormat: 'compact' });
+    assert.deepEqual(normBlocks[0].itemConfigs.session_cost, { showSecondaryCurrency: true });
+    assert.equal(normBlocks[0].itemConfigs.orphan_removed_atom, undefined, 'unreferenced itemConfig is pruned');
+    assert.equal(normBlocks[1].sortBy, 'cost');
+    assert.equal(normBlocks[1].limit, 5);
+    assert.equal(normBlocks[1].showLegend, undefined, 'showLegend only kept for context ratio_bar');
+
+    // 12c. HoverCanvasHost renders per-atom itemConfigs + ratio_bar sortBy/limit/showLegend accurately
+    const renderContainer = env.document.createElement('div');
+    const renderHost = createHoverCanvasHost({
+      containerEl: renderContainer,
+      mode: 'hover',
+      preview: true,
+      previewEditable: false,
+    });
+    const customModelBreakdown = [
+      { modelKey: 'm_a', modelLabel: 'Model A', modelShort: 'model-a', modelUpstream: 'model-a', totalTokens: 500_000, costUsd: 1.0, calls: 50 },
+      { modelKey: 'm_b', modelLabel: 'Model B', modelShort: 'model-b', modelUpstream: 'model-b', totalTokens: 200_000, costUsd: 9.5, calls: 10 },
+      { modelKey: 'm_c', modelLabel: 'Model C', modelShort: 'model-c', modelUpstream: 'model-c', totalTokens: 100_000, costUsd: 2.0, calls: 80 },
+      { modelKey: 'm_d', modelLabel: 'Model D', modelShort: 'model-d', modelUpstream: 'model-d', totalTokens: 50_000, costUsd: 0.5, calls: 5 },
+    ];
+    const renderData = {
+      ...richData,
+      hoverConsumptionByRange: {
+        ...(richData.hoverConsumptionByRange || {}),
+        '7d': {
+          ...(richData.hoverConsumptionByRange?.['7d'] || {}),
+          modelBreakdown: customModelBreakdown,
+        },
+      },
+    };
+    renderHost.update({
+      blocks: normalizeHoverBlocks([
+        {
+          id: 'st_custom',
+          type: 'stat_row',
+          items: ['quota_current_5h', 'tps', 'context_exact'],
+          itemConfigs: {
+            quota_current_5h: { quotaParts: 'both', quotaMode: 'remaining', label: '剩余5h' },
+            tps: { hideLabel: true, unitMode: 'compact' },
+            context_exact: { contextFormat: 'used_only' },
+          },
+        },
+        {
+          id: 'kv_custom',
+          type: 'kv_list',
+          items: ['quota_current_5h', 'quota_current_weekly', 'session_cost'],
+          showResetTime: true,
+          itemConfigs: {
+            quota_current_5h: { quotaParts: 'pct' },
+            quota_current_weekly: { quotaParts: 'reset' },
+            session_cost: { showSecondaryCurrency: true },
+          },
+        },
+        { id: 'rb_cost', type: 'ratio_bar', source: 'top_models', range: '7d', sortBy: 'cost', limit: 2 },
+        { id: 'rb_ctx', type: 'ratio_bar', source: 'context', showLegend: true },
+      ]),
+      data: renderData,
+    });
+
+    const statCells = renderContainer.querySelectorAll('.hover-stat-cell');
+    assert.equal(statCells[0].querySelector('.hover-stat-label').textContent, '剩余5h');
+    assert.match(statCells[0].querySelector('.hover-stat-val').textContent, /75\.5%/, 'quotaMode override switches to remaining');
+    assert.equal(statCells[0].querySelector('.hover-stat-sub').hasAttribute('hidden'), false, 'stat_row quotaParts:both shows reset subline');
+    assert.equal(statCells[1].querySelector('.hover-stat-head').hasAttribute('hidden'), true, 'stat_row hideLabel hides cell header');
+    assert.match(statCells[1].querySelector('.hover-stat-val').textContent, /\bt\/s$/, 'unitMode:compact uses compact t/s unit');
+    assert.equal(statCells[2].querySelector('.hover-stat-val').textContent.includes('/'), false, 'contextFormat:used_only omits denominator');
+
+    const kvRows = renderContainer.querySelectorAll('.hover-kv-row');
+    assert.match(kvRows[0].querySelector('.hover-kv-val-main').textContent, /24\.5%/);
+    assert.equal(kvRows[0].querySelector('.hover-kv-val-suffix').textContent, '', 'kv_list quotaParts:pct suppresses reset suffix');
+    assert.equal(kvRows[1].querySelector('.hover-kv-val-main').textContent.includes('%'), false, 'kv_list quotaParts:reset renders reset text only');
+    assert.equal(kvRows[1].querySelector('.hover-kv-val-suffix').textContent, '');
+    assert.match(kvRows[2].querySelector('.hover-kv-val-suffix').textContent, /¥/, 'showSecondaryCurrency appends secondary currency suffix');
+
+    const topModelRows = renderContainer.querySelectorAll('.hover-cons-model-row');
+    assert.equal(topModelRows.length, 2, 'ratio_bar limit:2 caps visible rows to 2');
+    assert.equal(topModelRows[0].querySelector('.hover-cons-model-name').textContent, 'Model B', 'ratio_bar sortBy:cost ranks highest-cost model first');
+    assert.match(topModelRows[0].querySelector('.hover-cons-model-val').textContent, /\$9\.50/);
+
+    const ctxSummary = renderContainer.querySelector('[data-block-id="rb_ctx"] .hover-comp-ctx-summary');
+    assert.ok(ctxSummary && !ctxSummary.hasAttribute('hidden'), 'context ratio_bar showLegend:true reveals capacity summary');
+    assert.match(ctxSummary.textContent, /%/);
+    renderHost.destroy();
+
+    // 12d. Live SettingsStructureTab editor: contextual itemControls, universal StageRuleEditor, and hover live preview
+    uiStore.setState({ activeView: 'settings', settingsSubTab: 'structure', settingsStructureTab: 'hover' }, { sync: true });
+    const tab = SettingsStructureTab({ onLayoutChange: () => {} });
+    env.document.body.appendChild(tab.el);
+    const editorSettings = normalizeFullSettings({
+      capsuleHoverMode: 'overview',
+      hoverWidthMode: 'medium',
+      hoverBlocks: [
+        { id: 'hdr_e', type: 'card_header', title: '测试卡', badgeMetric: 'tps' },
+        { id: 'kv_e', type: 'kv_list', items: ['quota_current_5h', 'context_exact'], showResetTime: true },
+        { id: 'rb_e', type: 'ratio_bar', source: 'top_models', range: '7d', sortBy: 'tokens', limit: 3 },
+        { id: 'meta_e', type: 'meta_line', left: 'ttft', right: 'turn_count' },
+      ],
+    });
+    tab.refs.renderSettings(editorSettings, null, 'win32', null, richData.quotas);
+    savedPatches.length = 0;
+
+    // Clicking kv_list quota item opens contextual quotaParts + StageRuleEditor
+    const kvQuotaRow = tab.el.querySelector('.hover-kv-row[data-kv-key="quota_current_5h"]');
+    assert.ok(kvQuotaRow);
+    kvQuotaRow.dispatchEvent({ type: 'click', stopPropagation() {} });
+    assert.ok(tab.el.querySelector('.canvas-slot-menu .stage-rule-editor'), 'kv_list item editor mounts StageRuleEditor');
+    const pctSegBtn = tab.el.querySelector('.canvas-slot-menu .seg-btn[data-seg-value="pct"]');
+    assert.ok(pctSegBtn, 'quota kv_list item mounts quotaParts segmented control');
+
+    // Hovering over "仅百分比" live-previews stripping suffix WITHOUT saving settings
+    const beforeSuffix = tab.el.querySelector('.hover-kv-row[data-kv-key="quota_current_5h"] .hover-kv-val-suffix').textContent;
+    assert.ok(beforeSuffix.length > 0, 'before hover kv_list quota row shows reset suffix');
+    pctSegBtn.parentNode.dispatchEvent({ type: 'mouseover', target: pctSegBtn });
+    const hoveredSuffix = tab.el.querySelector('.hover-kv-row[data-kv-key="quota_current_5h"] .hover-kv-val-suffix').textContent;
+    assert.equal(hoveredSuffix, '', 'hovering quotaParts=pct live-previews stripping reset suffix immediately');
+    assert.equal(savedPatches.length, 0, 'hover preview does not commit settings or trigger network save');
+    pctSegBtn.parentNode.dispatchEvent({ type: 'mouseleave' });
+    const restoredSuffix = tab.el.querySelector('.hover-kv-row[data-kv-key="quota_current_5h"] .hover-kv-val-suffix').textContent;
+    assert.equal(restoredSuffix, beforeSuffix, 'mouseleave restores original preview state cleanly');
+
+    // Clicking header badge and meta_line also mounts StageRuleEditor
+    const headerBadge = tab.el.querySelector('.hover-card-badge');
+    assert.ok(headerBadge);
+    headerBadge.dispatchEvent({ type: 'click', stopPropagation() {} });
+    assert.ok(tab.el.querySelector('.canvas-slot-menu .stage-rule-editor'), 'header_badge mounts StageRuleEditor');
+
+    const metaLeft = tab.el.querySelector('.hover-speed-footer-left');
+    assert.ok(metaLeft);
+    metaLeft.dispatchEvent({ type: 'click', stopPropagation() {} });
+    assert.ok(tab.el.querySelector('.canvas-slot-menu .stage-rule-editor'), 'meta_line left mounts StageRuleEditor');
+
+    // Opening ratio_bar menu exposes sortBy & limit segmented controls and persists edits
+    const rbMenuBtn = tab.el.querySelector('[data-block-menu-btn="rb_e"]');
+    assert.ok(rbMenuBtn);
+    rbMenuBtn.dispatchEvent({ type: 'click', stopPropagation() {} });
+    const sortCostBtn = tab.el.querySelector('.canvas-slot-menu .seg-btn[data-seg-value="cost"]');
+    const limit5Btn = tab.el.querySelector('.canvas-slot-menu .seg-btn[data-seg-value="5"]');
+    assert.ok(sortCostBtn && limit5Btn, 'top_models ratio_bar mounts sortBy and limit controls');
+    sortCostBtn.dispatchEvent({ type: 'click', stopPropagation() {} });
+    limit5Btn.dispatchEvent({ type: 'click', stopPropagation() {} });
+    await new Promise((r) => setTimeout(r, 20));
+    const updatedRb = tab.refs.hoverPreviewHost.getActiveBlocks().find((b) => b.id === 'rb_e');
+    assert.equal(updatedRb.sortBy, 'cost');
+    assert.equal(updatedRb.limit, 5);
+    assert.ok(savedPatches.length > 0, 'clicking ratio_bar controls persists settings');
 
     tab.destroy();
   } finally {

@@ -29,6 +29,8 @@ import {
   HOVER_CONSUMPTION_RANGES,
 } from '../../shared/settings-normalization.mjs';
 import {
+  evaluatePromptCacheStatus,
+  formatPromptCacheCountdown,
   hasAnyAvailableQuotaPool,
   hasArgonWeeklyQuotaPool,
   resolveQuotaSlotWindowCapabilities,
@@ -50,6 +52,7 @@ export const HOVER_ATOM_GROUP_DEFS = Object.freeze([
       'cache_read_tokens',
       'uncached_input_tokens',
       'output_tokens',
+      'thinking_tokens',
       'context_exact',
       'context_pct',
     ]),
@@ -61,6 +64,11 @@ export const HOVER_ATOM_GROUP_DEFS = Object.freeze([
       'session_cost',
       'step_cost',
       'active_model',
+      'latest_duration',
+      'turn_count',
+      'step_count',
+      'cache_ttl',
+      'account_tier',
       'latest_duration_output',
       'session_turns_steps',
     ]),
@@ -69,6 +77,7 @@ export const HOVER_ATOM_GROUP_DEFS = Object.freeze([
     id: 'quotas',
     labelKey: 'hoverAtomGroup.quotas',
     keys: Object.freeze([
+      'quota_tightest',
       'quota_current_5h',
       'quota_current_weekly',
       'quota_gemini_5h',
@@ -87,8 +96,10 @@ export const HOVER_ATOM_GROUP_DEFS = Object.freeze([
       'today_calls',
       'week_tokens',
       'week_cost',
+      'week_calls',
       'month_tokens',
       'month_cost',
+      'month_calls',
       'cycle_tokens',
       'cycle_cost',
     ]),
@@ -111,6 +122,7 @@ const HOVER_ATOM_SPARKLINE_MAP = Object.freeze({
 });
 
 const HOVER_QUOTA_ATOM_SPEC = Object.freeze({
+  quota_tightest: Object.freeze({ slotKey: 'quota_tightest', window: 'any' }),
   quota_current_5h: Object.freeze({ slotKey: 'quota_current', window: '5h' }),
   quota_current_weekly: Object.freeze({ slotKey: 'quota_current', window: 'weekly' }),
   quota_gemini_5h: Object.freeze({ slotKey: 'gemini_quota', window: '5h' }),
@@ -138,6 +150,9 @@ export function isHoverQuotaAtomAvailable(atomKey, quotas = null) {
     return hasArgonWeeklyQuotaPool(quotas);
   }
   if (!hasAnyAvailableQuotaPool(quotas)) {
+    return true;
+  }
+  if (spec.slotKey === 'quota_tightest') {
     return true;
   }
   const caps = resolveQuotaSlotWindowCapabilities(spec.slotKey, quotas);
@@ -258,7 +273,132 @@ function hoverAtomMatchPool(quotas, targetFamily) {
   );
 }
 
-function hoverAtomResolveQuota(quotas, targetFamily, windowKind, settings, showResetTime, nowMs) {
+function hoverAtomFormatQuotaResult({
+  usedPct,
+  remPct,
+  resetIso,
+  settings,
+  nowMs,
+  itemConfig = null,
+  defaultQuotaParts = 'both',
+}) {
+  if (usedPct == null && remPct == null) {
+    return { text: '—', heroMain: '—', heroUnit: '', suffix: '', stage: null };
+  }
+  const safeUsed =
+    usedPct != null && Number.isFinite(Number(usedPct))
+      ? Math.max(0, Math.min(100, Number(usedPct)))
+      : Math.max(0, Math.min(100, 100 - Number(remPct || 0)));
+  const modeOverride = itemConfig?.quotaMode;
+  const isRemaining =
+    modeOverride === 'remaining'
+      ? true
+      : modeOverride === 'used'
+        ? false
+        : settings?.quotaDisplayMode === 'remaining';
+  const displayPct = isRemaining
+    ? remPct != null && Number.isFinite(Number(remPct))
+      ? Math.max(0, Math.min(100, Number(remPct)))
+      : Math.max(0, 100 - safeUsed)
+    : safeUsed;
+  const pctText = formatPctNumber(displayPct, { withSymbol: true });
+  const split = splitMetricValueAndUnit(pctText);
+  const parts = itemConfig?.quotaParts || defaultQuotaParts || 'both';
+  const resetFmtOverride = itemConfig?.resetFormat;
+  const resetFmt =
+    resetFmtOverride === 'exact'
+      ? 'exact'
+      : resetFmtOverride === 'relative'
+        ? 'relative'
+        : settings?.quotaResetTimeFormat === 'exact'
+          ? 'exact'
+          : 'relative';
+  const resetText = resetIso ? formatCountdown(resetIso, nowMs, { format: resetFmt }) : '';
+  const stage = resolveMetricStageStyle('quota', safeUsed, settings);
+
+  if (parts === 'reset') {
+    const cleanReset = resetText || '—';
+    return {
+      text: cleanReset,
+      heroMain: cleanReset,
+      heroUnit: '',
+      suffix: '',
+      stage: null,
+      title: pctText,
+    };
+  }
+  return {
+    text: pctText,
+    heroMain: split.main,
+    heroUnit: split.unit,
+    suffix: parts === 'both' && resetText ? `· ${resetText}` : '',
+    stage,
+    title: parts === 'pct' && resetText ? resetText : '',
+  };
+}
+
+function hoverAtomResolveTightestQuota(quotas, settings, nowMs, itemConfig, defaultQuotaParts) {
+  if (!quotas || typeof quotas !== 'object') {
+    return { text: '—', heroMain: '—', heroUnit: '', suffix: '', stage: null };
+  }
+  const pools = Array.isArray(quotas.pools) ? quotas.pools : [];
+  const candidates = [];
+  for (const p of pools) {
+    if (!p || p.isAvailable === false) continue;
+    if (p.has5h !== false && (p.usedPct != null || p.remainingPct != null)) {
+      const used = p.usedPct != null ? Number(p.usedPct) : 100 - Number(p.remainingPct);
+      const rem = p.remainingPct != null ? Number(p.remainingPct) : 100 - used;
+      if (Number.isFinite(used)) {
+        candidates.push({ usedPct: used, remPct: rem, resetIso: p.resetTime || null });
+      }
+    }
+    if (p.hasWeekly !== false && (p.weeklyUsedPct != null || p.weeklyRemainingPct != null)) {
+      const used =
+        p.weeklyUsedPct != null ? Number(p.weeklyUsedPct) : 100 - Number(p.weeklyRemainingPct);
+      const rem = p.weeklyRemainingPct != null ? Number(p.weeklyRemainingPct) : 100 - used;
+      if (Number.isFinite(used)) {
+        candidates.push({ usedPct: used, remPct: rem, resetIso: p.weeklyResetTime || null });
+      }
+    }
+  }
+  if (candidates.length === 0 && quotas.activePool) {
+    return hoverAtomResolveQuota(
+      quotas,
+      'current',
+      '5h',
+      settings,
+      defaultQuotaParts !== 'pct',
+      nowMs,
+      itemConfig,
+      defaultQuotaParts
+    );
+  }
+  if (candidates.length === 0) {
+    return { text: '—', heroMain: '—', heroUnit: '', suffix: '', stage: null };
+  }
+  candidates.sort((a, b) => b.usedPct - a.usedPct);
+  const tightest = candidates[0];
+  return hoverAtomFormatQuotaResult({
+    usedPct: tightest.usedPct,
+    remPct: tightest.remPct,
+    resetIso: tightest.resetIso,
+    settings,
+    nowMs,
+    itemConfig,
+    defaultQuotaParts,
+  });
+}
+
+function hoverAtomResolveQuota(
+  quotas,
+  targetFamily,
+  windowKind,
+  settings,
+  showResetTime,
+  nowMs,
+  itemConfig = null,
+  defaultQuotaParts = null
+) {
   const pool = hoverAtomMatchPool(quotas, targetFamily);
   const isWeekly = windowKind === 'weekly';
   const fallbackWeekly = targetFamily === 'current' && isWeekly ? quotas?.weekly || null : null;
@@ -290,34 +430,15 @@ function hoverAtomResolveQuota(quotas, targetFamily, windowKind, settings, showR
     resetIso = fallbackWeekly.resetTime || null;
   }
 
-  if (usedPct == null && remPct == null) {
-    return { text: '—', heroMain: '—', heroUnit: '', suffix: '', stage: null };
-  }
-  const safeUsed =
-    usedPct != null && Number.isFinite(Number(usedPct))
-      ? Math.max(0, Math.min(100, Number(usedPct)))
-      : Math.max(0, Math.min(100, 100 - Number(remPct || 0)));
-  const isRemaining = settings?.quotaDisplayMode === 'remaining';
-  const displayPct = isRemaining
-    ? remPct != null && Number.isFinite(Number(remPct))
-      ? Math.max(0, Math.min(100, Number(remPct)))
-      : Math.max(0, 100 - safeUsed)
-    : safeUsed;
-  const pctText = formatPctNumber(displayPct, { withSymbol: true });
-  const split = splitMetricValueAndUnit(pctText);
-  const resetFmt = settings?.quotaResetTimeFormat === 'exact' ? 'exact' : 'relative';
-  const resetText =
-    showResetTime && resetIso
-      ? formatCountdown(resetIso, nowMs, { format: resetFmt })
-      : '';
-  const stage = resolveMetricStageStyle('quota', safeUsed, settings);
-  return {
-    text: pctText,
-    heroMain: split.main,
-    heroUnit: split.unit,
-    suffix: resetText ? `· ${resetText}` : '',
-    stage,
-  };
+  return hoverAtomFormatQuotaResult({
+    usedPct,
+    remPct,
+    resetIso,
+    settings,
+    nowMs,
+    itemConfig,
+    defaultQuotaParts: defaultQuotaParts || (showResetTime ? 'both' : 'pct'),
+  });
 }
 
 function hoverAtomComputeResponseTps(active, latestStep) {
@@ -369,10 +490,41 @@ export function resolveHoverConsumptionSlice(data, range) {
   return { account: null, modelBreakdown: [], ready: false };
 }
 
-function hoverAtomBuildHistoryResult(data, range, kind, settings) {
+function hoverAtomFormatAccountTier(account) {
+  if (!account || typeof account !== 'object') return '';
+  const tierName = String(account.tierName || '').trim();
+  const tierId = String(account.tierId || '').trim().toLowerCase();
+  const rawPlan = String(account.planName || '').trim();
+  if (!tierName && !rawPlan) return '';
+  const baseTier = tierName || 'Google AI';
+  const inferredMult =
+    String(account.tierMultiplier || '').trim() ||
+    (/(?:^|[-_\s])5x(?:$|[-_\s])|ultra[-_]?lite/i.test(`${tierId} ${baseTier}`)
+      ? '5x'
+      : /(?:^|[-_\s])20x(?:$|[-_\s])/i.test(`${tierId} ${baseTier}`) || tierId === 'g1-ultra-tier'
+        ? '20x'
+        : '');
+  if (/\bultra\b/i.test(baseTier) || /ultra/i.test(tierId)) {
+    if (inferredMult) {
+      const hasMult = new RegExp(`(?:^|\\s|·)${inferredMult}(?:$|\\s)`, 'i').test(baseTier);
+      return hasMult ? baseTier : `${baseTier} · ${inferredMult}`;
+    }
+    if (rawPlan && !new RegExp(`(?:^|\\s|·)${rawPlan.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:$|\\s)`, 'i').test(baseTier)) {
+      return `${baseTier} · ${rawPlan}`;
+    }
+    return baseTier;
+  }
+  if (!rawPlan) return baseTier;
+  const escapedPlan = rawPlan.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  if (new RegExp(`(?:^|\\s|·)${escapedPlan}(?:$|\\s)`, 'i').test(baseTier)) return baseTier;
+  return `${baseTier} · ${rawPlan}`;
+}
+
+function hoverAtomBuildHistoryResult(data, range, kind, settings, itemConfig = null) {
   const slice = resolveHoverConsumptionSlice(data, range);
   const isLoading = Boolean(data?.hoverConsumptionLoading?.[range]) && !slice.ready;
   const acct = slice.account;
+  const isCompact = itemConfig?.unitMode === 'compact';
   if (!acct) {
     const placeholder = isLoading ? '…' : '—';
     return { text: placeholder, heroMain: placeholder, heroUnit: '', suffix: '', stage: null };
@@ -381,9 +533,9 @@ function hoverAtomBuildHistoryResult(data, range, kind, settings) {
     const n = Math.max(0, Number(acct.totalTokens || 0));
     const formatted = formatTokensPrecise(n, hoverAtomResolveTokenUnitOpts(settings));
     return {
-      text: `${formatted} toks`,
+      text: isCompact ? formatted : `${formatted} toks`,
       heroMain: formatted,
-      heroUnit: 'toks',
+      heroUnit: isCompact ? '' : 'toks',
       suffix: '',
       stage: null,
     };
@@ -400,7 +552,7 @@ function hoverAtomBuildHistoryResult(data, range, kind, settings) {
       text: formatted,
       heroMain: formatted,
       heroUnit: '',
-      suffix: '',
+      suffix: itemConfig?.showSecondaryCurrency && secondary ? secondary : '',
       stage: null,
       title: secondary || '',
     };
@@ -441,13 +593,20 @@ export function resolveHoverAtom(
     steps = [],
     settings = {},
     showResetTime = true,
+    defaultQuotaParts = null,
+    itemConfig = null,
     nowMs = Date.now(),
   } = {}
 ) {
   const key = String(atomKey || '').trim();
+  const cfg = itemConfig && typeof itemConfig === 'object' ? itemConfig : null;
+  const isCompactUnit = cfg?.unitMode === 'compact';
+  const speedSuffix = isCompactUnit ? ' t/s' : ' tok/s';
+  const speedUnit = isCompactUnit ? 't/s' : 'tok/s';
+  const customLabel = typeof cfg?.label === 'string' && cfg.label.trim() ? cfg.label.trim() : '';
   const base = {
     key,
-    label: getHoverAtomLabel(key),
+    label: customLabel || getHoverAtomLabel(key),
     text: '—',
     heroMain: '—',
     heroUnit: '',
@@ -461,13 +620,13 @@ export function resolveHoverAtom(
   if (key === 'tps') {
     const v = Number(active?.latestTokPerSec);
     if (Number.isFinite(v) && v > 0) {
-      const text = formatMetric(v, ' tok/s');
+      const text = formatMetric(v, speedSuffix);
       const split = splitMetricValueAndUnit(text);
       return {
         ...base,
         text,
         heroMain: split.main,
-        heroUnit: split.unit || 'tok/s',
+        heroUnit: split.unit || speedUnit,
         stage: resolveMetricStageStyle('speed', v, settings),
       };
     }
@@ -477,13 +636,13 @@ export function resolveHoverAtom(
   if (key === 'response_tps') {
     const v = hoverAtomComputeResponseTps(active, latestStep);
     if (v != null && Number.isFinite(v) && v > 0) {
-      const text = formatMetric(v, ' tok/s');
+      const text = formatMetric(v, speedSuffix);
       const split = splitMetricValueAndUnit(text);
       return {
         ...base,
         text,
         heroMain: split.main,
-        heroUnit: split.unit || 'tok/s',
+        heroUnit: split.unit || speedUnit,
         stage: resolveMetricStageStyle('speed', v, settings),
       };
     }
@@ -493,13 +652,13 @@ export function resolveHoverAtom(
   if (key === 'stream_tps') {
     const v = Number(active?.latestStreamTokPerSec);
     if (Number.isFinite(v) && v > 0) {
-      const text = formatMetric(v, ' tok/s');
+      const text = formatMetric(v, speedSuffix);
       const split = splitMetricValueAndUnit(text);
       return {
         ...base,
         text,
         heroMain: split.main,
-        heroUnit: split.unit || 'tok/s',
+        heroUnit: split.unit || speedUnit,
         stage: resolveMetricStageStyle('speed', v, settings),
       };
     }
@@ -509,13 +668,13 @@ export function resolveHoverAtom(
   if (key === 'avg_tps') {
     const v = Number(active?.avgTokPerSec);
     if (Number.isFinite(v) && v > 0) {
-      const text = formatMetric(v, ' tok/s');
+      const text = formatMetric(v, speedSuffix);
       const split = splitMetricValueAndUnit(text);
       return {
         ...base,
         text,
         heroMain: split.main,
-        heroUnit: split.unit || 'tok/s',
+        heroUnit: split.unit || speedUnit,
         stage: resolveMetricStageStyle('speed', v, settings),
       };
     }
@@ -531,13 +690,13 @@ export function resolveHoverAtom(
     const latest = Number(active?.latestTokPerSec);
     if (peak <= 0 && Number.isFinite(latest) && latest > 0) peak = latest;
     if (peak > 0) {
-      const text = formatMetric(peak, ' tok/s');
+      const text = formatMetric(peak, speedSuffix);
       const split = splitMetricValueAndUnit(text);
       return {
         ...base,
         text,
         heroMain: split.main,
-        heroUnit: split.unit || 'tok/s',
+        heroUnit: split.unit || speedUnit,
         stage: resolveMetricStageStyle('speed', peak, settings),
       };
     }
@@ -565,11 +724,12 @@ export function resolveHoverAtom(
 
   if (key === 'session_tokens') {
     const v = Math.max(0, Number(active?.totalTokens || 0));
+    const formatted = v > 0 ? formatTokensPrecise(v, tokenUnitOpts) : '0';
     return {
       ...base,
-      text: v > 0 ? `${formatTokensPrecise(v, tokenUnitOpts)} toks` : '0 toks',
-      heroMain: hoverAtomFormatHeroInt(v, tokenUnitOpts),
-      heroUnit: 'toks',
+      text: isCompactUnit ? formatted : `${formatted} toks`,
+      heroMain: isCompactUnit ? formatted : hoverAtomFormatHeroInt(v, tokenUnitOpts),
+      heroUnit: isCompactUnit ? '' : 'toks',
     };
   }
 
@@ -582,11 +742,12 @@ export function resolveHoverAtom(
       Math.max(0, Number(active?.latestPromptTokens || 0)) +
       Math.max(0, Number(active?.latestOutputTokens || 0));
     const v = stepSum > 0 ? stepSum : activeFallback;
+    const formatted = v > 0 ? formatTokensPrecise(v, tokenUnitOpts) : '0';
     return {
       ...base,
-      text: v > 0 ? `${formatTokensPrecise(v, tokenUnitOpts)} toks` : '0 toks',
-      heroMain: hoverAtomFormatHeroInt(v, tokenUnitOpts),
-      heroUnit: 'toks',
+      text: isCompactUnit ? formatted : `${formatted} toks`,
+      heroMain: isCompactUnit ? formatted : hoverAtomFormatHeroInt(v, tokenUnitOpts),
+      heroUnit: isCompactUnit ? '' : 'toks',
     };
   }
 
@@ -614,9 +775,9 @@ export function resolveHoverAtom(
     const formatted = formatTokens(v, tokenUnitOpts);
     return {
       ...base,
-      text: `${formatted} toks`,
+      text: isCompactUnit ? formatted : `${formatted} toks`,
       heroMain: formatted,
-      heroUnit: 'toks',
+      heroUnit: isCompactUnit ? '' : 'toks',
       dotClass: 'seg-cached',
     };
   }
@@ -626,9 +787,9 @@ export function resolveHoverAtom(
     const formatted = formatTokens(v, tokenUnitOpts);
     return {
       ...base,
-      text: `${formatted} toks`,
+      text: isCompactUnit ? formatted : `${formatted} toks`,
       heroMain: formatted,
-      heroUnit: 'toks',
+      heroUnit: isCompactUnit ? '' : 'toks',
       dotClass: 'seg-input',
     };
   }
@@ -638,10 +799,23 @@ export function resolveHoverAtom(
     const formatted = formatTokens(v, tokenUnitOpts);
     return {
       ...base,
-      text: `${formatted} toks`,
+      text: isCompactUnit ? formatted : `${formatted} toks`,
       heroMain: formatted,
-      heroUnit: 'toks',
+      heroUnit: isCompactUnit ? '' : 'toks',
       dotClass: 'seg-output',
+    };
+  }
+
+  if (key === 'thinking_tokens') {
+    const rawTotal = active?.thinkingTokens ?? active?.latestThinkingTokens ?? latestStep?.thinkingTokens;
+    const v = rawTotal != null && Number.isFinite(Number(rawTotal)) ? Math.max(0, Number(rawTotal)) : NaN;
+    if (!Number.isFinite(v)) return base;
+    const formatted = formatTokens(v, tokenUnitOpts);
+    return {
+      ...base,
+      text: isCompactUnit ? formatted : `${formatted} toks`,
+      heroMain: formatted,
+      heroUnit: isCompactUnit ? '' : 'toks',
     };
   }
 
@@ -650,13 +824,36 @@ export function resolveHoverAtom(
     const limit = Math.max(0, Math.round(Number(ctx?.compactionLimitTokens || ctx?.limitTokens || 0)));
     if (limit <= 0) return base;
     const pct = Math.min(100, (used / limit) * 100);
-    const text = `≈ ${used.toLocaleString()} / ${limit.toLocaleString()}`;
+    const stage = resolveMetricStageStyle('context', pct, settings);
+    const ctxFmt = cfg?.contextFormat || 'full';
+    const compactUsed = formatTokens(used, tokenUnitOpts);
+    const compactLimit = formatTokens(limit, tokenUnitOpts);
+    const fullText = `≈ ${used.toLocaleString()} / ${limit.toLocaleString()}`;
+    if (ctxFmt === 'compact') {
+      const text = `${compactUsed} / ${compactLimit}`;
+      return { ...base, text, heroMain: text, heroUnit: '', stage, title: fullText };
+    }
+    if (ctxFmt === 'used_only') {
+      return { ...base, text: compactUsed, heroMain: compactUsed, heroUnit: '', stage, title: fullText };
+    }
+    if (ctxFmt === 'pct') {
+      const pctText = formatPctNumber(pct, { withSymbol: true });
+      const split = splitMetricValueAndUnit(pctText);
+      return {
+        ...base,
+        text: pctText,
+        heroMain: split.main,
+        heroUnit: split.unit || '%',
+        stage,
+        title: fullText,
+      };
+    }
     return {
       ...base,
-      text,
-      heroMain: `${formatTokens(used, tokenUnitOpts)} / ${formatTokens(limit, tokenUnitOpts)}`,
+      text: fullText,
+      heroMain: `${compactUsed} / ${compactLimit}`,
       heroUnit: '',
-      stage: resolveMetricStageStyle('context', pct, settings),
+      stage,
     };
   }
 
@@ -685,8 +882,21 @@ export function resolveHoverAtom(
   if (key === 'session_cost') {
     const v = active?.sessionCostUsd;
     if (v != null && Number.isFinite(Number(v))) {
-      const formatted = formatUsd(Number(v));
-      return { ...base, text: formatted, heroMain: formatted, heroUnit: '' };
+      const costUsd = Number(v);
+      const formatted = formatUsd(costUsd);
+      const secondary = formatSecondaryCostApprox(costUsd, {
+        displayCurrency: normalizeDisplayCurrency(settings?.displayCurrency),
+        locale: getEffectiveLocale(),
+        fxStatus: data?.fxStatus || null,
+      });
+      return {
+        ...base,
+        text: formatted,
+        heroMain: formatted,
+        heroUnit: '',
+        suffix: cfg?.showSecondaryCurrency && secondary ? secondary : '',
+        title: secondary || '',
+      };
     }
     return base;
   }
@@ -696,11 +906,18 @@ export function resolveHoverAtom(
     const num = v != null ? Number(v) : NaN;
     if (Number.isFinite(num)) {
       const formatted = formatUsd(num, { precise: true });
+      const secondary = formatSecondaryCostApprox(num, {
+        displayCurrency: normalizeDisplayCurrency(settings?.displayCurrency),
+        locale: getEffectiveLocale(),
+        fxStatus: data?.fxStatus || null,
+      });
       return {
         ...base,
         text: formatted,
         heroMain: formatted,
         heroUnit: '',
+        suffix: cfg?.showSecondaryCurrency && secondary ? secondary : '',
+        title: secondary || '',
         stage: resolveMetricStageStyle('cost', num, settings),
       };
     }
@@ -718,13 +935,86 @@ export function resolveHoverAtom(
     return { ...base, text, heroMain: text, heroUnit: '', title: info?.title || text };
   }
 
+  if (key === 'latest_duration') {
+    const latestDur = Number(
+      latestStep?.totalDurationSec ?? active?.latestDurationSec ?? active?.latestStreamSec ?? 0
+    );
+    if (!(latestDur > 0)) return base;
+    const text = formatElapsedSec(latestDur);
+    const split = splitMetricValueAndUnit(text);
+    return { ...base, text, heroMain: split.main, heroUnit: split.unit };
+  }
+
+  if (key === 'turn_count') {
+    const turnSet = new Set();
+    for (let i = 0; i < steps.length; i += 1) {
+      const ti = Number(steps[i]?.rootTurnIndex ?? steps[i]?.turnIndex);
+      if (Number.isFinite(ti) && ti > 0) turnSet.add(ti);
+    }
+    const activeTurnCount = Number(active?.turnCount);
+    const turns =
+      turnSet.size > 0
+        ? turnSet.size
+        : Number.isFinite(activeTurnCount) && activeTurnCount > 0
+          ? Math.round(activeTurnCount)
+          : Number(active?.stepCount || 0) > 0
+            ? 1
+            : 0;
+    const text = isCompactUnit ? String(turns) : t('hoverBlock.itemTurnsUnit', { count: turns });
+    return { ...base, text, heroMain: String(turns), heroUnit: '' };
+  }
+
+  if (key === 'step_count') {
+    const stepCount = Math.max(0, Math.round(Number(active?.stepCount || steps.length || 0)));
+    const text = isCompactUnit ? String(stepCount) : t('hoverBlock.itemStepsUnit', { count: stepCount });
+    return { ...base, text, heroMain: String(stepCount), heroUnit: '' };
+  }
+
+  if (key === 'cache_ttl') {
+    const promptCache = active?.promptCache || data?.activeConversation?.promptCache || null;
+    const ev = promptCache
+      ? evaluatePromptCacheStatus(promptCache, { ...settings, promptCacheAlertEnabled: true }, nowMs)
+      : null;
+    if (!ev || !ev.enabled) return base;
+    if (ev.state === 'warm') {
+      const text = formatPromptCacheCountdown(ev.remainingSec);
+      return { ...base, text, heroMain: text, heroUnit: '', stage: { toneClass: 'tone-good' } };
+    }
+    if (ev.state === 'expiring') {
+      const text = formatPromptCacheCountdown(ev.remainingSec);
+      return { ...base, text, heroMain: text, heroUnit: '', stage: { toneClass: 'tone-warn' } };
+    }
+    if (ev.state === 'expired') {
+      const text = t('capsule.cacheExpired');
+      return { ...base, text, heroMain: text, heroUnit: '', stage: { toneClass: 'tone-danger' } };
+    }
+    if (ev.state === 'running') {
+      const text = t('capsule.cacheRunning');
+      return { ...base, text, heroMain: text, heroUnit: '', stage: { toneClass: 'tone-info' } };
+    }
+    return base;
+  }
+
+  if (key === 'account_tier') {
+    const text = hoverAtomFormatAccountTier(data?.account);
+    if (!text) return base;
+    return { ...base, text, heroMain: text, heroUnit: '', title: text };
+  }
+
   if (key === 'latest_duration_output') {
     const latestDur = Number(
       latestStep?.totalDurationSec ?? active?.latestDurationSec ?? active?.latestStreamSec ?? 0
     );
     const totalOut = Math.max(0, Number(active?.outputTokens || 0));
     const durStr = latestDur > 0 ? formatElapsedSec(latestDur) : '—';
-    const outStr = totalOut > 0 ? `${formatTokens(totalOut, tokenUnitOpts)} toks` : '0 toks';
+    const outStr =
+      totalOut > 0
+        ? isCompactUnit
+          ? formatTokens(totalOut, tokenUnitOpts)
+          : `${formatTokens(totalOut, tokenUnitOpts)} toks`
+        : isCompactUnit
+          ? '0'
+          : '0 toks';
     const text = `${durStr} · ${outStr}`;
     return { ...base, text, heroMain: text, heroUnit: '' };
   }
@@ -752,66 +1042,88 @@ export function resolveHoverAtom(
   }
 
   const quotas = data?.quotas || null;
+  const effQuotaParts = defaultQuotaParts || (showResetTime ? 'both' : 'pct');
+  if (key === 'quota_tightest') {
+    return {
+      ...base,
+      ...hoverAtomResolveTightestQuota(quotas, settings, nowMs, cfg, effQuotaParts),
+    };
+  }
   if (key === 'quota_current_5h') {
-    return { ...base, ...hoverAtomResolveQuota(quotas, 'current', '5h', settings, showResetTime, nowMs) };
+    return {
+      ...base,
+      ...hoverAtomResolveQuota(quotas, 'current', '5h', settings, showResetTime, nowMs, cfg, effQuotaParts),
+    };
   }
   if (key === 'quota_current_weekly') {
     return {
       ...base,
-      ...hoverAtomResolveQuota(quotas, 'current', 'weekly', settings, showResetTime, nowMs),
+      ...hoverAtomResolveQuota(quotas, 'current', 'weekly', settings, showResetTime, nowMs, cfg, effQuotaParts),
     };
   }
   if (key === 'quota_gemini_5h') {
-    return { ...base, ...hoverAtomResolveQuota(quotas, 'gemini', '5h', settings, showResetTime, nowMs) };
+    return {
+      ...base,
+      ...hoverAtomResolveQuota(quotas, 'gemini', '5h', settings, showResetTime, nowMs, cfg, effQuotaParts),
+    };
   }
   if (key === 'quota_gemini_weekly') {
     return {
       ...base,
-      ...hoverAtomResolveQuota(quotas, 'gemini', 'weekly', settings, showResetTime, nowMs),
+      ...hoverAtomResolveQuota(quotas, 'gemini', 'weekly', settings, showResetTime, nowMs, cfg, effQuotaParts),
     };
   }
   if (key === 'quota_claude_5h') {
-    return { ...base, ...hoverAtomResolveQuota(quotas, 'claude', '5h', settings, showResetTime, nowMs) };
+    return {
+      ...base,
+      ...hoverAtomResolveQuota(quotas, 'claude', '5h', settings, showResetTime, nowMs, cfg, effQuotaParts),
+    };
   }
   if (key === 'quota_claude_weekly') {
     return {
       ...base,
-      ...hoverAtomResolveQuota(quotas, 'claude', 'weekly', settings, showResetTime, nowMs),
+      ...hoverAtomResolveQuota(quotas, 'claude', 'weekly', settings, showResetTime, nowMs, cfg, effQuotaParts),
     };
   }
   if (key === 'quota_argon_weekly') {
     return {
       ...base,
-      ...hoverAtomResolveQuota(quotas, 'argon', 'weekly', settings, showResetTime, nowMs),
+      ...hoverAtomResolveQuota(quotas, 'argon', 'weekly', settings, showResetTime, nowMs, cfg, effQuotaParts),
     };
   }
 
   if (key === 'today_tokens') {
-    return { ...base, ...hoverAtomBuildHistoryResult(data, 'today', 'tokens', settings) };
+    return { ...base, ...hoverAtomBuildHistoryResult(data, 'today', 'tokens', settings, cfg) };
   }
   if (key === 'today_cost') {
-    return { ...base, ...hoverAtomBuildHistoryResult(data, 'today', 'cost', settings) };
+    return { ...base, ...hoverAtomBuildHistoryResult(data, 'today', 'cost', settings, cfg) };
   }
   if (key === 'today_calls') {
-    return { ...base, ...hoverAtomBuildHistoryResult(data, 'today', 'calls', settings) };
+    return { ...base, ...hoverAtomBuildHistoryResult(data, 'today', 'calls', settings, cfg) };
   }
   if (key === 'week_tokens') {
-    return { ...base, ...hoverAtomBuildHistoryResult(data, '7d', 'tokens', settings) };
+    return { ...base, ...hoverAtomBuildHistoryResult(data, '7d', 'tokens', settings, cfg) };
   }
   if (key === 'week_cost') {
-    return { ...base, ...hoverAtomBuildHistoryResult(data, '7d', 'cost', settings) };
+    return { ...base, ...hoverAtomBuildHistoryResult(data, '7d', 'cost', settings, cfg) };
+  }
+  if (key === 'week_calls') {
+    return { ...base, ...hoverAtomBuildHistoryResult(data, '7d', 'calls', settings, cfg) };
   }
   if (key === 'month_tokens') {
-    return { ...base, ...hoverAtomBuildHistoryResult(data, '30d', 'tokens', settings) };
+    return { ...base, ...hoverAtomBuildHistoryResult(data, '30d', 'tokens', settings, cfg) };
   }
   if (key === 'month_cost') {
-    return { ...base, ...hoverAtomBuildHistoryResult(data, '30d', 'cost', settings) };
+    return { ...base, ...hoverAtomBuildHistoryResult(data, '30d', 'cost', settings, cfg) };
+  }
+  if (key === 'month_calls') {
+    return { ...base, ...hoverAtomBuildHistoryResult(data, '30d', 'calls', settings, cfg) };
   }
   if (key === 'cycle_tokens') {
-    return { ...base, ...hoverAtomBuildHistoryResult(data, 'cycle', 'tokens', settings) };
+    return { ...base, ...hoverAtomBuildHistoryResult(data, 'cycle', 'tokens', settings, cfg) };
   }
   if (key === 'cycle_cost') {
-    return { ...base, ...hoverAtomBuildHistoryResult(data, 'cycle', 'cost', settings) };
+    return { ...base, ...hoverAtomBuildHistoryResult(data, 'cycle', 'cost', settings, cfg) };
   }
 
   return base;

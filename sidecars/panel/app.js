@@ -2,7 +2,7 @@
 'use strict';
 
 // --- shared/settings-normalization.mjs ---
-const { SUPPORTED_LOCALE_ENTRIES, SUPPORTED_LOCALES, SUPPORTED_LANGUAGES, THEME_ACCENT_KEYS, FONT_SCALE_KEYS, TOKEN_UNIT_MODES, DEFAULT_TOKEN_UNIT_MODE, TOPBAR_SLOT_KEYS, DEFAULT_TOPBAR_SLOTS, MIN_TOPBAR_SLOTS, MAX_TOPBAR_SLOTS, DEFAULT_CLI_STATUSLINE_SLOTS, MIN_CLI_STATUSLINE_SLOTS, MAX_CLI_STATUSLINE_SLOTS, CLI_STATUSLINE_PRESETS, OVERVIEW_MODULE_KEYS, HOVER_MODULE_KEYS, DEFAULT_OVERVIEW_MODULES, DEFAULT_HOVER_MODULES, HOVER_WIDTH_MODES, DEFAULT_HOVER_WIDTH_MODE, DEFAULT_HOVER_SLOT_LAYOUTS, DEFAULT_HOVER_BLOCKS, QUOTA_POOL_FAMILY_MODES, HOVER_SPEED_METRIC_KEYS, HOVER_TOKEN_SCOPES, HOVER_CONSUMPTION_RANGES, HOVER_ATOM_KEYS, HOVER_KV_ITEM_KEYS, HOVER_ATOMIC_BLOCK_TYPES, HOVER_PANEL_BLOCK_TYPES, HOVER_BLOCK_TYPES, HOVER_HERO_ACCESSORIES, HOVER_RATIO_BAR_SOURCES, HOVER_HEADER_ICONS, HOVER_BLOCK_PRESET_KEYS, MAX_HOVER_BLOCKS, MAX_HOVER_STAT_ROW_ITEMS, DEFAULT_HOVER_KV_ITEMS, MAX_HOVER_KV_ITEMS, METRIC_CARD_STYLES, HOVER_METRIC_STYLES, DEFAULT_OVERVIEW_METRIC_STYLE, DEFAULT_HOVER_METRIC_STYLE, DEFAULT_HOVER_SYNC_OVERVIEW_METRICS, MAX_LARGE_METRIC_SLOTS, METRIC_GRID_COLS, METRIC_GRID_ROWS, DEFAULT_METRIC_ROWS, DEFAULT_OVERVIEW_METRIC_ROWS, DEFAULT_HOVER_METRIC_ROWS, METRIC_CARD_SIZES, DEFAULT_OVERVIEW_METRIC_SIZES, DEFAULT_HOVER_METRIC_SIZES, METRIC_TEXT_MODES, DEFAULT_METRIC_TEXT_MODE, DEFAULT_OVERVIEW_METRIC_TEXT_MODE, DEFAULT_HOVER_METRIC_TEXT_MODE, MAX_OVERVIEW_METRICS, OVERVIEW_METRIC_KEYS, DEFAULT_OVERVIEW_METRICS, DEFAULT_HOVER_METRICS, STEP_TABLE_COLUMN_KEYS, DEFAULT_STEP_TABLE_COLUMNS, DEFAULT_STEP_TOKEN_COMBO_FORMAT, STEP_TOKEN_SEGMENT_ALIASES, POPOVER_WIDTH_MODES, MIN_POPOVER_WIDTH, MAX_POPOVER_WIDTH, DEFAULT_POPOVER_WIDTH, resolveLocaleFromLanguageTag, normalizeLanguageSetting, normalizeThemeAccent, normalizeFontScale, normalizeTokenUnitMode, MODEL_DISPLAY_MODES, MODEL_PLACEHOLDER_CODE_MODES, DEFAULT_MODEL_PLACEHOLDER_CODE_MODE, normalizeModelDisplayMode, normalizeModelHideVendorPrefix, normalizeModelPlaceholderCodeMode, normalizeModelHideEffortSuffix, resolveEffectiveModelDisplaySettings, buildModelDisplaySettingsSig, normalizePopoverWidthMode, normalizePopoverWidth, parseStepTokenComboSegments, normalizeStepTokenComboFormat, normalizePluginUpdateMode, normalizeWindowMountMode, VSCODE_MOUNT_MODES, DEFAULT_VSCODE_MOUNT_MODE, normalizeVsCodeMountMode, normalizeWeeklyLimitMode, normalizeTopbarCapsuleSlots, normalizeCliStatusLineSlots, resolveEffectiveCliStatusLineSlots, normalizeOverviewMetrics, normalizeOverviewModules, normalizeHoverModules, normalizeHoverWidthMode, normalizeHoverKvItems, normalizeMetricCardStyle, normalizeOverviewMetricStyle, normalizeHoverMetricStyle, normalizeMetricGridRows, normalizeOverviewMetricRows, normalizeHoverMetricRows, normalizeMetricCardSize, normalizeMetricCardSizes, normalizeOverviewMetricSizes, normalizeHoverMetricSizes, normalizeMetricTextMode, normalizeOverviewMetricTextMode, normalizeHoverMetricTextMode, deriveMetricCardStyleFromLayout, packMetricBentoLayout, normalizeHoverSyncOverviewMetrics, normalizeHoverMetrics, resolveEffectiveMetricMatrixConfig, normalizeStepTableColumns, normalizeStandalonePort, normalizeModernUi, CONTEXT_AGENT_MODES, DEFAULT_CONTEXT_AGENT_MODE, TOPBAR_MULTI_SESSION_MODES, DEFAULT_TOPBAR_MULTI_SESSION_MODE, normalizeTopbarMultiSessionMode, isTopbarMultiSessionVisible, QUOTA_DISPLAY_MODES, DEFAULT_QUOTA_DISPLAY_MODE, normalizeQuotaDisplayMode, QUOTA_RESET_TIME_FORMATS, DEFAULT_QUOTA_RESET_TIME_FORMAT, normalizeQuotaResetTimeFormat, QUOTA_PACE_MARKER_MODES, DEFAULT_QUOTA_PACE_MARKER, normalizeQuotaPaceMarker, ACCOUNT_QUOTA_REFRESH_MINUTES, DEFAULT_ACCOUNT_QUOTA_REFRESH_MINUTES, normalizeAccountQuotaRefreshMinutes, ACCOUNT_AUTO_SWITCH_THRESHOLDS, DEFAULT_ACCOUNT_AUTO_SWITCH_THRESHOLD, normalizeAccountAutoSwitchThreshold, normalizeContextAgentMode, normalizeExperimentalQuotaReservation, normalizeExperimentalModernUi, normalizeAutoConfigureLaunch, normalizeEnableRemoteSshTelemetry, normalizeEnableCliUsageHook, normalizeDeveloperModeEnabled, DEVELOPER_EXPERIMENT_VALUE_TYPES, MAX_DEVELOPER_EXPERIMENT_MODELS, MAX_DEVELOPER_EXPERIMENTS_PER_MODEL, MAX_DEVELOPER_UNIGNORE_PER_MODEL, MAX_DEVELOPER_EXPERIMENT_VALUE_LEN, normalizeDeveloperExperimentOverrides, countDeveloperExperimentOverrides, hasDeveloperExperimentOverrides, isDeveloperExperimentFeatureActive, getActiveDeveloperExperimentOverrides, getActiveDeveloperProxyOptions, hasActiveDeveloperExperimentOverrides, normalizeRiskyFeaturesEnabled, normalizeRiskySubFeatureEnabled, isRiskyFeaturesGateOpen, isRiskyAccountEntryOpen, isRiskyContextWindowEntryOpen, isRiskyAutoCompactEntryOpen, isContextWindowFeatureActive, isAccountSwitchFeatureActive, STAGE_COLOR_TOKENS, METRIC_STAGE_FAMILY_KEYS, METRIC_STAGE_FAMILY_DEFS, CONTEXT_UI_CHANNEL_KEYS, QUOTA_LEGEND_ITEM_KEYS, CAPSULE_HOVER_MODES, DEFAULT_CAPSULE_HOVER_MODE, DEFAULT_HOVER_INTERACTIVE, CAPSULE_CLICK_ACTIONS, DEFAULT_CAPSULE_CLICK_ACTION, MULTI_SESSION_CAPSULE_STYLES, DEFAULT_MULTI_SESSION_CAPSULE_STYLE, CAPSULE_PCT_SLOT_KEYS, CAPSULE_QUOTA_WINDOW_SLOT_KEYS, CAPSULE_QUOTA_WINDOW_MODES, DEFAULT_CAPSULE_QUOTA_WINDOW, CAPSULE_GRAPHIC_MODES, CAPSULE_CONTEXT_HOVER_LEGEND_MODES, DEFAULT_CAPSULE_CONTEXT_HOVER_LEGEND_MODE, CLI_GRAPHIC_MODES, SLOT_DENSITY_MODES, STEP_COLORABLE_COLUMN_KEYS, STEP_UNIT_COLUMN_KEYS, STEP_DENSITY_COLUMN_KEYS, MAX_CUSTOM_STRUCTURE_PRESETS, DEFAULT_MODULE_CONFIGS, DEFAULT_HOVER_MODULE_CONFIGS, cloneDefaultHoverModuleConfigs, normalizeStageColorValue, getDefaultMetricStageRule, normalizeSingleMetricStageRule, isDefaultMetricStageRule, normalizeMetricStageRules, resolveMetricStageRule, resolveMetricStageFamilyForKey, normalizeContextChannelColors, normalizeCapsuleHoverMode, normalizeHoverInteractive, normalizeCapsuleClickAction, normalizeMultiSessionCapsuleStyle, normalizeCapsuleContextHoverLegendMode, normalizeCapsuleQuotaWindow, getDefaultCapsuleSlotConfig, resolveCapsuleSlotConfig, normalizeCapsuleSlotConfigs, DEFAULT_COMPOSER_MOUNT_ZONE, COMPOSER_MOUNT_ZONES, CAPSULE_MOUNT_ZONES, CAPSULE_ZONE_ITEM_KEYS, isComposerMountZone, isValidCapsuleMountZone, normalizeCapsuleItemZones, resolveEffectiveCapsuleItemZone, groupCapsuleItemsByZone, hasActiveComposerZoneItems, hasActiveTopbarZoneItems, deriveMountSettingsFromItemZones, getDefaultCliSlotConfig, resolveCliSlotConfig, normalizeCliSlotConfigs, normalizeModuleConfigs, normalizeHoverModuleConfigs, resolveEffectiveModuleConfigs, isCustomizableHoverSlotKey, mapSlotKeyToDefaultQuotaFamily, mapSlotKeyToMetricKey, getDefaultSlotHoverLayout, getHoverAtomConsumptionRange, isHoverAtomicBlockType, isHoverPanelBlockType, createDefaultHoverBlock, createHoverPresetBlocks, normalizeHoverBlock, normalizeHoverBlocks, convertModulesToHoverBlocks, extractPanelModulesFromHoverBlocks, groupHoverBlocksForRender, normalizeSingleSlotHoverLayout, normalizeHoverSlotLayouts, resolveEffectivePanoramaHoverLayout, resolveEffectiveSlotHoverLayout, getHoverWidthCapacity, resolveEffectiveHoverWidthMode, buildScopedHoverSettings, doesHoverLayoutNeedModelBreakdown, getRequiredHoverConsumptionRanges, normalizeStepColumnConfigs, CONSUMPTION_MODULE_KEYS, DEFAULT_CONSUMPTION_MODULES, CONSUMPTION_OVERVIEW_METRIC_KEYS, DEFAULT_CONSUMPTION_OVERVIEW_METRICS, MIN_CONSUMPTION_OVERVIEW_METRICS, MAX_CONSUMPTION_OVERVIEW_METRICS, CONSUMPTION_TIME_RANGE_KEYS, DEFAULT_CONSUMPTION_TIME_RANGES, CONSUMPTION_DEFAULT_RANGE_KEYS, DEFAULT_CONSUMPTION_DEFAULT_RANGE, CONSUMPTION_RANKING_TAB_KEYS, CONSUMPTION_MODELS_SORT_KEYS, CONSUMPTION_OTHER_SORT_KEYS, CONSUMPTION_HEATMAP_MODES, CONSUMPTION_TREND_THRESHOLD_MODES, CONSUMPTION_LIST_LIMIT_OPTIONS, DEFAULT_CONSUMPTION_MODULE_CONFIGS, normalizeConsumptionModules, normalizeConsumptionOverviewMetrics, normalizeConsumptionTimeRanges, normalizeConsumptionDefaultRange, normalizeConsumptionModuleConfigs, resolveEffectiveConsumptionModuleConfigs, ALL_CONSUMPTION_COMPUTE_FLAGS, resolveConsumptionComputeFlags, normalizeStructurePresetSnapshot, normalizeStructurePresets, BUILT_IN_STRUCTURE_PRESETS, NETWORK_PROXY_MODES, DEFAULT_NETWORK_PROXY_MODE, DEFAULT_NETWORK_PROXY_BYPASS, normalizeNetworkProxyMode, formatNetworkProxyHost, normalizeNetworkProxyUrl, isValidNetworkProxyUrl, maskNetworkProxyUrl, normalizeNetworkProxyBypass, isValidNetworkProxyBypass, isNetworkProxyGateOpen, isNetworkProxyFeatureActive, DEFAULT_PROMPT_CACHE_ALERT_ENABLED, DEFAULT_PROMPT_CACHE_MIN_CONTEXT_PCT, PROMPT_CACHE_MIN_CONTEXT_PCT_PRESETS, DEFAULT_PROMPT_CACHE_WARN_BEFORE_SEC, PROMPT_CACHE_WARN_BEFORE_PRESETS, DEFAULT_PROMPT_CACHE_OVERLAY_ALERT, DEFAULT_PROMPT_CACHE_OVERLAY_GLOW, DEFAULT_PROMPT_CACHE_DESKTOP_NOTIFY, DEFAULT_PROMPT_CACHE_AUTO_COMPACT_ENABLED, DEFAULT_PROMPT_CACHE_AUTO_COMPACT_MIN_CONTEXT_PCT, PROMPT_CACHE_AUTO_COMPACT_MIN_CONTEXT_PCT_PRESETS, DEFAULT_PROMPT_CACHE_AUTO_COMPACT_BEFORE_SEC, PROMPT_CACHE_AUTO_COMPACT_BEFORE_PRESETS, PROMPT_CACHE_FAMILIES, DEFAULT_PROMPT_CACHE_FAMILY_TTL_SEC, PROMPT_CACHE_TTL_PRESET_SECONDS, MIN_PROMPT_CACHE_TTL_SEC, MAX_PROMPT_CACHE_TTL_SEC, normalizePromptCacheAlertEnabled, normalizePromptCacheMinContextPct, normalizePromptCacheWarnBeforeSec, normalizePromptCacheOverlayAlert, normalizePromptCacheOverlayGlow, normalizePromptCacheDesktopNotify, normalizePromptCacheAutoCompactEnabled, normalizePromptCacheAutoCompactMinContextPct, normalizePromptCacheAutoCompactBeforeSec, isPromptCacheAutoCompactGateOpen, isPromptCacheAutoCompactActive, normalizePromptCacheTtlSeconds, normalizePromptCacheFamilyTtlSec, normalizePromptCacheModelTtlSec, normalizePromptCacheFamilyName, derivePromptCacheModelGroupId, resolvePromptCacheTtlSec } = (() => {
+const { SUPPORTED_LOCALE_ENTRIES, SUPPORTED_LOCALES, SUPPORTED_LANGUAGES, THEME_ACCENT_KEYS, FONT_SCALE_KEYS, TOKEN_UNIT_MODES, DEFAULT_TOKEN_UNIT_MODE, TOPBAR_SLOT_KEYS, DEFAULT_TOPBAR_SLOTS, MIN_TOPBAR_SLOTS, MAX_TOPBAR_SLOTS, DEFAULT_CLI_STATUSLINE_SLOTS, MIN_CLI_STATUSLINE_SLOTS, MAX_CLI_STATUSLINE_SLOTS, CLI_STATUSLINE_PRESETS, OVERVIEW_MODULE_KEYS, HOVER_MODULE_KEYS, DEFAULT_OVERVIEW_MODULES, DEFAULT_HOVER_MODULES, HOVER_WIDTH_MODES, DEFAULT_HOVER_WIDTH_MODE, DEFAULT_HOVER_SLOT_LAYOUTS, DEFAULT_HOVER_BLOCKS, QUOTA_POOL_FAMILY_MODES, HOVER_SPEED_METRIC_KEYS, HOVER_TOKEN_SCOPES, HOVER_CONSUMPTION_RANGES, HOVER_ATOM_KEYS, HOVER_RATIO_SORT_KEYS, HOVER_RATIO_LIMIT_OPTIONS, HOVER_ITEM_QUOTA_PARTS, HOVER_ITEM_QUOTA_MODES, HOVER_ITEM_RESET_FORMATS, HOVER_ITEM_CONTEXT_FORMATS, HOVER_KV_ITEM_KEYS, HOVER_ATOMIC_BLOCK_TYPES, HOVER_PANEL_BLOCK_TYPES, HOVER_BLOCK_TYPES, HOVER_HERO_ACCESSORIES, HOVER_RATIO_BAR_SOURCES, HOVER_HEADER_ICONS, HOVER_BLOCK_PRESET_KEYS, MAX_HOVER_BLOCKS, MAX_HOVER_STAT_ROW_ITEMS, DEFAULT_HOVER_KV_ITEMS, MAX_HOVER_KV_ITEMS, METRIC_CARD_STYLES, HOVER_METRIC_STYLES, DEFAULT_OVERVIEW_METRIC_STYLE, DEFAULT_HOVER_METRIC_STYLE, DEFAULT_HOVER_SYNC_OVERVIEW_METRICS, MAX_LARGE_METRIC_SLOTS, METRIC_GRID_COLS, METRIC_GRID_ROWS, DEFAULT_METRIC_ROWS, DEFAULT_OVERVIEW_METRIC_ROWS, DEFAULT_HOVER_METRIC_ROWS, METRIC_CARD_SIZES, DEFAULT_OVERVIEW_METRIC_SIZES, DEFAULT_HOVER_METRIC_SIZES, METRIC_TEXT_MODES, DEFAULT_METRIC_TEXT_MODE, DEFAULT_OVERVIEW_METRIC_TEXT_MODE, DEFAULT_HOVER_METRIC_TEXT_MODE, MAX_OVERVIEW_METRICS, OVERVIEW_METRIC_KEYS, DEFAULT_OVERVIEW_METRICS, DEFAULT_HOVER_METRICS, STEP_TABLE_COLUMN_KEYS, DEFAULT_STEP_TABLE_COLUMNS, DEFAULT_STEP_TOKEN_COMBO_FORMAT, STEP_TOKEN_SEGMENT_ALIASES, POPOVER_WIDTH_MODES, MIN_POPOVER_WIDTH, MAX_POPOVER_WIDTH, DEFAULT_POPOVER_WIDTH, resolveLocaleFromLanguageTag, normalizeLanguageSetting, normalizeThemeAccent, normalizeFontScale, normalizeTokenUnitMode, MODEL_DISPLAY_MODES, MODEL_PLACEHOLDER_CODE_MODES, DEFAULT_MODEL_PLACEHOLDER_CODE_MODE, normalizeModelDisplayMode, normalizeModelHideVendorPrefix, normalizeModelPlaceholderCodeMode, normalizeModelHideEffortSuffix, resolveEffectiveModelDisplaySettings, buildModelDisplaySettingsSig, normalizePopoverWidthMode, normalizePopoverWidth, parseStepTokenComboSegments, normalizeStepTokenComboFormat, normalizePluginUpdateMode, normalizeWindowMountMode, VSCODE_MOUNT_MODES, DEFAULT_VSCODE_MOUNT_MODE, normalizeVsCodeMountMode, normalizeWeeklyLimitMode, normalizeTopbarCapsuleSlots, normalizeCliStatusLineSlots, resolveEffectiveCliStatusLineSlots, normalizeOverviewMetrics, normalizeOverviewModules, normalizeHoverModules, normalizeHoverWidthMode, normalizeHoverKvItems, normalizeMetricCardStyle, normalizeOverviewMetricStyle, normalizeHoverMetricStyle, normalizeMetricGridRows, normalizeOverviewMetricRows, normalizeHoverMetricRows, normalizeMetricCardSize, normalizeMetricCardSizes, normalizeOverviewMetricSizes, normalizeHoverMetricSizes, normalizeMetricTextMode, normalizeOverviewMetricTextMode, normalizeHoverMetricTextMode, deriveMetricCardStyleFromLayout, packMetricBentoLayout, normalizeHoverSyncOverviewMetrics, normalizeHoverMetrics, resolveEffectiveMetricMatrixConfig, normalizeStepTableColumns, normalizeStandalonePort, normalizeModernUi, CONTEXT_AGENT_MODES, DEFAULT_CONTEXT_AGENT_MODE, TOPBAR_MULTI_SESSION_MODES, DEFAULT_TOPBAR_MULTI_SESSION_MODE, normalizeTopbarMultiSessionMode, isTopbarMultiSessionVisible, QUOTA_DISPLAY_MODES, DEFAULT_QUOTA_DISPLAY_MODE, normalizeQuotaDisplayMode, QUOTA_RESET_TIME_FORMATS, DEFAULT_QUOTA_RESET_TIME_FORMAT, normalizeQuotaResetTimeFormat, QUOTA_PACE_MARKER_MODES, DEFAULT_QUOTA_PACE_MARKER, normalizeQuotaPaceMarker, ACCOUNT_QUOTA_REFRESH_MINUTES, DEFAULT_ACCOUNT_QUOTA_REFRESH_MINUTES, normalizeAccountQuotaRefreshMinutes, ACCOUNT_AUTO_SWITCH_THRESHOLDS, DEFAULT_ACCOUNT_AUTO_SWITCH_THRESHOLD, normalizeAccountAutoSwitchThreshold, normalizeContextAgentMode, normalizeExperimentalQuotaReservation, normalizeExperimentalModernUi, normalizeAutoConfigureLaunch, normalizeEnableRemoteSshTelemetry, normalizeEnableCliUsageHook, normalizeDeveloperModeEnabled, DEVELOPER_EXPERIMENT_VALUE_TYPES, MAX_DEVELOPER_EXPERIMENT_MODELS, MAX_DEVELOPER_EXPERIMENTS_PER_MODEL, MAX_DEVELOPER_UNIGNORE_PER_MODEL, MAX_DEVELOPER_EXPERIMENT_VALUE_LEN, normalizeDeveloperExperimentOverrides, countDeveloperExperimentOverrides, hasDeveloperExperimentOverrides, isDeveloperExperimentFeatureActive, getActiveDeveloperExperimentOverrides, getActiveDeveloperProxyOptions, hasActiveDeveloperExperimentOverrides, normalizeRiskyFeaturesEnabled, normalizeRiskySubFeatureEnabled, isRiskyFeaturesGateOpen, isRiskyAccountEntryOpen, isRiskyContextWindowEntryOpen, isRiskyAutoCompactEntryOpen, isContextWindowFeatureActive, isAccountSwitchFeatureActive, STAGE_COLOR_TOKENS, METRIC_STAGE_FAMILY_KEYS, METRIC_STAGE_FAMILY_DEFS, CONTEXT_UI_CHANNEL_KEYS, QUOTA_LEGEND_ITEM_KEYS, CAPSULE_HOVER_MODES, DEFAULT_CAPSULE_HOVER_MODE, DEFAULT_HOVER_INTERACTIVE, CAPSULE_CLICK_ACTIONS, DEFAULT_CAPSULE_CLICK_ACTION, MULTI_SESSION_CAPSULE_STYLES, DEFAULT_MULTI_SESSION_CAPSULE_STYLE, CAPSULE_PCT_SLOT_KEYS, CAPSULE_QUOTA_WINDOW_SLOT_KEYS, CAPSULE_QUOTA_WINDOW_MODES, DEFAULT_CAPSULE_QUOTA_WINDOW, CAPSULE_GRAPHIC_MODES, CAPSULE_CONTEXT_HOVER_LEGEND_MODES, DEFAULT_CAPSULE_CONTEXT_HOVER_LEGEND_MODE, CLI_GRAPHIC_MODES, SLOT_DENSITY_MODES, STEP_COLORABLE_COLUMN_KEYS, STEP_UNIT_COLUMN_KEYS, STEP_DENSITY_COLUMN_KEYS, MAX_CUSTOM_STRUCTURE_PRESETS, DEFAULT_MODULE_CONFIGS, DEFAULT_HOVER_MODULE_CONFIGS, cloneDefaultHoverModuleConfigs, normalizeStageColorValue, getDefaultMetricStageRule, normalizeSingleMetricStageRule, isDefaultMetricStageRule, normalizeMetricStageRules, resolveMetricStageRule, resolveMetricStageFamilyForKey, normalizeContextChannelColors, normalizeCapsuleHoverMode, normalizeHoverInteractive, normalizeCapsuleClickAction, normalizeMultiSessionCapsuleStyle, normalizeCapsuleContextHoverLegendMode, normalizeCapsuleQuotaWindow, getDefaultCapsuleSlotConfig, resolveCapsuleSlotConfig, normalizeCapsuleSlotConfigs, DEFAULT_COMPOSER_MOUNT_ZONE, COMPOSER_MOUNT_ZONES, CAPSULE_MOUNT_ZONES, CAPSULE_ZONE_ITEM_KEYS, isComposerMountZone, isValidCapsuleMountZone, normalizeCapsuleItemZones, resolveEffectiveCapsuleItemZone, groupCapsuleItemsByZone, hasActiveComposerZoneItems, hasActiveTopbarZoneItems, deriveMountSettingsFromItemZones, getDefaultCliSlotConfig, resolveCliSlotConfig, normalizeCliSlotConfigs, normalizeModuleConfigs, normalizeHoverModuleConfigs, resolveEffectiveModuleConfigs, isCustomizableHoverSlotKey, mapSlotKeyToDefaultQuotaFamily, mapSlotKeyToMetricKey, getDefaultSlotHoverLayout, getHoverAtomConsumptionRange, isHoverAtomicBlockType, isHoverPanelBlockType, createDefaultHoverBlock, createHoverPresetBlocks, normalizeHoverBlock, normalizeHoverBlocks, convertModulesToHoverBlocks, extractPanelModulesFromHoverBlocks, groupHoverBlocksForRender, normalizeSingleSlotHoverLayout, normalizeHoverSlotLayouts, resolveEffectivePanoramaHoverLayout, resolveEffectiveSlotHoverLayout, getHoverWidthCapacity, resolveEffectiveHoverWidthMode, buildScopedHoverSettings, doesHoverLayoutNeedModelBreakdown, getRequiredHoverConsumptionRanges, normalizeStepColumnConfigs, CONSUMPTION_MODULE_KEYS, DEFAULT_CONSUMPTION_MODULES, CONSUMPTION_OVERVIEW_METRIC_KEYS, DEFAULT_CONSUMPTION_OVERVIEW_METRICS, MIN_CONSUMPTION_OVERVIEW_METRICS, MAX_CONSUMPTION_OVERVIEW_METRICS, CONSUMPTION_TIME_RANGE_KEYS, DEFAULT_CONSUMPTION_TIME_RANGES, CONSUMPTION_DEFAULT_RANGE_KEYS, DEFAULT_CONSUMPTION_DEFAULT_RANGE, CONSUMPTION_RANKING_TAB_KEYS, CONSUMPTION_MODELS_SORT_KEYS, CONSUMPTION_OTHER_SORT_KEYS, CONSUMPTION_HEATMAP_MODES, CONSUMPTION_TREND_THRESHOLD_MODES, CONSUMPTION_LIST_LIMIT_OPTIONS, DEFAULT_CONSUMPTION_MODULE_CONFIGS, normalizeConsumptionModules, normalizeConsumptionOverviewMetrics, normalizeConsumptionTimeRanges, normalizeConsumptionDefaultRange, normalizeConsumptionModuleConfigs, resolveEffectiveConsumptionModuleConfigs, ALL_CONSUMPTION_COMPUTE_FLAGS, resolveConsumptionComputeFlags, normalizeStructurePresetSnapshot, normalizeStructurePresets, BUILT_IN_STRUCTURE_PRESETS, NETWORK_PROXY_MODES, DEFAULT_NETWORK_PROXY_MODE, DEFAULT_NETWORK_PROXY_BYPASS, normalizeNetworkProxyMode, formatNetworkProxyHost, normalizeNetworkProxyUrl, isValidNetworkProxyUrl, maskNetworkProxyUrl, normalizeNetworkProxyBypass, isValidNetworkProxyBypass, isNetworkProxyGateOpen, isNetworkProxyFeatureActive, DEFAULT_PROMPT_CACHE_ALERT_ENABLED, DEFAULT_PROMPT_CACHE_MIN_CONTEXT_PCT, PROMPT_CACHE_MIN_CONTEXT_PCT_PRESETS, DEFAULT_PROMPT_CACHE_WARN_BEFORE_SEC, PROMPT_CACHE_WARN_BEFORE_PRESETS, DEFAULT_PROMPT_CACHE_OVERLAY_ALERT, DEFAULT_PROMPT_CACHE_OVERLAY_GLOW, DEFAULT_PROMPT_CACHE_DESKTOP_NOTIFY, DEFAULT_PROMPT_CACHE_AUTO_COMPACT_ENABLED, DEFAULT_PROMPT_CACHE_AUTO_COMPACT_MIN_CONTEXT_PCT, PROMPT_CACHE_AUTO_COMPACT_MIN_CONTEXT_PCT_PRESETS, DEFAULT_PROMPT_CACHE_AUTO_COMPACT_BEFORE_SEC, PROMPT_CACHE_AUTO_COMPACT_BEFORE_PRESETS, PROMPT_CACHE_FAMILIES, DEFAULT_PROMPT_CACHE_FAMILY_TTL_SEC, PROMPT_CACHE_TTL_PRESET_SECONDS, MIN_PROMPT_CACHE_TTL_SEC, MAX_PROMPT_CACHE_TTL_SEC, normalizePromptCacheAlertEnabled, normalizePromptCacheMinContextPct, normalizePromptCacheWarnBeforeSec, normalizePromptCacheOverlayAlert, normalizePromptCacheOverlayGlow, normalizePromptCacheDesktopNotify, normalizePromptCacheAutoCompactEnabled, normalizePromptCacheAutoCompactMinContextPct, normalizePromptCacheAutoCompactBeforeSec, isPromptCacheAutoCompactGateOpen, isPromptCacheAutoCompactActive, normalizePromptCacheTtlSeconds, normalizePromptCacheFamilyTtlSec, normalizePromptCacheModelTtlSec, normalizePromptCacheFamilyName, derivePromptCacheModelGroupId, resolvePromptCacheTtlSec } = (() => {
 const SUPPORTED_LOCALE_ENTRIES = Object.freeze([
 Object.freeze({
 locale: 'zh-CN',
@@ -174,13 +174,20 @@ const HOVER_ATOM_KEYS = Object.freeze([
 'cache_read_tokens',
 'uncached_input_tokens',
 'output_tokens',
+'thinking_tokens',
 'context_exact',
 'context_pct',
 'session_cost',
 'step_cost',
 'active_model',
+'latest_duration',
+'turn_count',
+'step_count',
+'cache_ttl',
+'account_tier',
 'latest_duration_output',
 'session_turns_steps',
+'quota_tightest',
 'quota_current_5h',
 'quota_current_weekly',
 'quota_gemini_5h',
@@ -193,11 +200,19 @@ const HOVER_ATOM_KEYS = Object.freeze([
 'today_calls',
 'week_tokens',
 'week_cost',
+'week_calls',
 'month_tokens',
 'month_cost',
+'month_calls',
 'cycle_tokens',
 'cycle_cost',
 ]);
+const HOVER_RATIO_SORT_KEYS = Object.freeze(['tokens','cost','calls']);
+const HOVER_RATIO_LIMIT_OPTIONS = Object.freeze([2,3,5]);
+const HOVER_ITEM_QUOTA_PARTS = Object.freeze(['pct','both','reset']);
+const HOVER_ITEM_QUOTA_MODES = Object.freeze(['used','remaining']);
+const HOVER_ITEM_RESET_FORMATS = Object.freeze(['relative','exact']);
+const HOVER_ITEM_CONTEXT_FORMATS = Object.freeze(['full','compact','used_only','pct']);
 const HOVER_KV_ITEM_KEYS = HOVER_ATOM_KEYS;
 const HOVER_ATOMIC_BLOCK_TYPES = Object.freeze([
 'card_header',
@@ -2678,8 +2693,8 @@ isDefaultSingleMetric: true,
 function getHoverAtomConsumptionRange(atomKey){
 const key = String(atomKey || '').trim();
 if(key === 'today_tokens' || key === 'today_cost' || key === 'today_calls')return 'today';
-if(key === 'week_tokens' || key === 'week_cost')return '7d';
-if(key === 'month_tokens' || key === 'month_cost')return '30d';
+if(key === 'week_tokens' || key === 'week_cost' || key === 'week_calls')return '7d';
+if(key === 'month_tokens' || key === 'month_cost' || key === 'month_calls')return '30d';
 if(key === 'cycle_tokens' || key === 'cycle_cost')return 'cycle';
 return '';
 }
@@ -2805,6 +2820,43 @@ if(out.length >= maxLen)break;
 }
 return out.length > 0 ? out :[...fallback];
 }
+function normalizeHoverItemConfig(raw,{allowLabel = false,allowHideLabel = false} ={}){
+if(!raw || typeof raw !== 'object' || Array.isArray(raw))return null;
+const out ={};
+if(allowLabel && typeof raw.label === 'string'){
+const clean = raw.label.trim().slice(0,16);
+if(clean)out.label = clean;
+}
+if(allowHideLabel && raw.hideLabel === true)out.hideLabel = true;
+if(String(raw.unitMode ?? '').trim().toLowerCase()=== 'compact'){
+out.unitMode = 'compact';
+}
+const qp = String(raw.quotaParts ?? '').trim().toLowerCase();
+if(HOVER_ITEM_QUOTA_PARTS.includes(qp))out.quotaParts = qp;
+const qm = String(raw.quotaMode ?? '').trim().toLowerCase();
+if(HOVER_ITEM_QUOTA_MODES.includes(qm))out.quotaMode = qm;
+const rf = String(raw.resetFormat ?? '').trim().toLowerCase();
+if(HOVER_ITEM_RESET_FORMATS.includes(rf))out.resetFormat = rf;
+const cf = String(raw.contextFormat ?? '').trim().toLowerCase();
+if(cf && cf !== 'full' && HOVER_ITEM_CONTEXT_FORMATS.includes(cf)){
+out.contextFormat = cf;
+}
+if(raw.showSecondaryCurrency === true)out.showSecondaryCurrency = true;
+return Object.keys(out).length > 0 ? out : null;
+}
+function normalizeHoverItemConfigs(raw,allowedKeys = null,opts ={}){
+if(!raw || typeof raw !== 'object' || Array.isArray(raw))return null;
+const allowedSet = Array.isArray(allowedKeys)? new Set(allowedKeys.filter(Boolean)): null;
+const out ={};
+for(const[key,val]of Object.entries(raw)){
+const k = String(key || '').trim();
+if(!HOVER_ATOM_KEYS.includes(k))continue;
+if(allowedSet && !allowedSet.has(k))continue;
+const norm = normalizeHoverItemConfig(val,opts);
+if(norm)out[k]= norm;
+}
+return Object.keys(out).length > 0 ? out : null;
+}
 function normalizeHoverBlock(raw,fallbackIdx = 0){
 if(!raw || typeof raw !== 'object' || Array.isArray(raw))return null;
 const type = String(raw.type ?? '').trim();
@@ -2834,6 +2886,8 @@ const out ={id,type: 'card_header',icon};
 if(title)out.title = title;
 else if(titleKey)out.titleKey = titleKey;
 if(badgeMetric)out.badgeMetric = badgeMetric;
+const itemConfigs = badgeMetric ? normalizeHoverItemConfigs(raw.itemConfigs,[badgeMetric]): null;
+if(itemConfigs)out.itemConfigs = itemConfigs;
 return out;
 }
 if(type === 'hero'){
@@ -2850,12 +2904,22 @@ accessory === 'badge' && HOVER_ATOM_KEYS.includes(rawBadge)
 : '';
 const out ={id,type: 'hero',metric,accessory};
 if(badgeMetric)out.badgeMetric = badgeMetric;
+const itemConfigs = normalizeHoverItemConfigs(
+raw.itemConfigs,
+badgeMetric ?[metric,badgeMetric]:[metric]
+);
+if(itemConfigs)out.itemConfigs = itemConfigs;
 return out;
 }
 if(type === 'stat_row'){
 const items = normalizeHoverAtomList(raw.items,['avg_tps','ttft','peak_tps'],MAX_HOVER_STAT_ROW_ITEMS);
 const out ={id,type: 'stat_row',items};
 if(raw.dividerTop === true)out.dividerTop = true;
+const itemConfigs = normalizeHoverItemConfigs(raw.itemConfigs,items,{
+allowLabel: true,
+allowHideLabel: true,
+});
+if(itemConfigs)out.itemConfigs = itemConfigs;
 return out;
 }
 if(type === 'ratio_bar'){
@@ -2865,6 +2929,16 @@ const out ={id,type: 'ratio_bar',source};
 if(source === 'top_models'){
 const rawRange = String(raw.range ?? '').trim().toLowerCase();
 out.range = HOVER_CONSUMPTION_RANGES.includes(rawRange)? rawRange : 'today';
+const rawSort = String(raw.sortBy ?? '').trim().toLowerCase();
+if(rawSort && rawSort !== 'tokens' && HOVER_RATIO_SORT_KEYS.includes(rawSort)){
+out.sortBy = rawSort;
+}
+const rawLimit = Number(raw.limit);
+if(Number.isInteger(rawLimit)&& rawLimit !== 3 && HOVER_RATIO_LIMIT_OPTIONS.includes(rawLimit)){
+out.limit = rawLimit;
+}
+} else if(source === 'context' && raw.showLegend === true){
+out.showLegend = true;
 }
 return out;
 }
@@ -2872,6 +2946,8 @@ if(type === 'kv_list'){
 const items = normalizeHoverAtomList(raw.items,DEFAULT_HOVER_KV_ITEMS,MAX_HOVER_KV_ITEMS);
 const out ={id,type: 'kv_list',items};
 if(raw.showResetTime === false)out.showResetTime = false;
+const itemConfigs = normalizeHoverItemConfigs(raw.itemConfigs,items,{allowLabel: true});
+if(itemConfigs)out.itemConfigs = itemConfigs;
 return out;
 }
 if(type === 'meta_line'){
@@ -2881,6 +2957,8 @@ const left = HOVER_ATOM_KEYS.includes(rawLeft)? rawLeft : 'latest_duration_outpu
 const right = HOVER_ATOM_KEYS.includes(rawRight)? rawRight : 'session_turns_steps';
 const out ={id,type: 'meta_line',left,right};
 if(raw.dividerTop === true)out.dividerTop = true;
+const itemConfigs = normalizeHoverItemConfigs(raw.itemConfigs,[left,right]);
+if(itemConfigs)out.itemConfigs = itemConfigs;
 return out;
 }
 return null;
@@ -4345,7 +4423,7 @@ family,
 familyDefaultSec,
 };
 }
-return { SUPPORTED_LOCALE_ENTRIES, SUPPORTED_LOCALES, SUPPORTED_LANGUAGES, THEME_ACCENT_KEYS, FONT_SCALE_KEYS, TOKEN_UNIT_MODES, DEFAULT_TOKEN_UNIT_MODE, TOPBAR_SLOT_KEYS, DEFAULT_TOPBAR_SLOTS, MIN_TOPBAR_SLOTS, MAX_TOPBAR_SLOTS, DEFAULT_CLI_STATUSLINE_SLOTS, MIN_CLI_STATUSLINE_SLOTS, MAX_CLI_STATUSLINE_SLOTS, CLI_STATUSLINE_PRESETS, OVERVIEW_MODULE_KEYS, HOVER_MODULE_KEYS, DEFAULT_OVERVIEW_MODULES, DEFAULT_HOVER_MODULES, HOVER_WIDTH_MODES, DEFAULT_HOVER_WIDTH_MODE, DEFAULT_HOVER_SLOT_LAYOUTS, DEFAULT_HOVER_BLOCKS, QUOTA_POOL_FAMILY_MODES, HOVER_SPEED_METRIC_KEYS, HOVER_TOKEN_SCOPES, HOVER_CONSUMPTION_RANGES, HOVER_ATOM_KEYS, HOVER_KV_ITEM_KEYS, HOVER_ATOMIC_BLOCK_TYPES, HOVER_PANEL_BLOCK_TYPES, HOVER_BLOCK_TYPES, HOVER_HERO_ACCESSORIES, HOVER_RATIO_BAR_SOURCES, HOVER_HEADER_ICONS, HOVER_BLOCK_PRESET_KEYS, MAX_HOVER_BLOCKS, MAX_HOVER_STAT_ROW_ITEMS, DEFAULT_HOVER_KV_ITEMS, MAX_HOVER_KV_ITEMS, METRIC_CARD_STYLES, HOVER_METRIC_STYLES, DEFAULT_OVERVIEW_METRIC_STYLE, DEFAULT_HOVER_METRIC_STYLE, DEFAULT_HOVER_SYNC_OVERVIEW_METRICS, MAX_LARGE_METRIC_SLOTS, METRIC_GRID_COLS, METRIC_GRID_ROWS, DEFAULT_METRIC_ROWS, DEFAULT_OVERVIEW_METRIC_ROWS, DEFAULT_HOVER_METRIC_ROWS, METRIC_CARD_SIZES, DEFAULT_OVERVIEW_METRIC_SIZES, DEFAULT_HOVER_METRIC_SIZES, METRIC_TEXT_MODES, DEFAULT_METRIC_TEXT_MODE, DEFAULT_OVERVIEW_METRIC_TEXT_MODE, DEFAULT_HOVER_METRIC_TEXT_MODE, MAX_OVERVIEW_METRICS, OVERVIEW_METRIC_KEYS, DEFAULT_OVERVIEW_METRICS, DEFAULT_HOVER_METRICS, STEP_TABLE_COLUMN_KEYS, DEFAULT_STEP_TABLE_COLUMNS, DEFAULT_STEP_TOKEN_COMBO_FORMAT, STEP_TOKEN_SEGMENT_ALIASES, POPOVER_WIDTH_MODES, MIN_POPOVER_WIDTH, MAX_POPOVER_WIDTH, DEFAULT_POPOVER_WIDTH, resolveLocaleFromLanguageTag, normalizeLanguageSetting, normalizeThemeAccent, normalizeFontScale, normalizeTokenUnitMode, MODEL_DISPLAY_MODES, MODEL_PLACEHOLDER_CODE_MODES, DEFAULT_MODEL_PLACEHOLDER_CODE_MODE, normalizeModelDisplayMode, normalizeModelHideVendorPrefix, normalizeModelPlaceholderCodeMode, normalizeModelHideEffortSuffix, resolveEffectiveModelDisplaySettings, buildModelDisplaySettingsSig, normalizePopoverWidthMode, normalizePopoverWidth, parseStepTokenComboSegments, normalizeStepTokenComboFormat, normalizePluginUpdateMode, normalizeWindowMountMode, VSCODE_MOUNT_MODES, DEFAULT_VSCODE_MOUNT_MODE, normalizeVsCodeMountMode, normalizeWeeklyLimitMode, normalizeTopbarCapsuleSlots, normalizeCliStatusLineSlots, resolveEffectiveCliStatusLineSlots, normalizeOverviewMetrics, normalizeOverviewModules, normalizeHoverModules, normalizeHoverWidthMode, normalizeHoverKvItems, normalizeMetricCardStyle, normalizeOverviewMetricStyle, normalizeHoverMetricStyle, normalizeMetricGridRows, normalizeOverviewMetricRows, normalizeHoverMetricRows, normalizeMetricCardSize, normalizeMetricCardSizes, normalizeOverviewMetricSizes, normalizeHoverMetricSizes, normalizeMetricTextMode, normalizeOverviewMetricTextMode, normalizeHoverMetricTextMode, deriveMetricCardStyleFromLayout, packMetricBentoLayout, normalizeHoverSyncOverviewMetrics, normalizeHoverMetrics, resolveEffectiveMetricMatrixConfig, normalizeStepTableColumns, normalizeStandalonePort, normalizeModernUi, CONTEXT_AGENT_MODES, DEFAULT_CONTEXT_AGENT_MODE, TOPBAR_MULTI_SESSION_MODES, DEFAULT_TOPBAR_MULTI_SESSION_MODE, normalizeTopbarMultiSessionMode, isTopbarMultiSessionVisible, QUOTA_DISPLAY_MODES, DEFAULT_QUOTA_DISPLAY_MODE, normalizeQuotaDisplayMode, QUOTA_RESET_TIME_FORMATS, DEFAULT_QUOTA_RESET_TIME_FORMAT, normalizeQuotaResetTimeFormat, QUOTA_PACE_MARKER_MODES, DEFAULT_QUOTA_PACE_MARKER, normalizeQuotaPaceMarker, ACCOUNT_QUOTA_REFRESH_MINUTES, DEFAULT_ACCOUNT_QUOTA_REFRESH_MINUTES, normalizeAccountQuotaRefreshMinutes, ACCOUNT_AUTO_SWITCH_THRESHOLDS, DEFAULT_ACCOUNT_AUTO_SWITCH_THRESHOLD, normalizeAccountAutoSwitchThreshold, normalizeContextAgentMode, normalizeExperimentalQuotaReservation, normalizeExperimentalModernUi, normalizeAutoConfigureLaunch, normalizeEnableRemoteSshTelemetry, normalizeEnableCliUsageHook, normalizeDeveloperModeEnabled, DEVELOPER_EXPERIMENT_VALUE_TYPES, MAX_DEVELOPER_EXPERIMENT_MODELS, MAX_DEVELOPER_EXPERIMENTS_PER_MODEL, MAX_DEVELOPER_UNIGNORE_PER_MODEL, MAX_DEVELOPER_EXPERIMENT_VALUE_LEN, normalizeDeveloperExperimentOverrides, countDeveloperExperimentOverrides, hasDeveloperExperimentOverrides, isDeveloperExperimentFeatureActive, getActiveDeveloperExperimentOverrides, getActiveDeveloperProxyOptions, hasActiveDeveloperExperimentOverrides, normalizeRiskyFeaturesEnabled, normalizeRiskySubFeatureEnabled, isRiskyFeaturesGateOpen, isRiskyAccountEntryOpen, isRiskyContextWindowEntryOpen, isRiskyAutoCompactEntryOpen, isContextWindowFeatureActive, isAccountSwitchFeatureActive, STAGE_COLOR_TOKENS, METRIC_STAGE_FAMILY_KEYS, METRIC_STAGE_FAMILY_DEFS, CONTEXT_UI_CHANNEL_KEYS, QUOTA_LEGEND_ITEM_KEYS, CAPSULE_HOVER_MODES, DEFAULT_CAPSULE_HOVER_MODE, DEFAULT_HOVER_INTERACTIVE, CAPSULE_CLICK_ACTIONS, DEFAULT_CAPSULE_CLICK_ACTION, MULTI_SESSION_CAPSULE_STYLES, DEFAULT_MULTI_SESSION_CAPSULE_STYLE, CAPSULE_PCT_SLOT_KEYS, CAPSULE_QUOTA_WINDOW_SLOT_KEYS, CAPSULE_QUOTA_WINDOW_MODES, DEFAULT_CAPSULE_QUOTA_WINDOW, CAPSULE_GRAPHIC_MODES, CAPSULE_CONTEXT_HOVER_LEGEND_MODES, DEFAULT_CAPSULE_CONTEXT_HOVER_LEGEND_MODE, CLI_GRAPHIC_MODES, SLOT_DENSITY_MODES, STEP_COLORABLE_COLUMN_KEYS, STEP_UNIT_COLUMN_KEYS, STEP_DENSITY_COLUMN_KEYS, MAX_CUSTOM_STRUCTURE_PRESETS, DEFAULT_MODULE_CONFIGS, DEFAULT_HOVER_MODULE_CONFIGS, cloneDefaultHoverModuleConfigs, normalizeStageColorValue, getDefaultMetricStageRule, normalizeSingleMetricStageRule, isDefaultMetricStageRule, normalizeMetricStageRules, resolveMetricStageRule, resolveMetricStageFamilyForKey, normalizeContextChannelColors, normalizeCapsuleHoverMode, normalizeHoverInteractive, normalizeCapsuleClickAction, normalizeMultiSessionCapsuleStyle, normalizeCapsuleContextHoverLegendMode, normalizeCapsuleQuotaWindow, getDefaultCapsuleSlotConfig, resolveCapsuleSlotConfig, normalizeCapsuleSlotConfigs, DEFAULT_COMPOSER_MOUNT_ZONE, COMPOSER_MOUNT_ZONES, CAPSULE_MOUNT_ZONES, CAPSULE_ZONE_ITEM_KEYS, isComposerMountZone, isValidCapsuleMountZone, normalizeCapsuleItemZones, resolveEffectiveCapsuleItemZone, groupCapsuleItemsByZone, hasActiveComposerZoneItems, hasActiveTopbarZoneItems, deriveMountSettingsFromItemZones, getDefaultCliSlotConfig, resolveCliSlotConfig, normalizeCliSlotConfigs, normalizeModuleConfigs, normalizeHoverModuleConfigs, resolveEffectiveModuleConfigs, isCustomizableHoverSlotKey, mapSlotKeyToDefaultQuotaFamily, mapSlotKeyToMetricKey, getDefaultSlotHoverLayout, getHoverAtomConsumptionRange, isHoverAtomicBlockType, isHoverPanelBlockType, createDefaultHoverBlock, createHoverPresetBlocks, normalizeHoverBlock, normalizeHoverBlocks, convertModulesToHoverBlocks, extractPanelModulesFromHoverBlocks, groupHoverBlocksForRender, normalizeSingleSlotHoverLayout, normalizeHoverSlotLayouts, resolveEffectivePanoramaHoverLayout, resolveEffectiveSlotHoverLayout, getHoverWidthCapacity, resolveEffectiveHoverWidthMode, buildScopedHoverSettings, doesHoverLayoutNeedModelBreakdown, getRequiredHoverConsumptionRanges, normalizeStepColumnConfigs, CONSUMPTION_MODULE_KEYS, DEFAULT_CONSUMPTION_MODULES, CONSUMPTION_OVERVIEW_METRIC_KEYS, DEFAULT_CONSUMPTION_OVERVIEW_METRICS, MIN_CONSUMPTION_OVERVIEW_METRICS, MAX_CONSUMPTION_OVERVIEW_METRICS, CONSUMPTION_TIME_RANGE_KEYS, DEFAULT_CONSUMPTION_TIME_RANGES, CONSUMPTION_DEFAULT_RANGE_KEYS, DEFAULT_CONSUMPTION_DEFAULT_RANGE, CONSUMPTION_RANKING_TAB_KEYS, CONSUMPTION_MODELS_SORT_KEYS, CONSUMPTION_OTHER_SORT_KEYS, CONSUMPTION_HEATMAP_MODES, CONSUMPTION_TREND_THRESHOLD_MODES, CONSUMPTION_LIST_LIMIT_OPTIONS, DEFAULT_CONSUMPTION_MODULE_CONFIGS, normalizeConsumptionModules, normalizeConsumptionOverviewMetrics, normalizeConsumptionTimeRanges, normalizeConsumptionDefaultRange, normalizeConsumptionModuleConfigs, resolveEffectiveConsumptionModuleConfigs, ALL_CONSUMPTION_COMPUTE_FLAGS, resolveConsumptionComputeFlags, normalizeStructurePresetSnapshot, normalizeStructurePresets, BUILT_IN_STRUCTURE_PRESETS, NETWORK_PROXY_MODES, DEFAULT_NETWORK_PROXY_MODE, DEFAULT_NETWORK_PROXY_BYPASS, normalizeNetworkProxyMode, formatNetworkProxyHost, normalizeNetworkProxyUrl, isValidNetworkProxyUrl, maskNetworkProxyUrl, normalizeNetworkProxyBypass, isValidNetworkProxyBypass, isNetworkProxyGateOpen, isNetworkProxyFeatureActive, DEFAULT_PROMPT_CACHE_ALERT_ENABLED, DEFAULT_PROMPT_CACHE_MIN_CONTEXT_PCT, PROMPT_CACHE_MIN_CONTEXT_PCT_PRESETS, DEFAULT_PROMPT_CACHE_WARN_BEFORE_SEC, PROMPT_CACHE_WARN_BEFORE_PRESETS, DEFAULT_PROMPT_CACHE_OVERLAY_ALERT, DEFAULT_PROMPT_CACHE_OVERLAY_GLOW, DEFAULT_PROMPT_CACHE_DESKTOP_NOTIFY, DEFAULT_PROMPT_CACHE_AUTO_COMPACT_ENABLED, DEFAULT_PROMPT_CACHE_AUTO_COMPACT_MIN_CONTEXT_PCT, PROMPT_CACHE_AUTO_COMPACT_MIN_CONTEXT_PCT_PRESETS, DEFAULT_PROMPT_CACHE_AUTO_COMPACT_BEFORE_SEC, PROMPT_CACHE_AUTO_COMPACT_BEFORE_PRESETS, PROMPT_CACHE_FAMILIES, DEFAULT_PROMPT_CACHE_FAMILY_TTL_SEC, PROMPT_CACHE_TTL_PRESET_SECONDS, MIN_PROMPT_CACHE_TTL_SEC, MAX_PROMPT_CACHE_TTL_SEC, normalizePromptCacheAlertEnabled, normalizePromptCacheMinContextPct, normalizePromptCacheWarnBeforeSec, normalizePromptCacheOverlayAlert, normalizePromptCacheOverlayGlow, normalizePromptCacheDesktopNotify, normalizePromptCacheAutoCompactEnabled, normalizePromptCacheAutoCompactMinContextPct, normalizePromptCacheAutoCompactBeforeSec, isPromptCacheAutoCompactGateOpen, isPromptCacheAutoCompactActive, normalizePromptCacheTtlSeconds, normalizePromptCacheFamilyTtlSec, normalizePromptCacheModelTtlSec, normalizePromptCacheFamilyName, derivePromptCacheModelGroupId, resolvePromptCacheTtlSec };
+return { SUPPORTED_LOCALE_ENTRIES, SUPPORTED_LOCALES, SUPPORTED_LANGUAGES, THEME_ACCENT_KEYS, FONT_SCALE_KEYS, TOKEN_UNIT_MODES, DEFAULT_TOKEN_UNIT_MODE, TOPBAR_SLOT_KEYS, DEFAULT_TOPBAR_SLOTS, MIN_TOPBAR_SLOTS, MAX_TOPBAR_SLOTS, DEFAULT_CLI_STATUSLINE_SLOTS, MIN_CLI_STATUSLINE_SLOTS, MAX_CLI_STATUSLINE_SLOTS, CLI_STATUSLINE_PRESETS, OVERVIEW_MODULE_KEYS, HOVER_MODULE_KEYS, DEFAULT_OVERVIEW_MODULES, DEFAULT_HOVER_MODULES, HOVER_WIDTH_MODES, DEFAULT_HOVER_WIDTH_MODE, DEFAULT_HOVER_SLOT_LAYOUTS, DEFAULT_HOVER_BLOCKS, QUOTA_POOL_FAMILY_MODES, HOVER_SPEED_METRIC_KEYS, HOVER_TOKEN_SCOPES, HOVER_CONSUMPTION_RANGES, HOVER_ATOM_KEYS, HOVER_RATIO_SORT_KEYS, HOVER_RATIO_LIMIT_OPTIONS, HOVER_ITEM_QUOTA_PARTS, HOVER_ITEM_QUOTA_MODES, HOVER_ITEM_RESET_FORMATS, HOVER_ITEM_CONTEXT_FORMATS, HOVER_KV_ITEM_KEYS, HOVER_ATOMIC_BLOCK_TYPES, HOVER_PANEL_BLOCK_TYPES, HOVER_BLOCK_TYPES, HOVER_HERO_ACCESSORIES, HOVER_RATIO_BAR_SOURCES, HOVER_HEADER_ICONS, HOVER_BLOCK_PRESET_KEYS, MAX_HOVER_BLOCKS, MAX_HOVER_STAT_ROW_ITEMS, DEFAULT_HOVER_KV_ITEMS, MAX_HOVER_KV_ITEMS, METRIC_CARD_STYLES, HOVER_METRIC_STYLES, DEFAULT_OVERVIEW_METRIC_STYLE, DEFAULT_HOVER_METRIC_STYLE, DEFAULT_HOVER_SYNC_OVERVIEW_METRICS, MAX_LARGE_METRIC_SLOTS, METRIC_GRID_COLS, METRIC_GRID_ROWS, DEFAULT_METRIC_ROWS, DEFAULT_OVERVIEW_METRIC_ROWS, DEFAULT_HOVER_METRIC_ROWS, METRIC_CARD_SIZES, DEFAULT_OVERVIEW_METRIC_SIZES, DEFAULT_HOVER_METRIC_SIZES, METRIC_TEXT_MODES, DEFAULT_METRIC_TEXT_MODE, DEFAULT_OVERVIEW_METRIC_TEXT_MODE, DEFAULT_HOVER_METRIC_TEXT_MODE, MAX_OVERVIEW_METRICS, OVERVIEW_METRIC_KEYS, DEFAULT_OVERVIEW_METRICS, DEFAULT_HOVER_METRICS, STEP_TABLE_COLUMN_KEYS, DEFAULT_STEP_TABLE_COLUMNS, DEFAULT_STEP_TOKEN_COMBO_FORMAT, STEP_TOKEN_SEGMENT_ALIASES, POPOVER_WIDTH_MODES, MIN_POPOVER_WIDTH, MAX_POPOVER_WIDTH, DEFAULT_POPOVER_WIDTH, resolveLocaleFromLanguageTag, normalizeLanguageSetting, normalizeThemeAccent, normalizeFontScale, normalizeTokenUnitMode, MODEL_DISPLAY_MODES, MODEL_PLACEHOLDER_CODE_MODES, DEFAULT_MODEL_PLACEHOLDER_CODE_MODE, normalizeModelDisplayMode, normalizeModelHideVendorPrefix, normalizeModelPlaceholderCodeMode, normalizeModelHideEffortSuffix, resolveEffectiveModelDisplaySettings, buildModelDisplaySettingsSig, normalizePopoverWidthMode, normalizePopoverWidth, parseStepTokenComboSegments, normalizeStepTokenComboFormat, normalizePluginUpdateMode, normalizeWindowMountMode, VSCODE_MOUNT_MODES, DEFAULT_VSCODE_MOUNT_MODE, normalizeVsCodeMountMode, normalizeWeeklyLimitMode, normalizeTopbarCapsuleSlots, normalizeCliStatusLineSlots, resolveEffectiveCliStatusLineSlots, normalizeOverviewMetrics, normalizeOverviewModules, normalizeHoverModules, normalizeHoverWidthMode, normalizeHoverKvItems, normalizeMetricCardStyle, normalizeOverviewMetricStyle, normalizeHoverMetricStyle, normalizeMetricGridRows, normalizeOverviewMetricRows, normalizeHoverMetricRows, normalizeMetricCardSize, normalizeMetricCardSizes, normalizeOverviewMetricSizes, normalizeHoverMetricSizes, normalizeMetricTextMode, normalizeOverviewMetricTextMode, normalizeHoverMetricTextMode, deriveMetricCardStyleFromLayout, packMetricBentoLayout, normalizeHoverSyncOverviewMetrics, normalizeHoverMetrics, resolveEffectiveMetricMatrixConfig, normalizeStepTableColumns, normalizeStandalonePort, normalizeModernUi, CONTEXT_AGENT_MODES, DEFAULT_CONTEXT_AGENT_MODE, TOPBAR_MULTI_SESSION_MODES, DEFAULT_TOPBAR_MULTI_SESSION_MODE, normalizeTopbarMultiSessionMode, isTopbarMultiSessionVisible, QUOTA_DISPLAY_MODES, DEFAULT_QUOTA_DISPLAY_MODE, normalizeQuotaDisplayMode, QUOTA_RESET_TIME_FORMATS, DEFAULT_QUOTA_RESET_TIME_FORMAT, normalizeQuotaResetTimeFormat, QUOTA_PACE_MARKER_MODES, DEFAULT_QUOTA_PACE_MARKER, normalizeQuotaPaceMarker, ACCOUNT_QUOTA_REFRESH_MINUTES, DEFAULT_ACCOUNT_QUOTA_REFRESH_MINUTES, normalizeAccountQuotaRefreshMinutes, ACCOUNT_AUTO_SWITCH_THRESHOLDS, DEFAULT_ACCOUNT_AUTO_SWITCH_THRESHOLD, normalizeAccountAutoSwitchThreshold, normalizeContextAgentMode, normalizeExperimentalQuotaReservation, normalizeExperimentalModernUi, normalizeAutoConfigureLaunch, normalizeEnableRemoteSshTelemetry, normalizeEnableCliUsageHook, normalizeDeveloperModeEnabled, DEVELOPER_EXPERIMENT_VALUE_TYPES, MAX_DEVELOPER_EXPERIMENT_MODELS, MAX_DEVELOPER_EXPERIMENTS_PER_MODEL, MAX_DEVELOPER_UNIGNORE_PER_MODEL, MAX_DEVELOPER_EXPERIMENT_VALUE_LEN, normalizeDeveloperExperimentOverrides, countDeveloperExperimentOverrides, hasDeveloperExperimentOverrides, isDeveloperExperimentFeatureActive, getActiveDeveloperExperimentOverrides, getActiveDeveloperProxyOptions, hasActiveDeveloperExperimentOverrides, normalizeRiskyFeaturesEnabled, normalizeRiskySubFeatureEnabled, isRiskyFeaturesGateOpen, isRiskyAccountEntryOpen, isRiskyContextWindowEntryOpen, isRiskyAutoCompactEntryOpen, isContextWindowFeatureActive, isAccountSwitchFeatureActive, STAGE_COLOR_TOKENS, METRIC_STAGE_FAMILY_KEYS, METRIC_STAGE_FAMILY_DEFS, CONTEXT_UI_CHANNEL_KEYS, QUOTA_LEGEND_ITEM_KEYS, CAPSULE_HOVER_MODES, DEFAULT_CAPSULE_HOVER_MODE, DEFAULT_HOVER_INTERACTIVE, CAPSULE_CLICK_ACTIONS, DEFAULT_CAPSULE_CLICK_ACTION, MULTI_SESSION_CAPSULE_STYLES, DEFAULT_MULTI_SESSION_CAPSULE_STYLE, CAPSULE_PCT_SLOT_KEYS, CAPSULE_QUOTA_WINDOW_SLOT_KEYS, CAPSULE_QUOTA_WINDOW_MODES, DEFAULT_CAPSULE_QUOTA_WINDOW, CAPSULE_GRAPHIC_MODES, CAPSULE_CONTEXT_HOVER_LEGEND_MODES, DEFAULT_CAPSULE_CONTEXT_HOVER_LEGEND_MODE, CLI_GRAPHIC_MODES, SLOT_DENSITY_MODES, STEP_COLORABLE_COLUMN_KEYS, STEP_UNIT_COLUMN_KEYS, STEP_DENSITY_COLUMN_KEYS, MAX_CUSTOM_STRUCTURE_PRESETS, DEFAULT_MODULE_CONFIGS, DEFAULT_HOVER_MODULE_CONFIGS, cloneDefaultHoverModuleConfigs, normalizeStageColorValue, getDefaultMetricStageRule, normalizeSingleMetricStageRule, isDefaultMetricStageRule, normalizeMetricStageRules, resolveMetricStageRule, resolveMetricStageFamilyForKey, normalizeContextChannelColors, normalizeCapsuleHoverMode, normalizeHoverInteractive, normalizeCapsuleClickAction, normalizeMultiSessionCapsuleStyle, normalizeCapsuleContextHoverLegendMode, normalizeCapsuleQuotaWindow, getDefaultCapsuleSlotConfig, resolveCapsuleSlotConfig, normalizeCapsuleSlotConfigs, DEFAULT_COMPOSER_MOUNT_ZONE, COMPOSER_MOUNT_ZONES, CAPSULE_MOUNT_ZONES, CAPSULE_ZONE_ITEM_KEYS, isComposerMountZone, isValidCapsuleMountZone, normalizeCapsuleItemZones, resolveEffectiveCapsuleItemZone, groupCapsuleItemsByZone, hasActiveComposerZoneItems, hasActiveTopbarZoneItems, deriveMountSettingsFromItemZones, getDefaultCliSlotConfig, resolveCliSlotConfig, normalizeCliSlotConfigs, normalizeModuleConfigs, normalizeHoverModuleConfigs, resolveEffectiveModuleConfigs, isCustomizableHoverSlotKey, mapSlotKeyToDefaultQuotaFamily, mapSlotKeyToMetricKey, getDefaultSlotHoverLayout, getHoverAtomConsumptionRange, isHoverAtomicBlockType, isHoverPanelBlockType, createDefaultHoverBlock, createHoverPresetBlocks, normalizeHoverBlock, normalizeHoverBlocks, convertModulesToHoverBlocks, extractPanelModulesFromHoverBlocks, groupHoverBlocksForRender, normalizeSingleSlotHoverLayout, normalizeHoverSlotLayouts, resolveEffectivePanoramaHoverLayout, resolveEffectiveSlotHoverLayout, getHoverWidthCapacity, resolveEffectiveHoverWidthMode, buildScopedHoverSettings, doesHoverLayoutNeedModelBreakdown, getRequiredHoverConsumptionRanges, normalizeStepColumnConfigs, CONSUMPTION_MODULE_KEYS, DEFAULT_CONSUMPTION_MODULES, CONSUMPTION_OVERVIEW_METRIC_KEYS, DEFAULT_CONSUMPTION_OVERVIEW_METRICS, MIN_CONSUMPTION_OVERVIEW_METRICS, MAX_CONSUMPTION_OVERVIEW_METRICS, CONSUMPTION_TIME_RANGE_KEYS, DEFAULT_CONSUMPTION_TIME_RANGES, CONSUMPTION_DEFAULT_RANGE_KEYS, DEFAULT_CONSUMPTION_DEFAULT_RANGE, CONSUMPTION_RANKING_TAB_KEYS, CONSUMPTION_MODELS_SORT_KEYS, CONSUMPTION_OTHER_SORT_KEYS, CONSUMPTION_HEATMAP_MODES, CONSUMPTION_TREND_THRESHOLD_MODES, CONSUMPTION_LIST_LIMIT_OPTIONS, DEFAULT_CONSUMPTION_MODULE_CONFIGS, normalizeConsumptionModules, normalizeConsumptionOverviewMetrics, normalizeConsumptionTimeRanges, normalizeConsumptionDefaultRange, normalizeConsumptionModuleConfigs, resolveEffectiveConsumptionModuleConfigs, ALL_CONSUMPTION_COMPUTE_FLAGS, resolveConsumptionComputeFlags, normalizeStructurePresetSnapshot, normalizeStructurePresets, BUILT_IN_STRUCTURE_PRESETS, NETWORK_PROXY_MODES, DEFAULT_NETWORK_PROXY_MODE, DEFAULT_NETWORK_PROXY_BYPASS, normalizeNetworkProxyMode, formatNetworkProxyHost, normalizeNetworkProxyUrl, isValidNetworkProxyUrl, maskNetworkProxyUrl, normalizeNetworkProxyBypass, isValidNetworkProxyBypass, isNetworkProxyGateOpen, isNetworkProxyFeatureActive, DEFAULT_PROMPT_CACHE_ALERT_ENABLED, DEFAULT_PROMPT_CACHE_MIN_CONTEXT_PCT, PROMPT_CACHE_MIN_CONTEXT_PCT_PRESETS, DEFAULT_PROMPT_CACHE_WARN_BEFORE_SEC, PROMPT_CACHE_WARN_BEFORE_PRESETS, DEFAULT_PROMPT_CACHE_OVERLAY_ALERT, DEFAULT_PROMPT_CACHE_OVERLAY_GLOW, DEFAULT_PROMPT_CACHE_DESKTOP_NOTIFY, DEFAULT_PROMPT_CACHE_AUTO_COMPACT_ENABLED, DEFAULT_PROMPT_CACHE_AUTO_COMPACT_MIN_CONTEXT_PCT, PROMPT_CACHE_AUTO_COMPACT_MIN_CONTEXT_PCT_PRESETS, DEFAULT_PROMPT_CACHE_AUTO_COMPACT_BEFORE_SEC, PROMPT_CACHE_AUTO_COMPACT_BEFORE_PRESETS, PROMPT_CACHE_FAMILIES, DEFAULT_PROMPT_CACHE_FAMILY_TTL_SEC, PROMPT_CACHE_TTL_PRESET_SECONDS, MIN_PROMPT_CACHE_TTL_SEC, MAX_PROMPT_CACHE_TTL_SEC, normalizePromptCacheAlertEnabled, normalizePromptCacheMinContextPct, normalizePromptCacheWarnBeforeSec, normalizePromptCacheOverlayAlert, normalizePromptCacheOverlayGlow, normalizePromptCacheDesktopNotify, normalizePromptCacheAutoCompactEnabled, normalizePromptCacheAutoCompactMinContextPct, normalizePromptCacheAutoCompactBeforeSec, isPromptCacheAutoCompactGateOpen, isPromptCacheAutoCompactActive, normalizePromptCacheTtlSeconds, normalizePromptCacheFamilyTtlSec, normalizePromptCacheModelTtlSec, normalizePromptCacheFamilyName, derivePromptCacheModelGroupId, resolvePromptCacheTtlSec };
 })();
 
 // --- shared/currency-catalog.mjs ---
@@ -8462,6 +8540,42 @@ const I18N_MESSAGES_ZH_CN = Object.freeze({
 "hoverBlock.desc_panel_context": "各通道占比条和详情图例",
 "hoverBlock.desc_panel_quotas": "5h / 周额度进度和重置倒计时",
 "hoverBlock.desc_panel_live_tasks": "运行中的会话和子代理实时状态",
+"hoverAtom.thinking_tokens": "思考 Token",
+"hoverAtom.latest_duration": "本次耗时",
+"hoverAtom.turn_count": "会话轮次",
+"hoverAtom.step_count": "会话步数",
+"hoverAtom.cache_ttl": "缓存倒计时",
+"hoverAtom.account_tier": "订阅等级",
+"hoverAtom.quota_tightest": "最紧额度",
+"hoverAtom.week_calls": "近 7 天调用",
+"hoverAtom.month_calls": "近 30 天调用",
+"hoverBlock.itemTurnsUnit": "{count} 轮",
+"hoverBlock.itemStepsUnit": "{count} 步",
+"hoverBlock.itemCustomLabel": "自定义标签",
+"hoverBlock.itemHideLabel": "隐藏小标签",
+"hoverBlock.itemQuotaParts": "额度展示项",
+"hoverBlock.itemQuotaPartsPct": "仅百分比",
+"hoverBlock.itemQuotaPartsBoth": "含重置",
+"hoverBlock.itemQuotaPartsReset": "仅重置",
+"hoverBlock.itemQuotaMode": "额度口径",
+"hoverBlock.itemFollowGlobal": "跟随全局",
+"hoverBlock.itemQuotaUsed": "已用",
+"hoverBlock.itemQuotaRemaining": "剩余",
+"hoverBlock.itemResetFormat": "重置时间",
+"hoverBlock.itemResetRelative": "倒计时",
+"hoverBlock.itemResetExact": "时刻",
+"hoverBlock.itemContextFormat": "上下文格式",
+"hoverBlock.itemCtxFull": "精确",
+"hoverBlock.itemCtxCompact": "精简",
+"hoverBlock.itemCtxUsedOnly": "仅已用",
+"hoverBlock.itemCtxPct": "占比",
+"hoverBlock.itemSecondaryCurrency": "附带副货币",
+"hoverBlock.ratioSortLabel": "排序依据",
+"hoverBlock.ratioSortTokens": "Token",
+"hoverBlock.ratioSortCost": "费用",
+"hoverBlock.ratioSortCalls": "调用",
+"hoverBlock.ratioLimitLabel": "显示条数",
+"hoverBlock.ratioCtxLegendLabel": "显示容量摘要",
 });
 return { I18N_MESSAGES_ZH_CN };
 })();
@@ -10605,6 +10719,42 @@ const I18N_MESSAGES_ZH_TW = Object.freeze({
 "hoverBlock.desc_panel_context": "各通道占比條和詳情圖例",
 "hoverBlock.desc_panel_quotas": "5h / 週額度進度和重置倒數",
 "hoverBlock.desc_panel_live_tasks": "執行中的工作階段和子代理即時狀態",
+"hoverAtom.thinking_tokens": "思考 Token",
+"hoverAtom.latest_duration": "本次耗時",
+"hoverAtom.turn_count": "對話輪次",
+"hoverAtom.step_count": "對話步數",
+"hoverAtom.cache_ttl": "快取倒數",
+"hoverAtom.account_tier": "訂閱等級",
+"hoverAtom.quota_tightest": "最緊額度",
+"hoverAtom.week_calls": "近 7 天呼叫",
+"hoverAtom.month_calls": "近 30 天呼叫",
+"hoverBlock.itemTurnsUnit": "{count} 輪",
+"hoverBlock.itemStepsUnit": "{count} 步",
+"hoverBlock.itemCustomLabel": "自訂標籤",
+"hoverBlock.itemHideLabel": "隱藏小標籤",
+"hoverBlock.itemQuotaParts": "額度顯示項",
+"hoverBlock.itemQuotaPartsPct": "僅百分比",
+"hoverBlock.itemQuotaPartsBoth": "含重置",
+"hoverBlock.itemQuotaPartsReset": "僅重置",
+"hoverBlock.itemQuotaMode": "額度口徑",
+"hoverBlock.itemFollowGlobal": "跟隨全域",
+"hoverBlock.itemQuotaUsed": "已用",
+"hoverBlock.itemQuotaRemaining": "剩餘",
+"hoverBlock.itemResetFormat": "重置時間",
+"hoverBlock.itemResetRelative": "倒數",
+"hoverBlock.itemResetExact": "時刻",
+"hoverBlock.itemContextFormat": "上下文格式",
+"hoverBlock.itemCtxFull": "精確",
+"hoverBlock.itemCtxCompact": "精簡",
+"hoverBlock.itemCtxUsedOnly": "僅已用",
+"hoverBlock.itemCtxPct": "佔比",
+"hoverBlock.itemSecondaryCurrency": "附帶副貨幣",
+"hoverBlock.ratioSortLabel": "排序依據",
+"hoverBlock.ratioSortTokens": "Token",
+"hoverBlock.ratioSortCost": "費用",
+"hoverBlock.ratioSortCalls": "呼叫",
+"hoverBlock.ratioLimitLabel": "顯示筆數",
+"hoverBlock.ratioCtxLegendLabel": "顯示容量摘要",
 });
 return { I18N_MESSAGES_ZH_TW };
 })();
@@ -12773,6 +12923,42 @@ const I18N_MESSAGES_EN_US = Object.freeze({
 "hoverBlock.desc_panel_context": "Channel breakdown bar & detailed legend",
 "hoverBlock.desc_panel_quotas": "5h / weekly quota progress & reset countdown",
 "hoverBlock.desc_panel_live_tasks": "Running conversations & subagent activity",
+"hoverAtom.thinking_tokens": "Thinking Tokens",
+"hoverAtom.latest_duration": "Latest Duration",
+"hoverAtom.turn_count": "Session Turns",
+"hoverAtom.step_count": "Session Steps",
+"hoverAtom.cache_ttl": "Cache TTL",
+"hoverAtom.account_tier": "Account Tier",
+"hoverAtom.quota_tightest": "Tightest Quota",
+"hoverAtom.week_calls": "7d Calls",
+"hoverAtom.month_calls": "30d Calls",
+"hoverBlock.itemTurnsUnit": "{count} turns",
+"hoverBlock.itemStepsUnit": "{count} steps",
+"hoverBlock.itemCustomLabel": "Custom label",
+"hoverBlock.itemHideLabel": "Hide label",
+"hoverBlock.itemQuotaParts": "Quota display",
+"hoverBlock.itemQuotaPartsPct": "% only",
+"hoverBlock.itemQuotaPartsBoth": "% + Reset",
+"hoverBlock.itemQuotaPartsReset": "Reset only",
+"hoverBlock.itemQuotaMode": "Quota mode",
+"hoverBlock.itemFollowGlobal": "Global",
+"hoverBlock.itemQuotaUsed": "Used",
+"hoverBlock.itemQuotaRemaining": "Left",
+"hoverBlock.itemResetFormat": "Reset format",
+"hoverBlock.itemResetRelative": "Countdown",
+"hoverBlock.itemResetExact": "Clock",
+"hoverBlock.itemContextFormat": "Context format",
+"hoverBlock.itemCtxFull": "Exact",
+"hoverBlock.itemCtxCompact": "Compact",
+"hoverBlock.itemCtxUsedOnly": "Used",
+"hoverBlock.itemCtxPct": "Percent",
+"hoverBlock.itemSecondaryCurrency": "Show secondary currency",
+"hoverBlock.ratioSortLabel": "Sort by",
+"hoverBlock.ratioSortTokens": "Tokens",
+"hoverBlock.ratioSortCost": "Cost",
+"hoverBlock.ratioSortCalls": "Calls",
+"hoverBlock.ratioLimitLabel": "Visible rows",
+"hoverBlock.ratioCtxLegendLabel": "Show capacity summary",
 });
 return { I18N_MESSAGES_EN_US };
 })();
@@ -14916,6 +15102,42 @@ const I18N_MESSAGES_JA_JP = Object.freeze({
 "hoverBlock.desc_panel_context": "チャンネル別バーと詳細凡例",
 "hoverBlock.desc_panel_quotas": "5時間/週間クォータ進捗とリセット残り時間",
 "hoverBlock.desc_panel_live_tasks": "実行中の会話とサブエージェント状態",
+"hoverAtom.thinking_tokens": "思考トークン",
+"hoverAtom.latest_duration": "直近の所要時間",
+"hoverAtom.turn_count": "会話ターン数",
+"hoverAtom.step_count": "会話ステップ数",
+"hoverAtom.cache_ttl": "キャッシュ残り時間",
+"hoverAtom.account_tier": "プラン等級",
+"hoverAtom.quota_tightest": "最逼迫クォータ",
+"hoverAtom.week_calls": "過去7日の呼び出し",
+"hoverAtom.month_calls": "過去30日の呼び出し",
+"hoverBlock.itemTurnsUnit": "{count} ターン",
+"hoverBlock.itemStepsUnit": "{count} ステップ",
+"hoverBlock.itemCustomLabel": "カスタムラベル",
+"hoverBlock.itemHideLabel": "ラベルを隠す",
+"hoverBlock.itemQuotaParts": "クォータ表示内容",
+"hoverBlock.itemQuotaPartsPct": "割合のみ",
+"hoverBlock.itemQuotaPartsBoth": "リセット付き",
+"hoverBlock.itemQuotaPartsReset": "リセットのみ",
+"hoverBlock.itemQuotaMode": "クォータ基準",
+"hoverBlock.itemFollowGlobal": "全体に従う",
+"hoverBlock.itemQuotaUsed": "使用済み",
+"hoverBlock.itemQuotaRemaining": "残り",
+"hoverBlock.itemResetFormat": "リセット表記",
+"hoverBlock.itemResetRelative": "残り時間",
+"hoverBlock.itemResetExact": "時刻",
+"hoverBlock.itemContextFormat": "コンテキスト形式",
+"hoverBlock.itemCtxFull": "詳細",
+"hoverBlock.itemCtxCompact": "簡略",
+"hoverBlock.itemCtxUsedOnly": "使用量のみ",
+"hoverBlock.itemCtxPct": "割合",
+"hoverBlock.itemSecondaryCurrency": "サブ通貨を併記",
+"hoverBlock.ratioSortLabel": "並び順",
+"hoverBlock.ratioSortTokens": "トークン",
+"hoverBlock.ratioSortCost": "費用",
+"hoverBlock.ratioSortCalls": "回数",
+"hoverBlock.ratioLimitLabel": "表示件数",
+"hoverBlock.ratioCtxLegendLabel": "容量サマリーを表示",
 });
 return { I18N_MESSAGES_JA_JP };
 })();
@@ -17059,6 +17281,42 @@ const I18N_MESSAGES_KO_KR = Object.freeze({
 "hoverBlock.desc_panel_context": "채널별 비율 막대와 상세 범례",
 "hoverBlock.desc_panel_quotas": "5시간/주간 할당량 및 초기화 카운트다운",
 "hoverBlock.desc_panel_live_tasks": "실행 중인 대화 및 서브에이전트 상태",
+"hoverAtom.thinking_tokens": "사고 토큰",
+"hoverAtom.latest_duration": "최근 소요 시간",
+"hoverAtom.turn_count": "세션 턴 수",
+"hoverAtom.step_count": "세션 단계 수",
+"hoverAtom.cache_ttl": "캐시 남은 시간",
+"hoverAtom.account_tier": "구독 등급",
+"hoverAtom.quota_tightest": "가장 촉박한 할당량",
+"hoverAtom.week_calls": "최근 7일 호출",
+"hoverAtom.month_calls": "최근 30일 호출",
+"hoverBlock.itemTurnsUnit": "{count}턴",
+"hoverBlock.itemStepsUnit": "{count}단계",
+"hoverBlock.itemCustomLabel": "사용자 지정 라벨",
+"hoverBlock.itemHideLabel": "라벨 숨기기",
+"hoverBlock.itemQuotaParts": "할당량 표시 항목",
+"hoverBlock.itemQuotaPartsPct": "비율만",
+"hoverBlock.itemQuotaPartsBoth": "초기화 포함",
+"hoverBlock.itemQuotaPartsReset": "초기화만",
+"hoverBlock.itemQuotaMode": "할당량 기준",
+"hoverBlock.itemFollowGlobal": "전역 따름",
+"hoverBlock.itemQuotaUsed": "사용",
+"hoverBlock.itemQuotaRemaining": "잔여",
+"hoverBlock.itemResetFormat": "초기화 표기",
+"hoverBlock.itemResetRelative": "카운트다운",
+"hoverBlock.itemResetExact": "시각",
+"hoverBlock.itemContextFormat": "컨텍스트 형식",
+"hoverBlock.itemCtxFull": "정밀",
+"hoverBlock.itemCtxCompact": "간략",
+"hoverBlock.itemCtxUsedOnly": "사용량만",
+"hoverBlock.itemCtxPct": "비율",
+"hoverBlock.itemSecondaryCurrency": "보조 통화 함께 표시",
+"hoverBlock.ratioSortLabel": "정렬 기준",
+"hoverBlock.ratioSortTokens": "토큰",
+"hoverBlock.ratioSortCost": "비용",
+"hoverBlock.ratioSortCalls": "호출",
+"hoverBlock.ratioLimitLabel": "표시 줄 수",
+"hoverBlock.ratioCtxLegendLabel": "용량 요약 표시",
 });
 return { I18N_MESSAGES_KO_KR };
 })();
@@ -19202,6 +19460,42 @@ const I18N_MESSAGES_DE_DE = Object.freeze({
 "hoverBlock.desc_panel_context": "Kanal-Balken & detaillierte Legende",
 "hoverBlock.desc_panel_quotas": "5h-/Wochen-Kontingent & Reset-Countdown",
 "hoverBlock.desc_panel_live_tasks": "Laufende Sitzungen & Subagenten-Status",
+"hoverAtom.thinking_tokens": "Denk-Token",
+"hoverAtom.latest_duration": "Letzte Dauer",
+"hoverAtom.turn_count": "Sitzungsrunden",
+"hoverAtom.step_count": "Sitzungsschritte",
+"hoverAtom.cache_ttl": "Cache-Restzeit",
+"hoverAtom.account_tier": "Kontostufe",
+"hoverAtom.quota_tightest": "Knappstes Kontingent",
+"hoverAtom.week_calls": "Aufrufe (7T)",
+"hoverAtom.month_calls": "Aufrufe (30T)",
+"hoverBlock.itemTurnsUnit": "{count} Runden",
+"hoverBlock.itemStepsUnit": "{count} Schritte",
+"hoverBlock.itemCustomLabel": "Eigene Bezeichnung",
+"hoverBlock.itemHideLabel": "Bezeichnung ausblenden",
+"hoverBlock.itemQuotaParts": "Kontingent-Anzeige",
+"hoverBlock.itemQuotaPartsPct": "Nur %",
+"hoverBlock.itemQuotaPartsBoth": "% + Reset",
+"hoverBlock.itemQuotaPartsReset": "Nur Reset",
+"hoverBlock.itemQuotaMode": "Kontingent-Modus",
+"hoverBlock.itemFollowGlobal": "Global",
+"hoverBlock.itemQuotaUsed": "Verbraucht",
+"hoverBlock.itemQuotaRemaining": "Rest",
+"hoverBlock.itemResetFormat": "Reset-Format",
+"hoverBlock.itemResetRelative": "Countdown",
+"hoverBlock.itemResetExact": "Uhrzeit",
+"hoverBlock.itemContextFormat": "Kontext-Format",
+"hoverBlock.itemCtxFull": "Exakt",
+"hoverBlock.itemCtxCompact": "Kompakt",
+"hoverBlock.itemCtxUsedOnly": "Verbraucht",
+"hoverBlock.itemCtxPct": "Prozent",
+"hoverBlock.itemSecondaryCurrency": "Zweitwährung anzeigen",
+"hoverBlock.ratioSortLabel": "Sortieren nach",
+"hoverBlock.ratioSortTokens": "Token",
+"hoverBlock.ratioSortCost": "Kosten",
+"hoverBlock.ratioSortCalls": "Aufrufe",
+"hoverBlock.ratioLimitLabel": "Sichtbare Zeilen",
+"hoverBlock.ratioCtxLegendLabel": "Kapazitätsübersicht anzeigen",
 });
 return { I18N_MESSAGES_DE_DE };
 })();
@@ -21345,6 +21639,42 @@ const I18N_MESSAGES_FR_FR = Object.freeze({
 "hoverBlock.desc_panel_context": "Barre par canal et légende détaillée",
 "hoverBlock.desc_panel_quotas": "Progression 5h/hebdo et compte à rebours",
 "hoverBlock.desc_panel_live_tasks": "Sessions en cours et état des sous-agents",
+"hoverAtom.thinking_tokens": "Tokens de réflexion",
+"hoverAtom.latest_duration": "Dernière durée",
+"hoverAtom.turn_count": "Tours de session",
+"hoverAtom.step_count": "Étapes de session",
+"hoverAtom.cache_ttl": "TTL du cache",
+"hoverAtom.account_tier": "Offre du compte",
+"hoverAtom.quota_tightest": "Quota le plus tendu",
+"hoverAtom.week_calls": "Appels (7j)",
+"hoverAtom.month_calls": "Appels (30j)",
+"hoverBlock.itemTurnsUnit": "{count} tours",
+"hoverBlock.itemStepsUnit": "{count} étapes",
+"hoverBlock.itemCustomLabel": "Libellé personnalisé",
+"hoverBlock.itemHideLabel": "Masquer le libellé",
+"hoverBlock.itemQuotaParts": "Affichage du quota",
+"hoverBlock.itemQuotaPartsPct": "% seul",
+"hoverBlock.itemQuotaPartsBoth": "% + Réinit.",
+"hoverBlock.itemQuotaPartsReset": "Réinit. seule",
+"hoverBlock.itemQuotaMode": "Mode du quota",
+"hoverBlock.itemFollowGlobal": "Global",
+"hoverBlock.itemQuotaUsed": "Utilisé",
+"hoverBlock.itemQuotaRemaining": "Restant",
+"hoverBlock.itemResetFormat": "Format de réinit.",
+"hoverBlock.itemResetRelative": "Compte à rebours",
+"hoverBlock.itemResetExact": "Heure",
+"hoverBlock.itemContextFormat": "Format du contexte",
+"hoverBlock.itemCtxFull": "Exact",
+"hoverBlock.itemCtxCompact": "Compact",
+"hoverBlock.itemCtxUsedOnly": "Utilisé",
+"hoverBlock.itemCtxPct": "Pourcentage",
+"hoverBlock.itemSecondaryCurrency": "Afficher la devise secondaire",
+"hoverBlock.ratioSortLabel": "Trier par",
+"hoverBlock.ratioSortTokens": "Tokens",
+"hoverBlock.ratioSortCost": "Coût",
+"hoverBlock.ratioSortCalls": "Appels",
+"hoverBlock.ratioLimitLabel": "Lignes affichées",
+"hoverBlock.ratioCtxLegendLabel": "Afficher le résumé de capacité",
 });
 return { I18N_MESSAGES_FR_FR };
 })();
@@ -23513,6 +23843,42 @@ const I18N_MESSAGES_VI_VN = Object.freeze({
 "hoverBlock.desc_panel_context": "Thanh phân bổ kênh và chú thích chi tiết",
 "hoverBlock.desc_panel_quotas": "Tiến độ hạn mức 5h/tuần và đếm ngược đặt lại",
 "hoverBlock.desc_panel_live_tasks": "Phiên đang chạy và trạng thái tác tử phụ",
+"hoverAtom.thinking_tokens": "Token suy luận",
+"hoverAtom.latest_duration": "Thời lượng mới nhất",
+"hoverAtom.turn_count": "Số lượt phiên",
+"hoverAtom.step_count": "Số bước phiên",
+"hoverAtom.cache_ttl": "TTL bộ nhớ đệm",
+"hoverAtom.account_tier": "Gói tài khoản",
+"hoverAtom.quota_tightest": "Hạn mức căng nhất",
+"hoverAtom.week_calls": "Lượt gọi 7 ngày",
+"hoverAtom.month_calls": "Lượt gọi 30 ngày",
+"hoverBlock.itemTurnsUnit": "{count} lượt",
+"hoverBlock.itemStepsUnit": "{count} bước",
+"hoverBlock.itemCustomLabel": "Nhãn tùy chỉnh",
+"hoverBlock.itemHideLabel": "Ẩn nhãn",
+"hoverBlock.itemQuotaParts": "Hiển thị hạn mức",
+"hoverBlock.itemQuotaPartsPct": "Chỉ %",
+"hoverBlock.itemQuotaPartsBoth": "% + Đặt lại",
+"hoverBlock.itemQuotaPartsReset": "Chỉ đặt lại",
+"hoverBlock.itemQuotaMode": "Chế độ hạn mức",
+"hoverBlock.itemFollowGlobal": "Theo toàn cục",
+"hoverBlock.itemQuotaUsed": "Đã dùng",
+"hoverBlock.itemQuotaRemaining": "Còn lại",
+"hoverBlock.itemResetFormat": "Định dạng đặt lại",
+"hoverBlock.itemResetRelative": "Đếm ngược",
+"hoverBlock.itemResetExact": "Giờ cụ thể",
+"hoverBlock.itemContextFormat": "Định dạng ngữ cảnh",
+"hoverBlock.itemCtxFull": "Chính xác",
+"hoverBlock.itemCtxCompact": "Gọn",
+"hoverBlock.itemCtxUsedOnly": "Đã dùng",
+"hoverBlock.itemCtxPct": "Tỷ lệ",
+"hoverBlock.itemSecondaryCurrency": "Kèm tiền tệ phụ",
+"hoverBlock.ratioSortLabel": "Sắp xếp theo",
+"hoverBlock.ratioSortTokens": "Token",
+"hoverBlock.ratioSortCost": "Chi phí",
+"hoverBlock.ratioSortCalls": "Lượt gọi",
+"hoverBlock.ratioLimitLabel": "Số dòng hiển thị",
+"hoverBlock.ratioCtxLegendLabel": "Hiện tóm tắt dung lượng",
 });
 return { I18N_MESSAGES_VI_VN };
 })();
@@ -25681,6 +26047,42 @@ const I18N_MESSAGES_RU_RU = Object.freeze({
 "hoverBlock.desc_panel_context": "Полоса каналов и подробная легенда",
 "hoverBlock.desc_panel_quotas": "Прогресс 5ч/недельной квоты и таймер сброса",
 "hoverBlock.desc_panel_live_tasks": "Активные сессии и статус субагентов",
+"hoverAtom.thinking_tokens": "Токены мышления",
+"hoverAtom.latest_duration": "Длительность шага",
+"hoverAtom.turn_count": "Ходы сессии",
+"hoverAtom.step_count": "Шаги сессии",
+"hoverAtom.cache_ttl": "TTL кэша",
+"hoverAtom.account_tier": "Тариф аккаунта",
+"hoverAtom.quota_tightest": "Самая тесная квота",
+"hoverAtom.week_calls": "Вызовы (7д)",
+"hoverAtom.month_calls": "Вызовы (30д)",
+"hoverBlock.itemTurnsUnit": "{count} ход.",
+"hoverBlock.itemStepsUnit": "{count} шаг.",
+"hoverBlock.itemCustomLabel": "Своя подпись",
+"hoverBlock.itemHideLabel": "Скрыть подпись",
+"hoverBlock.itemQuotaParts": "Вид квоты",
+"hoverBlock.itemQuotaPartsPct": "Только %",
+"hoverBlock.itemQuotaPartsBoth": "% + сброс",
+"hoverBlock.itemQuotaPartsReset": "Только сброс",
+"hoverBlock.itemQuotaMode": "Режим квоты",
+"hoverBlock.itemFollowGlobal": "Глобально",
+"hoverBlock.itemQuotaUsed": "Использовано",
+"hoverBlock.itemQuotaRemaining": "Осталось",
+"hoverBlock.itemResetFormat": "Формат сброса",
+"hoverBlock.itemResetRelative": "Таймер",
+"hoverBlock.itemResetExact": "Время",
+"hoverBlock.itemContextFormat": "Формат контекста",
+"hoverBlock.itemCtxFull": "Точно",
+"hoverBlock.itemCtxCompact": "Кратко",
+"hoverBlock.itemCtxUsedOnly": "Занято",
+"hoverBlock.itemCtxPct": "Доля",
+"hoverBlock.itemSecondaryCurrency": "Показать доп. валюту",
+"hoverBlock.ratioSortLabel": "Сортировка",
+"hoverBlock.ratioSortTokens": "Токены",
+"hoverBlock.ratioSortCost": "Затраты",
+"hoverBlock.ratioSortCalls": "Вызовы",
+"hoverBlock.ratioLimitLabel": "Число строк",
+"hoverBlock.ratioCtxLegendLabel": "Показать сводку объёма",
 });
 return { I18N_MESSAGES_RU_RU };
 })();
@@ -27849,6 +28251,42 @@ const I18N_MESSAGES_IT_IT = Object.freeze({
 "hoverBlock.desc_panel_context": "Barra per canale e legenda dettagliata",
 "hoverBlock.desc_panel_quotas": "Avanzamento 5h/settimana e conto alla rovescia",
 "hoverBlock.desc_panel_live_tasks": "Sessioni attive e stato dei sotto-agenti",
+"hoverAtom.thinking_tokens": "Token di ragionamento",
+"hoverAtom.latest_duration": "Ultima durata",
+"hoverAtom.turn_count": "Turni sessione",
+"hoverAtom.step_count": "Passi sessione",
+"hoverAtom.cache_ttl": "TTL cache",
+"hoverAtom.account_tier": "Piano account",
+"hoverAtom.quota_tightest": "Quota più stretta",
+"hoverAtom.week_calls": "Chiamate (7g)",
+"hoverAtom.month_calls": "Chiamate (30g)",
+"hoverBlock.itemTurnsUnit": "{count} turni",
+"hoverBlock.itemStepsUnit": "{count} passi",
+"hoverBlock.itemCustomLabel": "Etichetta personalizzata",
+"hoverBlock.itemHideLabel": "Nascondi etichetta",
+"hoverBlock.itemQuotaParts": "Visualizzazione quota",
+"hoverBlock.itemQuotaPartsPct": "Solo %",
+"hoverBlock.itemQuotaPartsBoth": "% + Reset",
+"hoverBlock.itemQuotaPartsReset": "Solo reset",
+"hoverBlock.itemQuotaMode": "Modalità quota",
+"hoverBlock.itemFollowGlobal": "Globale",
+"hoverBlock.itemQuotaUsed": "Usato",
+"hoverBlock.itemQuotaRemaining": "Residuo",
+"hoverBlock.itemResetFormat": "Formato reset",
+"hoverBlock.itemResetRelative": "Conto alla rovescia",
+"hoverBlock.itemResetExact": "Orario",
+"hoverBlock.itemContextFormat": "Formato contesto",
+"hoverBlock.itemCtxFull": "Esatto",
+"hoverBlock.itemCtxCompact": "Compatto",
+"hoverBlock.itemCtxUsedOnly": "Usato",
+"hoverBlock.itemCtxPct": "Percentuale",
+"hoverBlock.itemSecondaryCurrency": "Mostra valuta secondaria",
+"hoverBlock.ratioSortLabel": "Ordina per",
+"hoverBlock.ratioSortTokens": "Token",
+"hoverBlock.ratioSortCost": "Costo",
+"hoverBlock.ratioSortCalls": "Chiamate",
+"hoverBlock.ratioLimitLabel": "Righe visibili",
+"hoverBlock.ratioCtxLegendLabel": "Mostra riepilogo capacità",
 });
 return { I18N_MESSAGES_IT_IT };
 })();
@@ -50999,6 +51437,7 @@ keys: Object.freeze([
 'cache_read_tokens',
 'uncached_input_tokens',
 'output_tokens',
+'thinking_tokens',
 'context_exact',
 'context_pct',
 ]),
@@ -51010,6 +51449,11 @@ keys: Object.freeze([
 'session_cost',
 'step_cost',
 'active_model',
+'latest_duration',
+'turn_count',
+'step_count',
+'cache_ttl',
+'account_tier',
 'latest_duration_output',
 'session_turns_steps',
 ]),
@@ -51018,6 +51462,7 @@ keys: Object.freeze([
 id: 'quotas',
 labelKey: 'hoverAtomGroup.quotas',
 keys: Object.freeze([
+'quota_tightest',
 'quota_current_5h',
 'quota_current_weekly',
 'quota_gemini_5h',
@@ -51036,8 +51481,10 @@ keys: Object.freeze([
 'today_calls',
 'week_tokens',
 'week_cost',
+'week_calls',
 'month_tokens',
 'month_cost',
+'month_calls',
 'cycle_tokens',
 'cycle_cost',
 ]),
@@ -51058,6 +51505,7 @@ session_cost: 'session_cost',
 step_cost: 'step_cost',
 });
 const HOVER_QUOTA_ATOM_SPEC = Object.freeze({
+quota_tightest: Object.freeze({slotKey: 'quota_tightest',window: 'any'}),
 quota_current_5h: Object.freeze({slotKey: 'quota_current',window: '5h'}),
 quota_current_weekly: Object.freeze({slotKey: 'quota_current',window: 'weekly'}),
 quota_gemini_5h: Object.freeze({slotKey: 'gemini_quota',window: '5h'}),
@@ -51074,6 +51522,9 @@ if(spec.slotKey === 'argon_weekly'){
 return hasArgonWeeklyQuotaPool(quotas);
 }
 if(!hasAnyAvailableQuotaPool(quotas)){
+return true;
+}
+if(spec.slotKey === 'quota_tightest'){
 return true;
 }
 const caps = resolveQuotaSlotWindowCapabilities(spec.slotKey,quotas);
@@ -51185,7 +51636,129 @@ return false;
 })|| null
 );
 }
-function hoverAtomResolveQuota(quotas,targetFamily,windowKind,settings,showResetTime,nowMs){
+function hoverAtomFormatQuotaResult({
+usedPct,
+remPct,
+resetIso,
+settings,
+nowMs,
+itemConfig = null,
+defaultQuotaParts = 'both',
+}){
+if(usedPct == null && remPct == null){
+return{text: '—',heroMain: '—',heroUnit: '',suffix: '',stage: null};
+}
+const safeUsed =
+usedPct != null && Number.isFinite(Number(usedPct))
+? Math.max(0,Math.min(100,Number(usedPct)))
+: Math.max(0,Math.min(100,100 - Number(remPct || 0)));
+const modeOverride = itemConfig?.quotaMode;
+const isRemaining =
+modeOverride === 'remaining'
+? true
+: modeOverride === 'used'
+? false
+: settings?.quotaDisplayMode === 'remaining';
+const displayPct = isRemaining
+? remPct != null && Number.isFinite(Number(remPct))
+? Math.max(0,Math.min(100,Number(remPct)))
+: Math.max(0,100 - safeUsed)
+: safeUsed;
+const pctText = formatPctNumber(displayPct,{withSymbol: true});
+const split = splitMetricValueAndUnit(pctText);
+const parts = itemConfig?.quotaParts || defaultQuotaParts || 'both';
+const resetFmtOverride = itemConfig?.resetFormat;
+const resetFmt =
+resetFmtOverride === 'exact'
+? 'exact'
+: resetFmtOverride === 'relative'
+? 'relative'
+: settings?.quotaResetTimeFormat === 'exact'
+? 'exact'
+: 'relative';
+const resetText = resetIso ? formatCountdown(resetIso,nowMs,{format: resetFmt}): '';
+const stage = resolveMetricStageStyle('quota',safeUsed,settings);
+if(parts === 'reset'){
+const cleanReset = resetText || '—';
+return{
+text: cleanReset,
+heroMain: cleanReset,
+heroUnit: '',
+suffix: '',
+stage: null,
+title: pctText,
+};
+}
+return{
+text: pctText,
+heroMain: split.main,
+heroUnit: split.unit,
+suffix: parts === 'both' && resetText ? `· ${resetText}` : '',
+stage,
+title: parts === 'pct' && resetText ? resetText : '',
+};
+}
+function hoverAtomResolveTightestQuota(quotas,settings,nowMs,itemConfig,defaultQuotaParts){
+if(!quotas || typeof quotas !== 'object'){
+return{text: '—',heroMain: '—',heroUnit: '',suffix: '',stage: null};
+}
+const pools = Array.isArray(quotas.pools)? quotas.pools :[];
+const candidates =[];
+for(const p of pools){
+if(!p || p.isAvailable === false)continue;
+if(p.has5h !== false &&(p.usedPct != null || p.remainingPct != null)){
+const used = p.usedPct != null ? Number(p.usedPct): 100 - Number(p.remainingPct);
+const rem = p.remainingPct != null ? Number(p.remainingPct): 100 - used;
+if(Number.isFinite(used)){
+candidates.push({usedPct: used,remPct: rem,resetIso: p.resetTime || null});
+}
+}
+if(p.hasWeekly !== false &&(p.weeklyUsedPct != null || p.weeklyRemainingPct != null)){
+const used =
+p.weeklyUsedPct != null ? Number(p.weeklyUsedPct): 100 - Number(p.weeklyRemainingPct);
+const rem = p.weeklyRemainingPct != null ? Number(p.weeklyRemainingPct): 100 - used;
+if(Number.isFinite(used)){
+candidates.push({usedPct: used,remPct: rem,resetIso: p.weeklyResetTime || null});
+}
+}
+}
+if(candidates.length === 0 && quotas.activePool){
+return hoverAtomResolveQuota(
+quotas,
+'current',
+'5h',
+settings,
+defaultQuotaParts !== 'pct',
+nowMs,
+itemConfig,
+defaultQuotaParts
+);
+}
+if(candidates.length === 0){
+return{text: '—',heroMain: '—',heroUnit: '',suffix: '',stage: null};
+}
+candidates.sort((a,b)=> b.usedPct - a.usedPct);
+const tightest = candidates[0];
+return hoverAtomFormatQuotaResult({
+usedPct: tightest.usedPct,
+remPct: tightest.remPct,
+resetIso: tightest.resetIso,
+settings,
+nowMs,
+itemConfig,
+defaultQuotaParts,
+});
+}
+function hoverAtomResolveQuota(
+quotas,
+targetFamily,
+windowKind,
+settings,
+showResetTime,
+nowMs,
+itemConfig = null,
+defaultQuotaParts = null
+){
 const pool = hoverAtomMatchPool(quotas,targetFamily);
 const isWeekly = windowKind === 'weekly';
 const fallbackWeekly = targetFamily === 'current' && isWeekly ? quotas?.weekly || null : null;
@@ -51214,34 +51787,15 @@ usedPct = fallbackWeekly.usedPct;
 remPct = fallbackWeekly.remainingPct;
 resetIso = fallbackWeekly.resetTime || null;
 }
-if(usedPct == null && remPct == null){
-return{text: '—',heroMain: '—',heroUnit: '',suffix: '',stage: null};
-}
-const safeUsed =
-usedPct != null && Number.isFinite(Number(usedPct))
-? Math.max(0,Math.min(100,Number(usedPct)))
-: Math.max(0,Math.min(100,100 - Number(remPct || 0)));
-const isRemaining = settings?.quotaDisplayMode === 'remaining';
-const displayPct = isRemaining
-? remPct != null && Number.isFinite(Number(remPct))
-? Math.max(0,Math.min(100,Number(remPct)))
-: Math.max(0,100 - safeUsed)
-: safeUsed;
-const pctText = formatPctNumber(displayPct,{withSymbol: true});
-const split = splitMetricValueAndUnit(pctText);
-const resetFmt = settings?.quotaResetTimeFormat === 'exact' ? 'exact' : 'relative';
-const resetText =
-showResetTime && resetIso
-? formatCountdown(resetIso,nowMs,{format: resetFmt})
-: '';
-const stage = resolveMetricStageStyle('quota',safeUsed,settings);
-return{
-text: pctText,
-heroMain: split.main,
-heroUnit: split.unit,
-suffix: resetText ? `· ${resetText}` : '',
-stage,
-};
+return hoverAtomFormatQuotaResult({
+usedPct,
+remPct,
+resetIso,
+settings,
+nowMs,
+itemConfig,
+defaultQuotaParts: defaultQuotaParts ||(showResetTime ? 'both' : 'pct'),
+});
 }
 function hoverAtomComputeResponseTps(active,latestStep){
 const hasFullStepResp =
@@ -51290,10 +51844,40 @@ ready: true,
 }
 return{account: null,modelBreakdown:[],ready: false};
 }
-function hoverAtomBuildHistoryResult(data,range,kind,settings){
+function hoverAtomFormatAccountTier(account){
+if(!account || typeof account !== 'object')return '';
+const tierName = String(account.tierName || '').trim();
+const tierId = String(account.tierId || '').trim().toLowerCase();
+const rawPlan = String(account.planName || '').trim();
+if(!tierName && !rawPlan)return '';
+const baseTier = tierName || 'Google AI';
+const inferredMult =
+String(account.tierMultiplier || '').trim()||
+(/(?:^|[-_\s])5x(?:$|[-_\s])|ultra[-_]?lite/i.test(`${tierId} ${baseTier}`)
+? '5x'
+: /(?:^|[-_\s])20x(?:$|[-_\s])/i.test(`${tierId} ${baseTier}`)|| tierId === 'g1-ultra-tier'
+? '20x'
+: '');
+if(/\bultra\b/i.test(baseTier)|| /ultra/i.test(tierId)){
+if(inferredMult){
+const hasMult = new RegExp(`(?:^|\\s|·)${inferredMult}(?:$|\\s)`,'i').test(baseTier);
+return hasMult ? baseTier : `${baseTier} · ${inferredMult}`;
+}
+if(rawPlan && !new RegExp(`(?:^|\\s|·)${rawPlan.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')}(?:$|\\s)`,'i').test(baseTier)){
+return `${baseTier} · ${rawPlan}`;
+}
+return baseTier;
+}
+if(!rawPlan)return baseTier;
+const escapedPlan = rawPlan.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+if(new RegExp(`(?:^|\\s|·)${escapedPlan}(?:$|\\s)`,'i').test(baseTier))return baseTier;
+return `${baseTier} · ${rawPlan}`;
+}
+function hoverAtomBuildHistoryResult(data,range,kind,settings,itemConfig = null){
 const slice = resolveHoverConsumptionSlice(data,range);
 const isLoading = Boolean(data?.hoverConsumptionLoading?.[range])&& !slice.ready;
 const acct = slice.account;
+const isCompact = itemConfig?.unitMode === 'compact';
 if(!acct){
 const placeholder = isLoading ? '…' : '—';
 return{text: placeholder,heroMain: placeholder,heroUnit: '',suffix: '',stage: null};
@@ -51302,9 +51886,9 @@ if(kind === 'tokens'){
 const n = Math.max(0,Number(acct.totalTokens || 0));
 const formatted = formatTokensPrecise(n,hoverAtomResolveTokenUnitOpts(settings));
 return{
-text: `${formatted} toks`,
+text: isCompact ? formatted : `${formatted} toks`,
 heroMain: formatted,
-heroUnit: 'toks',
+heroUnit: isCompact ? '' : 'toks',
 suffix: '',
 stage: null,
 };
@@ -51321,7 +51905,7 @@ return{
 text: formatted,
 heroMain: formatted,
 heroUnit: '',
-suffix: '',
+suffix: itemConfig?.showSecondaryCurrency && secondary ? secondary : '',
 stage: null,
 title: secondary || '',
 };
@@ -51347,13 +51931,20 @@ latestStep = null,
 steps =[],
 settings ={},
 showResetTime = true,
+defaultQuotaParts = null,
+itemConfig = null,
 nowMs = Date.now(),
 } ={}
 ){
 const key = String(atomKey || '').trim();
+const cfg = itemConfig && typeof itemConfig === 'object' ? itemConfig : null;
+const isCompactUnit = cfg?.unitMode === 'compact';
+const speedSuffix = isCompactUnit ? ' t/s' : ' tok/s';
+const speedUnit = isCompactUnit ? 't/s' : 'tok/s';
+const customLabel = typeof cfg?.label === 'string' && cfg.label.trim()? cfg.label.trim(): '';
 const base ={
 key,
-label: getHoverAtomLabel(key),
+label: customLabel || getHoverAtomLabel(key),
 text: '—',
 heroMain: '—',
 heroUnit: '',
@@ -51366,13 +51957,13 @@ title: '',
 if(key === 'tps'){
 const v = Number(active?.latestTokPerSec);
 if(Number.isFinite(v)&& v > 0){
-const text = formatMetric(v,' tok/s');
+const text = formatMetric(v,speedSuffix);
 const split = splitMetricValueAndUnit(text);
 return{
 ...base,
 text,
 heroMain: split.main,
-heroUnit: split.unit || 'tok/s',
+heroUnit: split.unit || speedUnit,
 stage: resolveMetricStageStyle('speed',v,settings),
 };
 }
@@ -51381,13 +51972,13 @@ return base;
 if(key === 'response_tps'){
 const v = hoverAtomComputeResponseTps(active,latestStep);
 if(v != null && Number.isFinite(v)&& v > 0){
-const text = formatMetric(v,' tok/s');
+const text = formatMetric(v,speedSuffix);
 const split = splitMetricValueAndUnit(text);
 return{
 ...base,
 text,
 heroMain: split.main,
-heroUnit: split.unit || 'tok/s',
+heroUnit: split.unit || speedUnit,
 stage: resolveMetricStageStyle('speed',v,settings),
 };
 }
@@ -51396,13 +51987,13 @@ return base;
 if(key === 'stream_tps'){
 const v = Number(active?.latestStreamTokPerSec);
 if(Number.isFinite(v)&& v > 0){
-const text = formatMetric(v,' tok/s');
+const text = formatMetric(v,speedSuffix);
 const split = splitMetricValueAndUnit(text);
 return{
 ...base,
 text,
 heroMain: split.main,
-heroUnit: split.unit || 'tok/s',
+heroUnit: split.unit || speedUnit,
 stage: resolveMetricStageStyle('speed',v,settings),
 };
 }
@@ -51411,13 +52002,13 @@ return base;
 if(key === 'avg_tps'){
 const v = Number(active?.avgTokPerSec);
 if(Number.isFinite(v)&& v > 0){
-const text = formatMetric(v,' tok/s');
+const text = formatMetric(v,speedSuffix);
 const split = splitMetricValueAndUnit(text);
 return{
 ...base,
 text,
 heroMain: split.main,
-heroUnit: split.unit || 'tok/s',
+heroUnit: split.unit || speedUnit,
 stage: resolveMetricStageStyle('speed',v,settings),
 };
 }
@@ -51432,13 +52023,13 @@ if(series[i]> peak)peak = series[i];
 const latest = Number(active?.latestTokPerSec);
 if(peak <= 0 && Number.isFinite(latest)&& latest > 0)peak = latest;
 if(peak > 0){
-const text = formatMetric(peak,' tok/s');
+const text = formatMetric(peak,speedSuffix);
 const split = splitMetricValueAndUnit(text);
 return{
 ...base,
 text,
 heroMain: split.main,
-heroUnit: split.unit || 'tok/s',
+heroUnit: split.unit || speedUnit,
 stage: resolveMetricStageStyle('speed',peak,settings),
 };
 }
@@ -51463,11 +52054,12 @@ return base;
 const tokenUnitOpts = hoverAtomResolveTokenUnitOpts(settings);
 if(key === 'session_tokens'){
 const v = Math.max(0,Number(active?.totalTokens || 0));
+const formatted = v > 0 ? formatTokensPrecise(v,tokenUnitOpts): '0';
 return{
 ...base,
-text: v > 0 ? `${formatTokensPrecise(v,tokenUnitOpts)} toks` : '0 toks',
-heroMain: hoverAtomFormatHeroInt(v,tokenUnitOpts),
-heroUnit: 'toks',
+text: isCompactUnit ? formatted : `${formatted} toks`,
+heroMain: isCompactUnit ? formatted : hoverAtomFormatHeroInt(v,tokenUnitOpts),
+heroUnit: isCompactUnit ? '' : 'toks',
 };
 }
 if(key === 'step_tokens'){
@@ -51479,11 +52071,12 @@ const activeFallback =
 Math.max(0,Number(active?.latestPromptTokens || 0))+
 Math.max(0,Number(active?.latestOutputTokens || 0));
 const v = stepSum > 0 ? stepSum : activeFallback;
+const formatted = v > 0 ? formatTokensPrecise(v,tokenUnitOpts): '0';
 return{
 ...base,
-text: v > 0 ? `${formatTokensPrecise(v,tokenUnitOpts)} toks` : '0 toks',
-heroMain: hoverAtomFormatHeroInt(v,tokenUnitOpts),
-heroUnit: 'toks',
+text: isCompactUnit ? formatted : `${formatted} toks`,
+heroMain: isCompactUnit ? formatted : hoverAtomFormatHeroInt(v,tokenUnitOpts),
+heroUnit: isCompactUnit ? '' : 'toks',
 };
 }
 if(key === 'cache_hit'){
@@ -51509,9 +52102,9 @@ const v = Math.max(0,Number(active?.cacheReadTokens || 0));
 const formatted = formatTokens(v,tokenUnitOpts);
 return{
 ...base,
-text: `${formatted} toks`,
+text: isCompactUnit ? formatted : `${formatted} toks`,
 heroMain: formatted,
-heroUnit: 'toks',
+heroUnit: isCompactUnit ? '' : 'toks',
 dotClass: 'seg-cached',
 };
 }
@@ -51520,9 +52113,9 @@ const v = Math.max(0,Number(active?.inputTokens || 0));
 const formatted = formatTokens(v,tokenUnitOpts);
 return{
 ...base,
-text: `${formatted} toks`,
+text: isCompactUnit ? formatted : `${formatted} toks`,
 heroMain: formatted,
-heroUnit: 'toks',
+heroUnit: isCompactUnit ? '' : 'toks',
 dotClass: 'seg-input',
 };
 }
@@ -51531,10 +52124,22 @@ const v = Math.max(0,Number(active?.outputTokens || 0));
 const formatted = formatTokens(v,tokenUnitOpts);
 return{
 ...base,
-text: `${formatted} toks`,
+text: isCompactUnit ? formatted : `${formatted} toks`,
 heroMain: formatted,
-heroUnit: 'toks',
+heroUnit: isCompactUnit ? '' : 'toks',
 dotClass: 'seg-output',
+};
+}
+if(key === 'thinking_tokens'){
+const rawTotal = active?.thinkingTokens ?? active?.latestThinkingTokens ?? latestStep?.thinkingTokens;
+const v = rawTotal != null && Number.isFinite(Number(rawTotal))? Math.max(0,Number(rawTotal)): NaN;
+if(!Number.isFinite(v))return base;
+const formatted = formatTokens(v,tokenUnitOpts);
+return{
+...base,
+text: isCompactUnit ? formatted : `${formatted} toks`,
+heroMain: formatted,
+heroUnit: isCompactUnit ? '' : 'toks',
 };
 }
 if(key === 'context_exact'){
@@ -51542,13 +52147,36 @@ const used = Math.max(0,Math.round(Number(ctx?.compactionUsedTokens ?? ctx?.tota
 const limit = Math.max(0,Math.round(Number(ctx?.compactionLimitTokens || ctx?.limitTokens || 0)));
 if(limit <= 0)return base;
 const pct = Math.min(100,(used / limit)* 100);
-const text = `≈ ${used.toLocaleString()} / ${limit.toLocaleString()}`;
+const stage = resolveMetricStageStyle('context',pct,settings);
+const ctxFmt = cfg?.contextFormat || 'full';
+const compactUsed = formatTokens(used,tokenUnitOpts);
+const compactLimit = formatTokens(limit,tokenUnitOpts);
+const fullText = `≈ ${used.toLocaleString()} / ${limit.toLocaleString()}`;
+if(ctxFmt === 'compact'){
+const text = `${compactUsed} / ${compactLimit}`;
+return{...base,text,heroMain: text,heroUnit: '',stage,title: fullText};
+}
+if(ctxFmt === 'used_only'){
+return{...base,text: compactUsed,heroMain: compactUsed,heroUnit: '',stage,title: fullText};
+}
+if(ctxFmt === 'pct'){
+const pctText = formatPctNumber(pct,{withSymbol: true});
+const split = splitMetricValueAndUnit(pctText);
 return{
 ...base,
-text,
-heroMain: `${formatTokens(used,tokenUnitOpts)} / ${formatTokens(limit,tokenUnitOpts)}`,
+text: pctText,
+heroMain: split.main,
+heroUnit: split.unit || '%',
+stage,
+title: fullText,
+};
+}
+return{
+...base,
+text: fullText,
+heroMain: `${compactUsed} / ${compactLimit}`,
 heroUnit: '',
-stage: resolveMetricStageStyle('context',pct,settings),
+stage,
 };
 }
 if(key === 'context_pct'){
@@ -51575,8 +52203,21 @@ stage: resolveMetricStageStyle('context',clamped,settings),
 if(key === 'session_cost'){
 const v = active?.sessionCostUsd;
 if(v != null && Number.isFinite(Number(v))){
-const formatted = formatUsd(Number(v));
-return{...base,text: formatted,heroMain: formatted,heroUnit: ''};
+const costUsd = Number(v);
+const formatted = formatUsd(costUsd);
+const secondary = formatSecondaryCostApprox(costUsd,{
+displayCurrency: normalizeDisplayCurrency(settings?.displayCurrency),
+locale: getEffectiveLocale(),
+fxStatus: data?.fxStatus || null,
+});
+return{
+...base,
+text: formatted,
+heroMain: formatted,
+heroUnit: '',
+suffix: cfg?.showSecondaryCurrency && secondary ? secondary : '',
+title: secondary || '',
+};
 }
 return base;
 }
@@ -51585,11 +52226,18 @@ const v = active?.latestStepCostUsd;
 const num = v != null ? Number(v): NaN;
 if(Number.isFinite(num)){
 const formatted = formatUsd(num,{precise: true});
+const secondary = formatSecondaryCostApprox(num,{
+displayCurrency: normalizeDisplayCurrency(settings?.displayCurrency),
+locale: getEffectiveLocale(),
+fxStatus: data?.fxStatus || null,
+});
 return{
 ...base,
 text: formatted,
 heroMain: formatted,
 heroUnit: '',
+suffix: cfg?.showSecondaryCurrency && secondary ? secondary : '',
+title: secondary || '',
 stage: resolveMetricStageStyle('cost',num,settings),
 };
 }
@@ -51605,13 +52253,81 @@ const info = target ? resolveModelDisplayInfo(target,settings,{fallback: '—'})
 const text = info?.text || '—';
 return{...base,text,heroMain: text,heroUnit: '',title: info?.title || text};
 }
+if(key === 'latest_duration'){
+const latestDur = Number(
+latestStep?.totalDurationSec ?? active?.latestDurationSec ?? active?.latestStreamSec ?? 0
+);
+if(!(latestDur > 0))return base;
+const text = formatElapsedSec(latestDur);
+const split = splitMetricValueAndUnit(text);
+return{...base,text,heroMain: split.main,heroUnit: split.unit};
+}
+if(key === 'turn_count'){
+const turnSet = new Set();
+for(let i = 0;i < steps.length;i += 1){
+const ti = Number(steps[i]?.rootTurnIndex ?? steps[i]?.turnIndex);
+if(Number.isFinite(ti)&& ti > 0)turnSet.add(ti);
+}
+const activeTurnCount = Number(active?.turnCount);
+const turns =
+turnSet.size > 0
+? turnSet.size
+: Number.isFinite(activeTurnCount)&& activeTurnCount > 0
+? Math.round(activeTurnCount)
+: Number(active?.stepCount || 0)> 0
+? 1
+: 0;
+const text = isCompactUnit ? String(turns): t('hoverBlock.itemTurnsUnit',{count: turns});
+return{...base,text,heroMain: String(turns),heroUnit: ''};
+}
+if(key === 'step_count'){
+const stepCount = Math.max(0,Math.round(Number(active?.stepCount || steps.length || 0)));
+const text = isCompactUnit ? String(stepCount): t('hoverBlock.itemStepsUnit',{count: stepCount});
+return{...base,text,heroMain: String(stepCount),heroUnit: ''};
+}
+if(key === 'cache_ttl'){
+const promptCache = active?.promptCache || data?.activeConversation?.promptCache || null;
+const ev = promptCache
+? evaluatePromptCacheStatus(promptCache,{...settings,promptCacheAlertEnabled: true},nowMs)
+: null;
+if(!ev || !ev.enabled)return base;
+if(ev.state === 'warm'){
+const text = formatPromptCacheCountdown(ev.remainingSec);
+return{...base,text,heroMain: text,heroUnit: '',stage:{toneClass: 'tone-good'}};
+}
+if(ev.state === 'expiring'){
+const text = formatPromptCacheCountdown(ev.remainingSec);
+return{...base,text,heroMain: text,heroUnit: '',stage:{toneClass: 'tone-warn'}};
+}
+if(ev.state === 'expired'){
+const text = t('capsule.cacheExpired');
+return{...base,text,heroMain: text,heroUnit: '',stage:{toneClass: 'tone-danger'}};
+}
+if(ev.state === 'running'){
+const text = t('capsule.cacheRunning');
+return{...base,text,heroMain: text,heroUnit: '',stage:{toneClass: 'tone-info'}};
+}
+return base;
+}
+if(key === 'account_tier'){
+const text = hoverAtomFormatAccountTier(data?.account);
+if(!text)return base;
+return{...base,text,heroMain: text,heroUnit: '',title: text};
+}
 if(key === 'latest_duration_output'){
 const latestDur = Number(
 latestStep?.totalDurationSec ?? active?.latestDurationSec ?? active?.latestStreamSec ?? 0
 );
 const totalOut = Math.max(0,Number(active?.outputTokens || 0));
 const durStr = latestDur > 0 ? formatElapsedSec(latestDur): '—';
-const outStr = totalOut > 0 ? `${formatTokens(totalOut,tokenUnitOpts)} toks` : '0 toks';
+const outStr =
+totalOut > 0
+? isCompactUnit
+? formatTokens(totalOut,tokenUnitOpts)
+: `${formatTokens(totalOut,tokenUnitOpts)} toks`
+: isCompactUnit
+? '0'
+: '0 toks';
 const text = `${durStr} · ${outStr}`;
 return{...base,text,heroMain: text,heroUnit: ''};
 }
@@ -51637,65 +52353,87 @@ const text = t('hoverCard.speedMeta',{turns,steps: stepCount,samples});
 return{...base,text,heroMain: text,heroUnit: ''};
 }
 const quotas = data?.quotas || null;
+const effQuotaParts = defaultQuotaParts ||(showResetTime ? 'both' : 'pct');
+if(key === 'quota_tightest'){
+return{
+...base,
+...hoverAtomResolveTightestQuota(quotas,settings,nowMs,cfg,effQuotaParts),
+};
+}
 if(key === 'quota_current_5h'){
-return{...base,...hoverAtomResolveQuota(quotas,'current','5h',settings,showResetTime,nowMs)};
+return{
+...base,
+...hoverAtomResolveQuota(quotas,'current','5h',settings,showResetTime,nowMs,cfg,effQuotaParts),
+};
 }
 if(key === 'quota_current_weekly'){
 return{
 ...base,
-...hoverAtomResolveQuota(quotas,'current','weekly',settings,showResetTime,nowMs),
+...hoverAtomResolveQuota(quotas,'current','weekly',settings,showResetTime,nowMs,cfg,effQuotaParts),
 };
 }
 if(key === 'quota_gemini_5h'){
-return{...base,...hoverAtomResolveQuota(quotas,'gemini','5h',settings,showResetTime,nowMs)};
+return{
+...base,
+...hoverAtomResolveQuota(quotas,'gemini','5h',settings,showResetTime,nowMs,cfg,effQuotaParts),
+};
 }
 if(key === 'quota_gemini_weekly'){
 return{
 ...base,
-...hoverAtomResolveQuota(quotas,'gemini','weekly',settings,showResetTime,nowMs),
+...hoverAtomResolveQuota(quotas,'gemini','weekly',settings,showResetTime,nowMs,cfg,effQuotaParts),
 };
 }
 if(key === 'quota_claude_5h'){
-return{...base,...hoverAtomResolveQuota(quotas,'claude','5h',settings,showResetTime,nowMs)};
+return{
+...base,
+...hoverAtomResolveQuota(quotas,'claude','5h',settings,showResetTime,nowMs,cfg,effQuotaParts),
+};
 }
 if(key === 'quota_claude_weekly'){
 return{
 ...base,
-...hoverAtomResolveQuota(quotas,'claude','weekly',settings,showResetTime,nowMs),
+...hoverAtomResolveQuota(quotas,'claude','weekly',settings,showResetTime,nowMs,cfg,effQuotaParts),
 };
 }
 if(key === 'quota_argon_weekly'){
 return{
 ...base,
-...hoverAtomResolveQuota(quotas,'argon','weekly',settings,showResetTime,nowMs),
+...hoverAtomResolveQuota(quotas,'argon','weekly',settings,showResetTime,nowMs,cfg,effQuotaParts),
 };
 }
 if(key === 'today_tokens'){
-return{...base,...hoverAtomBuildHistoryResult(data,'today','tokens',settings)};
+return{...base,...hoverAtomBuildHistoryResult(data,'today','tokens',settings,cfg)};
 }
 if(key === 'today_cost'){
-return{...base,...hoverAtomBuildHistoryResult(data,'today','cost',settings)};
+return{...base,...hoverAtomBuildHistoryResult(data,'today','cost',settings,cfg)};
 }
 if(key === 'today_calls'){
-return{...base,...hoverAtomBuildHistoryResult(data,'today','calls',settings)};
+return{...base,...hoverAtomBuildHistoryResult(data,'today','calls',settings,cfg)};
 }
 if(key === 'week_tokens'){
-return{...base,...hoverAtomBuildHistoryResult(data,'7d','tokens',settings)};
+return{...base,...hoverAtomBuildHistoryResult(data,'7d','tokens',settings,cfg)};
 }
 if(key === 'week_cost'){
-return{...base,...hoverAtomBuildHistoryResult(data,'7d','cost',settings)};
+return{...base,...hoverAtomBuildHistoryResult(data,'7d','cost',settings,cfg)};
+}
+if(key === 'week_calls'){
+return{...base,...hoverAtomBuildHistoryResult(data,'7d','calls',settings,cfg)};
 }
 if(key === 'month_tokens'){
-return{...base,...hoverAtomBuildHistoryResult(data,'30d','tokens',settings)};
+return{...base,...hoverAtomBuildHistoryResult(data,'30d','tokens',settings,cfg)};
 }
 if(key === 'month_cost'){
-return{...base,...hoverAtomBuildHistoryResult(data,'30d','cost',settings)};
+return{...base,...hoverAtomBuildHistoryResult(data,'30d','cost',settings,cfg)};
+}
+if(key === 'month_calls'){
+return{...base,...hoverAtomBuildHistoryResult(data,'30d','calls',settings,cfg)};
 }
 if(key === 'cycle_tokens'){
-return{...base,...hoverAtomBuildHistoryResult(data,'cycle','tokens',settings)};
+return{...base,...hoverAtomBuildHistoryResult(data,'cycle','tokens',settings,cfg)};
 }
 if(key === 'cycle_cost'){
-return{...base,...hoverAtomBuildHistoryResult(data,'cycle','cost',settings)};
+return{...base,...hoverAtomBuildHistoryResult(data,'cycle','cost',settings,cfg)};
 }
 return base;
 }
@@ -59628,8 +60366,14 @@ patchText(titleTextEl,titleText);
 const nextTitleSig = `${iconName}|${titleText}`;
 const nextBadgeMetric = String(block.badgeMetric || '');
 if(block.badgeMetric){
-const atom = resolveHoverAtom(block.badgeMetric,atomCtx);
-patchText(badgeEl,atom.text);
+const badgeCfg = block.itemConfigs?.[block.badgeMetric]|| null;
+const atom = resolveHoverAtom(block.badgeMetric,{
+...atomCtx,
+defaultQuotaParts: 'pct',
+itemConfig: badgeCfg,
+});
+const badgeText = atom.suffix ? `${atom.text} ${atom.suffix}` : atom.text;
+patchText(badgeEl,badgeText);
 patchAttr(badgeEl,'title',atom.title || atom.label);
 const tone = atom.stage?.toneClass || '';
 patchAttr(
@@ -59733,10 +60477,16 @@ return{
 bodyEl,
 update(block,atomCtx,{animateEdits = false} ={}){
 const nextMetric = String(block.metric || 'tps');
-const atom = resolveHoverAtom(nextMetric,atomCtx);
+const heroCfg = block.itemConfigs?.[nextMetric]|| null;
+const atom = resolveHoverAtom(nextMetric,{
+...atomCtx,
+defaultQuotaParts: 'pct',
+itemConfig: heroCfg,
+});
+const combinedUnit =[atom.heroUnit,atom.suffix].filter(Boolean).join(' ');
 patchText(numEl,atom.heroMain);
-patchText(unitEl,atom.heroUnit);
-patchAttr(unitEl,'hidden',!atom.heroUnit);
+patchText(unitEl,combinedUnit);
+patchAttr(unitEl,'hidden',!combinedUnit);
 patchAttr(readoutEl,'title',atom.title || atom.label);
 const toneClass = atom.stage?.toneClass || '';
 patchAttr(
@@ -59798,8 +60548,15 @@ applyStageColorVars(sparkWrapEl,atom.stage);
 }
 }
 if(showBadge){
-const badgeAtom = resolveHoverAtom(block.badgeMetric || 'cache_hit',atomCtx);
-patchText(accBadgeEl,badgeAtom.text);
+const badgeKey = block.badgeMetric || 'cache_hit';
+const badgeCfg = block.itemConfigs?.[badgeKey]|| null;
+const badgeAtom = resolveHoverAtom(badgeKey,{
+...atomCtx,
+defaultQuotaParts: 'pct',
+itemConfig: badgeCfg,
+});
+const badgeText = badgeAtom.suffix ? `${badgeAtom.text} ${badgeAtom.suffix}` : badgeAtom.text;
+patchText(accBadgeEl,badgeText);
 patchAttr(accBadgeEl,'title',badgeAtom.title || badgeAtom.label);
 const bTone = badgeAtom.stage?.toneClass || '';
 patchAttr(
@@ -59974,13 +60731,14 @@ const dotEl = h('span',{className: 'hover-token-dot',hidden: true});
 const labelEl = h('span',{className: 'hover-stat-label text-muted'});
 const headEl = h('span',{className: 'hover-stat-head'},[dotEl,labelEl]);
 const valEl = h('span',{className: 'hover-stat-val text-mono'});
+const subEl = h('span',{className: 'hover-stat-sub text-muted text-mono',hidden: true});
 const cellEl = h(
 'div',
 {
 className: `hover-stat-cell${previewEditable ? ' is-canvas-sub-editable' : ''}`,
 'data-atom-key': row.key,
 },
-[headEl,valEl]
+[headEl,valEl,subEl]
 );
 const state ={key: row.key};
 cellElsByKey.set(row.key,cellEl);
@@ -60022,14 +60780,18 @@ atomKey: state.key,
 }
 });
 }
-return{el: cellEl,refs:{dotEl,labelEl,valEl,cellEl,state}};
+return{el: cellEl,refs:{dotEl,labelEl,headEl,valEl,subEl,cellEl,state}};
 }
 function updateCell(refs,row){
 refs.state.key = row.key;
 cellElsByKey.set(row.key,refs.cellEl);
 patchAttr(refs.cellEl,'data-atom-key',row.key);
+patchAttr(refs.headEl,'hidden',Boolean(row.hideLabel));
 patchText(refs.labelEl,row.atom.label);
 patchText(refs.valEl,row.atom.text);
+const cleanSub = row.atom.suffix ? row.atom.suffix.replace(/^·\s*/,''): '';
+patchText(refs.subEl,cleanSub);
+patchAttr(refs.subEl,'hidden',!cleanSub);
 patchAttr(refs.cellEl,'title',row.atom.title || row.atom.label);
 if(row.atom.dotClass){
 patchAttr(refs.dotEl,'class',`hover-token-dot ${row.atom.dotClass}`);
@@ -60102,10 +60864,18 @@ if(addCellBtn){
 patchAttr(addCellBtn,'hidden',!showAddSlot);
 patchAttr(addCellBtn,'title',t('hoverBlock.addStatCell'));
 }
-const rows = visibleItems.map((key)=>({
+const rows = visibleItems.map((key)=>{
+const itemCfg = block.itemConfigs?.[key]|| null;
+return{
 key,
-atom: resolveHoverAtom(key,atomCtx),
-}));
+hideLabel: Boolean(itemCfg?.hideLabel),
+atom: resolveHoverAtom(key,{
+...atomCtx,
+defaultQuotaParts: 'pct',
+itemConfig: itemCfg,
+}),
+};
+});
 const activeKeySet = new Set(visibleItems);
 for(const k of[...cellElsByKey.keys()]){
 if(!activeKeySet.has(k))cellElsByKey.delete(k);
@@ -60113,7 +60883,7 @@ if(!activeKeySet.has(k))cellElsByKey.delete(k);
 patchKeyedList(cellsEl,rows,{
 keyFn:(r)=> r.key,
 sigFn:(r)=>
-`${r.key}|${r.atom.label}|${r.atom.text}|${r.atom.dotClass}|${r.atom.stage?.toneClass || ''}|${r.atom.stage?.customColor || ''}`,
+`${r.key}|${r.hideLabel ? '1' : '0'}|${r.atom.label}|${r.atom.text}|${r.atom.suffix}|${r.atom.dotClass}|${r.atom.stage?.toneClass || ''}|${r.atom.stage?.customColor || ''}`,
 createRow: createCell,
 updateRow: updateCell,
 });
@@ -60169,7 +60939,8 @@ segInputEl,
 segOutputEl,
 ]);
 let ctxMeter = null;
-const ctxWrapEl = h('div',{className: 'hover-comp-ctx-bar',hidden: true});
+const ctxSummaryEl = h('div',{className: 'hover-comp-ctx-summary text-mono text-muted',hidden: true});
+const ctxWrapEl = h('div',{className: 'hover-comp-ctx-bar',hidden: true},[ctxSummaryEl]);
 const modelsListEl = h('div',{className: 'hover-cons-models',hidden: true});
 const emptyHintEl = h('div',{className: 'hover-cons-empty text-muted',hidden: true});
 const bodyEl = h('div',{className: 'hover-comp-ratio-bar'},[
@@ -60274,13 +61045,28 @@ ctxMeter = ContextSegmentMeter({
 context: atomCtx.ctx ||{},
 channelColors: atomCtx.settings?.contextChannelColors ||{},
 });
-ctxWrapEl.appendChild(ctxMeter.el);
+ctxWrapEl.insertBefore(ctxMeter.el,ctxSummaryEl);
 } else{
 ctxMeter.setProps({
 context: atomCtx.ctx ||{},
 channelColors: atomCtx.settings?.contextChannelColors ||{},
 });
 }
+const showCtxLegend = block.showLegend === true;
+if(showCtxLegend){
+const used = Math.max(0,Math.round(Number(atomCtx.ctx?.compactionUsedTokens ?? atomCtx.ctx?.totalTokens ?? 0)));
+const limit = Math.max(0,Math.round(Number(atomCtx.ctx?.compactionLimitTokens || atomCtx.ctx?.limitTokens || 0)));
+const tokenUnitOpts =
+atomCtx.settings?.tokenUnitMode !== undefined
+?{tokenUnitMode: atomCtx.settings.tokenUnitMode}
+: undefined;
+const summaryText =
+limit > 0
+? `${formatTokens(used,tokenUnitOpts)} / ${formatTokens(limit,tokenUnitOpts)} · ${formatPctNumber(Math.min(100,(used / limit)* 100),{withSymbol: true})}`
+: '—';
+patchText(ctxSummaryEl,summaryText);
+}
+patchAttr(ctxSummaryEl,'hidden',!showCtxLegend);
 if(sourceChanged){
 if(prevWasTokenBar){
 editMotion.pulseClass(ctxWrapEl,'is-hover-ratio-swapping',165);
@@ -60294,6 +61080,8 @@ if(isTopModels){
 const slice = resolveHoverConsumptionSlice(atomCtx.data,range);
 const isLoading = Boolean(atomCtx.data?.hoverConsumptionLoading?.[range])&& !slice.ready;
 const settings = atomCtx.settings ||{};
+const sortBy = block.sortBy === 'cost' || block.sortBy === 'calls' ? block.sortBy : 'tokens';
+const limit = block.limit === 2 || block.limit === 5 ? block.limit : 3;
 const displaySettings ={
 modelDisplayMode: normalizeModelDisplayMode(
 settings.modelDisplayMode,
@@ -60309,22 +61097,29 @@ settings.modelPlaceholderCodeMode
 ),
 modelHideEffortSuffix: normalizeModelHideEffortSuffix(settings.modelHideEffortSuffix),
 };
+const readMetric =(m)=>
+sortBy === 'cost'
+? Number(m.costUsd || 0)
+: sortBy === 'calls'
+? Number(m.calls || 0)
+: Number(m.totalTokens || 0);
 const merged = mergeModelsByDisplayName(slice.modelBreakdown ||[],displaySettings,{
 preferLabelInShort: true,
 })
-.filter((m)=> Number(m.totalTokens || 0)> 0 || Number(m.calls || 0)> 0)
+.filter((m)=> Number(m.totalTokens || 0)> 0 || Number(m.calls || 0)> 0 || Number(m.costUsd || 0)> 0)
 .sort(
 (a,b)=>
+readMetric(b)- readMetric(a)||
 Number(b.totalTokens || 0)- Number(a.totalTokens || 0)||
 Number(b.calls || 0)- Number(a.calls || 0)
 )
-.slice(0,3);
-const maxTok = merged.reduce((mx,m)=> Math.max(mx,Number(m.totalTokens || 0)),0);
+.slice(0,limit);
+const maxVal = merged.reduce((mx,m)=> Math.max(mx,readMetric(m)),0);
 const tokenUnitOpts =
 settings?.tokenUnitMode !== undefined ?{tokenUnitMode: settings.tokenUnitMode} : undefined;
 const rows = merged.map((m)=>{
-const tok = Number(m.totalTokens || 0);
-const pct = maxTok > 0 ? Math.max(4,Math.min(100,(tok / maxTok)* 100)): 0;
+const val = Math.max(0,readMetric(m));
+const pct = maxVal > 0 ? Math.max(4,Math.min(100,(val / maxVal)* 100)): 0;
 const label = String(
 m.displayText ||
 m.coreDisplayText ||
@@ -60335,7 +61130,13 @@ m.modelShort ||
 m.modelKey ||
 '—'
 );
-return{key: label,label,valText: formatTokensPrecise(tok,tokenUnitOpts),pct};
+const valText =
+sortBy === 'cost'
+? formatUsd(val)
+: sortBy === 'calls'
+? t('cons.callsCount',{calls: Math.round(val)})
+: formatTokensPrecise(val,tokenUnitOpts);
+return{key: label,label,valText,pct};
 });
 const nextKeySet = new Set(rows.map((r)=> r.key));
 for(const k of[...modelRowElsByKey.keys()]){
@@ -60544,6 +61345,7 @@ function updateRow(refs,item){
 refs.state.key = item.key;
 rowElsByKey.set(item.key,refs.rowEl);
 patchAttr(refs.rowEl,'data-kv-key',item.key);
+patchAttr(refs.rowEl,'title',item.atom.title || '');
 patchText(refs.labelEl,item.atom.label);
 patchText(refs.mainValEl,item.atom.text);
 patchText(refs.suffixEl,item.atom.suffix);
@@ -60591,7 +61393,11 @@ beforeRowRects = editMotion.captureRects(shiftedEntries);
 const kvCtx = showResetTime === atomCtx.showResetTime ? atomCtx :{...atomCtx,showResetTime};
 const rows = items.map((key)=>({
 key,
-atom: resolveHoverAtom(key,kvCtx),
+atom: resolveHoverAtom(key,{
+...kvCtx,
+defaultQuotaParts: showResetTime ? 'both' : 'pct',
+itemConfig: block.itemConfigs?.[key]|| null,
+}),
 }));
 const activeKeySet = new Set(items);
 for(const k of[...rowElsByKey.keys()]){
@@ -60679,12 +61485,36 @@ const nextDividerTop = block.dividerTop === true;
 const nextLeft = String(block.left || 'latest_duration_output');
 const nextRight = String(block.right || 'session_turns_steps');
 patchClasses(bodyEl,{'has-divider-top': nextDividerTop});
-const leftAtom = resolveHoverAtom(nextLeft,atomCtx);
-const rightAtom = resolveHoverAtom(nextRight,atomCtx);
-patchText(leftEl,leftAtom.text);
+const leftAtom = resolveHoverAtom(nextLeft,{
+...atomCtx,
+defaultQuotaParts: 'pct',
+itemConfig: block.itemConfigs?.[nextLeft]|| null,
+});
+const rightAtom = resolveHoverAtom(nextRight,{
+...atomCtx,
+defaultQuotaParts: 'pct',
+itemConfig: block.itemConfigs?.[nextRight]|| null,
+});
+const leftText = leftAtom.suffix ? `${leftAtom.text} ${leftAtom.suffix}` : leftAtom.text;
+const rightText = rightAtom.suffix ? `${rightAtom.text} ${rightAtom.suffix}` : rightAtom.text;
+patchText(leftEl,leftText);
 patchAttr(leftEl,'title',leftAtom.title || leftAtom.label);
-patchText(rightEl,rightAtom.text);
+const lTone = leftAtom.stage?.toneClass || '';
+patchAttr(
+leftEl,
+'class',
+`hover-speed-footer-left text-mono${lTone ? ` ${lTone}` : ' text-muted'}${previewEditable ? ' is-canvas-sub-editable' : ''}`
+);
+applyStageColorVars(leftEl,leftAtom.stage);
+patchText(rightEl,rightText);
 patchAttr(rightEl,'title',rightAtom.title || rightAtom.label);
+const rTone = rightAtom.stage?.toneClass || '';
+patchAttr(
+rightEl,
+'class',
+`hover-speed-footer-right text-mono${rTone ? ` ${rTone}` : ' text-muted'}${previewEditable ? ' is-canvas-sub-editable' : ''}`
+);
+applyStageColorVars(rightEl,rightAtom.stage);
 if(initialized && animateEdits && editMotion){
 if(prevLeft !== nextLeft)editMotion.pulseClass(leftEl,'is-hover-edited',210);
 if(prevRight !== nextRight)editMotion.pulseClass(rightEl,'is-hover-edited',210);
@@ -85019,6 +85849,280 @@ restoreSubElement,
 return { createModuleSubEditor };
 })();
 
+// --- src/features/settings/hoverAtomItemControls.js ---
+const { bindHoverSegmentPreview, bindHoverChipPreview, buildHoverAtomItemControls } = (() => {
+const UNIT_CUSTOMIZABLE_ATOMS = new Set([
+'tps',
+'response_tps',
+'stream_tps',
+'avg_tps',
+'peak_tps',
+'session_tokens',
+'step_tokens',
+'cache_read_tokens',
+'uncached_input_tokens',
+'output_tokens',
+'thinking_tokens',
+'today_tokens',
+'week_tokens',
+'month_tokens',
+'cycle_tokens',
+'turn_count',
+'step_count',
+'latest_duration_output',
+]);
+const COST_CUSTOMIZABLE_ATOMS = new Set([
+'session_cost',
+'step_cost',
+'today_cost',
+'week_cost',
+'month_cost',
+'cycle_cost',
+]);
+function bindHoverSegmentPreview(segEl,onHoverVal){
+if(!segEl?.addEventListener || typeof onHoverVal !== 'function')return()=>{};
+const onOver =(e)=>{
+const btn = e?.target?.closest?.('.seg-btn');
+if(btn && segEl.contains(btn)){
+const val = btn.getAttribute('data-seg-value');
+if(val !== null && val !== undefined && val !== '')onHoverVal(val);
+}
+};
+const onLeave =()=> onHoverVal(null);
+segEl.addEventListener('mouseover',onOver);
+segEl.addEventListener('mouseleave',onLeave);
+return()=>{
+segEl.removeEventListener('mouseover',onOver);
+segEl.removeEventListener('mouseleave',onLeave);
+};
+}
+function bindHoverChipPreview(rowEl,onHoverVal){
+if(!rowEl?.addEventListener || typeof onHoverVal !== 'function')return()=>{};
+const onOver =(e)=>{
+const btn = e?.target?.closest?.('.canvas-menu-choice-chip');
+if(btn && rowEl.contains(btn)){
+const val = btn.getAttribute('data-choice-val');
+if(val !== null && val !== undefined && val !== '')onHoverVal(val);
+}
+};
+const onLeave =()=> onHoverVal(null);
+rowEl.addEventListener('mouseover',onOver);
+rowEl.addEventListener('mouseleave',onLeave);
+return()=>{
+rowEl.removeEventListener('mouseover',onOver);
+rowEl.removeEventListener('mouseleave',onLeave);
+};
+}
+function buildItemSegRow({labelText,modelValue,options,onChange,onHover,disposers}){
+const seg = SegmentedControl({
+ariaLabel: labelText,
+modelValue,
+options,
+onUpdateModelValue:(val)=> onChange(val),
+});
+disposers.push(
+()=> seg.destroy(),
+bindHoverSegmentPreview(seg.el,(val)=> onHover?.(val))
+);
+return{
+seg,
+rowEl: h('div',{className: 'canvas-menu-section-row'},[
+h('span',{className: 'canvas-menu-section-label',text: labelText}),
+seg.el,
+]),
+};
+}
+function buildItemToggleRow({labelText,isOn,preset = 'visibility',onToggle,disposers}){
+const sw = ToggleSwitch({
+preset,
+ariaLabel: labelText,
+modelValue: isOn
+? preset === 'visibility'
+? 'show'
+: 'on'
+: preset === 'visibility'
+? 'hide'
+: 'off',
+onUpdateModelValue:(val)=> onToggle(val === 'show' || val === 'on'),
+});
+disposers.push(()=> sw.destroy());
+return h('div',{className: 'canvas-menu-section-row'},[
+h('span',{className: 'canvas-menu-section-label',text: labelText}),
+sw.el,
+]);
+}
+function buildHoverAtomItemControls({
+atomKey,
+blockType,
+itemConfig = null,
+defaultQuotaParts = 'pct',
+onChange,
+onPreview = null,
+onResize = null,
+disposers =[],
+}){
+const key = String(atomKey || '').trim();
+if(!key)return null;
+let draftCfg = itemConfig && typeof itemConfig === 'object' ?{...itemConfig} :{};
+const rows =[];
+const applyDraftChange =(partial)=>{
+draftCfg ={...draftCfg,...partial};
+onPreview?.(null);
+onChange?.(partial);
+};
+const applyDraftPreview =(partial)=>{
+if(typeof onPreview !== 'function')return;
+onPreview(partial);
+};
+
+if(key.startsWith('quota_')){
+const curParts = draftCfg.quotaParts || defaultQuotaParts || 'pct';
+const curMode = draftCfg.quotaMode || 'default';
+const curResetFmt = draftCfg.resetFormat || 'default';
+const modeRow = buildItemSegRow({
+labelText: t('hoverBlock.itemQuotaMode'),
+modelValue: curMode,
+options:[
+{value: 'default',label: t('hoverBlock.itemFollowGlobal')},
+{value: 'used',label: t('hoverBlock.itemQuotaUsed')},
+{value: 'remaining',label: t('hoverBlock.itemQuotaRemaining')},
+],
+onChange:(val)=> applyDraftChange({quotaMode: val === 'default' ? undefined : val}),
+onHover:(val)=>
+applyDraftPreview(val ?{quotaMode: val === 'default' ? undefined : val} : null),
+disposers,
+});
+const resetFmtRow = buildItemSegRow({
+labelText: t('hoverBlock.itemResetFormat'),
+modelValue: curResetFmt,
+options:[
+{value: 'default',label: t('hoverBlock.itemFollowGlobal')},
+{value: 'relative',label: t('hoverBlock.itemResetRelative')},
+{value: 'exact',label: t('hoverBlock.itemResetExact')},
+],
+onChange:(val)=> applyDraftChange({resetFormat: val === 'default' ? undefined : val}),
+onHover:(val)=>
+applyDraftPreview(val ?{resetFormat: val === 'default' ? undefined : val} : null),
+disposers,
+});
+patchAttr(modeRow.rowEl,'hidden',curParts === 'reset');
+patchAttr(resetFmtRow.rowEl,'hidden',curParts === 'pct');
+const partsRow = buildItemSegRow({
+labelText: t('hoverBlock.itemQuotaParts'),
+modelValue: curParts,
+options:[
+{value: 'pct',label: t('hoverBlock.itemQuotaPartsPct')},
+{value: 'both',label: t('hoverBlock.itemQuotaPartsBoth')},
+{value: 'reset',label: t('hoverBlock.itemQuotaPartsReset')},
+],
+onChange:(val)=>{
+patchAttr(modeRow.rowEl,'hidden',val === 'reset');
+patchAttr(resetFmtRow.rowEl,'hidden',val === 'pct');
+applyDraftChange({quotaParts: val === defaultQuotaParts ? undefined : val});
+if(val !== 'reset')modeRow.seg.refs?.refreshGlider?.();
+if(val !== 'pct')resetFmtRow.seg.refs?.refreshGlider?.();
+onResize?.();
+},
+onHover:(val)=>
+applyDraftPreview(
+val ?{quotaParts: val === defaultQuotaParts ? undefined : val} : null
+),
+disposers,
+});
+rows.push(partsRow.rowEl,modeRow.rowEl,resetFmtRow.rowEl);
+}
+
+if(key === 'context_exact'){
+const ctxRow = buildItemSegRow({
+labelText: t('hoverBlock.itemContextFormat'),
+modelValue: draftCfg.contextFormat || 'full',
+options:[
+{value: 'full',label: t('hoverBlock.itemCtxFull')},
+{value: 'compact',label: t('hoverBlock.itemCtxCompact')},
+{value: 'used_only',label: t('hoverBlock.itemCtxUsedOnly')},
+{value: 'pct',label: t('hoverBlock.itemCtxPct')},
+],
+onChange:(val)=> applyDraftChange({contextFormat: val === 'full' ? undefined : val}),
+onHover:(val)=>
+applyDraftPreview(val ?{contextFormat: val === 'full' ? undefined : val} : null),
+disposers,
+});
+rows.push(ctxRow.rowEl);
+}
+
+if(UNIT_CUSTOMIZABLE_ATOMS.has(key)){
+const unitRow = buildItemSegRow({
+labelText: t('settings.str.cardUnitModeLabel'),
+modelValue: draftCfg.unitMode === 'compact' ? 'compact' : 'full',
+options:[
+{value: 'full',label: t('settings.str.densityFull')},
+{value: 'compact',label: t('settings.str.densityCompact')},
+],
+onChange:(val)=> applyDraftChange({unitMode: val === 'compact' ? 'compact' : undefined}),
+onHover:(val)=>
+applyDraftPreview(val ?{unitMode: val === 'compact' ? 'compact' : undefined} : null),
+disposers,
+});
+rows.push(unitRow.rowEl);
+}
+
+if(COST_CUSTOMIZABLE_ATOMS.has(key)){
+rows.push(
+buildItemToggleRow({
+labelText: t('hoverBlock.itemSecondaryCurrency'),
+isOn: draftCfg.showSecondaryCurrency === true,
+preset: 'visibility',
+onToggle:(on)=> applyDraftChange({showSecondaryCurrency: on ? true : undefined}),
+disposers,
+})
+);
+}
+
+if(blockType === 'stat_row' || blockType === 'kv_list'){
+const labelInput = h('input',{
+type: 'text',
+className: 'settings-text-input hover-block-title-input',
+maxlength: '16',
+spellcheck: 'false',
+autocomplete: 'off',
+value: draftCfg.label || '',
+placeholder: getHoverAtomLabel(key),
+onInput:(e)=>{
+const val = String(e?.target?.value ?? '').trim().slice(0,16);
+applyDraftChange({label: val || undefined});
+},
+});
+const labelGroupEl = h('div',{className: 'canvas-menu-choice-group'},[
+h('span',{
+className: 'canvas-menu-section-label',
+text: t('hoverBlock.itemCustomLabel'),
+}),
+labelInput,
+]);
+if(blockType === 'stat_row'){
+patchAttr(labelGroupEl,'hidden',draftCfg.hideLabel === true);
+rows.push(
+buildItemToggleRow({
+labelText: t('hoverBlock.itemHideLabel'),
+isOn: draftCfg.hideLabel === true,
+preset: 'enable',
+onToggle:(on)=>{
+patchAttr(labelGroupEl,'hidden',on);
+applyDraftChange({hideLabel: on ? true : undefined});
+onResize?.();
+},
+disposers,
+})
+);
+}
+rows.push(labelGroupEl);
+}
+if(rows.length === 0)return null;
+return h('div',{className: 'canvas-menu-section'},rows);
+}
+return { bindHoverSegmentPreview, bindHoverChipPreview, buildHoverAtomItemControls };
+})();
+
 // --- src/features/settings/hoverBlockEditor.js ---
 const { createHoverBlockEditor } = (() => {
 const HOVER_ATOM_NONE_SENTINEL = '__none__';
@@ -85082,7 +86186,7 @@ if(!Array.isArray(items)|| items.length === 0)return items;
 const filtered = items.filter((k)=> isHoverQuotaAtomAvailable(k,quotas));
 return filtered.length > 0 ? filtered : items;
 }
-function hoverBlkBuildChipRow(labelText,activeValue,options,onSelect){
+function hoverBlkBuildChipRow(labelText,activeValue,options,onSelect,{onHover = null,disposers = null} ={}){
 let current = String(activeValue ?? '');
 const btns =[];
 for(const opt of options){
@@ -85099,6 +86203,7 @@ const btn = h(
 type: 'button',
 className:
 opt.value === current ? 'canvas-menu-choice-chip is-active' : 'canvas-menu-choice-chip',
+'data-choice-val': String(opt.value),
 title: opt.title || opt.label || opt.value,
 onClick:(e)=>{
 e.stopPropagation();
@@ -85107,6 +86212,7 @@ current = opt.value;
 for(const item of btns){
 patchClasses(item.el,{'is-active': item.value === current});
 }
+onHover?.(null);
 onSelect(opt.value);
 },
 },
@@ -85114,13 +86220,17 @@ children
 );
 btns.push({value: opt.value,el: btn});
 }
-return h('div',{className: 'canvas-menu-choice-group'},[
-h('span',{className: 'canvas-menu-section-label',text: labelText}),
-h(
+const chipRowEl = h(
 'div',
 {className: 'canvas-menu-chip-row'},
 btns.map((b)=> b.el)
-),
+);
+if(typeof onHover === 'function' && Array.isArray(disposers)){
+disposers.push(bindHoverChipPreview(chipRowEl,onHover));
+}
+return h('div',{className: 'canvas-menu-choice-group'},[
+h('span',{className: 'canvas-menu-section-label',text: labelText}),
+chipRowEl,
 ]);
 }
 function hoverBlkBuildToggleRow(labelText,isOn,onToggle,disposers,preset = 'enable'){
@@ -85142,14 +86252,20 @@ h('span',{className: 'canvas-menu-section-label',text: labelText}),
 sw.el,
 ]);
 }
-function hoverBlkBuildSegRow(labelText,modelValue,options,onChange,disposers){
+function hoverBlkBuildSegRow(labelText,modelValue,options,onChange,disposers,onHover = null){
 const seg = SegmentedControl({
 ariaLabel: labelText,
 modelValue,
 options,
-onUpdateModelValue:(val)=> onChange(val),
+onUpdateModelValue:(val)=>{
+onHover?.(null);
+onChange(val);
+},
 });
 disposers.push(()=> seg.destroy());
+if(typeof onHover === 'function'){
+disposers.push(bindHoverSegmentPreview(seg.el,onHover));
+}
 return h('div',{className: 'canvas-menu-section-row'},[
 h('span',{className: 'canvas-menu-section-label',text: labelText}),
 seg.el,
@@ -85203,6 +86319,7 @@ function createHoverBlockEditor({
 canvasMenu,
 getBlocks,
 commitBlocks,
+previewBlocks = null,
 getMaxStatCols =()=> MAX_HOVER_STAT_ROW_ITEMS,
 getQuotas =()=> null,
 sharedStyleBus = null,
@@ -85212,15 +86329,56 @@ function findBlockIndex(blockId){
 const blocks = getBlocks()||[];
 return blocks.findIndex((b)=> b.id === blockId);
 }
-function patchBlock(blockId,updater){
-const blocks =[...(getBlocks()||[])];
-const idx = blocks.findIndex((b)=> b.id === blockId);
-if(idx < 0)return;
-const prev = blocks[idx];
+function applyBlockUpdater(blocks,blockId,updater){
+const list =[...(blocks ||[])];
+const idx = list.findIndex((b)=> b.id === blockId);
+if(idx < 0)return null;
+const prev = list[idx];
 const next = typeof updater === 'function' ? updater(prev):{...prev,...updater};
-if(!next)return;
-blocks[idx]= next;
-commitBlocks(blocks);
+if(!next)return null;
+list[idx]= next;
+return list;
+}
+function patchBlock(blockId,updater){
+previewBlocks?.(null);
+const nextList = applyBlockUpdater(getBlocks(),blockId,updater);
+if(nextList)commitBlocks(nextList);
+}
+function previewBlockPatch(blockId,updaterOrNull){
+if(typeof previewBlocks !== 'function')return;
+if(!updaterOrNull){
+previewBlocks(null);
+return;
+}
+const nextList = applyBlockUpdater(getBlocks(),blockId,updaterOrNull);
+if(nextList)previewBlocks(nextList);
+}
+function mergeItemConfigOnBlock(block,atomKey,partial){
+const prevAll = block?.itemConfigs && typeof block.itemConfigs === 'object' ? block.itemConfigs :{};
+const prevItem = prevAll[atomKey]&& typeof prevAll[atomKey]=== 'object' ? prevAll[atomKey]:{};
+const nextItem ={...prevItem,...partial};
+for(const[k,v]of Object.entries(nextItem)){
+if(v === undefined || v === null || v === '' || v === false){
+delete nextItem[k];
+}
+}
+const nextAll ={...prevAll};
+if(Object.keys(nextItem).length === 0)delete nextAll[atomKey];
+else nextAll[atomKey]= nextItem;
+const nextBlk ={...block};
+if(Object.keys(nextAll).length === 0)delete nextBlk.itemConfigs;
+else nextBlk.itemConfigs = nextAll;
+return nextBlk;
+}
+function patchBlockItemConfig(blockId,atomKey,partial){
+patchBlock(blockId,(prev)=> mergeItemConfigOnBlock(prev,atomKey,partial));
+}
+function previewBlockItemConfig(blockId,atomKey,partialOrNull){
+if(!partialOrNull){
+previewBlockPatch(blockId,null);
+return;
+}
+previewBlockPatch(blockId,(prev)=> mergeItemConfigOnBlock(prev,atomKey,partialOrNull));
 }
 function removeBlock(blockId){
 const blocks =(getBlocks()||[]).filter((b)=> b.id !== blockId);
@@ -85420,8 +86578,15 @@ text: block.badgeMetric ? getHoverAtomLabel(block.badgeMetric): t('hoverBlock.no
 ]
 );
 return h('div',{className: 'canvas-menu-section'},[
-hoverBlkBuildChipRow(t('hoverBlock.headerIconLabel'),block.icon || 'bolt',iconOpts,(val)=>
-patchBlock(block.id,{icon: val})
+hoverBlkBuildChipRow(
+t('hoverBlock.headerIconLabel'),
+block.icon || 'bolt',
+iconOpts,
+(val)=> patchBlock(block.id,{icon: val}),
+{
+onHover:(val)=> previewBlockPatch(block.id,val ?{icon: val} : null),
+disposers,
+}
 ),
 h('div',{className: 'canvas-menu-choice-group'},[
 h('span',{className: 'canvas-menu-section-label',text: t('hoverBlock.headerTitleLabel')}),
@@ -85432,6 +86597,11 @@ badgeBtn,
 }
 function buildRatioControls(block,disposers){
 let activeRange = block.range || 'today';
+let activeSort = block.sortBy === 'cost' || block.sortBy === 'calls' ? block.sortBy : 'tokens';
+let activeLimit = block.limit === 2 || block.limit === 5 ? block.limit : 3;
+let activeShowLegend = block.showLegend === true;
+const isTopModelsInit = block.source === 'top_models';
+const isCtxInit = block.source === 'context';
 const rangeSeg = SegmentedControl({
 ariaLabel: t('hoverCard.consRangeLabel'),
 modelValue: activeRange,
@@ -85441,35 +86611,162 @@ activeRange = val;
 patchBlock(block.id,{range: val});
 },
 });
-disposers.push(()=> rangeSeg.destroy());
+disposers.push(
+()=> rangeSeg.destroy(),
+bindHoverSegmentPreview(rangeSeg.el,(val)=>
+previewBlockPatch(block.id,val ?{range: val} : null)
+)
+);
 const rangeRow = h('div',{className: 'canvas-menu-section-row'},[
 h('span',{className: 'canvas-menu-section-label',text: t('hoverCard.consRangeLabel')}),
 rangeSeg.el,
 ]);
-patchAttr(rangeRow,'hidden',block.source !== 'top_models');
+patchAttr(rangeRow,'hidden',!isTopModelsInit);
+const sortSeg = SegmentedControl({
+ariaLabel: t('hoverBlock.ratioSortLabel'),
+modelValue: activeSort,
+options:[
+{value: 'tokens',label: t('hoverBlock.ratioSortTokens')},
+{value: 'cost',label: t('hoverBlock.ratioSortCost')},
+{value: 'calls',label: t('hoverBlock.ratioSortCalls')},
+],
+onUpdateModelValue:(val)=>{
+activeSort = val;
+patchBlock(block.id,(prev)=>{
+const next ={...prev};
+if(val === 'tokens')delete next.sortBy;
+else next.sortBy = val;
+return next;
+});
+},
+});
+disposers.push(
+()=> sortSeg.destroy(),
+bindHoverSegmentPreview(sortSeg.el,(val)=>
+previewBlockPatch(
+block.id,
+val ?(prev)=>({...prev,sortBy: val === 'tokens' ? undefined : val}): null
+)
+)
+);
+const sortRow = h('div',{className: 'canvas-menu-section-row'},[
+h('span',{className: 'canvas-menu-section-label',text: t('hoverBlock.ratioSortLabel')}),
+sortSeg.el,
+]);
+patchAttr(sortRow,'hidden',!isTopModelsInit);
+const limitSeg = SegmentedControl({
+ariaLabel: t('hoverBlock.ratioLimitLabel'),
+modelValue: String(activeLimit),
+options:[
+{value: '2',label: 'Top 2'},
+{value: '3',label: 'Top 3'},
+{value: '5',label: 'Top 5'},
+],
+onUpdateModelValue:(val)=>{
+const num = Number(val);
+activeLimit = num === 2 || num === 5 ? num : 3;
+patchBlock(block.id,(prev)=>{
+const next ={...prev};
+if(activeLimit === 3)delete next.limit;
+else next.limit = activeLimit;
+return next;
+});
+},
+});
+disposers.push(
+()=> limitSeg.destroy(),
+bindHoverSegmentPreview(limitSeg.el,(val)=>{
+if(!val){
+previewBlockPatch(block.id,null);
+return;
+}
+const num = Number(val);
+previewBlockPatch(block.id,(prev)=>({...prev,limit: num === 3 ? undefined : num}));
+})
+);
+const limitRow = h('div',{className: 'canvas-menu-section-row'},[
+h('span',{className: 'canvas-menu-section-label',text: t('hoverBlock.ratioLimitLabel')}),
+limitSeg.el,
+]);
+patchAttr(limitRow,'hidden',!isTopModelsInit);
+const ctxLegendRow = hoverBlkBuildToggleRow(
+t('hoverBlock.ratioCtxLegendLabel'),
+activeShowLegend,
+(on)=>{
+activeShowLegend = on;
+patchBlock(block.id,(prev)=>{
+const next ={...prev};
+if(on)next.showLegend = true;
+else delete next.showLegend;
+return next;
+});
+},
+disposers,
+'visibility'
+);
+patchAttr(ctxLegendRow,'hidden',!isCtxInit);
 return h('div',{className: 'canvas-menu-section'},[
 hoverBlkBuildChipRow(
 t('hoverBlock.ratioSourceLabel'),
 block.source || 'token_session',
 hoverBlkGetRatioSourceOptions(),
 (val)=>{
-const showRange = val === 'top_models';
-patchAttr(rangeRow,'hidden',!showRange);
-if(showRange){
+const showTop = val === 'top_models';
+const showCtx = val === 'context';
+patchAttr(rangeRow,'hidden',!showTop);
+patchAttr(sortRow,'hidden',!showTop);
+patchAttr(limitRow,'hidden',!showTop);
+patchAttr(ctxLegendRow,'hidden',!showCtx);
+if(showTop){
 rangeSeg.setProps({modelValue: activeRange});
+sortSeg.setProps({modelValue: activeSort});
+limitSeg.setProps({modelValue: String(activeLimit)});
 }
 patchBlock(block.id,(prev)=>({
 ...prev,
 source: val,
-...(showRange ?{range: activeRange} :{}),
+...(showTop
+?{
+range: activeRange,
+...(activeSort !== 'tokens' ?{sortBy: activeSort} :{}),
+...(activeLimit !== 3 ?{limit: activeLimit} :{}),
+}
+:{}),
+...(showCtx && activeShowLegend ?{showLegend: true} :{}),
 }));
-if(showRange){
+if(showTop){
 rangeSeg.refs?.refreshGlider?.();
+sortSeg.refs?.refreshGlider?.();
+limitSeg.refs?.refreshGlider?.();
 }
 canvasMenu.refreshLayout?.();
+},
+{
+onHover:(val)=>
+previewBlockPatch(
+block.id,
+val
+?(prev)=>({
+...prev,
+source: val,
+...(val === 'top_models'
+?{
+range: activeRange,
+...(activeSort !== 'tokens' ?{sortBy: activeSort} :{}),
+...(activeLimit !== 3 ?{limit: activeLimit} :{}),
+}
+:{}),
+...(val === 'context' && activeShowLegend ?{showLegend: true} :{}),
+})
+: null
+),
+disposers,
 }
 ),
 rangeRow,
+sortRow,
+limitRow,
+ctxLegendRow,
 ]);
 }
 function createWidthAwareHoverBlock(blkType){
@@ -85640,6 +86937,26 @@ const blocks = getBlocks()||[];
 const block = blocks.find((b)=> b.id === blockId);
 if(!block || !anchorEl)return;
 const disposers =[];
+const cleanupAndResetPreview =()=>{
+previewBlockPatch(block.id,null);
+for(const fn of disposers)fn();
+};
+const appendAtomCustomPanels =(atomKey,targetList,{blockType = block.type,defaultQuotaParts = 'pct'} ={})=>{
+if(!atomKey)return;
+const itemCtrlEl = buildHoverAtomItemControls({
+atomKey,
+blockType,
+itemConfig: block.itemConfigs?.[atomKey]|| null,
+defaultQuotaParts,
+onChange:(partial)=> patchBlockItemConfig(block.id,atomKey,partial),
+onPreview:(partial)=> previewBlockItemConfig(block.id,atomKey,partial),
+onResize:()=> canvasMenu.refreshLayout?.(),
+disposers,
+});
+if(itemCtrlEl)targetList.push(itemCtrlEl);
+const stageEl = buildStageEditorIfApplicable(atomKey,disposers);
+if(stageEl)targetList.push(stageEl);
+};
 if(partKey === 'header_title'){
 canvasMenu.open({
 anchorEl,
@@ -85650,14 +86967,19 @@ title: t('hoverBlock.card_header'),
 beforeContent:[buildHeaderControls(block,disposers,anchorEl)],
 canRemove: true,
 onRemove:()=> removeBlock(block.id),
-onCloseCleanup:()=>{
-for(const fn of disposers)fn();
-},
+onCloseCleanup: cleanupAndResetPreview,
 });
 return;
 }
 if(partKey === 'header_badge'){
 const quotas = getQuotas?.()|| null;
+const afterContent =[];
+if(block.badgeMetric){
+appendAtomCustomPanels(block.badgeMetric,afterContent,{
+blockType: 'card_header',
+defaultQuotaParts: 'pct',
+});
+}
 canvasMenu.open({
 anchorEl,
 mode: 'replace',
@@ -85671,6 +86993,7 @@ noneLabel: t('hoverBlock.noneOption'),
 quotas,
 selectedKeys: block.badgeMetric ?[block.badgeMetric]:[],
 }),
+afterContent: afterContent.length > 0 ? afterContent : undefined,
 onSelect:(val)=>{
 const nextMetric = val === HOVER_ATOM_NONE_SENTINEL ? '' : val;
 patchBlock(block.id,(prev)=>{
@@ -85680,6 +87003,7 @@ else delete next.badgeMetric;
 return next;
 });
 },
+onCloseCleanup: cleanupAndResetPreview,
 });
 return;
 }
@@ -85688,8 +87012,9 @@ patchBlock(block.id,{accessory: 'sparkline'});
 return;
 }
 if(partKey === 'hero_metric'){
+const heroKey = block.metric || 'tps';
 const effectiveAcc =
-block.accessory === 'sparkline' && !getHoverAtomSparklineKey(block.metric || 'tps')
+block.accessory === 'sparkline' && !getHoverAtomSparklineKey(heroKey)
 ? 'none'
 : block.accessory || 'none';
 const beforeContent =[
@@ -85697,7 +87022,7 @@ h('div',{className: 'canvas-menu-section'},[
 hoverBlkBuildSegRow(
 t('hoverBlock.heroAccessoryLabel'),
 effectiveAcc,
-hoverBlkGetAccessoryOptions(block.metric || 'tps'),
+hoverBlkGetAccessoryOptions(heroKey),
 (val)=>{
 patchBlock(block.id,(prev)=>({
 ...prev,
@@ -85705,13 +87030,26 @@ accessory: val,
 ...(val === 'badge' ?{badgeMetric: prev.badgeMetric || 'cache_hit'} :{}),
 }));
 },
-disposers
+disposers,
+(val)=>
+previewBlockPatch(
+block.id,
+val
+?(prev)=>({
+...prev,
+accessory: val,
+...(val === 'badge' ?{badgeMetric: prev.badgeMetric || 'cache_hit'} :{}),
+})
+: null
+)
 ),
 ]),
 ];
 const afterContent =[];
-const stageEl = buildStageEditorIfApplicable(block.metric,disposers);
-if(stageEl)afterContent.push(stageEl);
+appendAtomCustomPanels(heroKey,afterContent,{
+blockType: 'hero',
+defaultQuotaParts: 'pct',
+});
 const quotas = getQuotas?.()|| null;
 canvasMenu.open({
 anchorEl,
@@ -85719,33 +87057,33 @@ mode: 'replace',
 align: 'left',
 wide: true,
 title: t('hoverBlock.pickHeroMetric'),
-currentValue: block.metric || 'tps',
+currentValue: heroKey,
 options: hoverBlkBuildAtomOptions({
 quotas,
-selectedKeys:[block.metric || 'tps'],
+selectedKeys:[heroKey],
 }),
 beforeContent,
 afterContent: afterContent.length > 0 ? afterContent : undefined,
 canRemove: true,
 onSelect:(val)=> patchBlock(block.id,{metric: val}),
 onRemove:()=> removeBlock(block.id),
-onCloseCleanup:()=>{
-for(const fn of disposers)fn();
-},
+onCloseCleanup: cleanupAndResetPreview,
 });
 return;
 }
 if(partKey === 'hero_accessory'){
 const wasBadge = block.accessory === 'badge';
+const heroKey = block.metric || 'tps';
+const badgeKey = block.badgeMetric || 'cache_hit';
 const effectiveAcc =
-block.accessory === 'sparkline' && !getHoverAtomSparklineKey(block.metric || 'tps')
+block.accessory === 'sparkline' && !getHoverAtomSparklineKey(heroKey)
 ? 'none'
 : block.accessory || 'none';
 const accSec = h('div',{className: 'canvas-menu-section'},[
 hoverBlkBuildSegRow(
 t('hoverBlock.heroAccessoryLabel'),
 effectiveAcc,
-hoverBlkGetAccessoryOptions(block.metric || 'tps'),
+hoverBlkGetAccessoryOptions(heroKey),
 (val)=>{
 patchBlock(block.id,(prev)=>({
 ...prev,
@@ -85758,9 +87096,27 @@ canvasMenu.close?.();
 openBlockPartMenu(block.id,'hero_accessory',anchorEl);
 }
 },
-disposers
+disposers,
+(val)=>
+previewBlockPatch(
+block.id,
+val
+?(prev)=>({
+...prev,
+accessory: val,
+...(val === 'badge' ?{badgeMetric: prev.badgeMetric || 'cache_hit'} :{}),
+})
+: null
+)
 ),
 ]);
+const afterContent =[];
+if(wasBadge){
+appendAtomCustomPanels(badgeKey,afterContent,{
+blockType: 'hero',
+defaultQuotaParts: 'pct',
+});
+}
 const quotas = getQuotas?.()|| null;
 canvasMenu.open({
 anchorEl,
@@ -85769,19 +87125,18 @@ align: 'right',
 wide: true,
 title: t('hoverBlock.heroAccessoryLabel'),
 beforeContent:[accSec],
-currentValue: wasBadge ? block.badgeMetric || 'cache_hit' : null,
+afterContent: afterContent.length > 0 ? afterContent : undefined,
+currentValue: wasBadge ? badgeKey : null,
 options: wasBadge
 ? hoverBlkBuildAtomOptions({
 quotas,
-selectedKeys:[block.badgeMetric || 'cache_hit'],
+selectedKeys:[badgeKey],
 })
 :[],
 onSelect: wasBadge
 ?(val)=> patchBlock(block.id,{accessory: 'badge',badgeMetric: val})
 : undefined,
-onCloseCleanup:()=>{
-for(const fn of disposers)fn();
-},
+onCloseCleanup: cleanupAndResetPreview,
 });
 return;
 }
@@ -85835,18 +87190,23 @@ typeof extra.itemIndex === 'number' && extra.itemIndex >= 0
 ? extra.itemIndex
 : items.indexOf(extra.atomKey);
 if(targetIdx < 0)return;
-const stageEl = buildStageEditorIfApplicable(items[targetIdx],disposers);
+const curAtom = items[targetIdx];
+const afterContent =[];
+appendAtomCustomPanels(curAtom,afterContent,{
+blockType: 'stat_row',
+defaultQuotaParts: 'pct',
+});
 const quotas = getQuotas?.()|| null;
 canvasMenu.open({
 anchorEl,
 mode: 'replace',
 align: 'left',
-wide: Boolean(stageEl),
+wide: afterContent.length > 0,
 title: t('hoverBlock.pickStatAtom'),
-currentValue: items[targetIdx],
+currentValue: curAtom,
 items,
 options: hoverBlkBuildAtomOptions({quotas,selectedKeys: items}),
-afterContent: stageEl ?[stageEl]: null,
+afterContent: afterContent.length > 0 ? afterContent : null,
 canRemove: items.length > 1,
 minRemoveHint: t('settings.slot.minReached',{min: 1}),
 onSelect:(nextVal)=>{
@@ -85857,9 +87217,7 @@ onRemove:()=>{
 if(items.length <= 1)return;
 patchBlock(block.id,{items: items.filter((_,i)=> i !== targetIdx)});
 },
-onCloseCleanup:()=>{
-for(const fn of disposers)fn();
-},
+onCloseCleanup: cleanupAndResetPreview,
 });
 return;
 }
@@ -85895,9 +87253,7 @@ title: t('hoverBlock.ratio_bar'),
 beforeContent:[buildRatioControls(block,disposers)],
 canRemove: true,
 onRemove:()=> removeBlock(block.id),
-onCloseCleanup:()=>{
-for(const fn of disposers)fn();
-},
+onCloseCleanup: cleanupAndResetPreview,
 });
 return;
 }
@@ -85908,15 +87264,23 @@ typeof extra.itemIndex === 'number' && extra.itemIndex >= 0
 ? extra.itemIndex
 : items.indexOf(extra.atomKey);
 if(targetIdx < 0)return;
+const curAtom = items[targetIdx];
+const afterContent =[];
+appendAtomCustomPanels(curAtom,afterContent,{
+blockType: 'kv_list',
+defaultQuotaParts: block.showResetTime === false ? 'pct' : 'both',
+});
 const quotas = getQuotas?.()|| null;
 canvasMenu.open({
 anchorEl,
 mode: 'replace',
 align: 'left',
+wide: afterContent.length > 0,
 title: t('hoverCard.kvSwitchTitle'),
-currentValue: items[targetIdx],
+currentValue: curAtom,
 items,
 options: hoverBlkBuildAtomOptions({quotas,selectedKeys: items}),
+afterContent: afterContent.length > 0 ? afterContent : null,
 canRemove: items.length > 1,
 minRemoveHint: t('settings.slot.minReached',{min: 1}),
 onSelect:(nextVal)=>{
@@ -85927,6 +87291,7 @@ onRemove:()=>{
 if(items.length <= 1)return;
 patchBlock(block.id,{items: items.filter((_,i)=> i !== targetIdx)});
 },
+onCloseCleanup: cleanupAndResetPreview,
 });
 return;
 }
@@ -85951,18 +87316,26 @@ return;
 if(partKey === 'meta_left' || partKey === 'meta_right'){
 const isLeft = partKey === 'meta_left';
 const curKey = isLeft ? block.left : block.right;
+const afterContent =[];
+appendAtomCustomPanels(curKey,afterContent,{
+blockType: 'meta_line',
+defaultQuotaParts: 'pct',
+});
 const quotas = getQuotas?.()|| null;
 canvasMenu.open({
 anchorEl,
 mode: 'replace',
 align: isLeft ? 'left' : 'right',
+wide: afterContent.length > 0,
 title: t(isLeft ? 'hoverBlock.metaLeftLabel' : 'hoverBlock.metaRightLabel'),
 currentValue: curKey,
 options: hoverBlkBuildAtomOptions({
 quotas,
 selectedKeys: curKey ?[curKey]:[],
 }),
+afterContent: afterContent.length > 0 ? afterContent : null,
 onSelect:(val)=> patchBlock(block.id,isLeft ?{left: val} :{right: val}),
+onCloseCleanup: cleanupAndResetPreview,
 });
 }
 }
@@ -86160,6 +87533,7 @@ beforeContent,
 canRemove: true,
 onRemove:()=> removeBlock(block.id),
 onCloseCleanup:()=>{
+previewBlockPatch(block.id,null);
 for(const fn of disposers)fn();
 },
 });
@@ -88892,6 +90266,7 @@ let lastRenderedTarget = '';
 let lastRenderedWidthMode = '';
 let pendingResetMotion = false;
 let pendingWidthSwapMotion = false;
+let hoverBlocksPreviewOverride = null;
 
 const undoStacks = new Map();
 function captureUndoSnapshot(targetKey = selectedTarget){
@@ -88938,6 +90313,7 @@ const stack = undoStacks.get(targetKey);
 return Array.isArray(stack)&& stack.length > 0;
 }
 function performUndo(){
+hoverBlocksPreviewOverride = null;
 const stack = undoStacks.get(selectedTarget);
 if(!Array.isArray(stack)|| stack.length === 0)return;
 closeCanvasMenu();
@@ -89034,21 +90410,25 @@ overviewMetrics: ovMetric.overviewMetrics,
 overviewModuleConfigs: overviewSettings.getModuleConfigsDraft(),
 };
 }
-function getActiveTargetLayout(){
+function getActiveTargetLayout({includePreviewOverride = true} ={}){
 const snap = getCombinedSettingsSnapshot();
-if(isEditingPanorama()){
-const resolved = resolveEffectivePanoramaHoverLayout(snap);
-return{
-...resolved,
+const base = isEditingPanorama()
+?{
+...resolveEffectivePanoramaHoverLayout(snap),
 isPanorama: true,
 isCustom: draftHoverBlocks !== null,
-};
 }
-const resolved = resolveEffectiveSlotHoverLayout(selectedTarget,snap);
-return{
-...resolved,
+:{
+...resolveEffectiveSlotHoverLayout(selectedTarget,snap),
 isPanorama: false,
 };
+if(includePreviewOverride && Array.isArray(hoverBlocksPreviewOverride)){
+return{
+...base,
+blocks: hoverBlocksPreviewOverride,
+};
+}
+return base;
 }
 function getActiveMetricRows(){
 return getActiveTargetLayout().metricRows;
@@ -89105,6 +90485,7 @@ hoverSlotLayouts:{...draftHoverSlotLayouts},
 });
 }
 function commitActiveBlocks(nextBlocks){
+hoverBlocksPreviewOverride = null;
 const normalized = normalizeHoverBlocks(nextBlocks)||[];
 if(!isEditingPanorama()){
 mutateActiveSlotLayout((entry)=>({...entry,blocks: normalized}));
@@ -89527,6 +90908,7 @@ options: buildTargetSelectOptions(),
 onUpdateModelValue:(nextVal)=>{
 const clean = String(nextVal || PANORAMA_TARGET_KEY);
 if(clean === selectedTarget)return;
+hoverBlocksPreviewOverride = null;
 closeCanvasMenu();
 selectedTarget = clean;
 syncHoverSectionMeta();
@@ -89762,6 +91144,7 @@ headerActions:[hoverUndoButton.el],
 badgeText: t('settings.str.hoverBadgeCount',{count: draftHoverModules.length}),
 resetLabel: t('settings.str.hoverResetTargetBtn'),
 onReset:()=>{
+hoverBlocksPreviewOverride = null;
 closeCanvasMenu();
 if(!isEditingPanorama()){
 if(!draftHoverSlotLayouts[selectedTarget])return;
@@ -89822,8 +91205,14 @@ hoverBottomCardEl,
 });
 blockEditor = createHoverBlockEditor({
 canvasMenu,
-getBlocks:()=> getActiveTargetLayout().blocks,
+getBlocks:()=> getActiveTargetLayout({includePreviewOverride: false}).blocks,
 commitBlocks: commitActiveBlocks,
+previewBlocks:(nextBlocks)=>{
+hoverBlocksPreviewOverride = Array.isArray(nextBlocks)
+? normalizeHoverBlocks(nextBlocks)|| null
+: null;
+refreshHoverPreview();
+},
 getMaxStatCols:()=>
 getHoverWidthCapacity(resolveEffectiveHoverWidthMode(getActiveTargetLayout())).maxStatCols,
 getQuotas,

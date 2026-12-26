@@ -188,13 +188,20 @@ export const HOVER_ATOM_KEYS = Object.freeze([
   'cache_read_tokens',
   'uncached_input_tokens',
   'output_tokens',
+  'thinking_tokens',
   'context_exact',
   'context_pct',
   'session_cost',
   'step_cost',
   'active_model',
+  'latest_duration',
+  'turn_count',
+  'step_count',
+  'cache_ttl',
+  'account_tier',
   'latest_duration_output',
   'session_turns_steps',
+  'quota_tightest',
   'quota_current_5h',
   'quota_current_weekly',
   'quota_gemini_5h',
@@ -207,11 +214,20 @@ export const HOVER_ATOM_KEYS = Object.freeze([
   'today_calls',
   'week_tokens',
   'week_cost',
+  'week_calls',
   'month_tokens',
   'month_cost',
+  'month_calls',
   'cycle_tokens',
   'cycle_cost',
 ]);
+
+export const HOVER_RATIO_SORT_KEYS = Object.freeze(['tokens', 'cost', 'calls']);
+export const HOVER_RATIO_LIMIT_OPTIONS = Object.freeze([2, 3, 5]);
+export const HOVER_ITEM_QUOTA_PARTS = Object.freeze(['pct', 'both', 'reset']);
+export const HOVER_ITEM_QUOTA_MODES = Object.freeze(['used', 'remaining']);
+export const HOVER_ITEM_RESET_FORMATS = Object.freeze(['relative', 'exact']);
+export const HOVER_ITEM_CONTEXT_FORMATS = Object.freeze(['full', 'compact', 'used_only', 'pct']);
 
 export const HOVER_KV_ITEM_KEYS = HOVER_ATOM_KEYS;
 
@@ -3239,8 +3255,8 @@ export function getDefaultSlotHoverLayout(slotKey) {
 export function getHoverAtomConsumptionRange(atomKey) {
   const key = String(atomKey || '').trim();
   if (key === 'today_tokens' || key === 'today_cost' || key === 'today_calls') return 'today';
-  if (key === 'week_tokens' || key === 'week_cost') return '7d';
-  if (key === 'month_tokens' || key === 'month_cost') return '30d';
+  if (key === 'week_tokens' || key === 'week_cost' || key === 'week_calls') return '7d';
+  if (key === 'month_tokens' || key === 'month_cost' || key === 'month_calls') return '30d';
   if (key === 'cycle_tokens' || key === 'cycle_cost') return 'cycle';
   return '';
 }
@@ -3372,6 +3388,45 @@ function normalizeHoverAtomList(raw, fallback, maxLen) {
   return out.length > 0 ? out : [...fallback];
 }
 
+function normalizeHoverItemConfig(raw, { allowLabel = false, allowHideLabel = false } = {}) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const out = {};
+  if (allowLabel && typeof raw.label === 'string') {
+    const clean = raw.label.trim().slice(0, 16);
+    if (clean) out.label = clean;
+  }
+  if (allowHideLabel && raw.hideLabel === true) out.hideLabel = true;
+  if (String(raw.unitMode ?? '').trim().toLowerCase() === 'compact') {
+    out.unitMode = 'compact';
+  }
+  const qp = String(raw.quotaParts ?? '').trim().toLowerCase();
+  if (HOVER_ITEM_QUOTA_PARTS.includes(qp)) out.quotaParts = qp;
+  const qm = String(raw.quotaMode ?? '').trim().toLowerCase();
+  if (HOVER_ITEM_QUOTA_MODES.includes(qm)) out.quotaMode = qm;
+  const rf = String(raw.resetFormat ?? '').trim().toLowerCase();
+  if (HOVER_ITEM_RESET_FORMATS.includes(rf)) out.resetFormat = rf;
+  const cf = String(raw.contextFormat ?? '').trim().toLowerCase();
+  if (cf && cf !== 'full' && HOVER_ITEM_CONTEXT_FORMATS.includes(cf)) {
+    out.contextFormat = cf;
+  }
+  if (raw.showSecondaryCurrency === true) out.showSecondaryCurrency = true;
+  return Object.keys(out).length > 0 ? out : null;
+}
+
+function normalizeHoverItemConfigs(raw, allowedKeys = null, opts = {}) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const allowedSet = Array.isArray(allowedKeys) ? new Set(allowedKeys.filter(Boolean)) : null;
+  const out = {};
+  for (const [key, val] of Object.entries(raw)) {
+    const k = String(key || '').trim();
+    if (!HOVER_ATOM_KEYS.includes(k)) continue;
+    if (allowedSet && !allowedSet.has(k)) continue;
+    const norm = normalizeHoverItemConfig(val, opts);
+    if (norm) out[k] = norm;
+  }
+  return Object.keys(out).length > 0 ? out : null;
+}
+
 export function normalizeHoverBlock(raw, fallbackIdx = 0) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const type = String(raw.type ?? '').trim();
@@ -3403,6 +3458,8 @@ export function normalizeHoverBlock(raw, fallbackIdx = 0) {
     if (title) out.title = title;
     else if (titleKey) out.titleKey = titleKey;
     if (badgeMetric) out.badgeMetric = badgeMetric;
+    const itemConfigs = badgeMetric ? normalizeHoverItemConfigs(raw.itemConfigs, [badgeMetric]) : null;
+    if (itemConfigs) out.itemConfigs = itemConfigs;
     return out;
   }
   if (type === 'hero') {
@@ -3419,12 +3476,22 @@ export function normalizeHoverBlock(raw, fallbackIdx = 0) {
           : '';
     const out = { id, type: 'hero', metric, accessory };
     if (badgeMetric) out.badgeMetric = badgeMetric;
+    const itemConfigs = normalizeHoverItemConfigs(
+      raw.itemConfigs,
+      badgeMetric ? [metric, badgeMetric] : [metric]
+    );
+    if (itemConfigs) out.itemConfigs = itemConfigs;
     return out;
   }
   if (type === 'stat_row') {
     const items = normalizeHoverAtomList(raw.items, ['avg_tps', 'ttft', 'peak_tps'], MAX_HOVER_STAT_ROW_ITEMS);
     const out = { id, type: 'stat_row', items };
     if (raw.dividerTop === true) out.dividerTop = true;
+    const itemConfigs = normalizeHoverItemConfigs(raw.itemConfigs, items, {
+      allowLabel: true,
+      allowHideLabel: true,
+    });
+    if (itemConfigs) out.itemConfigs = itemConfigs;
     return out;
   }
   if (type === 'ratio_bar') {
@@ -3434,6 +3501,16 @@ export function normalizeHoverBlock(raw, fallbackIdx = 0) {
     if (source === 'top_models') {
       const rawRange = String(raw.range ?? '').trim().toLowerCase();
       out.range = HOVER_CONSUMPTION_RANGES.includes(rawRange) ? rawRange : 'today';
+      const rawSort = String(raw.sortBy ?? '').trim().toLowerCase();
+      if (rawSort && rawSort !== 'tokens' && HOVER_RATIO_SORT_KEYS.includes(rawSort)) {
+        out.sortBy = rawSort;
+      }
+      const rawLimit = Number(raw.limit);
+      if (Number.isInteger(rawLimit) && rawLimit !== 3 && HOVER_RATIO_LIMIT_OPTIONS.includes(rawLimit)) {
+        out.limit = rawLimit;
+      }
+    } else if (source === 'context' && raw.showLegend === true) {
+      out.showLegend = true;
     }
     return out;
   }
@@ -3441,6 +3518,8 @@ export function normalizeHoverBlock(raw, fallbackIdx = 0) {
     const items = normalizeHoverAtomList(raw.items, DEFAULT_HOVER_KV_ITEMS, MAX_HOVER_KV_ITEMS);
     const out = { id, type: 'kv_list', items };
     if (raw.showResetTime === false) out.showResetTime = false;
+    const itemConfigs = normalizeHoverItemConfigs(raw.itemConfigs, items, { allowLabel: true });
+    if (itemConfigs) out.itemConfigs = itemConfigs;
     return out;
   }
   if (type === 'meta_line') {
@@ -3450,6 +3529,8 @@ export function normalizeHoverBlock(raw, fallbackIdx = 0) {
     const right = HOVER_ATOM_KEYS.includes(rawRight) ? rawRight : 'session_turns_steps';
     const out = { id, type: 'meta_line', left, right };
     if (raw.dividerTop === true) out.dividerTop = true;
+    const itemConfigs = normalizeHoverItemConfigs(raw.itemConfigs, [left, right]);
+    if (itemConfigs) out.itemConfigs = itemConfigs;
     return out;
   }
   return null;

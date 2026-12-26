@@ -124,6 +124,7 @@ export function HoverSettingsSection({
   let lastRenderedWidthMode = '';
   let pendingResetMotion = false;
   let pendingWidthSwapMotion = false;
+  let hoverBlocksPreviewOverride = null;
   /** @type {Map<string, Array<any>>} */
   const undoStacks = new Map();
 
@@ -174,6 +175,7 @@ export function HoverSettingsSection({
   }
 
   function performUndo() {
+    hoverBlocksPreviewOverride = null;
     const stack = undoStacks.get(selectedTarget);
     if (!Array.isArray(stack) || stack.length === 0) return;
     closeCanvasMenu();
@@ -278,21 +280,25 @@ export function HoverSettingsSection({
     };
   }
 
-  function getActiveTargetLayout() {
+  function getActiveTargetLayout({ includePreviewOverride = true } = {}) {
     const snap = getCombinedSettingsSnapshot();
-    if (isEditingPanorama()) {
-      const resolved = resolveEffectivePanoramaHoverLayout(snap);
+    const base = isEditingPanorama()
+      ? {
+          ...resolveEffectivePanoramaHoverLayout(snap),
+          isPanorama: true,
+          isCustom: draftHoverBlocks !== null,
+        }
+      : {
+          ...resolveEffectiveSlotHoverLayout(selectedTarget, snap),
+          isPanorama: false,
+        };
+    if (includePreviewOverride && Array.isArray(hoverBlocksPreviewOverride)) {
       return {
-        ...resolved,
-        isPanorama: true,
-        isCustom: draftHoverBlocks !== null,
+        ...base,
+        blocks: hoverBlocksPreviewOverride,
       };
     }
-    const resolved = resolveEffectiveSlotHoverLayout(selectedTarget, snap);
-    return {
-      ...resolved,
-      isPanorama: false,
-    };
+    return base;
   }
 
   function getActiveMetricRows() {
@@ -356,6 +362,7 @@ export function HoverSettingsSection({
   }
 
   function commitActiveBlocks(nextBlocks) {
+    hoverBlocksPreviewOverride = null;
     const normalized = normalizeHoverBlocks(nextBlocks) || [];
     if (!isEditingPanorama()) {
       mutateActiveSlotLayout((entry) => ({ ...entry, blocks: normalized }));
@@ -804,6 +811,7 @@ export function HoverSettingsSection({
     onUpdateModelValue: (nextVal) => {
       const clean = String(nextVal || PANORAMA_TARGET_KEY);
       if (clean === selectedTarget) return;
+      hoverBlocksPreviewOverride = null;
       closeCanvasMenu();
       selectedTarget = clean;
       syncHoverSectionMeta();
@@ -1050,6 +1058,7 @@ export function HoverSettingsSection({
     badgeText: t('settings.str.hoverBadgeCount', { count: draftHoverModules.length }),
     resetLabel: t('settings.str.hoverResetTargetBtn'),
     onReset: () => {
+      hoverBlocksPreviewOverride = null;
       closeCanvasMenu();
       if (!isEditingPanorama()) {
         if (!draftHoverSlotLayouts[selectedTarget]) return;
@@ -1111,8 +1120,14 @@ export function HoverSettingsSection({
 
   blockEditor = createHoverBlockEditor({
     canvasMenu,
-    getBlocks: () => getActiveTargetLayout().blocks,
+    getBlocks: () => getActiveTargetLayout({ includePreviewOverride: false }).blocks,
     commitBlocks: commitActiveBlocks,
+    previewBlocks: (nextBlocks) => {
+      hoverBlocksPreviewOverride = Array.isArray(nextBlocks)
+        ? normalizeHoverBlocks(nextBlocks) || null
+        : null;
+      refreshHoverPreview();
+    },
     getMaxStatCols: () =>
       getHoverWidthCapacity(resolveEffectiveHoverWidthMode(getActiveTargetLayout())).maxStatCols,
     getQuotas,

@@ -29,6 +29,11 @@ import {
   createDefaultHoverBlock,
   createHoverPresetBlocks,
 } from '../../../shared/settings-normalization.mjs';
+import {
+  bindHoverChipPreview,
+  bindHoverSegmentPreview,
+  buildHoverAtomItemControls,
+} from './hoverAtomItemControls.js';
 
 const HOVER_ATOM_NONE_SENTINEL = '__none__';
 
@@ -97,7 +102,7 @@ function hoverBlkFilterAvailableItems(items, quotas) {
   return filtered.length > 0 ? filtered : items;
 }
 
-function hoverBlkBuildChipRow(labelText, activeValue, options, onSelect) {
+function hoverBlkBuildChipRow(labelText, activeValue, options, onSelect, { onHover = null, disposers = null } = {}) {
   let current = String(activeValue ?? '');
   const btns = [];
   for (const opt of options) {
@@ -114,6 +119,7 @@ function hoverBlkBuildChipRow(labelText, activeValue, options, onSelect) {
         type: 'button',
         className:
           opt.value === current ? 'canvas-menu-choice-chip is-active' : 'canvas-menu-choice-chip',
+        'data-choice-val': String(opt.value),
         title: opt.title || opt.label || opt.value,
         onClick: (e) => {
           e.stopPropagation();
@@ -122,6 +128,7 @@ function hoverBlkBuildChipRow(labelText, activeValue, options, onSelect) {
           for (const item of btns) {
             patchClasses(item.el, { 'is-active': item.value === current });
           }
+          onHover?.(null);
           onSelect(opt.value);
         },
       },
@@ -129,13 +136,17 @@ function hoverBlkBuildChipRow(labelText, activeValue, options, onSelect) {
     );
     btns.push({ value: opt.value, el: btn });
   }
+  const chipRowEl = h(
+    'div',
+    { className: 'canvas-menu-chip-row' },
+    btns.map((b) => b.el)
+  );
+  if (typeof onHover === 'function' && Array.isArray(disposers)) {
+    disposers.push(bindHoverChipPreview(chipRowEl, onHover));
+  }
   return h('div', { className: 'canvas-menu-choice-group' }, [
     h('span', { className: 'canvas-menu-section-label', text: labelText }),
-    h(
-      'div',
-      { className: 'canvas-menu-chip-row' },
-      btns.map((b) => b.el)
-    ),
+    chipRowEl,
   ]);
 }
 
@@ -159,14 +170,20 @@ function hoverBlkBuildToggleRow(labelText, isOn, onToggle, disposers, preset = '
   ]);
 }
 
-function hoverBlkBuildSegRow(labelText, modelValue, options, onChange, disposers) {
+function hoverBlkBuildSegRow(labelText, modelValue, options, onChange, disposers, onHover = null) {
   const seg = SegmentedControl({
     ariaLabel: labelText,
     modelValue,
     options,
-    onUpdateModelValue: (val) => onChange(val),
+    onUpdateModelValue: (val) => {
+      onHover?.(null);
+      onChange(val);
+    },
   });
   disposers.push(() => seg.destroy());
+  if (typeof onHover === 'function') {
+    disposers.push(bindHoverSegmentPreview(seg.el, onHover));
+  }
   return h('div', { className: 'canvas-menu-section-row' }, [
     h('span', { className: 'canvas-menu-section-label', text: labelText }),
     seg.el,
@@ -227,6 +244,7 @@ export function createHoverBlockEditor({
   canvasMenu,
   getBlocks,
   commitBlocks,
+  previewBlocks = null,
   getMaxStatCols = () => MAX_HOVER_STAT_ROW_ITEMS,
   getQuotas = () => null,
   sharedStyleBus = null,
@@ -237,15 +255,61 @@ export function createHoverBlockEditor({
     return blocks.findIndex((b) => b.id === blockId);
   }
 
-  function patchBlock(blockId, updater) {
-    const blocks = [...(getBlocks() || [])];
-    const idx = blocks.findIndex((b) => b.id === blockId);
-    if (idx < 0) return;
-    const prev = blocks[idx];
+  function applyBlockUpdater(blocks, blockId, updater) {
+    const list = [...(blocks || [])];
+    const idx = list.findIndex((b) => b.id === blockId);
+    if (idx < 0) return null;
+    const prev = list[idx];
     const next = typeof updater === 'function' ? updater(prev) : { ...prev, ...updater };
-    if (!next) return;
-    blocks[idx] = next;
-    commitBlocks(blocks);
+    if (!next) return null;
+    list[idx] = next;
+    return list;
+  }
+
+  function patchBlock(blockId, updater) {
+    previewBlocks?.(null);
+    const nextList = applyBlockUpdater(getBlocks(), blockId, updater);
+    if (nextList) commitBlocks(nextList);
+  }
+
+  function previewBlockPatch(blockId, updaterOrNull) {
+    if (typeof previewBlocks !== 'function') return;
+    if (!updaterOrNull) {
+      previewBlocks(null);
+      return;
+    }
+    const nextList = applyBlockUpdater(getBlocks(), blockId, updaterOrNull);
+    if (nextList) previewBlocks(nextList);
+  }
+
+  function mergeItemConfigOnBlock(block, atomKey, partial) {
+    const prevAll = block?.itemConfigs && typeof block.itemConfigs === 'object' ? block.itemConfigs : {};
+    const prevItem = prevAll[atomKey] && typeof prevAll[atomKey] === 'object' ? prevAll[atomKey] : {};
+    const nextItem = { ...prevItem, ...partial };
+    for (const [k, v] of Object.entries(nextItem)) {
+      if (v === undefined || v === null || v === '' || v === false) {
+        delete nextItem[k];
+      }
+    }
+    const nextAll = { ...prevAll };
+    if (Object.keys(nextItem).length === 0) delete nextAll[atomKey];
+    else nextAll[atomKey] = nextItem;
+    const nextBlk = { ...block };
+    if (Object.keys(nextAll).length === 0) delete nextBlk.itemConfigs;
+    else nextBlk.itemConfigs = nextAll;
+    return nextBlk;
+  }
+
+  function patchBlockItemConfig(blockId, atomKey, partial) {
+    patchBlock(blockId, (prev) => mergeItemConfigOnBlock(prev, atomKey, partial));
+  }
+
+  function previewBlockItemConfig(blockId, atomKey, partialOrNull) {
+    if (!partialOrNull) {
+      previewBlockPatch(blockId, null);
+      return;
+    }
+    previewBlockPatch(blockId, (prev) => mergeItemConfigOnBlock(prev, atomKey, partialOrNull));
   }
 
   function removeBlock(blockId) {
@@ -463,8 +527,15 @@ export function createHoverBlockEditor({
     );
 
     return h('div', { className: 'canvas-menu-section' }, [
-      hoverBlkBuildChipRow(t('hoverBlock.headerIconLabel'), block.icon || 'bolt', iconOpts, (val) =>
-        patchBlock(block.id, { icon: val })
+      hoverBlkBuildChipRow(
+        t('hoverBlock.headerIconLabel'),
+        block.icon || 'bolt',
+        iconOpts,
+        (val) => patchBlock(block.id, { icon: val }),
+        {
+          onHover: (val) => previewBlockPatch(block.id, val ? { icon: val } : null),
+          disposers,
+        }
       ),
       h('div', { className: 'canvas-menu-choice-group' }, [
         h('span', { className: 'canvas-menu-section-label', text: t('hoverBlock.headerTitleLabel') }),
@@ -476,6 +547,12 @@ export function createHoverBlockEditor({
 
   function buildRatioControls(block, disposers) {
     let activeRange = block.range || 'today';
+    let activeSort = block.sortBy === 'cost' || block.sortBy === 'calls' ? block.sortBy : 'tokens';
+    let activeLimit = block.limit === 2 || block.limit === 5 ? block.limit : 3;
+    let activeShowLegend = block.showLegend === true;
+    const isTopModelsInit = block.source === 'top_models';
+    const isCtxInit = block.source === 'context';
+
     const rangeSeg = SegmentedControl({
       ariaLabel: t('hoverCard.consRangeLabel'),
       modelValue: activeRange,
@@ -485,12 +562,103 @@ export function createHoverBlockEditor({
         patchBlock(block.id, { range: val });
       },
     });
-    disposers.push(() => rangeSeg.destroy());
+    disposers.push(
+      () => rangeSeg.destroy(),
+      bindHoverSegmentPreview(rangeSeg.el, (val) =>
+        previewBlockPatch(block.id, val ? { range: val } : null)
+      )
+    );
     const rangeRow = h('div', { className: 'canvas-menu-section-row' }, [
       h('span', { className: 'canvas-menu-section-label', text: t('hoverCard.consRangeLabel') }),
       rangeSeg.el,
     ]);
-    patchAttr(rangeRow, 'hidden', block.source !== 'top_models');
+    patchAttr(rangeRow, 'hidden', !isTopModelsInit);
+
+    const sortSeg = SegmentedControl({
+      ariaLabel: t('hoverBlock.ratioSortLabel'),
+      modelValue: activeSort,
+      options: [
+        { value: 'tokens', label: t('hoverBlock.ratioSortTokens') },
+        { value: 'cost', label: t('hoverBlock.ratioSortCost') },
+        { value: 'calls', label: t('hoverBlock.ratioSortCalls') },
+      ],
+      onUpdateModelValue: (val) => {
+        activeSort = val;
+        patchBlock(block.id, (prev) => {
+          const next = { ...prev };
+          if (val === 'tokens') delete next.sortBy;
+          else next.sortBy = val;
+          return next;
+        });
+      },
+    });
+    disposers.push(
+      () => sortSeg.destroy(),
+      bindHoverSegmentPreview(sortSeg.el, (val) =>
+        previewBlockPatch(
+          block.id,
+          val ? (prev) => ({ ...prev, sortBy: val === 'tokens' ? undefined : val }) : null
+        )
+      )
+    );
+    const sortRow = h('div', { className: 'canvas-menu-section-row' }, [
+      h('span', { className: 'canvas-menu-section-label', text: t('hoverBlock.ratioSortLabel') }),
+      sortSeg.el,
+    ]);
+    patchAttr(sortRow, 'hidden', !isTopModelsInit);
+
+    const limitSeg = SegmentedControl({
+      ariaLabel: t('hoverBlock.ratioLimitLabel'),
+      modelValue: String(activeLimit),
+      options: [
+        { value: '2', label: 'Top 2' },
+        { value: '3', label: 'Top 3' },
+        { value: '5', label: 'Top 5' },
+      ],
+      onUpdateModelValue: (val) => {
+        const num = Number(val);
+        activeLimit = num === 2 || num === 5 ? num : 3;
+        patchBlock(block.id, (prev) => {
+          const next = { ...prev };
+          if (activeLimit === 3) delete next.limit;
+          else next.limit = activeLimit;
+          return next;
+        });
+      },
+    });
+    disposers.push(
+      () => limitSeg.destroy(),
+      bindHoverSegmentPreview(limitSeg.el, (val) => {
+        if (!val) {
+          previewBlockPatch(block.id, null);
+          return;
+        }
+        const num = Number(val);
+        previewBlockPatch(block.id, (prev) => ({ ...prev, limit: num === 3 ? undefined : num }));
+      })
+    );
+    const limitRow = h('div', { className: 'canvas-menu-section-row' }, [
+      h('span', { className: 'canvas-menu-section-label', text: t('hoverBlock.ratioLimitLabel') }),
+      limitSeg.el,
+    ]);
+    patchAttr(limitRow, 'hidden', !isTopModelsInit);
+
+    const ctxLegendRow = hoverBlkBuildToggleRow(
+      t('hoverBlock.ratioCtxLegendLabel'),
+      activeShowLegend,
+      (on) => {
+        activeShowLegend = on;
+        patchBlock(block.id, (prev) => {
+          const next = { ...prev };
+          if (on) next.showLegend = true;
+          else delete next.showLegend;
+          return next;
+        });
+      },
+      disposers,
+      'visibility'
+    );
+    patchAttr(ctxLegendRow, 'hidden', !isCtxInit);
 
     return h('div', { className: 'canvas-menu-section' }, [
       hoverBlkBuildChipRow(
@@ -498,23 +666,62 @@ export function createHoverBlockEditor({
         block.source || 'token_session',
         hoverBlkGetRatioSourceOptions(),
         (val) => {
-          const showRange = val === 'top_models';
-          patchAttr(rangeRow, 'hidden', !showRange);
-          if (showRange) {
+          const showTop = val === 'top_models';
+          const showCtx = val === 'context';
+          patchAttr(rangeRow, 'hidden', !showTop);
+          patchAttr(sortRow, 'hidden', !showTop);
+          patchAttr(limitRow, 'hidden', !showTop);
+          patchAttr(ctxLegendRow, 'hidden', !showCtx);
+          if (showTop) {
             rangeSeg.setProps({ modelValue: activeRange });
+            sortSeg.setProps({ modelValue: activeSort });
+            limitSeg.setProps({ modelValue: String(activeLimit) });
           }
           patchBlock(block.id, (prev) => ({
             ...prev,
             source: val,
-            ...(showRange ? { range: activeRange } : {}),
+            ...(showTop
+              ? {
+                  range: activeRange,
+                  ...(activeSort !== 'tokens' ? { sortBy: activeSort } : {}),
+                  ...(activeLimit !== 3 ? { limit: activeLimit } : {}),
+                }
+              : {}),
+            ...(showCtx && activeShowLegend ? { showLegend: true } : {}),
           }));
-          if (showRange) {
+          if (showTop) {
             rangeSeg.refs?.refreshGlider?.();
+            sortSeg.refs?.refreshGlider?.();
+            limitSeg.refs?.refreshGlider?.();
           }
           canvasMenu.refreshLayout?.();
+        },
+        {
+          onHover: (val) =>
+            previewBlockPatch(
+              block.id,
+              val
+                ? (prev) => ({
+                    ...prev,
+                    source: val,
+                    ...(val === 'top_models'
+                      ? {
+                          range: activeRange,
+                          ...(activeSort !== 'tokens' ? { sortBy: activeSort } : {}),
+                          ...(activeLimit !== 3 ? { limit: activeLimit } : {}),
+                        }
+                      : {}),
+                    ...(val === 'context' && activeShowLegend ? { showLegend: true } : {}),
+                  })
+                : null
+            ),
+          disposers,
         }
       ),
       rangeRow,
+      sortRow,
+      limitRow,
+      ctxLegendRow,
     ]);
   }
 
@@ -697,6 +904,28 @@ export function createHoverBlockEditor({
 
     const disposers = [];
 
+    const cleanupAndResetPreview = () => {
+      previewBlockPatch(block.id, null);
+      for (const fn of disposers) fn();
+    };
+
+    const appendAtomCustomPanels = (atomKey, targetList, { blockType = block.type, defaultQuotaParts = 'pct' } = {}) => {
+      if (!atomKey) return;
+      const itemCtrlEl = buildHoverAtomItemControls({
+        atomKey,
+        blockType,
+        itemConfig: block.itemConfigs?.[atomKey] || null,
+        defaultQuotaParts,
+        onChange: (partial) => patchBlockItemConfig(block.id, atomKey, partial),
+        onPreview: (partial) => previewBlockItemConfig(block.id, atomKey, partial),
+        onResize: () => canvasMenu.refreshLayout?.(),
+        disposers,
+      });
+      if (itemCtrlEl) targetList.push(itemCtrlEl);
+      const stageEl = buildStageEditorIfApplicable(atomKey, disposers);
+      if (stageEl) targetList.push(stageEl);
+    };
+
     if (partKey === 'header_title') {
       canvasMenu.open({
         anchorEl,
@@ -707,15 +936,20 @@ export function createHoverBlockEditor({
         beforeContent: [buildHeaderControls(block, disposers, anchorEl)],
         canRemove: true,
         onRemove: () => removeBlock(block.id),
-        onCloseCleanup: () => {
-          for (const fn of disposers) fn();
-        },
+        onCloseCleanup: cleanupAndResetPreview,
       });
       return;
     }
 
     if (partKey === 'header_badge') {
       const quotas = getQuotas?.() || null;
+      const afterContent = [];
+      if (block.badgeMetric) {
+        appendAtomCustomPanels(block.badgeMetric, afterContent, {
+          blockType: 'card_header',
+          defaultQuotaParts: 'pct',
+        });
+      }
       canvasMenu.open({
         anchorEl,
         mode: 'replace',
@@ -729,6 +963,7 @@ export function createHoverBlockEditor({
           quotas,
           selectedKeys: block.badgeMetric ? [block.badgeMetric] : [],
         }),
+        afterContent: afterContent.length > 0 ? afterContent : undefined,
         onSelect: (val) => {
           const nextMetric = val === HOVER_ATOM_NONE_SENTINEL ? '' : val;
           patchBlock(block.id, (prev) => {
@@ -738,6 +973,7 @@ export function createHoverBlockEditor({
             return next;
           });
         },
+        onCloseCleanup: cleanupAndResetPreview,
       });
       return;
     }
@@ -748,8 +984,9 @@ export function createHoverBlockEditor({
     }
 
     if (partKey === 'hero_metric') {
+      const heroKey = block.metric || 'tps';
       const effectiveAcc =
-        block.accessory === 'sparkline' && !getHoverAtomSparklineKey(block.metric || 'tps')
+        block.accessory === 'sparkline' && !getHoverAtomSparklineKey(heroKey)
           ? 'none'
           : block.accessory || 'none';
       const beforeContent = [
@@ -757,7 +994,7 @@ export function createHoverBlockEditor({
           hoverBlkBuildSegRow(
             t('hoverBlock.heroAccessoryLabel'),
             effectiveAcc,
-            hoverBlkGetAccessoryOptions(block.metric || 'tps'),
+            hoverBlkGetAccessoryOptions(heroKey),
             (val) => {
               patchBlock(block.id, (prev) => ({
                 ...prev,
@@ -765,13 +1002,26 @@ export function createHoverBlockEditor({
                 ...(val === 'badge' ? { badgeMetric: prev.badgeMetric || 'cache_hit' } : {}),
               }));
             },
-            disposers
+            disposers,
+            (val) =>
+              previewBlockPatch(
+                block.id,
+                val
+                  ? (prev) => ({
+                      ...prev,
+                      accessory: val,
+                      ...(val === 'badge' ? { badgeMetric: prev.badgeMetric || 'cache_hit' } : {}),
+                    })
+                  : null
+              )
           ),
         ]),
       ];
       const afterContent = [];
-      const stageEl = buildStageEditorIfApplicable(block.metric, disposers);
-      if (stageEl) afterContent.push(stageEl);
+      appendAtomCustomPanels(heroKey, afterContent, {
+        blockType: 'hero',
+        defaultQuotaParts: 'pct',
+      });
 
       const quotas = getQuotas?.() || null;
       canvasMenu.open({
@@ -780,34 +1030,34 @@ export function createHoverBlockEditor({
         align: 'left',
         wide: true,
         title: t('hoverBlock.pickHeroMetric'),
-        currentValue: block.metric || 'tps',
+        currentValue: heroKey,
         options: hoverBlkBuildAtomOptions({
           quotas,
-          selectedKeys: [block.metric || 'tps'],
+          selectedKeys: [heroKey],
         }),
         beforeContent,
         afterContent: afterContent.length > 0 ? afterContent : undefined,
         canRemove: true,
         onSelect: (val) => patchBlock(block.id, { metric: val }),
         onRemove: () => removeBlock(block.id),
-        onCloseCleanup: () => {
-          for (const fn of disposers) fn();
-        },
+        onCloseCleanup: cleanupAndResetPreview,
       });
       return;
     }
 
     if (partKey === 'hero_accessory') {
       const wasBadge = block.accessory === 'badge';
+      const heroKey = block.metric || 'tps';
+      const badgeKey = block.badgeMetric || 'cache_hit';
       const effectiveAcc =
-        block.accessory === 'sparkline' && !getHoverAtomSparklineKey(block.metric || 'tps')
+        block.accessory === 'sparkline' && !getHoverAtomSparklineKey(heroKey)
           ? 'none'
           : block.accessory || 'none';
       const accSec = h('div', { className: 'canvas-menu-section' }, [
         hoverBlkBuildSegRow(
           t('hoverBlock.heroAccessoryLabel'),
           effectiveAcc,
-          hoverBlkGetAccessoryOptions(block.metric || 'tps'),
+          hoverBlkGetAccessoryOptions(heroKey),
           (val) => {
             patchBlock(block.id, (prev) => ({
               ...prev,
@@ -820,9 +1070,27 @@ export function createHoverBlockEditor({
               openBlockPartMenu(block.id, 'hero_accessory', anchorEl);
             }
           },
-          disposers
+          disposers,
+          (val) =>
+            previewBlockPatch(
+              block.id,
+              val
+                ? (prev) => ({
+                    ...prev,
+                    accessory: val,
+                    ...(val === 'badge' ? { badgeMetric: prev.badgeMetric || 'cache_hit' } : {}),
+                  })
+                : null
+            )
         ),
       ]);
+      const afterContent = [];
+      if (wasBadge) {
+        appendAtomCustomPanels(badgeKey, afterContent, {
+          blockType: 'hero',
+          defaultQuotaParts: 'pct',
+        });
+      }
       const quotas = getQuotas?.() || null;
       canvasMenu.open({
         anchorEl,
@@ -831,19 +1099,18 @@ export function createHoverBlockEditor({
         wide: true,
         title: t('hoverBlock.heroAccessoryLabel'),
         beforeContent: [accSec],
-        currentValue: wasBadge ? block.badgeMetric || 'cache_hit' : null,
+        afterContent: afterContent.length > 0 ? afterContent : undefined,
+        currentValue: wasBadge ? badgeKey : null,
         options: wasBadge
           ? hoverBlkBuildAtomOptions({
               quotas,
-              selectedKeys: [block.badgeMetric || 'cache_hit'],
+              selectedKeys: [badgeKey],
             })
           : [],
         onSelect: wasBadge
           ? (val) => patchBlock(block.id, { accessory: 'badge', badgeMetric: val })
           : undefined,
-        onCloseCleanup: () => {
-          for (const fn of disposers) fn();
-        },
+        onCloseCleanup: cleanupAndResetPreview,
       });
       return;
     }
@@ -899,18 +1166,23 @@ export function createHoverBlockEditor({
           ? extra.itemIndex
           : items.indexOf(extra.atomKey);
       if (targetIdx < 0) return;
-      const stageEl = buildStageEditorIfApplicable(items[targetIdx], disposers);
+      const curAtom = items[targetIdx];
+      const afterContent = [];
+      appendAtomCustomPanels(curAtom, afterContent, {
+        blockType: 'stat_row',
+        defaultQuotaParts: 'pct',
+      });
       const quotas = getQuotas?.() || null;
       canvasMenu.open({
         anchorEl,
         mode: 'replace',
         align: 'left',
-        wide: Boolean(stageEl),
+        wide: afterContent.length > 0,
         title: t('hoverBlock.pickStatAtom'),
-        currentValue: items[targetIdx],
+        currentValue: curAtom,
         items,
         options: hoverBlkBuildAtomOptions({ quotas, selectedKeys: items }),
-        afterContent: stageEl ? [stageEl] : null,
+        afterContent: afterContent.length > 0 ? afterContent : null,
         canRemove: items.length > 1,
         minRemoveHint: t('settings.slot.minReached', { min: 1 }),
         onSelect: (nextVal) => {
@@ -921,9 +1193,7 @@ export function createHoverBlockEditor({
           if (items.length <= 1) return;
           patchBlock(block.id, { items: items.filter((_, i) => i !== targetIdx) });
         },
-        onCloseCleanup: () => {
-          for (const fn of disposers) fn();
-        },
+        onCloseCleanup: cleanupAndResetPreview,
       });
       return;
     }
@@ -961,9 +1231,7 @@ export function createHoverBlockEditor({
         beforeContent: [buildRatioControls(block, disposers)],
         canRemove: true,
         onRemove: () => removeBlock(block.id),
-        onCloseCleanup: () => {
-          for (const fn of disposers) fn();
-        },
+        onCloseCleanup: cleanupAndResetPreview,
       });
       return;
     }
@@ -975,15 +1243,23 @@ export function createHoverBlockEditor({
           ? extra.itemIndex
           : items.indexOf(extra.atomKey);
       if (targetIdx < 0) return;
+      const curAtom = items[targetIdx];
+      const afterContent = [];
+      appendAtomCustomPanels(curAtom, afterContent, {
+        blockType: 'kv_list',
+        defaultQuotaParts: block.showResetTime === false ? 'pct' : 'both',
+      });
       const quotas = getQuotas?.() || null;
       canvasMenu.open({
         anchorEl,
         mode: 'replace',
         align: 'left',
+        wide: afterContent.length > 0,
         title: t('hoverCard.kvSwitchTitle'),
-        currentValue: items[targetIdx],
+        currentValue: curAtom,
         items,
         options: hoverBlkBuildAtomOptions({ quotas, selectedKeys: items }),
+        afterContent: afterContent.length > 0 ? afterContent : null,
         canRemove: items.length > 1,
         minRemoveHint: t('settings.slot.minReached', { min: 1 }),
         onSelect: (nextVal) => {
@@ -994,6 +1270,7 @@ export function createHoverBlockEditor({
           if (items.length <= 1) return;
           patchBlock(block.id, { items: items.filter((_, i) => i !== targetIdx) });
         },
+        onCloseCleanup: cleanupAndResetPreview,
       });
       return;
     }
@@ -1020,18 +1297,26 @@ export function createHoverBlockEditor({
     if (partKey === 'meta_left' || partKey === 'meta_right') {
       const isLeft = partKey === 'meta_left';
       const curKey = isLeft ? block.left : block.right;
+      const afterContent = [];
+      appendAtomCustomPanels(curKey, afterContent, {
+        blockType: 'meta_line',
+        defaultQuotaParts: 'pct',
+      });
       const quotas = getQuotas?.() || null;
       canvasMenu.open({
         anchorEl,
         mode: 'replace',
         align: isLeft ? 'left' : 'right',
+        wide: afterContent.length > 0,
         title: t(isLeft ? 'hoverBlock.metaLeftLabel' : 'hoverBlock.metaRightLabel'),
         currentValue: curKey,
         options: hoverBlkBuildAtomOptions({
           quotas,
           selectedKeys: curKey ? [curKey] : [],
         }),
+        afterContent: afterContent.length > 0 ? afterContent : null,
         onSelect: (val) => patchBlock(block.id, isLeft ? { left: val } : { right: val }),
+        onCloseCleanup: cleanupAndResetPreview,
       });
     }
   }
@@ -1233,6 +1518,7 @@ export function createHoverBlockEditor({
       canRemove: true,
       onRemove: () => removeBlock(block.id),
       onCloseCleanup: () => {
+        previewBlockPatch(block.id, null);
         for (const fn of disposers) fn();
       },
     });

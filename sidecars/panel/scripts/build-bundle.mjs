@@ -762,6 +762,7 @@ export const jsOrder = [
   'src/views/settings/SettingsGeneralTab.js',
   'src/features/settings/structurePreviewControls.js',
   'src/features/settings/moduleSubEditor.js',
+  'src/features/settings/hoverAtomItemControls.js',
   'src/features/settings/hoverBlockEditor.js',
   'src/features/settings/consumptionSubEditor.js',
   'src/features/settings/StepColumnsSection.js',

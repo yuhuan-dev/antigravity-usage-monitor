@@ -25,7 +25,7 @@ import {
 } from '../../core/drag.js';
 import { mergeModelsByDisplayName } from '../../domain/modelPresentation.js';
 import { resolveHoverAtom, resolveHoverConsumptionSlice } from '../../registries/hoverAtomRegistry.js';
-import { formatTokensPrecise } from '../../core/formatters.js';
+import { formatPctNumber, formatTokens, formatTokensPrecise, formatUsd } from '../../core/formatters.js';
 import { t } from '../../i18n/index.js';
 import { createSvgIcon, SVG_NS } from '../../icons/SvgIcon.js';
 import {
@@ -208,8 +208,14 @@ function hoverCompCreateHeaderBlock(
       const nextTitleSig = `${iconName}|${titleText}`;
       const nextBadgeMetric = String(block.badgeMetric || '');
       if (block.badgeMetric) {
-        const atom = resolveHoverAtom(block.badgeMetric, atomCtx);
-        patchText(badgeEl, atom.text);
+        const badgeCfg = block.itemConfigs?.[block.badgeMetric] || null;
+        const atom = resolveHoverAtom(block.badgeMetric, {
+          ...atomCtx,
+          defaultQuotaParts: 'pct',
+          itemConfig: badgeCfg,
+        });
+        const badgeText = atom.suffix ? `${atom.text} ${atom.suffix}` : atom.text;
+        patchText(badgeEl, badgeText);
         patchAttr(badgeEl, 'title', atom.title || atom.label);
         const tone = atom.stage?.toneClass || '';
         patchAttr(
@@ -319,10 +325,16 @@ function hoverCompCreateHeroBlock(
     bodyEl,
     update(block, atomCtx, { animateEdits = false } = {}) {
       const nextMetric = String(block.metric || 'tps');
-      const atom = resolveHoverAtom(nextMetric, atomCtx);
+      const heroCfg = block.itemConfigs?.[nextMetric] || null;
+      const atom = resolveHoverAtom(nextMetric, {
+        ...atomCtx,
+        defaultQuotaParts: 'pct',
+        itemConfig: heroCfg,
+      });
+      const combinedUnit = [atom.heroUnit, atom.suffix].filter(Boolean).join(' ');
       patchText(numEl, atom.heroMain);
-      patchText(unitEl, atom.heroUnit);
-      patchAttr(unitEl, 'hidden', !atom.heroUnit);
+      patchText(unitEl, combinedUnit);
+      patchAttr(unitEl, 'hidden', !combinedUnit);
       patchAttr(readoutEl, 'title', atom.title || atom.label);
       const toneClass = atom.stage?.toneClass || '';
       patchAttr(
@@ -387,8 +399,15 @@ function hoverCompCreateHeroBlock(
       }
 
       if (showBadge) {
-        const badgeAtom = resolveHoverAtom(block.badgeMetric || 'cache_hit', atomCtx);
-        patchText(accBadgeEl, badgeAtom.text);
+        const badgeKey = block.badgeMetric || 'cache_hit';
+        const badgeCfg = block.itemConfigs?.[badgeKey] || null;
+        const badgeAtom = resolveHoverAtom(badgeKey, {
+          ...atomCtx,
+          defaultQuotaParts: 'pct',
+          itemConfig: badgeCfg,
+        });
+        const badgeText = badgeAtom.suffix ? `${badgeAtom.text} ${badgeAtom.suffix}` : badgeAtom.text;
+        patchText(accBadgeEl, badgeText);
         patchAttr(accBadgeEl, 'title', badgeAtom.title || badgeAtom.label);
         const bTone = badgeAtom.stage?.toneClass || '';
         patchAttr(
@@ -570,13 +589,14 @@ function hoverCompCreateStatRowBlock(
     const labelEl = h('span', { className: 'hover-stat-label text-muted' });
     const headEl = h('span', { className: 'hover-stat-head' }, [dotEl, labelEl]);
     const valEl = h('span', { className: 'hover-stat-val text-mono' });
+    const subEl = h('span', { className: 'hover-stat-sub text-muted text-mono', hidden: true });
     const cellEl = h(
       'div',
       {
         className: `hover-stat-cell${previewEditable ? ' is-canvas-sub-editable' : ''}`,
         'data-atom-key': row.key,
       },
-      [headEl, valEl]
+      [headEl, valEl, subEl]
     );
     const state = { key: row.key };
     cellElsByKey.set(row.key, cellEl);
@@ -620,15 +640,19 @@ function hoverCompCreateStatRowBlock(
       });
     }
 
-    return { el: cellEl, refs: { dotEl, labelEl, valEl, cellEl, state } };
+    return { el: cellEl, refs: { dotEl, labelEl, headEl, valEl, subEl, cellEl, state } };
   }
 
   function updateCell(refs, row) {
     refs.state.key = row.key;
     cellElsByKey.set(row.key, refs.cellEl);
     patchAttr(refs.cellEl, 'data-atom-key', row.key);
+    patchAttr(refs.headEl, 'hidden', Boolean(row.hideLabel));
     patchText(refs.labelEl, row.atom.label);
     patchText(refs.valEl, row.atom.text);
+    const cleanSub = row.atom.suffix ? row.atom.suffix.replace(/^·\s*/, '') : '';
+    patchText(refs.subEl, cleanSub);
+    patchAttr(refs.subEl, 'hidden', !cleanSub);
     patchAttr(refs.cellEl, 'title', row.atom.title || row.atom.label);
     if (row.atom.dotClass) {
       patchAttr(refs.dotEl, 'class', `hover-token-dot ${row.atom.dotClass}`);
@@ -704,10 +728,18 @@ function hoverCompCreateStatRowBlock(
         patchAttr(addCellBtn, 'hidden', !showAddSlot);
         patchAttr(addCellBtn, 'title', t('hoverBlock.addStatCell'));
       }
-      const rows = visibleItems.map((key) => ({
-        key,
-        atom: resolveHoverAtom(key, atomCtx),
-      }));
+      const rows = visibleItems.map((key) => {
+        const itemCfg = block.itemConfigs?.[key] || null;
+        return {
+          key,
+          hideLabel: Boolean(itemCfg?.hideLabel),
+          atom: resolveHoverAtom(key, {
+            ...atomCtx,
+            defaultQuotaParts: 'pct',
+            itemConfig: itemCfg,
+          }),
+        };
+      });
       const activeKeySet = new Set(visibleItems);
       for (const k of [...cellElsByKey.keys()]) {
         if (!activeKeySet.has(k)) cellElsByKey.delete(k);
@@ -715,7 +747,7 @@ function hoverCompCreateStatRowBlock(
       patchKeyedList(cellsEl, rows, {
         keyFn: (r) => r.key,
         sigFn: (r) =>
-          `${r.key}|${r.atom.label}|${r.atom.text}|${r.atom.dotClass}|${r.atom.stage?.toneClass || ''}|${r.atom.stage?.customColor || ''}`,
+          `${r.key}|${r.hideLabel ? '1' : '0'}|${r.atom.label}|${r.atom.text}|${r.atom.suffix}|${r.atom.dotClass}|${r.atom.stage?.toneClass || ''}|${r.atom.stage?.customColor || ''}`,
         createRow: createCell,
         updateRow: updateCell,
       });
@@ -774,7 +806,8 @@ function hoverCompCreateRatioBarBlock(
   ]);
 
   let ctxMeter = null;
-  const ctxWrapEl = h('div', { className: 'hover-comp-ctx-bar', hidden: true });
+  const ctxSummaryEl = h('div', { className: 'hover-comp-ctx-summary text-mono text-muted', hidden: true });
+  const ctxWrapEl = h('div', { className: 'hover-comp-ctx-bar', hidden: true }, [ctxSummaryEl]);
 
   const modelsListEl = h('div', { className: 'hover-cons-models', hidden: true });
   const emptyHintEl = h('div', { className: 'hover-cons-empty text-muted', hidden: true });
@@ -890,13 +923,28 @@ function hoverCompCreateRatioBarBlock(
             context: atomCtx.ctx || {},
             channelColors: atomCtx.settings?.contextChannelColors || {},
           });
-          ctxWrapEl.appendChild(ctxMeter.el);
+          ctxWrapEl.insertBefore(ctxMeter.el, ctxSummaryEl);
         } else {
           ctxMeter.setProps({
             context: atomCtx.ctx || {},
             channelColors: atomCtx.settings?.contextChannelColors || {},
           });
         }
+        const showCtxLegend = block.showLegend === true;
+        if (showCtxLegend) {
+          const used = Math.max(0, Math.round(Number(atomCtx.ctx?.compactionUsedTokens ?? atomCtx.ctx?.totalTokens ?? 0)));
+          const limit = Math.max(0, Math.round(Number(atomCtx.ctx?.compactionLimitTokens || atomCtx.ctx?.limitTokens || 0)));
+          const tokenUnitOpts =
+            atomCtx.settings?.tokenUnitMode !== undefined
+              ? { tokenUnitMode: atomCtx.settings.tokenUnitMode }
+              : undefined;
+          const summaryText =
+            limit > 0
+              ? `${formatTokens(used, tokenUnitOpts)} / ${formatTokens(limit, tokenUnitOpts)} · ${formatPctNumber(Math.min(100, (used / limit) * 100), { withSymbol: true })}`
+              : '—';
+          patchText(ctxSummaryEl, summaryText);
+        }
+        patchAttr(ctxSummaryEl, 'hidden', !showCtxLegend);
         if (sourceChanged) {
           if (prevWasTokenBar) {
             editMotion.pulseClass(ctxWrapEl, 'is-hover-ratio-swapping', 165);
@@ -911,6 +959,8 @@ function hoverCompCreateRatioBarBlock(
         const slice = resolveHoverConsumptionSlice(atomCtx.data, range);
         const isLoading = Boolean(atomCtx.data?.hoverConsumptionLoading?.[range]) && !slice.ready;
         const settings = atomCtx.settings || {};
+        const sortBy = block.sortBy === 'cost' || block.sortBy === 'calls' ? block.sortBy : 'tokens';
+        const limit = block.limit === 2 || block.limit === 5 ? block.limit : 3;
         const displaySettings = {
           modelDisplayMode: normalizeModelDisplayMode(
             settings.modelDisplayMode,
@@ -926,23 +976,30 @@ function hoverCompCreateRatioBarBlock(
           ),
           modelHideEffortSuffix: normalizeModelHideEffortSuffix(settings.modelHideEffortSuffix),
         };
+        const readMetric = (m) =>
+          sortBy === 'cost'
+            ? Number(m.costUsd || 0)
+            : sortBy === 'calls'
+              ? Number(m.calls || 0)
+              : Number(m.totalTokens || 0);
         const merged = mergeModelsByDisplayName(slice.modelBreakdown || [], displaySettings, {
           preferLabelInShort: true,
         })
-          .filter((m) => Number(m.totalTokens || 0) > 0 || Number(m.calls || 0) > 0)
+          .filter((m) => Number(m.totalTokens || 0) > 0 || Number(m.calls || 0) > 0 || Number(m.costUsd || 0) > 0)
           .sort(
             (a, b) =>
+              readMetric(b) - readMetric(a) ||
               Number(b.totalTokens || 0) - Number(a.totalTokens || 0) ||
               Number(b.calls || 0) - Number(a.calls || 0)
           )
-          .slice(0, 3);
+          .slice(0, limit);
 
-        const maxTok = merged.reduce((mx, m) => Math.max(mx, Number(m.totalTokens || 0)), 0);
+        const maxVal = merged.reduce((mx, m) => Math.max(mx, readMetric(m)), 0);
         const tokenUnitOpts =
           settings?.tokenUnitMode !== undefined ? { tokenUnitMode: settings.tokenUnitMode } : undefined;
         const rows = merged.map((m) => {
-          const tok = Number(m.totalTokens || 0);
-          const pct = maxTok > 0 ? Math.max(4, Math.min(100, (tok / maxTok) * 100)) : 0;
+          const val = Math.max(0, readMetric(m));
+          const pct = maxVal > 0 ? Math.max(4, Math.min(100, (val / maxVal) * 100)) : 0;
           const label = String(
             m.displayText ||
               m.coreDisplayText ||
@@ -953,7 +1010,13 @@ function hoverCompCreateRatioBarBlock(
               m.modelKey ||
               '—'
           );
-          return { key: label, label, valText: formatTokensPrecise(tok, tokenUnitOpts), pct };
+          const valText =
+            sortBy === 'cost'
+              ? formatUsd(val)
+              : sortBy === 'calls'
+                ? t('cons.callsCount', { calls: Math.round(val) })
+                : formatTokensPrecise(val, tokenUnitOpts);
+          return { key: label, label, valText, pct };
         });
 
         const nextKeySet = new Set(rows.map((r) => r.key));
@@ -1173,6 +1236,7 @@ function hoverCompCreateKvListBlock(
     refs.state.key = item.key;
     rowElsByKey.set(item.key, refs.rowEl);
     patchAttr(refs.rowEl, 'data-kv-key', item.key);
+    patchAttr(refs.rowEl, 'title', item.atom.title || '');
     patchText(refs.labelEl, item.atom.label);
     patchText(refs.mainValEl, item.atom.text);
     patchText(refs.suffixEl, item.atom.suffix);
@@ -1223,7 +1287,11 @@ function hoverCompCreateKvListBlock(
       const kvCtx = showResetTime === atomCtx.showResetTime ? atomCtx : { ...atomCtx, showResetTime };
       const rows = items.map((key) => ({
         key,
-        atom: resolveHoverAtom(key, kvCtx),
+        atom: resolveHoverAtom(key, {
+          ...kvCtx,
+          defaultQuotaParts: showResetTime ? 'both' : 'pct',
+          itemConfig: block.itemConfigs?.[key] || null,
+        }),
       }));
       const activeKeySet = new Set(items);
       for (const k of [...rowElsByKey.keys()]) {
@@ -1315,12 +1383,37 @@ function hoverCompCreateMetaLineBlock(
       const nextLeft = String(block.left || 'latest_duration_output');
       const nextRight = String(block.right || 'session_turns_steps');
       patchClasses(bodyEl, { 'has-divider-top': nextDividerTop });
-      const leftAtom = resolveHoverAtom(nextLeft, atomCtx);
-      const rightAtom = resolveHoverAtom(nextRight, atomCtx);
-      patchText(leftEl, leftAtom.text);
+      const leftAtom = resolveHoverAtom(nextLeft, {
+        ...atomCtx,
+        defaultQuotaParts: 'pct',
+        itemConfig: block.itemConfigs?.[nextLeft] || null,
+      });
+      const rightAtom = resolveHoverAtom(nextRight, {
+        ...atomCtx,
+        defaultQuotaParts: 'pct',
+        itemConfig: block.itemConfigs?.[nextRight] || null,
+      });
+      const leftText = leftAtom.suffix ? `${leftAtom.text} ${leftAtom.suffix}` : leftAtom.text;
+      const rightText = rightAtom.suffix ? `${rightAtom.text} ${rightAtom.suffix}` : rightAtom.text;
+      patchText(leftEl, leftText);
       patchAttr(leftEl, 'title', leftAtom.title || leftAtom.label);
-      patchText(rightEl, rightAtom.text);
+      const lTone = leftAtom.stage?.toneClass || '';
+      patchAttr(
+        leftEl,
+        'class',
+        `hover-speed-footer-left text-mono${lTone ? ` ${lTone}` : ' text-muted'}${previewEditable ? ' is-canvas-sub-editable' : ''}`
+      );
+      applyStageColorVars(leftEl, leftAtom.stage);
+
+      patchText(rightEl, rightText);
       patchAttr(rightEl, 'title', rightAtom.title || rightAtom.label);
+      const rTone = rightAtom.stage?.toneClass || '';
+      patchAttr(
+        rightEl,
+        'class',
+        `hover-speed-footer-right text-mono${rTone ? ` ${rTone}` : ' text-muted'}${previewEditable ? ' is-canvas-sub-editable' : ''}`
+      );
+      applyStageColorVars(rightEl, rightAtom.stage);
 
       if (initialized && animateEdits && editMotion) {
         if (prevLeft !== nextLeft) editMotion.pulseClass(leftEl, 'is-hover-edited', 210);
