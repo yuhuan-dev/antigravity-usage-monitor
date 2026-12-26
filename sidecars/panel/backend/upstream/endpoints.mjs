@@ -443,6 +443,7 @@ export function getEndpointCacheStore(endpointOrId = null) {
     getHotSessionCount: () => localStore.getHotSessionCount(),
     getHotSessionLimit: () => localStore.getHotSessionLimit(),
     ensureHotSessionCapacity: (minLimit) => localStore.ensureHotSessionCapacity(minLimit),
+    touchHotEntry: (cid) => localStore.touchHotEntry(cid),
     isConversationCold: (cid) => localStore.isConversationCold(cid),
     clearCache: clearRuntimeCaches,
   };

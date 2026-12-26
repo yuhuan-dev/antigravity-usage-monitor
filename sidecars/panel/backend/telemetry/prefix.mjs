@@ -219,6 +219,7 @@ export function assignFamilyTurns(mainStepsForFamily, allCombinedEnrichedSteps, 
 const LARGE_SWARM_SLIM_HYDRATE_THRESHOLD = 48;
 const LARGE_SWARM_RECENT_HYDRATE_LIMIT = 24;
 const MAX_STORE_HOT_SESSION_CAP = 256;
+const LARGE_SWARM_LRU_HEADROOM = 16;
 
 export function isNewerOrderedStep(a, b) {
   if (!b) return true;
@@ -329,16 +330,17 @@ export function selectSwarmSubagentHydrationSet(
       ? Math.max(1, Number(cacheStore.getHotSessionLimit()) || 64)
       : 64;
   const maxStoreCap = canExpand ? Math.max(currentLimit, MAX_STORE_HOT_SESSION_CAP) : currentLimit;
-  const maxHydratableSubs = Math.max(0, maxStoreCap - 1);
+  const lruHeadroom = Math.min(LARGE_SWARM_LRU_HEADROOM, Math.floor(Math.max(0, maxStoreCap) / 4));
+  const maxHydratableSubs = Math.max(0, maxStoreCap - 1 - lruHeadroom);
 
   const needsSelectiveHydration =
     subs.length > maxHydratableSubs ||
     (Boolean(omitSteps) && subs.length > LARGE_SWARM_SLIM_HYDRATE_THRESHOLD);
 
   if (!needsSelectiveHydration) {
-    const requiredHotSessions = subs.length + 1;
+    const requiredHotSessions = subs.length + 1 + lruHeadroom;
     if (requiredHotSessions > currentLimit && canExpand) {
-      cacheStore.ensureHotSessionCapacity(Math.min(maxStoreCap, requiredHotSessions + 16));
+      cacheStore.ensureHotSessionCapacity(Math.min(maxStoreCap, requiredHotSessions));
     }
     return null;
   }
@@ -420,9 +422,9 @@ export function selectSwarmSubagentHydrationSet(
   addFrom(idleMainlineWithSteps);
   addFrom(idleSideWithSteps);
 
-  const requiredHotSessions = hydrateSet.size + 1;
+  const requiredHotSessions = hydrateSet.size + 1 + lruHeadroom;
   if (requiredHotSessions > currentLimit && canExpand) {
-    cacheStore.ensureHotSessionCapacity(Math.min(maxStoreCap, requiredHotSessions + 16));
+    cacheStore.ensureHotSessionCapacity(Math.min(maxStoreCap, requiredHotSessions));
   }
   return hydrateSet;
 }

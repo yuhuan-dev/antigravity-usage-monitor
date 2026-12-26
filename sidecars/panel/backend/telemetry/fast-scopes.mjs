@@ -22,6 +22,7 @@ import {
 import { buildActiveConversationAssembly } from './agents.mjs';
 import { selectSwarmSubagentHydrationSet } from './prefix.mjs';
 import { computeRuntimeCodeVersion } from '../core/runtime-version.mjs';
+import { hasStaticContextBreakdownWithoutDetails } from '../scanner/trajectory-steps.mjs';
 import { findTrajectoryCacheEntry } from './steps.mjs';
 import { getEndpointCacheStore } from '../upstream/endpoints.mjs';
 import { getPricingPhaseEpoch, pricingCatalogRevision } from '../pricing/catalog.mjs';
@@ -64,7 +65,17 @@ function resolveValidFastSnapshot(endpoint = null) {
   return snap;
 }
 
-function entryNeedsLazyTelemetryUpgrade(entry) {
+function summaryHasLiveBacking(convSummary) {
+  return Boolean(
+    convSummary &&
+      (convSummary.inSummaries ||
+        convSummary.dbPath ||
+        Number(convSummary.diskMtimeMs || 0) > 0 ||
+        convSummary.fallbackDiskSig)
+  );
+}
+
+function entryNeedsLazyTelemetryUpgrade(entry, convSummary = null) {
   if (!entry || entry.archived || !Array.isArray(entry.steps)) {
     return false;
   }
@@ -77,24 +88,16 @@ function entryNeedsLazyTelemetryUpgrade(entry) {
     : entry.steps.some((st) => Boolean(st?.contextBreakdown));
   const needsUndoCtxUpgrade = grpVer < 2 || (grpVer === 2 && !hasAnyBreakdown);
   let needsContextDetailsUpgrade = false;
-  if (!entry.offlineTranscriptFallback && Number(entry.contextDetailsTelemetry || 0) < 1) {
+  if (
+    !entry.offlineTranscriptFallback &&
+    Number(entry.contextDetailsTelemetry || 0) < 1 &&
+    summaryHasLiveBacking(convSummary)
+  ) {
     if (entry._coldSteps) {
-      needsContextDetailsUpgrade = Boolean(entry._stepFlags?.hasAnyContextBreakdown);
+      needsContextDetailsUpgrade =
+        entry._stepFlags?.hasStaticContextBreakdownWithoutDetails === true;
     } else {
-      for (let i = entry.steps.length - 1; i >= 0; i--) {
-        const cb = entry.steps[i]?.contextBreakdown;
-        if (!cb || typeof cb !== 'object') continue;
-        if (!cb.details) {
-          const staticSum =
-            Number(cb.systemToolsTokens || 0) +
-            Number(cb.mcpToolsTokens || 0) +
-            Number(cb.skillsTokens || 0) +
-            Number(cb.systemPromptTokens || 0) +
-            Number(cb.userRulesTokens || 0);
-          needsContextDetailsUpgrade = staticSum > 0;
-        }
-        break;
-      }
+      needsContextDetailsUpgrade = hasStaticContextBreakdownWithoutDetails(entry);
     }
   }
   return (
@@ -140,7 +143,7 @@ export function tryBuildFastConversationPayload(requestedConvId, filterOpts = {}
   const omitSteps = Boolean(filterOpts?.omitSteps);
   let needsBackgroundSync =
     activeConvSummary.status === 'CASCADE_RUN_STATUS_RUNNING' ||
-    entryNeedsLazyTelemetryUpgrade(activeEntry);
+    entryNeedsLazyTelemetryUpgrade(activeEntry, activeConvSummary);
   if (!needsBackgroundSync && subagentSummaries.length > 0) {
     const hydrateSubCidSet = selectSwarmSubagentHydrationSet(subagentSummaries, cacheStore, {
       omitSteps,
@@ -156,11 +159,12 @@ export function tryBuildFastConversationPayload(requestedConvId, filterOpts = {}
       const subEntry = findTrajectoryCacheEntry(subSum?.cascadeId, cacheStore, {
         hydrate: shouldHydrate,
       });
-      if (!subEntry || entryNeedsLazyTelemetryUpgrade(subEntry)) {
+      if (!subEntry || entryNeedsLazyTelemetryUpgrade(subEntry, subSum)) {
         needsBackgroundSync = true;
         break;
       }
     }
+    cacheStore?.touchHotEntry?.(activeCascadeId);
   }
 
   const settings = loadSettings();

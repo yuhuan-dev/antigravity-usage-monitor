@@ -490,11 +490,27 @@ export function buildActiveConversationAssembly({
     omitSteps: slimAssembly,
     lookupEntry: (cid) => findTrajectoryCacheEntry(cid, cacheStore, { hydrate: false }),
   });
+  const touchActiveHotEntry = () => {
+    if (!activeCascadeId || !activeEntry || activeEntry._coldSteps) return;
+    if (typeof cacheStore?.touchHotEntry === 'function') {
+      cacheStore.touchHotEntry(activeCascadeId);
+    } else if (typeof cacheStore?.getHydratedTrajectoryEntryByLower === 'function') {
+      cacheStore.getHydratedTrajectoryEntryByLower(activeCascadeId);
+    } else if (typeof cacheStore?.getHydratedTrajectory === 'function') {
+      cacheStore.getHydratedTrajectory(activeCascadeId);
+    }
+  };
+  if (subagentSummaries.length > 0) {
+    touchActiveHotEntry();
+  }
   const subEntries = subagentSummaries.map((subSum) => {
     const cidLower = String(subSum?.cascadeId || '').toLowerCase();
     const shouldHydrate = !hydrateSubCidSet || hydrateSubCidSet.has(cidLower);
     return findTrajectoryCacheEntry(subSum.cascadeId, cacheStore, { hydrate: shouldHydrate });
   });
+  if (subagentSummaries.length > 0) {
+    touchActiveHotEntry();
+  }
   const subRawStepsList = subEntries.map((entry) => entry?.steps || EMPTY_AGENT_STEPS);
   const facts = [readTrajectoryModelFacts(activeSteps, activeEntry?._accountingRev),
     ...subRawStepsList.map((steps, i) => readTrajectoryModelFacts(steps, subEntries[i]?._accountingRev))];
@@ -1079,7 +1095,7 @@ export function buildActiveConversationAssembly({
   if (totalAssemblySteps > MAX_CONVERSATION_ASSEMBLY_TOTAL_STEPS) {
     for (const key of Array.from(conversationAssemblyCache.keys())) {
       if (totalAssemblySteps <= MAX_CONVERSATION_ASSEMBLY_TOTAL_STEPS) break;
-      if (key === cacheKey || (slimAssembly && key === fullCacheKey)) continue;
+      if (key === cacheKey) continue;
       const ep = endpointPrefixOf(key);
       if ((endpointEntryCounts.get(ep) || 0) <= 1) continue;
       const evicted = conversationAssemblyCache.get(key);
