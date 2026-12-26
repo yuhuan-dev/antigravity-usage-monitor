@@ -108,6 +108,7 @@ const TELEMETRY_RECOMPUTE_SETTING_KEYS = new Set([
   'enableVsCodeIntegration',
   'enableRemoteSshTelemetry',
   'detectExternalQuotaUsage',
+  'trackUploadProgress',
   'showStepSafetyReview',
   'networkProxyMode',
   'networkProxyUrl',
@@ -140,6 +141,7 @@ const IMMEDIATE_BARRIER_SETTING_KEYS = new Set([
   'developerExperimentRiskAccepted',
   'promptCacheAutoCompactRiskAccepted',
   'promptCacheAutoCompactEnabled',
+  'trackUploadProgress',
 ]);
 
 function clearPendingBatchTimer() {
@@ -434,6 +436,7 @@ export async function saveSettingsPatch(patch, { debounceMs = 0, immediate = fal
       safePatch.developerExperimentRiskAccepted = false;
       safePatch.promptCacheAutoCompactRiskAccepted = false;
       safePatch.promptCacheAutoCompactEnabled = false;
+      safePatch.trackUploadProgress = false;
     }
   }
   if (Object.prototype.hasOwnProperty.call(safePatch, 'networkProxyMode')) {
@@ -464,6 +467,7 @@ export async function saveSettingsPatch(patch, { debounceMs = 0, immediate = fal
       safePatch.developerExperimentRiskAccepted = false;
       safePatch.promptCacheAutoCompactRiskAccepted = false;
       safePatch.promptCacheAutoCompactEnabled = false;
+      safePatch.trackUploadProgress = false;
     }
   }
   const effectiveRiskyGate = Object.prototype.hasOwnProperty.call(safePatch, 'riskyFeaturesEnabled')
@@ -763,6 +767,9 @@ export async function saveSettingsPatch(patch, { debounceMs = 0, immediate = fal
   }
   if (Object.prototype.hasOwnProperty.call(safePatch, 'detectExternalQuotaUsage')) {
     safePatch.detectExternalQuotaUsage = Boolean(safePatch.detectExternalQuotaUsage);
+  }
+  if (Object.prototype.hasOwnProperty.call(safePatch, 'trackUploadProgress')) {
+    safePatch.trackUploadProgress = Boolean(effectiveRiskyGate && safePatch.trackUploadProgress);
   }
   if (Object.prototype.hasOwnProperty.call(safePatch, 'windowMountMode')) {
     const normMount = normalizeWindowMountMode(

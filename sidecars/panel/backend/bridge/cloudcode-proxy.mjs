@@ -29,22 +29,30 @@ import { callLsRpc } from '../upstream/rpc.mjs';
 import { DATA_DIR, lsRuntimeEndpoint } from '../core/environment.mjs';
 import { loadJson, saveJson } from '../storage/cache/json-files.mjs';
 import {
+  applyActiveUploadsToRunningViews,
   buildObservedCloudCodeTrafficSnapshot,
+  buildUploadProgressLiveActivity,
   canonicalizeCcProxyRules,
   cloneBoundedUpstreamModelsCatalog,
+  createCloudCodeUploadTracker,
   decompressCcProxyBody,
   extractPassivePolicySnapshotPatch,
   extractSanitizedGenerateRequestSummary,
   extractUpstreamCheckpointDefaults,
+  formatCloudCodeUploadBytes,
   rewriteFetchAvailableModelsPayload,
   rewriteListExperimentsPayload,
   sanitizeCcProxyRules,
 } from './cloudcode-rewrites.mjs';
 
 export {
+  applyActiveUploadsToRunningViews,
+  buildUploadProgressLiveActivity,
   cloneBoundedUpstreamModelsCatalog,
+  createCloudCodeUploadTracker,
   extractSanitizedGenerateRequestSummary,
   extractUpstreamCheckpointDefaults,
+  formatCloudCodeUploadBytes,
   rewriteFetchAvailableModelsPayload,
   rewriteListExperimentsPayload,
 };
@@ -197,6 +205,8 @@ export function createCloudCodeProxyController({
   let activeDevOverrides = {};
   let activeObserveEnabled = false;
   let activeBlockTelemetry = false;
+  let activeTrackUploadProgress = false;
+  const uploadTracker = createCloudCodeUploadTracker();
   let upstreamDefaults = {};
   let upstreamRawCatalog = null;
   let upstreamRawCapturedAtMs = 0;
@@ -391,10 +401,16 @@ export function createCloudCodeProxyController({
   function getStatus() {
     return {
       ...status,
+      trackUploadProgress: activeTrackUploadProgress,
+      activeUploads: activeTrackUploadProgress ? uploadTracker.getSnapshot() : [],
       blockedTelemetryCount,
       observedPromptsCount: observedPromptsMap.size,
       appliedModels: [...status.appliedModels],
     };
+  }
+
+  function getActiveUploads() {
+    return activeTrackUploadProgress ? uploadTracker.getSnapshot() : [];
   }
 
   function getUpstreamDefaults() {
@@ -471,6 +487,7 @@ export function createCloudCodeProxyController({
   }
 
   async function closeProxyServer() {
+    uploadTracker.clear();
     destroyActiveUpstreamAgent();
     const srv = server;
     server = null;
@@ -523,10 +540,12 @@ export function createCloudCodeProxyController({
       let clientAborted = false;
       let activeUpReq = null;
       let activeUpRes = null;
+      let uploadHandle = null;
 
       const abortUpstreamOnClientDisconnect = () => {
         if (res.writableEnded) return;
         clientAborted = true;
+        uploadHandle?.finish();
         try {
           activeUpRes?.destroy();
         } catch {}
@@ -571,10 +590,28 @@ export function createCloudCodeProxyController({
         };
 
         req.setTimeout?.(0);
+        if (
+          activeTrackUploadProgress &&
+          generateMatch &&
+          String(req.method || '').toUpperCase() === 'POST'
+        ) {
+          uploadHandle = uploadTracker.startUpload({
+            endpointName: generateMatch[1],
+            contentLength: req.headers['content-length'],
+            headers: req.headers,
+          });
+        }
         const transport = isUpstreamHttps ? https : http;
         const upReq = transport.request(upOpts, (upRes) => {
           activeUpRes = upRes;
+          uploadHandle?.onUpstreamResponseHeaders(upRes.statusCode);
+          if (uploadHandle) {
+            upRes.once('data', () => uploadHandle?.onFirstResponseChunk());
+            upRes.once('end', () => uploadHandle?.finish());
+            upRes.once('close', () => uploadHandle?.finish());
+          }
           upRes.on('error', (err) => {
+            uploadHandle?.finish();
             if (clientAborted || res.destroyed || res.writableEnded) return;
             if (!res.headersSent) {
               res.writeHead(502, { 'Content-Type': 'text/plain; charset=utf-8' });
@@ -705,7 +742,17 @@ export function createCloudCodeProxyController({
         activeUpReq = upReq;
 
         upReq.setTimeout?.(0);
+        if (uploadHandle) {
+          upReq.once('socket', (sock) => uploadHandle?.attachUpstreamSocket(sock, upReq));
+          upReq.once('finish', () => uploadHandle?.onUpstreamFinish());
+          upReq.once('close', () => {
+            if (!activeUpRes) uploadHandle?.finish();
+          });
+          req.on('data', (chunk) => uploadHandle?.onInboundChunk(chunk));
+          req.once('end', () => uploadHandle?.onInboundEnd());
+        }
         upReq.on('error', (err) => {
+          uploadHandle?.finish();
           if (clientAborted || res.destroyed || res.writableEnded) return;
           if (!res.headersSent) {
             res.writeHead(502, { 'Content-Type': 'text/plain; charset=utf-8' });
@@ -750,6 +797,7 @@ export function createCloudCodeProxyController({
         }
         req.pipe(upReq);
       } catch (err) {
+        uploadHandle?.finish();
         if (clientAborted || res.destroyed || res.writableEnded) return;
         if (!res.headersSent) {
           res.writeHead(502, { 'Content-Type': 'text/plain; charset=utf-8' });
@@ -819,6 +867,7 @@ export function createCloudCodeProxyController({
     developerOverrides = {},
     observeEnabled = false,
     blockTelemetry = false,
+    trackUploadProgress = false,
     initialCatalogModels = null,
   } = {}) {
     hydratePersistedStateOnce();
@@ -829,12 +878,15 @@ export function createCloudCodeProxyController({
     const cleanDevOverrides = normalizeDeveloperExperimentOverrides(developerOverrides);
     const nextObserve = Boolean(observeEnabled);
     const nextBlockTel = Boolean(blockTelemetry);
+    const nextTrackUpload = Boolean(trackUploadProgress);
     const ruleKeys = Object.keys(cleanRules);
     const devOverrideCount = countDeveloperExperimentOverrides(cleanDevOverrides);
     const devModelKeys = Object.keys(cleanDevOverrides);
     const combinedModels = Array.from(new Set([...ruleKeys, ...devModelKeys]));
     const totalRuleCount = ruleKeys.length + devOverrideCount;
-    const shouldEnable = Boolean(enabled && (totalRuleCount > 0 || nextObserve || nextBlockTel));
+    const shouldEnable = Boolean(
+      enabled && (totalRuleCount > 0 || nextObserve || nextBlockTel || nextTrackUpload)
+    );
     const ep = getEndpointFn() || {};
     const hasUsableLs =
       Boolean(ep.baseUrl) && (allowTestEndpoint || String(ep.addr || '') !== 'test.invalid');
@@ -844,6 +896,8 @@ export function createCloudCodeProxyController({
       activeDevOverrides = {};
       activeObserveEnabled = false;
       activeBlockTelemetry = false;
+      activeTrackUploadProgress = false;
+      uploadTracker.clear();
       lastFailedSig = '';
       lastErrorAtMs = 0;
       appliedSig = '';
@@ -874,6 +928,8 @@ export function createCloudCodeProxyController({
       activeDevOverrides = cleanDevOverrides;
       activeObserveEnabled = nextObserve;
       activeBlockTelemetry = nextBlockTel;
+      activeTrackUploadProgress = nextTrackUpload;
+      if (!nextTrackUpload) uploadTracker.clear();
       status = {
         state: 'disabled',
         active: false,
@@ -896,10 +952,12 @@ export function createCloudCodeProxyController({
     activeDevOverrides = cleanDevOverrides;
     activeObserveEnabled = nextObserve;
     activeBlockTelemetry = nextBlockTel;
+    activeTrackUploadProgress = nextTrackUpload;
+    if (!nextTrackUpload) uploadTracker.clear();
     const epKey = `${String(ep.addr || ep.baseUrl)}|${String(ep.csrfToken || '')}`;
     const rulesCanon = canonicalizeCcProxyRules(cleanRules);
     const devCanon = JSON.stringify(cleanDevOverrides);
-    const desiredSig = `${epKey}|${rulesCanon}|${devCanon}|obs:${nextObserve ? 1 : 0}|blk:${nextBlockTel ? 1 : 0}`;
+    const desiredSig = `${epKey}|${rulesCanon}|${devCanon}|obs:${nextObserve ? 1 : 0}|blk:${nextBlockTel ? 1 : 0}|up:${nextTrackUpload ? 1 : 0}`;
 
     if (lsSwitched && server && localUrl && appliedSig === desiredSig && status.state === 'active') {
       return getStatus();
@@ -977,6 +1035,8 @@ export function createCloudCodeProxyController({
         activeDevOverrides = {};
         activeObserveEnabled = false;
         activeBlockTelemetry = false;
+        activeTrackUploadProgress = false;
+        uploadTracker.clear();
         lastFailedSig = '';
         lastErrorAtMs = 0;
         appliedSig = '';
@@ -1014,6 +1074,7 @@ export function createCloudCodeProxyController({
     reconcile,
     stop,
     getStatus,
+    getActiveUploads,
     getObservedTraffic,
     clearObservedTraffic,
     getUpstreamDefaults,
@@ -1049,6 +1110,8 @@ export function getDefaultCloudCodeProxyStatus() {
       active: false,
       ruleCount: 0,
       overrideCount: 0,
+      trackUploadProgress: false,
+      activeUploads: [],
       appliedModels: [],
       upstreamUrl: '',
       localUrl: '',
@@ -1057,6 +1120,11 @@ export function getDefaultCloudCodeProxyStatus() {
     };
   }
   return defaultCloudCodeProxyController.getStatus();
+}
+
+export function getDefaultCloudCodeActiveUploads() {
+  if (!defaultCloudCodeProxyController) return [];
+  return defaultCloudCodeProxyController.getActiveUploads();
 }
 
 export function getDefaultCloudCodeUpstreamDefaults() {

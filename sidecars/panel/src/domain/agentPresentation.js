@@ -185,6 +185,22 @@ export function formatLiveActivityLabel(act, fallbackKey = 'live.thinking') {
   return baseLabel;
 }
 
+export function formatLiveUploadBytes(rawBytes) {
+  const bytes = Math.max(0, Number(rawBytes || 0));
+  if (!Number.isFinite(bytes) || bytes < 1024) {
+    return `${Math.round(bytes)} B`;
+  }
+  if (bytes < 1024 * 1024) {
+    const kb = bytes / 1024;
+    return `${kb >= 100 ? Math.round(kb) : kb.toFixed(1)} KB`;
+  }
+  if (bytes < 1024 * 1024 * 1024) {
+    const mb = bytes / (1024 * 1024);
+    return `${mb >= 100 ? Math.round(mb) : mb.toFixed(mb >= 10 ? 1 : 2)} MB`;
+  }
+  return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
+}
+
 /**
  * 基于后端结构化 `detailKey` 渲染实时动作补充说明（兼容自由文本 `detail`）。
  *
@@ -195,6 +211,23 @@ export function formatLiveActivityDetail(act) {
   if (!act || typeof act !== 'object') return '';
   if (act.detailKey === 'compaction_resuming') {
     return t('live.act.compactionResuming');
+  }
+  if (act.detailKey === 'upload_completed') {
+    const up = act.uploadProgress;
+    const doneBytes = Number(up?.totalBytes || up?.uploadedBytes || 0);
+    if (doneBytes > 0) {
+      return t('live.uploadCompleted', { size: formatLiveUploadBytes(doneBytes) });
+    }
+  }
+  if (act.actionKey === 'uploading' && act.uploadProgress && typeof act.uploadProgress === 'object') {
+    const uploaded = Number(act.uploadProgress.uploadedBytes || 0);
+    const total = Number(act.uploadProgress.totalBytes || 0);
+    const speed = Number(act.uploadProgress.speedBytesPerSec || 0);
+    const sizePart =
+      total > 0
+        ? `${formatLiveUploadBytes(uploaded)} / ${formatLiveUploadBytes(total)}`
+        : formatLiveUploadBytes(uploaded);
+    return speed > 0 ? `${sizePart} · ${formatLiveUploadBytes(speed)}/s` : sizePart;
   }
   return String(act.detail || '');
 }

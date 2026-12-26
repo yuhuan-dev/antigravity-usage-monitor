@@ -1879,6 +1879,16 @@ export function isAccountSwitchFeatureActive(settings) {
   );
 }
 
+/**
+ * 判断基于本机透明反代的请求上传进度追踪是否已通过开发者模式和高风险总闸门。
+ *
+ * @param {Record<string, unknown> | null | undefined} settings
+ * @returns {boolean}
+ */
+export function isUploadProgressFeatureActive(settings) {
+  return Boolean(isRiskyFeaturesGateOpen(settings) && settings?.trackUploadProgress === true);
+}
+
 // ---------------------------------------------------------------------------
 // 全结构自定义、胶囊简/繁、全局阶段色阶与布局预设归一化规则
 // ---------------------------------------------------------------------------

@@ -33,6 +33,7 @@ import {
   isAccountSwitchFeatureActive,
   isContextWindowFeatureActive,
   isDeveloperExperimentFeatureActive,
+  isUploadProgressFeatureActive,
   isContextWindowOption,
   isContextWindowSettingId,
   normalizeFullSettings,
@@ -253,6 +254,7 @@ export function executeSettingsAction(data) {
     prevContextActive !== nextContextActive ||
     (updated.contextWindowMainEnabled !== false) !== (current.contextWindowMainEnabled !== false) ||
     (updated.contextWindowSwarmEnabled === true) !== (current.contextWindowSwarmEnabled === true) ||
+    (updated.trackUploadProgress === true) !== (current.trackUploadProgress === true) ||
     prevDevExpActive !== nextDevExpActive ||
     devExpOverridesChanged;
   const bridgeAuxChanged =
@@ -461,7 +463,9 @@ export function executeResetSettingsAction() {
     isContextWindowFeatureActive(current) ||
     Object.keys(current.modelContextWindows).length ||
     current.contextWindowMainEnabled === false ||
-    current.contextWindowSwarmEnabled === true
+    current.contextWindowSwarmEnabled === true ||
+    isUploadProgressFeatureActive(current) ||
+    current.trackUploadProgress === true
   ) {
     void notifyModelContextWindowsChanged();
   }
