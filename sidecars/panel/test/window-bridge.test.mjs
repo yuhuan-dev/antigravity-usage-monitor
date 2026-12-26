@@ -3004,12 +3004,12 @@ test('Compiled app.js mounts dual Shadow DOM hosts, tracks /c/<uuid> routes, pro
     stepRows[0].children[0].onmouseleave();
     assert.equal(turnPromptTipEl.hasAttribute('hidden'), true, 'Leaving cell hides turn prompt preview');
 
-    // Verify 3-segment sub-tab ('按轮', '按步查看', '总汇总') & multi-select model filter (visible when >1 model)
+    // Verify 3-segment sub-tab ('按轮', '按步查看', '汇总') & multi-select model filter (visible when >1 model)
     const stepsHeaderSegBtns = stepsPane.querySelector('.steps-header-controls').querySelectorAll('.seg-btn');
     assert.equal(stepsHeaderSegBtns.length, 3);
     assert.equal(stepsHeaderSegBtns[0].textContent, '按轮');
     assert.equal(stepsHeaderSegBtns[1].textContent, '按步查看 (2)');
-    assert.equal(stepsHeaderSegBtns[2].textContent, '总汇总', 'Third sub-tab cleanly labeled 总汇总');
+    assert.equal(stepsHeaderSegBtns[2].textContent, '汇总', 'Third sub-tab cleanly labeled 汇总');
 
     const stepsModelSelectEl = stepsPane.querySelector('.steps-inline-model-select');
     assert.ok(stepsModelSelectEl, 'Inline model multi-select mounted in 按步查看 header');
@@ -3039,13 +3039,13 @@ test('Compiled app.js mounts dual Shadow DOM hosts, tracks /c/<uuid> routes, pro
     stepsModelSelectEl.querySelector('.select-trigger').dispatchEvent({ type: 'click', stopPropagation() {} });
     assert.equal(stepsPane.querySelectorAll('.data-table')[0].children[1].children.length, 2);
 
-    // Switch to '总汇总' sub-tab and verify top SessionLineChart + ModelFitChart + minimalist model cards
+    // Switch to '汇总' sub-tab and verify top SessionLineChart + ModelFitChart + minimalist model cards
     stepsHeaderSegBtns[2].dispatchEvent({ type: 'click', stopPropagation() {} });
     await new Promise((r) => setTimeout(r, 25));
     assert.equal(
       stepsModelSelectEl.hasAttribute('hidden'),
       true,
-      'Header model dropdown for 按步查看 hides when switching to 总汇总'
+      'Header model dropdown for 按步查看 hides when switching to 汇总'
     );
 
     const modelsAnalyticsPane = stepsPane.querySelector('.models-analytics-pane');
@@ -3146,7 +3146,7 @@ test('Compiled app.js mounts dual Shadow DOM hosts, tracks /c/<uuid> routes, pro
     assert.equal(
       fitModelSelectEl.querySelector('.select-label').textContent,
       'Gemini 4 Hydrogen',
-      'Fit chart defaults to active calling model upon entering 总汇总'
+      'Fit chart defaults to active calling model upon entering 汇总'
     );
     const fitSegBtns = fitControlsEl.querySelectorAll('.seg-btn');
     assert.deepEqual(
@@ -3157,7 +3157,7 @@ test('Compiled app.js mounts dual Shadow DOM hosts, tracks /c/<uuid> routes, pro
     assert.equal(smodelCards[0].classList.contains('is-fit-active'), true);
 
     // Simulate live telemetry poll where a subagent spawns on 'Gemini 3 Flash' (changing activeModelLabel)
-    // while the user remains inside 总汇总 -> fit model MUST NOT jump!
+    // while the user remains inside 汇总 -> fit model MUST NOT jump!
     liveSubagentPollActive = true;
     const headerRefreshBtn = popoverEl.querySelector('.session-header').querySelector('.icon-btn');
     headerRefreshBtn.dispatchEvent({ type: 'click', stopPropagation() {} });

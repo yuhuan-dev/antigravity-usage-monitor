@@ -381,7 +381,7 @@ test('filterAndGroupStepsByTurn matches turn prompt or inner step and combines w
   );
 });
 
-test('StepsDetailView integrates single 3-option sub-tab (按轮 / 按步查看 / 总汇总), expandable turn rows, expand-all, filtering, and zero regression in default steps mode', async (t) => {
+test('StepsDetailView integrates single 3-option sub-tab (按轮 / 按步查看 / 汇总), expandable turn rows, expand-all, filtering, and zero regression in default steps mode', async (t) => {
   const prevDoc = globalThis.document;
   const prevWin = globalThis.window;
   const prevUi = { ...uiStore.getState() };
@@ -539,7 +539,7 @@ test('StepsDetailView integrates single 3-option sub-tab (按轮 / 按步查看 
   );
   assert.deepEqual(
     subTabBtns.map((b) => b.textContent),
-    ['按轮', '按步查看 (4)', '总汇总']
+    ['按轮', '按步查看 (4)', '汇总']
   );
   assert.equal(uiStore.getState().stepsSubTab, 'steps');
   assert.equal(subTabBtns[1].classList.contains('is-active'), true);
@@ -548,7 +548,7 @@ test('StepsDetailView integrates single 3-option sub-tab (按轮 / 按步查看 
   assert.equal(view.refs.modelsScroll.el.hasAttribute('hidden'), true);
   assert.equal(view.refs.stepsTbody.children.length, 4);
 
-  // 2) Click 'models' ('总汇总') -> keeps top .steps-panel card for header + chart & shows model summary .panel below
+  // 2) Click 'models' ('汇总') -> keeps top .steps-panel card for header + chart & shows model summary .panel below
   subTabBtns[2].dispatchEvent({ type: 'click', stopPropagation() {} });
   await Promise.resolve();
   assert.equal(uiStore.getState().stepsSubTab, 'models');
@@ -653,7 +653,7 @@ test('StepsDetailView integrates single 3-option sub-tab (按轮 / 按步查看 
   assert.equal(filteredItems[0].querySelector('.step-turn-badge').textContent, '#1');
   assert.deepEqual(
     subTabBtns.map((b) => b.textContent),
-    ['按轮', '按步查看 (2/4)', '总汇总']
+    ['按轮', '按步查看 (2/4)', '汇总']
   );
 
   // Clear search -> restores both turns; click cache_miss chip -> narrows to T#1 (step #2)
@@ -670,7 +670,7 @@ test('StepsDetailView integrates single 3-option sub-tab (按轮 / 按步查看 
   assert.equal(filteredItems[0].querySelector('.step-turn-metric.is-steps').textContent, '1');
   assert.deepEqual(
     subTabBtns.map((b) => b.textContent),
-    ['按轮', '按步查看 (1/4)', '总汇总']
+    ['按轮', '按步查看 (1/4)', '汇总']
   );
 
   // 7) Conversation switch resets expanded state while keeping UI-session turns sub-tab
@@ -706,7 +706,7 @@ test('StepsDetailView integrates single 3-option sub-tab (按轮 / 按步查看 
   assert.equal(conv2Items[0].querySelector('.step-turn-prompt').textContent, '新会话第一轮');
   assert.deepEqual(
     subTabBtns.map((b) => b.textContent),
-    ['按轮', '按步查看 (1)', '总汇总']
+    ['按轮', '按步查看 (1)', '汇总']
   );
 
   // 8) Switching locale refreshes 3-option subTabSwitch and turnsList labels dynamically

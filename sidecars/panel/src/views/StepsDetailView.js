@@ -1,9 +1,9 @@
 /**
- * @fileoverview View 3: StepsDetailView (步骤明细和总汇总分析视图).
- * 提供“按轮”、“按步查看”、“总汇总”三段子视图切换：
+ * @fileoverview View 3: StepsDetailView (步骤明细和汇总分析视图).
+ * 提供“按轮”、“按步查看”、“汇总”三段子视图切换：
  * - 按轮视图按用户提问轮次折叠聚合上下文净增量、加权缓存命中率和轮次耗时费用，点击单轮就地展开单步表；
  * - 按步查看通过 `stepColumnRegistry.js` 动态渲染用户自选的 2..12 个字段列，支持行级增量对账；
- * - 总汇总视图提供会话线性走势图、多模型同图趋势拟合曲线和极简高密度模型总览卡片。
+ * - 汇总视图提供会话线性走势图、多模型同图趋势拟合曲线和极简高密度模型总览卡片。
  */
 
 import { normalizeClientFontScale } from '../core/appearance.js';
@@ -382,7 +382,7 @@ export const StepsDetailView = defineComponent({
       [stepSearchWrapEl, stepQuickChipsEl]
     );
 
-    // --- 子视图 2：总汇总分析面板 ---
+    // --- 子视图 2：汇总分析面板 ---
     const summaryPanel = createStepsSummaryPanel({
       onChange: (opts) => { if (latestSlice) renderStepsData(latestSlice, opts); },
       onLayoutChange,
