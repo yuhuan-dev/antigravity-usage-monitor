@@ -911,6 +911,10 @@ export const SettingsOtherTab = defineComponent({
         riskyAccountToggle.el,
       ]
     );
+    const uploadProxyStatusEl = h('span', {
+      className: 'settings-hint-text upload-proxy-status is-error',
+      hidden: true,
+    });
     const riskyUploadProgressRow = h(
       'div',
       { className: 'settings-action-block settings-risky-subrow settings-risky-upload-row' },
@@ -918,6 +922,7 @@ export const SettingsOtherTab = defineComponent({
         h('div', { className: 'settings-action-info' }, [
           trackUploadProgressLabelEl,
           trackUploadProgressDescEl,
+          uploadProxyStatusEl,
         ]),
         trackUploadProgressToggle.el,
       ]
@@ -943,12 +948,20 @@ export const SettingsOtherTab = defineComponent({
       riskyAccountToggle.setProps({
         modelValue: riskyEnabled && draftRiskyAccountEnabled ? 'on' : 'off',
       });
+      const uploadActive = riskyEnabled && Boolean(draftTrackUploadProgress);
       trackUploadProgressToggle.setProps({
-        modelValue: riskyEnabled && draftTrackUploadProgress ? 'on' : 'off',
+        modelValue: uploadActive ? 'on' : 'off',
       });
+      const uploadProxyState = String(latestCloudCodeProxy?.state || 'disabled');
+      const uploadErrorText =
+        uploadActive && uploadProxyState === 'error' && latestCloudCodeProxy?.error
+          ? t('settings.oth.ctxSwarmError', { error: latestCloudCodeProxy.error })
+          : '';
+      patchAttr(uploadProxyStatusEl, 'hidden', !uploadErrorText);
+      patchText(uploadProxyStatusEl, uploadErrorText);
       patchAttr(riskyFeaturesRow, 'hidden', !devEnabled);
       patchAttr(riskySubFeaturesBox, 'hidden', !riskyEnabled);
-      const nextDevLayoutSig = `${devEnabled ? 1 : 0}|${riskyEnabled ? 1 : 0}`;
+      const nextDevLayoutSig = `${devEnabled ? 1 : 0}|${riskyEnabled ? 1 : 0}|${uploadErrorText ? 1 : 0}`;
       if (nextDevLayoutSig !== lastDevLayoutSig) {
         lastDevLayoutSig = nextDevLayoutSig;
         getProps().onLayoutChange?.();

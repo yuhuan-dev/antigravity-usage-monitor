@@ -1880,6 +1880,10 @@
   color: var(--metric-warn);
 }
 
+.upload-proxy-status.is-error {
+  color: var(--metric-warn);
+}
+
 .ctx-risk-mask {
   grid-area: 1 / 1;
   z-index: 5;

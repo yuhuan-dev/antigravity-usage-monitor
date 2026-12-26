@@ -33,6 +33,7 @@ import {
   isAccountSwitchFeatureActive,
   isContextWindowFeatureActive,
   isDeveloperExperimentFeatureActive,
+  isUploadProgressFeatureActive,
   isContextWindowOption,
   isContextWindowSettingId,
   normalizeFullSettings,
@@ -462,7 +463,9 @@ export function executeResetSettingsAction() {
     isContextWindowFeatureActive(current) ||
     Object.keys(current.modelContextWindows).length ||
     current.contextWindowMainEnabled === false ||
-    current.contextWindowSwarmEnabled === true
+    current.contextWindowSwarmEnabled === true ||
+    isUploadProgressFeatureActive(current) ||
+    current.trackUploadProgress === true
   ) {
     void notifyModelContextWindowsChanged();
   }

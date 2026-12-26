@@ -622,7 +622,7 @@ const CC_UPLOAD_STALE_MS = 10 * 60_000;
 const CC_UPLOAD_UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const CC_UPLOAD_BODY_UUID_RE =
-  /"(?:cascade_id|cascadeId|session_id|sessionId|user_prompt_id)"\s*:\s*"([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})"/i;
+  /"(?:cascade_id|cascadeId|session_id|sessionId)"\s*:\s*"([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})"/i;
 
 function ccUploadReadHeaderCascadeId(headers) {
   if (!headers || typeof headers !== 'object') return '';
@@ -815,14 +815,22 @@ export function createCloudCodeUploadTracker({
         const len = Buffer.isBuffer(chunk) ? chunk.length : Buffer.byteLength(String(chunk), 'utf8');
         entry.inboundBytes += len;
         if (!entry.sniffDone) {
-          const text = Buffer.isBuffer(chunk) ? chunk.toString('utf8') : String(chunk);
-          entry.sniffedHead += text.slice(0, CC_UPLOAD_SNIFF_LIMIT_BYTES - entry.sniffedHead.length);
+          const remaining = CC_UPLOAD_SNIFF_LIMIT_BYTES - entry.sniffedHead.length;
+          if (remaining > 0) {
+            const text = Buffer.isBuffer(chunk)
+              ? chunk.subarray(0, remaining).toString('utf8')
+              : String(chunk).slice(0, remaining);
+            entry.sniffedHead += text;
+          }
           const m = CC_UPLOAD_BODY_UUID_RE.exec(entry.sniffedHead);
           if (m && m[1]) {
             entry.cascadeId = m[1].toLowerCase();
             entry.sniffDone = true;
             entry.sniffedHead = '';
-          } else if (entry.sniffedHead.length >= CC_UPLOAD_SNIFF_LIMIT_BYTES) {
+          } else if (
+            entry.sniffedHead.length >= CC_UPLOAD_SNIFF_LIMIT_BYTES ||
+            entry.inboundBytes >= CC_UPLOAD_SNIFF_LIMIT_BYTES
+          ) {
             entry.sniffDone = true;
             entry.sniffedHead = '';
           }
@@ -1004,20 +1012,117 @@ export function buildUploadProgressLiveActivity(upload, prevActivity = null) {
   return taskSteps ? { ...base, taskSteps } : base;
 }
 
+const CC_UPLOAD_AGG_META_KEYS = [
+  'agentId', 'agentKind', 'agentOrdinal', 'agentBadge', 'agentShortLabel',
+  'agentRole', 'agentIndex', 'isMain', 'isSideQuestion', 'sideIndex', 'parallelCount',
+];
+
+function ccUploadCloneActiveConversationWithOverlays(activeConversation, overlaidByCidLower) {
+  if (!activeConversation || typeof activeConversation !== 'object' || overlaidByCidLower.size === 0) {
+    return activeConversation;
+  }
+  const activeMainCidLower = String(activeConversation.cascadeId || '').trim().toLowerCase();
+  const nextMainAct = activeMainCidLower ? overlaidByCidLower.get(activeMainCidLower) : undefined;
+  let activeChanged = nextMainAct !== undefined;
+  const nextTopLiveActivity = nextMainAct !== undefined ? nextMainAct : activeConversation.liveActivity;
+
+  let agentsChanged = false;
+  let nextMainAgent = null;
+  const origAgents = Array.isArray(activeConversation.agents) ? activeConversation.agents : null;
+  let nextAgents = origAgents;
+  if (origAgents && origAgents.length > 0) {
+    nextAgents = origAgents.map((ag) => {
+      if (!ag || typeof ag !== 'object') return ag;
+      const agCidLower = String(ag.cascadeId || (ag.isMain ? activeMainCidLower : '')).trim().toLowerCase();
+      const overlayAct = agCidLower ? overlaidByCidLower.get(agCidLower) : undefined;
+      if (overlayAct === undefined) return ag;
+      agentsChanged = true;
+      const cloned = { ...ag, liveActivity: overlayAct };
+      if (ag.isMain) nextMainAgent = cloned;
+      return cloned;
+    });
+    if (agentsChanged) activeChanged = true;
+    else nextAgents = origAgents;
+  }
+
+  let nextAggregated = activeConversation.aggregated;
+  const agg = activeConversation.aggregated;
+  if (agg && typeof agg === 'object') {
+    const origMainAgent = origAgents ? origAgents.find((ag) => ag?.isMain) : null;
+    if (origMainAgent && agg === origMainAgent) {
+      if (nextMainAgent) {
+        nextAggregated = nextMainAgent;
+        activeChanged = true;
+      }
+    } else if (agg.isMain === true || agg.agentId === 'main') {
+      if (nextMainAct !== undefined) {
+        nextAggregated = { ...agg, liveActivity: nextMainAct };
+        activeChanged = true;
+      }
+    } else {
+      const aggAct = agg.liveActivity && typeof agg.liveActivity === 'object' ? agg.liveActivity : null;
+      let aggTargetCidLower = activeMainCidLower;
+      if (aggAct?.agentId) {
+        const aggAgentId = String(aggAct.agentId);
+        if (aggAgentId !== 'main' && aggAct.isMain !== true) {
+          const matchedAg = origAgents?.find(
+            (ag) =>
+              ag &&
+              (String(ag.agentId || '') === aggAgentId ||
+                String(ag.cascadeId || '').toLowerCase() === aggAgentId.toLowerCase())
+          );
+          aggTargetCidLower = String(matchedAg?.cascadeId || aggAgentId).trim().toLowerCase();
+        }
+      }
+      const aggOverlayAct = aggTargetCidLower ? overlaidByCidLower.get(aggTargetCidLower) : undefined;
+      if (aggOverlayAct !== undefined) {
+        const wrappedAggAct = { ...aggOverlayAct };
+        if (aggAct) {
+          for (const key of CC_UPLOAD_AGG_META_KEYS) {
+            if (aggAct[key] !== undefined) wrappedAggAct[key] = aggAct[key];
+          }
+        }
+        nextAggregated = { ...agg, liveActivity: wrappedAggAct };
+        activeChanged = true;
+      }
+    }
+  }
+
+  if (!activeChanged) return activeConversation;
+  return {
+    ...activeConversation,
+    liveActivity: nextTopLiveActivity,
+    ...(origAgents ? { agents: nextAgents } : {}),
+    ...(agg !== undefined ? { aggregated: nextAggregated } : {}),
+  };
+}
+
 export function applyActiveUploadsToRunningViews(
   runningConversations,
   activeUploads,
   activeConversation = null
 ) {
-  if (!Array.isArray(runningConversations) || runningConversations.length === 0) return;
-  if (!Array.isArray(activeUploads) || activeUploads.length === 0) return;
+  if (!Array.isArray(runningConversations) || !runningConversations.length) return activeConversation;
+  if (!Array.isArray(activeUploads) || !activeUploads.length) return activeConversation;
 
   const targets = [];
   const targetsByLower = new Map();
+  const knownConversationIds = new Set();
+  const registerKnownId = (rawId) => {
+    const lower = String(rawId || '').trim().toLowerCase();
+    if (lower) knownConversationIds.add(lower);
+    return lower;
+  };
+  if (activeConversation && typeof activeConversation === 'object') {
+    registerKnownId(activeConversation.cascadeId);
+    for (const ag of activeConversation.agents || []) registerKnownId(ag?.cascadeId);
+  }
+
+  const overlaidByCidLower = new Map();
   for (const conv of runningConversations) {
     if (!conv) continue;
+    const cidLower = registerKnownId(conv.cascadeId);
     if (conv.isMainRunning) {
-      const cidLower = String(conv.cascadeId || '').toLowerCase();
       const target = {
         cidLower,
         isSelected: Boolean(conv.isCurrentSelected),
@@ -1025,12 +1130,7 @@ export function applyActiveUploadsToRunningViews(
         getAct: () => conv.mainActivity,
         setAct: (next) => {
           conv.mainActivity = next;
-          if (
-            activeConversation &&
-            String(activeConversation.cascadeId || '').toLowerCase() === cidLower
-          ) {
-            activeConversation.liveActivity = next;
-          }
+          if (cidLower) overlaidByCidLower.set(cidLower, next);
         },
         matched: false,
       };
@@ -1038,8 +1138,9 @@ export function applyActiveUploadsToRunningViews(
       if (cidLower) targetsByLower.set(cidLower, target);
     }
     for (const sub of conv.subagents || []) {
-      if (!sub || !sub.isRunning) continue;
-      const subLower = String(sub.cascadeId || '').toLowerCase();
+      if (!sub) continue;
+      const subLower = registerKnownId(sub.cascadeId);
+      if (!sub.isRunning) continue;
       const target = {
         cidLower: subLower,
         isSelected: false,
@@ -1047,6 +1148,7 @@ export function applyActiveUploadsToRunningViews(
         getAct: () => sub.liveActivity,
         setAct: (next) => {
           sub.liveActivity = next;
+          if (subLower) overlaidByCidLower.set(subLower, next);
         },
         matched: false,
       };
@@ -1054,35 +1156,40 @@ export function applyActiveUploadsToRunningViews(
       if (subLower) targetsByLower.set(subLower, target);
     }
   }
-  if (targets.length === 0) return;
+  if (targets.length === 0) return activeConversation;
 
   const remainingUploads = [];
   for (const upload of activeUploads) {
     const cidLower = String(upload?.cascadeId || '').trim().toLowerCase();
     const exact = cidLower ? targetsByLower.get(cidLower) : null;
-    if (exact && !exact.matched && ccUploadCanOverlayActivity(exact.getAct())) {
-      exact.matched = true;
-      exact.setAct(buildUploadProgressLiveActivity(upload, exact.getAct()));
-    } else {
-      remainingUploads.push(upload);
+    if (exact) {
+      if (!exact.matched && ccUploadCanOverlayActivity(exact.getAct())) {
+        exact.matched = true;
+        exact.setAct(buildUploadProgressLiveActivity(upload, exact.getAct()));
+      }
+      continue;
+    }
+    if (cidLower && knownConversationIds.has(cidLower)) continue;
+    remainingUploads.push(upload);
+  }
+
+  if (remainingUploads.length > 0) {
+    const eligibleTargets = targets
+      .filter((t) => !t.matched && ccUploadCanOverlayActivity(t.getAct()))
+      .sort((a, b) => {
+        const aWait = String(a.getAct()?.signature || '').startsWith('waiting-ttft:') ? 0 : 1;
+        const bWait = String(b.getAct()?.signature || '').startsWith('waiting-ttft:') ? 0 : 1;
+        if (aWait !== bWait) return aWait - bWait;
+        if (a.isSelected !== b.isSelected) return a.isSelected ? -1 : 1;
+        return b.lastModifiedMs - a.lastModifiedMs;
+      });
+    const pairCount = Math.min(remainingUploads.length, eligibleTargets.length);
+    for (let i = 0; i < pairCount; i += 1) {
+      const target = eligibleTargets[i];
+      target.matched = true;
+      target.setAct(buildUploadProgressLiveActivity(remainingUploads[i], target.getAct()));
     }
   }
-  if (remainingUploads.length === 0) return;
 
-  const eligibleTargets = targets
-    .filter((t) => !t.matched && ccUploadCanOverlayActivity(t.getAct()))
-    .sort((a, b) => {
-      const aWait = String(a.getAct()?.signature || '').startsWith('waiting-ttft:') ? 0 : 1;
-      const bWait = String(b.getAct()?.signature || '').startsWith('waiting-ttft:') ? 0 : 1;
-      if (aWait !== bWait) return aWait - bWait;
-      if (a.isSelected !== b.isSelected) return a.isSelected ? -1 : 1;
-      return b.lastModifiedMs - a.lastModifiedMs;
-    });
-
-  const pairCount = Math.min(remainingUploads.length, eligibleTargets.length);
-  for (let i = 0; i < pairCount; i += 1) {
-    const target = eligibleTargets[i];
-    target.matched = true;
-    target.setAct(buildUploadProgressLiveActivity(remainingUploads[i], target.getAct()));
-  }
+  return ccUploadCloneActiveConversationWithOverlays(activeConversation, overlaidByCidLower);
 }

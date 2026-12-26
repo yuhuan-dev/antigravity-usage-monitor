@@ -590,7 +590,11 @@ export function createCloudCodeProxyController({
         };
 
         req.setTimeout?.(0);
-        if (activeTrackUploadProgress && generateMatch) {
+        if (
+          activeTrackUploadProgress &&
+          generateMatch &&
+          String(req.method || '').toUpperCase() === 'POST'
+        ) {
           uploadHandle = uploadTracker.startUpload({
             endpointName: generateMatch[1],
             contentLength: req.headers['content-length'],

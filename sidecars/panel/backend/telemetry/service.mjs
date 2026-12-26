@@ -862,7 +862,7 @@ export async function buildTelemetryPayloadInternal(
       ? summarizeSafetyMonitorForRange(safetyMonitorSnapshot, { key: selectedWindow.key, startMs: trendStartMs, endMs: trendEndMs }, nowMs)
       : null;
 
-  const activeConversationWithSafety = attachSafetyReviewsToActiveConversation(
+  let activeConversationWithSafety = attachSafetyReviewsToActiveConversation(
     assembledActiveConversation,
     {
       enabled: settings.showStepSafetyReview === true,
@@ -873,7 +873,7 @@ export async function buildTelemetryPayloadInternal(
       cacheStore,
     }
   );
-  if (!isRemote && isUploadProgressFeatureActive(settings)) applyActiveUploadsToRunningViews(runningConversations, getDefaultCloudCodeActiveUploads(), activeConversationWithSafety);
+  if (!isRemote && isUploadProgressFeatureActive(settings)) activeConversationWithSafety = applyActiveUploadsToRunningViews(runningConversations, getDefaultCloudCodeActiveUploads(), activeConversationWithSafety);
   maybeScheduleBackgroundDeveloperRadarCheck(settings, isRemote ? endpoint : null);
 
   const finalPayload = {
