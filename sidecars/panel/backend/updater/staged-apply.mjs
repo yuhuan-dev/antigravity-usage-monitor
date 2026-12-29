@@ -940,9 +940,10 @@ async function applyStagedGitUpdateInternal({
     }
     for (let i = 0; i < missing.length; i += GIT_PARTIAL_PREFETCH_CHUNK) {
       const ids = missing.slice(i, i + GIT_PARTIAL_PREFETCH_CHUNK);
+      // Match Git's lazy fetch: advertising commits we have can exclude their missing blobs.
       await execGit(
         'git',
-        ['-C', pluginRoot, 'fetch', '--no-tags', '--no-write-fetch-head', 'origin', ...ids],
+        ['-C', pluginRoot, '-c', 'fetch.negotiationAlgorithm=noop', 'fetch', '--no-tags', '--no-write-fetch-head', 'origin', ...ids],
         { ...effectiveGitNetOpts, timeout: 120000 }
       );
       touchClaim?.();

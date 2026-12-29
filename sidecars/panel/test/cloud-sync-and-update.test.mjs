@@ -1014,6 +1014,8 @@ test('applyStagedGitFastForwardUpdate writes styles.css and advances HEAD/index 
   }
   git(originRepo, ['add', '-A']);
   git(originRepo, ['commit', '-m', 'release v1.6.0']);
+  // Bitmap negotiation can exclude the missing blobs beneath a commit the partial clone already has.
+  git(originRepo, ['repack', '-adb']);
 
   // Fetch into pluginRoot (read-only object fetch, worktree stays at v1.5.9)
   git(pluginRoot, ['fetch', 'origin', 'main']);
