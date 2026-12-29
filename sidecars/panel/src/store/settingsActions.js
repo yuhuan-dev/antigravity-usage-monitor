@@ -60,6 +60,11 @@ import {
   normalizeQuotaResetTimeFormat,
   normalizeRiskyFeaturesEnabled,
   normalizeRiskySubFeatureEnabled,
+  normalizeSmartAwakeAcOnly,
+  normalizeSmartAwakeEnabled,
+  normalizeSmartAwakeGraceSec,
+  normalizeSmartAwakeLowBatteryCutoffPct,
+  normalizeSmartAwakePauseOnWaitingUser,
   normalizeStepTableColumns,
   normalizeStepTokenComboFormat,
   normalizeTopbarCapsuleSlots,
@@ -125,6 +130,11 @@ const TELEMETRY_RECOMPUTE_SETTING_KEYS = new Set([
   'contextWindowMainEnabled',
   'contextWindowSwarmEnabled',
   'developerExperimentOverrides',
+  'smartAwakeEnabled',
+  'smartAwakeAcOnly',
+  'smartAwakeLowBatteryCutoffPct',
+  'smartAwakeGraceSec',
+  'smartAwakePauseOnWaitingUser',
 ]);
 
 // 仅在关闭这些上级高风险入口时（可能级联停用已激活账号/上下文/实验能力）才需要重算遥测；开启纯 UI 入口无需重拉
@@ -147,6 +157,7 @@ const IMMEDIATE_BARRIER_SETTING_KEYS = new Set([
   'promptCacheAutoCompactRiskAccepted',
   'promptCacheAutoCompactEnabled',
   'trackUploadProgress',
+  'smartAwakeEnabled',
 ]);
 
 function clearPendingBatchTimer() {
@@ -742,6 +753,25 @@ export async function saveSettingsPatch(patch, { debounceMs = 0, immediate = fal
   if (Object.prototype.hasOwnProperty.call(safePatch, 'promptCacheAutoCompactBeforeSec')) {
     safePatch.promptCacheAutoCompactBeforeSec = normalizePromptCacheAutoCompactBeforeSec(
       safePatch.promptCacheAutoCompactBeforeSec
+    );
+  }
+  if (Object.prototype.hasOwnProperty.call(safePatch, 'smartAwakeEnabled')) {
+    safePatch.smartAwakeEnabled = normalizeSmartAwakeEnabled(safePatch.smartAwakeEnabled);
+  }
+  if (Object.prototype.hasOwnProperty.call(safePatch, 'smartAwakeAcOnly')) {
+    safePatch.smartAwakeAcOnly = normalizeSmartAwakeAcOnly(safePatch.smartAwakeAcOnly);
+  }
+  if (Object.prototype.hasOwnProperty.call(safePatch, 'smartAwakeLowBatteryCutoffPct')) {
+    safePatch.smartAwakeLowBatteryCutoffPct = normalizeSmartAwakeLowBatteryCutoffPct(
+      safePatch.smartAwakeLowBatteryCutoffPct
+    );
+  }
+  if (Object.prototype.hasOwnProperty.call(safePatch, 'smartAwakeGraceSec')) {
+    safePatch.smartAwakeGraceSec = normalizeSmartAwakeGraceSec(safePatch.smartAwakeGraceSec);
+  }
+  if (Object.prototype.hasOwnProperty.call(safePatch, 'smartAwakePauseOnWaitingUser')) {
+    safePatch.smartAwakePauseOnWaitingUser = normalizeSmartAwakePauseOnWaitingUser(
+      safePatch.smartAwakePauseOnWaitingUser
     );
   }
   if (Object.prototype.hasOwnProperty.call(safePatch, 'developerProxyObserveEnabled')) {
