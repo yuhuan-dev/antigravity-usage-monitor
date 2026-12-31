@@ -496,6 +496,7 @@ export function backendHarness({
         const scriptUrls = {
           'accounts/account-credentials.ps1': new URL('../backend/accounts/account-credentials.ps1', import.meta.url),
           'launcher/windows-shortcut-provision.ps1': new URL('../backend/launcher/windows-shortcut-provision.ps1', import.meta.url),
+          'host/windows-smart-awake.ps1': new URL('../backend/host/windows-smart-awake.ps1', import.meta.url),
         };
         const relativeScript = norm.slice(norm.lastIndexOf('/backend/') + '/backend/'.length);
         return fs.readFileSync(scriptUrls[relativeScript], 'utf8');

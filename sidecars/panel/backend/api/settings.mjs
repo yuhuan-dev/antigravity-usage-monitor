@@ -417,7 +417,9 @@ export function executeSettingsAction(data) {
       // 忽略独立端口热重载回调异常
     }
   }
-  if (typeof notifySmartAwakeSettingsChanged === 'function') void notifySmartAwakeSettingsChanged(updated);
+  if (typeof notifySmartAwakeSettingsChanged === 'function') {
+    void notifySmartAwakeSettingsChanged(updated);
+  }
   return {
     ok: true,
     status: 200,
@@ -507,9 +509,17 @@ export async function executeModelContextWindowAction(data, opts = {}) {
   return respond(200, { modelContextWindows: current.modelContextWindows });
 }
 
-export function executeResetSettingsAction() {
+export function executeResetSettingsAction(options = {}) {
+  const preserveSmartAwake = Boolean(options && options.preserveSmartAwake);
   const current = loadSettings();
   const updated = createDefaultSettingsObject();
+  if (preserveSmartAwake) {
+    updated.smartAwakeEnabled = current.smartAwakeEnabled;
+    updated.smartAwakeAcOnly = current.smartAwakeAcOnly;
+    updated.smartAwakeLowBatteryCutoffPct = current.smartAwakeLowBatteryCutoffPct;
+    updated.smartAwakeGraceSec = current.smartAwakeGraceSec;
+    updated.smartAwakePauseOnWaitingUser = current.smartAwakePauseOnWaitingUser;
+  }
   if (!saveJson(SETTINGS_FILE, updated)) {
     return {
       ok: false,
@@ -579,7 +589,9 @@ export function executeResetSettingsAction() {
       // 忽略独立端口热重载回调异常
     }
   }
-  if (typeof notifySmartAwakeSettingsChanged === 'function') void notifySmartAwakeSettingsChanged(updated);
+  if (!preserveSmartAwake && typeof notifySmartAwakeSettingsChanged === 'function') {
+    void notifySmartAwakeSettingsChanged(updated);
+  }
   return {
     ok: true,
     status: 200,

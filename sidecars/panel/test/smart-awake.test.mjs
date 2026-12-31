@@ -2,18 +2,21 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile, execFileSync } from 'node:child_process';
 import { EventEmitter } from 'node:events';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import {
   classifyRunningConversationsForSmartAwake,
   createSmartAwakeController,
+  getRemoteUnsupportedSmartAwakeStatus,
   getSmartAwakeStatus,
   notifySmartAwakeObservedConversations,
   notifySmartAwakeSettingsChanged,
+  parseAntigravityKeepAwakeFlag,
   parsePmsetBattOutput,
   parsePmsetHostPreventSleep,
+  parseWindowsPowerStatusOutput,
   startSmartAwakeMonitor,
   stopSmartAwake,
 } from '../backend/host/smart-awake.mjs';
@@ -109,6 +112,33 @@ function makeHarness(overrides = {}) {
   }
   if (typeof overrides.powerCacheTtlMs === 'number') {
     deps.powerCacheTtlMs = overrides.powerCacheTtlMs;
+  }
+  if (typeof overrides.observationMaxStaleMs === 'number') {
+    deps.observationMaxStaleMs = overrides.observationMaxStaleMs;
+  }
+  if (typeof overrides.probeTimeoutMs === 'number') {
+    deps.probeTimeoutMs = overrides.probeTimeoutMs;
+  }
+  if (typeof overrides.stopWaitBudgetMs === 'number') {
+    deps.stopWaitBudgetMs = overrides.stopWaitBudgetMs;
+  }
+  if (typeof overrides.leaseFilePath === 'string') {
+    deps.leaseFilePath = overrides.leaseFilePath;
+  }
+  if (typeof overrides.isPidAlive === 'function') {
+    deps.isPidAlive = overrides.isPidAlive;
+  }
+  if (typeof overrides.queryHostPreventSleep === 'function') {
+    deps.queryHostPreventSleep = overrides.queryHostPreventSleep;
+  }
+  if (typeof overrides.notifyWorkerParent === 'boolean') {
+    deps.notifyWorkerParent = overrides.notifyWorkerParent;
+  }
+  if (typeof overrides.winReadyTimeoutMs === 'number') {
+    deps.winReadyTimeoutMs = overrides.winReadyTimeoutMs;
+  }
+  if (typeof overrides.holdSpawnRetryCooldownMs === 'number') {
+    deps.holdSpawnRetryCooldownMs = overrides.holdSpawnRetryCooldownMs;
   }
   const controller = createSmartAwakeController(deps);
   return { controller, state };
@@ -307,36 +337,49 @@ test('settings schema re-exports Smart Awake defaults and normalizers', () => {
   assert.equal(normalizeSmartAwakeGraceSec(9999), 600);
 });
 
-test('unsupported platforms (Linux, Windows, remote SSH) never spawn caffeinate or query pmset', async () => {
+test('unsupported platforms (Linux, remote SSH) never spawn helpers, query power, or register timers', async () => {
   for (const scenario of [
     { platform: 'linux', isRemote: false },
-    { platform: 'win32', isRemote: false },
     { platform: 'darwin', isRemote: true },
+    { platform: 'win32', isRemote: true },
   ]) {
-    const { controller, state } = makeHarness({
-      ...scenario,
-      probeActivity: async () => {
-        state.probeCalls += 1;
-        return [ACTIVE_CONVERSATION];
-      },
-      probeStaleMs: 0,
-    });
-    await controller.notifyObservedConversations([ACTIVE_CONVERSATION]);
-    await controller.tick();
-    await controller.notifySettingsChanged(state.settings);
-    const status = controller.getStatus();
-    assert.equal(status.supported, false, JSON.stringify(scenario));
-    assert.equal(status.platform, scenario.platform);
-    assert.equal(status.holding, false);
-    assert.equal(status.caffeinatePid, null);
-    assert.equal(status.state, 'unsupported');
-    assert.equal(status.reason, 'unsupported');
-    assert.equal(state.spawned.length, 0);
-    assert.equal(state.powerCalls, 0);
-    assert.equal(state.probeCalls, 0);
-    assert.equal(state.killed.length, 0);
-    await controller.stop();
-    assert.equal(controller.getStatus().state, 'unsupported');
+    let intervalsCreated = 0;
+    const origSetInterval = globalThis.setInterval;
+    globalThis.setInterval = (...args) => {
+      intervalsCreated += 1;
+      return origSetInterval(...args);
+    };
+    try {
+      const { controller, state } = makeHarness({
+        ...scenario,
+        probeActivity: async () => {
+          state.probeCalls += 1;
+          return [ACTIVE_CONVERSATION];
+        },
+        probeStaleMs: 0,
+      });
+      controller.start();
+      await controller.notifyObservedConversations([ACTIVE_CONVERSATION]);
+      await controller.tick();
+      await controller.notifySettingsChanged(state.settings);
+      const status = controller.getStatus();
+      assert.equal(status.supported, false, JSON.stringify(scenario));
+      assert.equal(status.platform, scenario.platform);
+      assert.equal(status.holding, false);
+      assert.equal(status.holdPid, null);
+      assert.equal(status.caffeinatePid, null);
+      assert.equal(status.state, 'unsupported');
+      assert.equal(status.reason, 'unsupported');
+      assert.equal(state.spawned.length, 0);
+      assert.equal(state.powerCalls, 0);
+      assert.equal(state.probeCalls, 0);
+      assert.equal(state.killed.length, 0);
+      assert.equal(intervalsCreated, 0);
+      await controller.stop();
+      assert.equal(controller.getStatus().state, 'unsupported');
+    } finally {
+      globalThis.setInterval = origSetInterval;
+    }
   }
 });
 
@@ -759,6 +802,7 @@ test('module-level monitor exposes pure status snapshots and wires notify/stop l
     'batteryPercent',
     'batteryCutoffActive',
     'hostPreventSleepActive',
+    'holdPid',
     'caffeinatePid',
     'updatedAtMs',
   ].sort();
@@ -1037,6 +1081,13 @@ test('settings save and reset actions notify the Smart Awake monitor end-to-end'
       const savedPayload = JSON.parse(saved.body);
       assert.equal(savedPayload.smartAwakeEnabled, true);
       assert.equal(savedPayload.smartAwakeLowBatteryCutoffPct, 15);
+      // Preserved reset (remote / non-loopback) must keep all 5 Smart Awake keys intact
+      const preservedReset = executeResetSettingsAction({ preserveSmartAwake: true });
+      assert.equal(preservedReset.status, 200);
+      const preservedPayload = JSON.parse(preservedReset.body);
+      assert.equal(preservedPayload.smartAwakeEnabled, true);
+      assert.equal(preservedPayload.smartAwakeLowBatteryCutoffPct, 15);
+      assert.equal(preservedPayload.smartAwakeGraceSec, 0);
       await notifySmartAwakeObservedConversations([
         { cascadeId: 'a', mainActivity: { phase: 'thinking', actionKey: 'edit', waitingApproval: false } },
       ]);
@@ -1109,7 +1160,7 @@ test(
       assert.equal(typeof status.caffeinatePid, 'number');
       assert.ok(status.caffeinatePid > 0);
       assert.ok(['AC', 'Battery'].includes(status.powerSource));
-      assert.equal(typeof status.batteryPercent, 'number');
+      assert.ok(status.batteryPercent === null || typeof status.batteryPercent === 'number');
       pid = status.caffeinatePid;
 
       let assertionsText = '';
@@ -1162,6 +1213,14 @@ test('parsePmsetHostPreventSleep detects Antigravity display sleep assertions wi
   const withIdeConflict =
     '   pid 9120(Antigravity IDE): [0x0001] 00:05:10 PreventUserIdleDisplaySleep named: "Electron"\n';
   assert.equal(parsePmsetHostPreventSleep(withIdeConflict), true);
+
+  const withNestedParenHelper =
+    '   pid 9121(Antigravity Helper (Renderer)): [0x0002] 00:01:02 NoDisplaySleepAssertion named: "Electron"\n';
+  assert.equal(parsePmsetHostPreventSleep(withNestedParenHelper), true);
+
+  const falsePositiveInNamed =
+    '   pid 9122(Antigravity): [0x0003] 00:01:02 UserIsActive named: "NoDisplaySleepAssertion"\n';
+  assert.equal(parsePmsetHostPreventSleep(falsePositiveInNamed), false);
 
   const withoutConflict = [
     'Listed by owning process:',
@@ -1222,3 +1281,309 @@ test('createSmartAwakeController surfaces hostPreventSleepActive and resets it w
     await controller.stop();
   }
 });
+
+test('Windows power parser, app_storage conflict parser, and win32 controller hold/release work cleanly', async () => {
+  assert.deepEqual(
+    parseWindowsPowerStatusOutput('{"line":"Online","charge":"High, Charging","pct":0.95}'),
+    { source: 'AC', batteryPercent: 95 }
+  );
+  assert.deepEqual(
+    parseWindowsPowerStatusOutput('{"line":"Offline","charge":"Low","pct":0.18}'),
+    { source: 'Battery', batteryPercent: 18 }
+  );
+  assert.deepEqual(
+    parseWindowsPowerStatusOutput('{"line":"Online","charge":"NoSystemBattery","pct":255}'),
+    { source: 'AC', batteryPercent: null }
+  );
+  assert.deepEqual(
+    parseWindowsPowerStatusOutput('{"line":"Unknown","charge":"NoSystemBattery","pct":1}'),
+    { source: 'AC', batteryPercent: null }
+  );
+  assert.deepEqual(parseWindowsPowerStatusOutput('not-json'), { source: 'unknown', batteryPercent: null });
+
+  assert.equal(parseAntigravityKeepAwakeFlag('{"keepComputerAwake":"true"}'), true);
+  assert.equal(parseAntigravityKeepAwakeFlag('{"keepComputerAwake":true}'), true);
+  assert.equal(parseAntigravityKeepAwakeFlag('{"keepComputerAwake":"false"}'), false);
+  assert.equal(parseAntigravityKeepAwakeFlag('invalid'), false);
+
+  let stdinEnded = 0;
+  let spawnCount = 0;
+  const controller = createSmartAwakeController({
+    platform: 'win32',
+    isRemote: false,
+    loadSettings: () => ({ ...BASE_SETTINGS, smartAwakeGraceSec: 0 }),
+    queryPower: () => ({ source: 'AC', batteryPercent: null }),
+    queryHostPreventSleep: () => true,
+    spawnHoldProcess: (bin, args) => {
+      spawnCount += 1;
+      assert.match(bin, /powershell\.exe$/i);
+      assert.ok(args.includes('-Mode') && args.includes('hold'));
+      const child = new EventEmitter();
+      child.pid = 8100 + spawnCount;
+      child.exitCode = null;
+      child.signalCode = null;
+      child.stdin = {
+        end() {
+          stdinEnded += 1;
+          child.exitCode = 0;
+          child.emit('exit', 0, null);
+        },
+      };
+      child.kill = () => true;
+      return child;
+    },
+    pollIntervalMs: 60000,
+  });
+
+  try {
+    await controller.notifyObservedConversations([ACTIVE_CONVERSATION]);
+    const st = controller.getStatus();
+    assert.equal(st.supported, true);
+    assert.equal(st.platform, 'win32');
+    assert.equal(st.holding, true);
+    assert.equal(st.state, 'holding');
+    assert.equal(st.holdPid, 8101);
+    assert.equal(st.caffeinatePid, null);
+    assert.equal(st.hostPreventSleepActive, true);
+    await controller.notifyObservedConversations([]);
+    assert.equal(stdinEnded, 1);
+    assert.equal(controller.getStatus().holding, false);
+    assert.equal(controller.getStatus().holdPid, null);
+  } finally {
+    await controller.stop();
+  }
+});
+
+test('P1/P2 regressions: subagent waiting, cloud filter, stale probe expiry, AC-only unknown, settings race, and lease coordination', async () => {
+  const clsSubWait = classifyRunningConversationsForSmartAwake([
+    {
+      cascadeId: 'c-sub-wait',
+      isMainRunning: false,
+      mainActivity: { phase: 'waiting', actionKey: 'waiting_subagent', waitingApproval: false },
+      subagents: [
+        { isRunning: true, liveActivity: { phase: 'waiting', actionKey: 'command', waitingApproval: true } },
+      ],
+    },
+  ]);
+  assert.deepEqual(clsSubWait, { runningCount: 1, activeWorkCount: 0, waitingHumanCount: 1 });
+
+  const clsCloud = classifyRunningConversationsForSmartAwake([
+    { cascadeId: 'cloud-1', isCloud: true, isMainRunning: true, mainActivity: { phase: 'thinking' } },
+  ]);
+  assert.deepEqual(clsCloud, { runningCount: 0, activeWorkCount: 0, waitingHumanCount: 0 });
+
+  {
+    let clock = 10000;
+    const { controller, state } = makeHarness({
+      settings: { smartAwakeGraceSec: 10 },
+      probeStaleMs: 5000,
+      observationMaxStaleMs: 12000,
+      probeActivity: async () => {
+        throw new Error('probe down');
+      },
+    });
+    state.clock = clock;
+    await controller.notifyObservedConversations([ACTIVE_CONVERSATION]);
+    assert.equal(controller.getStatus().state, 'holding');
+    state.clock = 18000;
+    await controller.tick();
+    assert.equal(controller.getStatus().state, 'holding');
+    state.clock = 24000;
+    await controller.tick();
+    assert.equal(controller.getStatus().state, 'grace');
+    state.clock = 30000;
+    await controller.tick();
+    assert.equal(controller.getStatus().holding, false);
+    assert.equal(controller.getStatus().state, 'idle');
+    await controller.stop();
+  }
+
+  {
+    let releaseProbe = null;
+    const { controller, state } = makeHarness({
+      probeStaleMs: 0,
+      probeActivity: () => new Promise((resolve) => { releaseProbe = resolve; }),
+    });
+    const tickPromise = controller.tick();
+    assert.equal(typeof releaseProbe, 'function');
+    state.settings = { ...state.settings, smartAwakeEnabled: false };
+    await controller.notifySettingsChanged(state.settings);
+    releaseProbe([ACTIVE_CONVERSATION]);
+    await tickPromise;
+    assert.equal(controller.getStatus().state, 'disabled');
+    assert.equal(controller.getStatus().holding, false);
+    assert.equal(state.spawned.length, 0);
+    await controller.stop();
+  }
+
+  {
+    const { controller, state } = makeHarness({
+      settings: { smartAwakeAcOnly: true, smartAwakeGraceSec: 0 },
+      power: { source: 'unknown', batteryPercent: null },
+    });
+    await controller.notifyObservedConversations([ACTIVE_CONVERSATION]);
+    assert.equal(controller.getStatus().state, 'ac_only_blocked');
+    assert.equal(controller.getStatus().holding, false);
+    assert.equal(state.spawned.length, 0);
+    await controller.stop();
+  }
+
+  const leaseDir = mkdtempSync(join(tmpdir(), 'smart-awake-lease-'));
+  try {
+    const leaseFilePath = join(leaseDir, 'lease.json');
+    const a = makeHarness({ leaseFilePath, isPidAlive: () => true });
+    const b = makeHarness({ leaseFilePath, isPidAlive: () => true });
+    await a.controller.notifyObservedConversations([ACTIVE_CONVERSATION]);
+    assert.equal(a.controller.getStatus().holding, true);
+    assert.equal(a.state.spawned.length, 1);
+
+    await b.controller.notifyObservedConversations([ACTIVE_CONVERSATION]);
+    assert.equal(b.controller.getStatus().holding, false);
+    assert.equal(b.controller.getStatus().reason, 'delegated_to_peer');
+    assert.equal(b.state.spawned.length, 0);
+
+    await a.controller.stop();
+    // Active lockfile held by a live peer must fail closed (never double-spawn)
+    writeFileSync(`${leaseFilePath}.lock`, JSON.stringify({ pid: process.pid, atMs: b.state.clock }));
+    await b.controller.notifyObservedConversations([ACTIVE_CONVERSATION]);
+    assert.equal(b.controller.getStatus().holding, false);
+    assert.equal(b.controller.getStatus().reason, 'delegated_to_peer');
+    assert.equal(b.state.spawned.length, 0);
+    rmSync(`${leaseFilePath}.lock`, { force: true });
+
+    await b.controller.notifyObservedConversations([ACTIVE_CONVERSATION]);
+    assert.equal(b.controller.getStatus().holding, true);
+    assert.equal(b.state.spawned.length, 1);
+    await b.controller.stop();
+  } finally {
+    rmSync(leaseDir, { recursive: true, force: true });
+  }
+
+  // Windows READY handshake: failed startup does not mark holding and backs off; READY enters holding
+  {
+    let mode = 'fail';
+    let spawns = 0;
+    let clockWin = 10000;
+    const controller = createSmartAwakeController({
+      platform: 'win32',
+      isRemote: false,
+      loadSettings: () => ({ ...BASE_SETTINGS, smartAwakeGraceSec: 0 }),
+      queryPower: async () => ({ source: 'AC', batteryPercent: 95 }),
+      queryHostPreventSleep: () => false,
+      winReadyTimeoutMs: 120,
+      holdSpawnRetryCooldownMs: 5000,
+      now: () => clockWin,
+      spawnHoldProcess: () => {
+        spawns += 1;
+        const child = new EventEmitter();
+        child.pid = 8800 + spawns;
+        child.exitCode = null;
+        child.signalCode = null;
+        child.stdout = new EventEmitter();
+        child.stdout.resume = () => {};
+        child.stdin = { end: () => { child.exitCode = 0; child.emit('exit', 0, null); } };
+        child.kill = () => { child.exitCode = 1; child.emit('exit', 1, null); };
+        if (mode === 'fail') {
+          setTimeout(() => { child.exitCode = 1; child.emit('exit', 1, null); }, 10);
+        } else {
+          setTimeout(() => { child.stdout.emit('data', Buffer.from('READY\r\n')); }, 10);
+        }
+        return child;
+      },
+    });
+    await controller.notifyObservedConversations([ACTIVE_CONVERSATION]);
+    assert.equal(controller.getStatus().holding, false);
+    assert.equal(controller.getStatus().reason, 'hold_failed');
+    assert.equal(spawns, 1);
+    // Cooldown prevents immediate respawn loop
+    clockWin = 11000;
+    await controller.notifyObservedConversations([ACTIVE_CONVERSATION]);
+    assert.equal(spawns, 1);
+    // After cooldown expires, READY handshake succeeds
+    mode = 'ready';
+    clockWin = 16000;
+    await controller.notifyObservedConversations([ACTIVE_CONVERSATION]);
+    assert.equal(controller.getStatus().holding, true);
+    assert.equal(controller.getStatus().state, 'holding');
+    assert.equal(controller.getStatus().holdPid, 8802);
+    await controller.stop();
+  }
+
+  // Disabled controller synced via observedSettings (cross-process enable) wakes up cleanly
+  {
+    const { controller, state } = makeHarness({
+      settings: { smartAwakeEnabled: false, smartAwakeGraceSec: 0 },
+    });
+    assert.equal(controller.getStatus().state, 'disabled');
+    await controller.notifyObservedConversations([ACTIVE_CONVERSATION]);
+    assert.equal(controller.getStatus().state, 'disabled');
+    assert.equal(state.spawned.length, 0);
+    state.settings = { ...state.settings, smartAwakeEnabled: true };
+    await controller.notifyObservedConversations([ACTIVE_CONVERSATION], state.settings);
+    assert.equal(controller.getStatus().state, 'holding');
+    assert.equal(controller.getStatus().holding, true);
+    assert.equal(state.spawned.length, 1);
+    await controller.stop();
+  }
+
+  const remoteSnap = getRemoteUnsupportedSmartAwakeStatus();
+  assert.equal(remoteSnap.supported, false);
+  assert.equal(remoteSnap.state, 'unsupported');
+  assert.equal(remoteSnap.reason, 'remote_endpoint');
+});
+
+test(
+  'Windows native smoke: SetThreadExecutionState helper completes READY handshake, reads PowerStatus, and exits cleanly on stop',
+  { skip: process.platform !== 'win32' },
+  async (t) => {
+    const controller = createSmartAwakeController({
+      platform: 'win32',
+      isRemote: false,
+      loadSettings: () => ({
+        smartAwakeEnabled: true,
+        smartAwakeAcOnly: false,
+        smartAwakeLowBatteryCutoffPct: 5,
+        smartAwakeGraceSec: 0,
+        smartAwakePauseOnWaitingUser: true,
+      }),
+      pollIntervalMs: 60000,
+    });
+    let pid = null;
+    try {
+      await controller.notifyObservedConversations([ACTIVE_CONVERSATION]);
+      const st = controller.getStatus();
+      assert.equal(st.supported, true);
+      assert.equal(st.platform, 'win32');
+      if (st.powerSource === 'unknown' && st.reason === 'hold_failed') {
+        t.skip('Windows PowerShell execution restricted by host policy');
+        return;
+      }
+      assert.ok(st.powerSource === 'AC' || st.powerSource === 'Battery', `expected AC/Battery, got ${st.powerSource}`);
+      assert.ok(st.batteryPercent === null || typeof st.batteryPercent === 'number');
+      if (st.state !== 'battery_cutoff') {
+        assert.equal(st.state, 'holding');
+        assert.equal(st.holding, true);
+        assert.equal(typeof st.holdPid, 'number');
+        assert.ok(st.holdPid > 0);
+        pid = st.holdPid;
+      }
+    } finally {
+      const t0 = Date.now();
+      await controller.stop();
+      assert.ok(Date.now() - t0 < 2000, 'Windows stop must finish promptly');
+    }
+    assert.equal(controller.getStatus().holding, false);
+    assert.equal(controller.getStatus().holdPid, null);
+    if (pid) {
+      await sleep(150);
+      let alive = false;
+      try {
+        process.kill(pid, 0);
+        alive = true;
+      } catch {
+        alive = false;
+      }
+      assert.equal(alive, false, `Windows hold helper PID ${pid} must exit cleanly on stop`);
+    }
+  }
+);

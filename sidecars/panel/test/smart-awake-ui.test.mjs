@@ -23,7 +23,7 @@ import {
   normalizeSmartAwakeLowBatteryCutoffPct,
   normalizeSmartAwakePauseOnWaitingUser,
 } from '../shared/settings-normalization.mjs';
-import { I18N_DICTIONARIES } from '../src/i18n/index.js';
+import { I18N_DICTIONARIES, i18nStore, setI18nLanguage } from '../src/i18n/index.js';
 import {
   buildExportableSettingsJson,
   parseImportedSettingsJson,
@@ -41,6 +41,8 @@ function installTestDom() {
     document: globalThis.document,
     window: globalThis.window,
     fetch: globalThis.fetch,
+    locale: i18nStore.getState().locale,
+    telemetry: telemetryStore.getState(),
   };
   globalThis.document = dom.document;
   globalThis.window = {
@@ -53,6 +55,8 @@ function installTestDom() {
   return {
     dom,
     restore() {
+      setI18nLanguage(prev.locale);
+      telemetryStore.setState(prev.telemetry, { sync: true });
       globalThis.document = prev.document;
       globalThis.window = prev.window;
       globalThis.fetch = prev.fetch;
@@ -255,6 +259,11 @@ test('Smart Awake i18n keys exist across all 11 locales without em dashes or emo
       assert.equal(EMDASH_RE.test(text), false, `${locale}.${key} must not contain an em dash`);
       assert.equal(EMOJI_RE.test(text), false, `${locale}.${key} must not contain emoji`);
     }
+    assert.equal(
+      /\bMac\b/.test(dict['settings.oth.smartAwakeAcOnlyDesc']),
+      false,
+      `${locale}.settings.oth.smartAwakeAcOnlyDesc must be platform-neutral (not Mac-only)`
+    );
   }
 });
 
@@ -448,10 +457,9 @@ test('SmartAwakeConfig renders real runtime states plus power source and battery
   }
 });
 
-test('SmartAwakeConfig disables controls on unsupported hosts and shows macOS-only label', async () => {
+test('SmartAwakeConfig disables controls on unsupported hosts and Remote-SSH, and enables local Windows', async () => {
   const env = installTestDom();
   try {
-    const { setI18nLanguage } = await import('../src/i18n/index.js');
     setI18nLanguage('en-US');
     const { SmartAwakeConfig } = await import('../src/components/settings/SmartAwakeConfig.js');
     const patches = [];
@@ -468,19 +476,19 @@ test('SmartAwakeConfig disables controls on unsupported hosts and shows macOS-on
       hostPlatform: 'linux',
     });
     assert.equal(cfg.refs.statusEl.hasAttribute('hidden'), false);
-    assert.equal(cfg.refs.statusEl.textContent, 'macOS only');
+    assert.equal(cfg.refs.statusEl.textContent, 'macOS / Windows only');
     assert.equal(allToggleButtonsDisabled(cfg.refs.enabledToggle), true);
     assert.equal(cfg.refs.enabledToggle.el.classList.contains('is-disabled'), true);
     assert.equal(allToggleButtonsDisabled(cfg.refs.acOnlyToggle), true);
     assert.equal(allToggleButtonsDisabled(cfg.refs.waitingUserToggle), true);
 
-    // Expand is still possible on unsupported hosts to show disabled controls and the macOS-only note
+    // Expand is still possible on unsupported hosts to show disabled controls and the unsupported note
     assert.equal(cfg.refs.expandBtn.hasAttribute('hidden'), false);
     click(cfg.refs.expandBtn);
     assert.equal(cfg.refs.configBoxEl.hasAttribute('hidden'), false);
     assert.equal(
       cfg.refs.configBoxEl.querySelector('.smart-awake-note').textContent,
-      'Smart Awake requires local macOS. On Windows, Linux, or remote SSH hosts this option stays unavailable.'
+      'Smart Awake requires local macOS or Windows. On Linux or remote SSH hosts this option stays unavailable.'
     );
     assert.equal(cfg.refs.lowBatterySelect.refs.triggerBtn.hasAttribute('disabled'), true);
     assert.equal(cfg.refs.graceSelect.refs.triggerBtn.hasAttribute('disabled'), true);
@@ -498,17 +506,45 @@ test('SmartAwakeConfig disables controls on unsupported hosts and shows macOS-on
     // hostPlatform linux alone (no telemetry payload) also disables controls
     cfg.refs.update({ settings: { smartAwakeEnabled: false }, smartAwake: null, hostPlatform: 'linux' });
     assert.equal(cfg.refs.statusEl.hasAttribute('hidden'), false);
-    assert.equal(cfg.refs.statusEl.textContent, 'macOS only');
+    assert.equal(cfg.refs.statusEl.textContent, 'macOS / Windows only');
     assert.equal(allToggleButtonsDisabled(cfg.refs.enabledToggle), true);
+
+    // Remote-SSH endpoint disables controls even when hostPlatform is darwin or win32 and smartAwake is null
+    cfg.refs.update({
+      settings: { smartAwakeEnabled: false },
+      smartAwake: null,
+      hostPlatform: 'darwin',
+      endpoint: { id: 'remote:ssh-1', isRemote: true },
+    });
+    assert.equal(cfg.refs.statusEl.textContent, 'macOS / Windows only');
+    assert.equal(allToggleButtonsDisabled(cfg.refs.enabledToggle), true);
+    click(toggleButton(cfg.refs.enabledToggle, 'on'));
+    await delay(5);
+    assert.deepEqual(patches, []);
+
+    // Local Windows host is supported and renders Ctrl+, conflict shortcut
+    cfg.refs.update({
+      settings: { smartAwakeEnabled: true },
+      smartAwake: makeSmartAwakeState({ supported: true, platform: 'win32', enabled: true, state: 'holding', holding: true, hostPreventSleepActive: true }),
+      hostPlatform: 'win32',
+      endpoint: { id: 'local', isRemote: false },
+    });
+    assert.equal(allToggleButtonsDisabled(cfg.refs.enabledToggle), false);
+    assert.match(cfg.refs.configBoxEl.querySelector('.smart-awake-note').textContent, /Ctrl\+,/);
 
     // supported: false with darwin hostPlatform still disables controls
     cfg.refs.update({
       settings: { smartAwakeEnabled: false },
       smartAwake: makeSmartAwakeState({ supported: false, platform: 'darwin', state: 'unsupported' }),
       hostPlatform: 'darwin',
+      endpoint: { id: 'local', isRemote: false },
     });
     assert.equal(cfg.refs.statusEl.hasAttribute('hidden'), false);
-    assert.equal(cfg.refs.statusEl.textContent, 'macOS only');
+    assert.equal(cfg.refs.statusEl.textContent, 'macOS / Windows only');
+    assert.equal(allToggleButtonsDisabled(cfg.refs.enabledToggle), true);
+
+    // Endpoint switching window disables controls until new endpoint telemetry arrives
+    cfg.refs.resetEndpointState();
     assert.equal(allToggleButtonsDisabled(cfg.refs.enabledToggle), true);
     cfg.destroy();
   } finally {
@@ -642,7 +678,7 @@ test('SmartAwakeConfig refreshLabels repaints labels, options, and status across
     assert.equal(cfg.refs.graceSelect.refs.triggerBtn.getAttribute('aria-label'), '空闲宽限期');
     assert.equal(
       cfg.refs.configBoxEl.querySelector('.smart-awake-note').textContent,
-      '请保持 Antigravity 内置的 Prevent Sleep（阻止休眠）设置为关闭，确保显示器休眠与锁屏正常工作。'
+      '请保持 Antigravity 内置的「防止休眠」设置为关闭，让显示器息屏和锁屏功能正常工作。'
     );
     const acDesc = cfg.refs.acOnlyToggle.el.parentNode.querySelector('.settings-action-desc');
     assert.equal(acDesc.textContent, '仅在连接交流电源时保持唤醒');
@@ -736,12 +772,14 @@ test('SettingsOtherTab mounts SmartAwakeConfig in Host Integration before Prompt
     assert.equal(awakeCfg.refs.statusEl.textContent, '保持唤醒中 · 交流电 · 58%');
     tab.destroy();
 
-    // Backward compatibility: legacy two-argument renderSettings calls still work
+    // Backward compatibility: legacy two-argument renderSettings calls still work (default hostPlatform is win32, now supported)
     setI18nLanguage('en-US');
     const legacyTab = SettingsOtherTab({});
     legacyTab.refs.renderSettings({}, []);
     assert.ok(legacyTab.refs.smartAwakeConfig);
-    assert.equal(legacyTab.refs.smartAwakeConfig.refs.statusEl.textContent, 'macOS only');
+    assert.equal(legacyTab.refs.smartAwakeConfig.refs.statusEl.hasAttribute('hidden'), true);
+    legacyTab.refs.renderSettings({}, [], null, 'linux');
+    assert.equal(legacyTab.refs.smartAwakeConfig.refs.statusEl.textContent, 'macOS / Windows only');
     legacyTab.destroy();
   } finally {
     env.restore();
@@ -792,6 +830,145 @@ test('saveSettingsPatch normalizes all five Smart Awake keys and flushes smartAw
     });
   } finally {
     telemetryStore.setState(prevTelemetry, { sync: true });
+    env.restore();
+  }
+});
+
+test('SmartAwakeConfig ignores stale enabled snapshot during fast off/on and reverts on save rejection', async () => {
+  const env = installTestDom();
+  try {
+    setI18nLanguage('en-US');
+    const { SmartAwakeConfig } = await import('../src/components/settings/SmartAwakeConfig.js');
+    let failNext = false;
+    let releaseSave = null;
+    const cfg = SmartAwakeConfig({
+      onSavePatch: () => {
+        if (failNext) return Promise.reject(new Error('save failed'));
+        return new Promise((resolve) => { releaseSave = resolve; });
+      },
+    });
+    const staleHolding = makeSmartAwakeState({
+      enabled: true,
+      holding: true,
+      state: 'holding',
+      updatedAtMs: 1700000000100,
+    });
+    cfg.refs.update({
+      settings: makeSmartAwakeSettings({ smartAwakeEnabled: true }),
+      smartAwake: staleHolding,
+      hostPlatform: 'win32',
+    });
+    // Rapid off -> on while save is still in flight
+    click(toggleButton(cfg.refs.enabledToggle, 'off'));
+    click(toggleButton(cfg.refs.enabledToggle, 'on'));
+    // A JSON-deserialized clone arriving while save is in flight must not prematurely stop "Checking..."
+    cfg.refs.update({
+      settings: makeSmartAwakeSettings({ smartAwakeEnabled: true }),
+      smartAwake: JSON.parse(JSON.stringify(staleHolding)),
+      hostPlatform: 'win32',
+    });
+    assert.equal(cfg.refs.statusEl.textContent, 'Checking...');
+    // Complete save, then deliver another stale clone with older/equal updatedAtMs -> still Checking
+    releaseSave?.();
+    await delay(5);
+    cfg.refs.update({
+      settings: makeSmartAwakeSettings({ smartAwakeEnabled: true }),
+      smartAwake: JSON.parse(JSON.stringify(staleHolding)),
+      hostPlatform: 'win32',
+    });
+    assert.equal(cfg.refs.statusEl.textContent, 'Checking...');
+    // Fresh post-save snapshot with newer updatedAtMs ends checking
+    cfg.refs.update({
+      settings: makeSmartAwakeSettings({ smartAwakeEnabled: true }),
+      smartAwake: makeSmartAwakeState({
+        enabled: true,
+        holding: false,
+        state: 'idle',
+        batteryPercent: 90,
+        updatedAtMs: 1700000000200,
+      }),
+      hostPlatform: 'win32',
+    });
+    assert.equal(cfg.refs.statusEl.textContent, 'Idle · AC · 90%');
+
+    // Standalone save error reverts draftEnabled cleanly
+    failNext = true;
+    click(toggleButton(cfg.refs.enabledToggle, 'off'));
+    await delay(5);
+    assert.equal(toggleButton(cfg.refs.enabledToggle, 'on').getAttribute('aria-pressed'), 'true');
+    cfg.destroy();
+  } finally {
+    env.restore();
+  }
+});
+
+test('SmartAwakeConfig preserves endpointSwitching guard across null updates and preserves grace countdown across normal re-renders', async () => {
+  const env = installTestDom();
+  try {
+    const { setI18nLanguage } = await import('../src/i18n/index.js');
+    setI18nLanguage('en-US');
+    const { SmartAwakeConfig } = await import('../src/components/settings/SmartAwakeConfig.js');
+    const cfg = SmartAwakeConfig({ onSavePatch: async () => {} });
+    cfg.refs.update({
+      settings: makeSmartAwakeSettings({ smartAwakeEnabled: true }),
+      smartAwake: makeSmartAwakeState({
+        enabled: true,
+        holding: true,
+        state: 'grace',
+        graceRemainingSec: 12,
+        updatedAtMs: 1700000001000,
+      }),
+      hostPlatform: 'win32',
+      endpoint: { id: 'local', isRemote: false },
+    });
+    assert.equal(allToggleButtonsDisabled(cfg.refs.enabledToggle), false);
+
+    // Grace countdown must not jump back when expanding/collapsing or re-rendering same snapshot
+    await delay(1150);
+    const beforeExpandText = cfg.refs.statusEl.textContent;
+    assert.match(beforeExpandText, /Grace \(1[01]s\)/);
+    click(cfg.refs.expandBtn);
+    cfg.refs.refreshLabels();
+    cfg.refs.update({
+      settings: makeSmartAwakeSettings({ smartAwakeEnabled: true }),
+      smartAwake: makeSmartAwakeState({
+        enabled: true,
+        holding: true,
+        state: 'grace',
+        graceRemainingSec: 12,
+        updatedAtMs: 1700000001000,
+      }),
+      hostPlatform: 'win32',
+    });
+    assert.equal(cfg.refs.statusEl.textContent, beforeExpandText);
+
+    // Switching endpoint: a null smartAwake re-render must NOT lift endpointSwitching protection
+    cfg.refs.resetEndpointState();
+    assert.equal(allToggleButtonsDisabled(cfg.refs.enabledToggle), true);
+    cfg.refs.update({
+      settings: makeSmartAwakeSettings({ smartAwakeEnabled: true }),
+      smartAwake: null,
+      hostPlatform: 'win32',
+    });
+    assert.equal(allToggleButtonsDisabled(cfg.refs.enabledToggle), true);
+
+    // Delivering real remote endpoint context keeps disabled; delivering local endpoint re-enables
+    cfg.refs.update({
+      settings: makeSmartAwakeSettings({ smartAwakeEnabled: true }),
+      smartAwake: null,
+      hostPlatform: 'win32',
+      endpoint: { id: 'ssh:box', isRemote: true },
+    });
+    assert.equal(allToggleButtonsDisabled(cfg.refs.enabledToggle), true);
+    cfg.refs.update({
+      settings: makeSmartAwakeSettings({ smartAwakeEnabled: true }),
+      smartAwake: makeSmartAwakeState({ enabled: true, state: 'idle', updatedAtMs: 1700000002000 }),
+      hostPlatform: 'win32',
+      endpoint: { id: 'local', isRemote: false },
+    });
+    assert.equal(allToggleButtonsDisabled(cfg.refs.enabledToggle), false);
+    cfg.destroy();
+  } finally {
     env.restore();
   }
 });

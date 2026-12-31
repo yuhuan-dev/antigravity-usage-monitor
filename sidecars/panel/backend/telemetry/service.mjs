@@ -10,7 +10,7 @@
  */
 
 import { CLI_STATUS_SNAPSHOT_FILE, getDynamicDataRootsStatus, lsRuntimeEndpoint } from '../core/environment.mjs';
-import { getSmartAwakeStatus, notifySmartAwakeObservedConversations } from '../host/smart-awake.mjs';
+import { getRemoteUnsupportedSmartAwakeStatus, getSmartAwakeStatus, notifySmartAwakeObservedConversations } from '../host/smart-awake.mjs';
 import {
   isAccountSwitchFeatureActive,
   normalizeAccountAutoSwitchThreshold,
@@ -781,7 +781,7 @@ export async function buildTelemetryPayloadInternal(
     activeCascadeId,
     getConversationQuickStats,
   });
-  if (!isRemote && typeof notifySmartAwakeObservedConversations === 'function') notifySmartAwakeObservedConversations(runningConversations);
+  if (!isRemote && typeof notifySmartAwakeObservedConversations === 'function') notifySmartAwakeObservedConversations(runningConversations.filter((c) => !c?.isCloud), settings);
 
   const sortedQuotaPools = selectVisibleQuotaPools(quotaPoolsMap).sort((a, b) => {
     const order = { Gemini: 0, Argon: 1, Carbon: 2, 'Claude & GPT': 3 };
@@ -888,7 +888,7 @@ export async function buildTelemetryPayloadInternal(
     cliStatusLine: getCliStatusLineRuntimeStatus(),
     cliUsageHook: getCliUsageHookRuntimeStatus(),
     extraScanRootsStatus: isRemote ? null : getDynamicDataRootsStatus(),
-    smartAwake: isRemote ? null : typeof getSmartAwakeStatus === 'function' ? getSmartAwakeStatus() : null,
+    smartAwake: isRemote && !endpoint?.isLocalVsCode ? (typeof getRemoteUnsupportedSmartAwakeStatus === 'function' ? getRemoteUnsupportedSmartAwakeStatus() : null) : typeof getSmartAwakeStatus === 'function' ? getSmartAwakeStatus() : null,
     ...(hasSafetyMonitorData
       ? {
           safetyMonitor: {

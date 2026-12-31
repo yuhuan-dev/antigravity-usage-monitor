@@ -137,19 +137,25 @@ export const SettingsOtherTab = defineComponent({
       onChange: (text) => { patchText(hostStatusText, text); patchAttr(hostStatusText, 'title', text || null); },
     }).show;
 
+    let endpointGeneration = 0;
     const preferenceSaveSeqByFeedback = new WeakMap();
     async function savePreferencePatch(patch, showFeedback) {
+      const saveEndpointGen = endpointGeneration;
       const saveToken = (preferenceSaveSeqByFeedback.get(showFeedback) || 0) + 1;
       preferenceSaveSeqByFeedback.set(showFeedback, saveToken);
       showFeedback(t('settings.saving'), 0);
       try {
         await saveSettingsPatch(patch);
-        if (!disposed && preferenceSaveSeqByFeedback.get(showFeedback) === saveToken) {
+        if (
+          !disposed &&
+          saveEndpointGen === endpointGeneration &&
+          preferenceSaveSeqByFeedback.get(showFeedback) === saveToken
+        ) {
           showFeedback(t('settings.saved'), 1500);
         }
       } catch (error) {
         console.error('Preference setting save failed', Object.keys(patch), error);
-        if (disposed) return;
+        if (disposed || saveEndpointGen !== endpointGeneration) return;
         if (latestSettings) renderSettings(latestSettings);
         if (preferenceSaveSeqByFeedback.get(showFeedback) === saveToken) {
           showFeedback(t('settings.saveFailed'), 2500);
@@ -1738,6 +1744,7 @@ export const SettingsOtherTab = defineComponent({
         settings,
         smartAwake: latestSmartAwake,
         hostPlatform: latestHostPlatform,
+        ...(endpoint !== undefined ? { endpoint } : {}),
       });
       promptCacheConfig.refs.update({
         settings,
@@ -1910,6 +1917,11 @@ export const SettingsOtherTab = defineComponent({
         importJsonBtn,
         importFileInput,
         applyImportedSettingsText: importSettings,
+        markSmartAwakeEndpointChanged: () => {
+          endpointGeneration += 1;
+          latestSmartAwake = null;
+          smartAwakeConfig.refs.resetEndpointState();
+        },
         renderSettings,
         refreshLabels,
       },

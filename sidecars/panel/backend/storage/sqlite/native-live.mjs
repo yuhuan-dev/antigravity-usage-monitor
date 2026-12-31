@@ -446,7 +446,7 @@ export function readLocalSqliteLiveTail(dbFilePath, tailLimit = 16, options = {}
  * @param {string} dbFilePath
  * @returns {object[]}
  */
-export function readLocalSqliteActiveTasks(dbFilePath) {
+export function readLocalSqliteActiveTasks(dbFilePath, options = {}) {
   if (!dbFilePath || !existsSync(dbFilePath)) return [];
   const DatabaseSync = getNodeSqliteDatabaseSync();
   if (!DatabaseSync) return [];
@@ -456,6 +456,7 @@ export function readLocalSqliteActiveTasks(dbFilePath) {
   if (UUID_FILE_RE.test(stem)) {
     normCid = stem;
   }
+  const sqliteOpts = pickReadOnlySqliteOpts(options);
 
   try {
     const res = withReadOnlySqliteDb(dbFilePath, (db) => {
@@ -542,7 +543,7 @@ export function readLocalSqliteActiveTasks(dbFilePath) {
         (a, b) => a.idx - b.idx
       );
       return extractActiveBackgroundTasks(reconcileSteps).map((task) => task.step);
-    });
+    }, sqliteOpts);
     return Array.isArray(res) ? res : [];
   } catch {
     return [];

@@ -708,6 +708,7 @@ export function isEquivalentTelemetry(prev, next) {
       (pSa.batteryPercent ?? null) !== (nSa.batteryPercent ?? null) ||
       Boolean(pSa.batteryCutoffActive) !== Boolean(nSa.batteryCutoffActive) ||
       Boolean(pSa.hostPreventSleepActive) !== Boolean(nSa.hostPreventSleepActive) ||
+      (pSa.holdPid ?? null) !== (nSa.holdPid ?? null) ||
       (pSa.caffeinatePid ?? null) !== (nSa.caffeinatePid ?? null)
     ) {
       return false;

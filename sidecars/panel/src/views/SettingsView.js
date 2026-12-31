@@ -74,6 +74,7 @@ function buildSmartAwakeSig(sa) {
     sa.batteryPercent ?? '',
     sa.batteryCutoffActive ? 1 : 0,
     sa.hostPreventSleepActive ? 1 : 0,
+    sa.holdPid ?? '',
     sa.caffeinatePid ?? '',
   ].join('|');
 }
@@ -272,13 +273,16 @@ export const SettingsView = defineComponent({
       const telemetry = telemetryStore.getState().telemetry;
       const endpointEpoch = telemetryStore.getState().endpointEpoch;
       const endpointId = telemetry?.endpoint?.id || '';
-      const endpointChanged = endpointEpoch !== lastEndpointEpoch || (endpointId && lastEndpointId && endpointId !== lastEndpointId);
+      const endpointChanged =
+        endpointEpoch !== lastEndpointEpoch ||
+        (endpointId && lastEndpointId && endpointId !== lastEndpointId);
       if (endpointChanged) {
         lastEndpointEpoch = endpointEpoch;
         lastEndpointId = endpointId;
         sessionsTab.refs.markStale?.();
         accountTab.refs.markStale();
         developerTab.refs.markStale();
+        otherTab.refs.markSmartAwakeEndpointChanged?.();
         preloadedAccountOnce = false;
       }
       if (endpointId) lastEndpointId = endpointId;
@@ -291,6 +295,32 @@ export const SettingsView = defineComponent({
       syncAccountTabVisibility(settings);
       if (getVisibleMonitorView(ui) !== 'settings') return;
       const settingsSubTab = uiStore.getState().settingsSubTab;
+      if (
+        previous &&
+        slice &&
+        !endpointChanged &&
+        settingsSubTab !== 'other' &&
+        slice.smartAwakeSig !== previous.smartAwakeSig &&
+        slice.settings === previous.settings &&
+        slice.structurePresets === previous.structurePresets &&
+        slice.windowBridge === previous.windowBridge &&
+        slice.cloudCodeProxy === previous.cloudCodeProxy &&
+        slice.developerRadar === previous.developerRadar &&
+        slice.cliStatusLine === previous.cliStatusLine &&
+        slice.cliUsageHook === previous.cliUsageHook &&
+        slice.extraScanRootsStatus === previous.extraScanRootsStatus &&
+        slice.promptCacheAutoCompactSig === previous.promptCacheAutoCompactSig &&
+        slice.hostPlatform === previous.hostPlatform &&
+        slice.cloudStatus === previous.cloudStatus &&
+        slice.fxStatus === previous.fxStatus &&
+        slice.contextWindowModels === previous.contextWindowModels &&
+        slice.account === previous.account &&
+        slice.quotas === previous.quotas &&
+        slice.cacheRebuild === previous.cacheRebuild &&
+        slice.networkProxy === previous.networkProxy
+      ) {
+        return;
+      }
       if (accountTab && (settingsChanged || slice.account !== previous.account || slice.quotas !== previous.quotas)) {
         accountTab.refs.renderAccount(telemetry?.account, telemetry?.quotas, settings);
       }

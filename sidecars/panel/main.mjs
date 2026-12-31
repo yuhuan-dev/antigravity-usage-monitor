@@ -143,6 +143,7 @@ function createBackendWorkerInstance({ isInitialBoot = false } = {}) {
   const worker = createBackendWorker(workerUrl, workerOptions);
   const gitUpdateClaims = new Set();
   const gitUpdateClaimDirs = new Set();
+  const smartAwakeChildPids = new Set();
   const workerThreadId = Number(worker.threadId || 0);
   const gitUpdateClaimPrefix = `usage-monitor-update-claim-${process.pid}-${worker.threadId}-`;
   liveBackendWorkers.add(worker);
@@ -167,6 +168,14 @@ function createBackendWorkerInstance({ isInitialBoot = false } = {}) {
             gitUpdateClaims.delete(msg.path);
           }
         }
+      }
+      return;
+    }
+    if (msg.type === 'smart_awake_child' || msg.type === 'smart_awake_child_released') {
+      const childPid = Number(msg.pid);
+      if (Number.isSafeInteger(childPid) && childPid > 0) {
+        if (msg.type === 'smart_awake_child') smartAwakeChildPids.add(childPid);
+        else smartAwakeChildPids.delete(childPid);
       }
       return;
     }
@@ -200,6 +209,24 @@ function createBackendWorkerInstance({ isInitialBoot = false } = {}) {
     } catch {
       // 声明清扫绝不阻断 Worker 退出后的 RPC 回收与重启流程
     }
+    for (const childPid of smartAwakeChildPids) {
+      try {
+        process.kill(childPid, 'SIGTERM');
+      } catch {
+        // 子进程已退出
+      }
+      if (process.platform !== 'win32') {
+        const forceKillTimer = setTimeout(() => {
+          try {
+            process.kill(childPid, 'SIGKILL');
+          } catch {
+            // 子进程已退出
+          }
+        }, 150);
+        forceKillTimer.unref?.();
+      }
+    }
+    smartAwakeChildPids.clear();
     for (const [id, entry] of pendingWorkerRpcs.entries()) {
       if (entry.worker === worker) {
         pendingWorkerRpcs.delete(id);

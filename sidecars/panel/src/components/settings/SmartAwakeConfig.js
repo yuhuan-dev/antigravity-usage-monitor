@@ -1,7 +1,7 @@
 /**
- * @fileoverview macOS Smart Awake 配置组件 (`SmartAwakeConfig.js`).
- * 挂载于「控制中心 → 其他 → 运行设置」内，通过 `caffeinate -i` 在代理工作期间阻止
- * macOS 空闲睡眠，可选仅交流电生效、低电量截止阈值、空闲宽限期以及等待用户输入时暂停。
+ * @fileoverview 跨平台 Smart Awake 配置组件 (`SmartAwakeConfig.js`).
+ * 挂载于「控制中心 → 其他 → 运行设置」内，在代理工作期间阻止本机 macOS / Windows
+ * 系统空闲睡眠，不阻断显示器休眠和锁屏；支持仅交流电、低电量截止、空闲宽限期和等待输入暂停。
  */
 
 import { defineComponent } from '../../core/component.js';
@@ -26,17 +26,6 @@ import {
   normalizeSmartAwakePauseOnWaitingUser,
 } from '../../../shared/settings-normalization.mjs';
 
-function setToggleDisabled(toggle, disabled) {
-  if (!toggle || !toggle.el) return;
-  const buttons =
-    typeof toggle.el.querySelectorAll === 'function' ? toggle.el.querySelectorAll('button') : [];
-  for (const btn of buttons) {
-    patchAttr(btn, 'disabled', Boolean(disabled));
-  }
-  patchAttr(toggle.el, 'aria-disabled', disabled ? 'true' : null);
-  patchClasses(toggle.el, { 'is-disabled': Boolean(disabled) });
-}
-
 function formatNormalizedPct(raw) {
   if (raw === null || raw === undefined || raw === '') return null;
   const num = Number(raw);
@@ -51,6 +40,8 @@ export const SmartAwakeConfig = defineComponent({
     let latestSettings = null;
     let latestSmartAwake = null;
     let latestHostPlatform = '';
+    let latestEndpoint = null;
+    let endpointSwitching = false;
     let draftEnabled = DEFAULT_SMART_AWAKE_ENABLED;
     let draftAcOnly = DEFAULT_SMART_AWAKE_AC_ONLY;
     let draftLowBatteryCutoffPct = DEFAULT_SMART_AWAKE_LOW_BATTERY_CUTOFF_PCT;
@@ -58,7 +49,16 @@ export const SmartAwakeConfig = defineComponent({
     let draftPauseOnWaitingUser = DEFAULT_SMART_AWAKE_PAUSE_ON_WAITING_USER;
     let isExpanded = false;
     let isCheckingStatus = false;
+    let checkingSaveInFlight = false;
     let checkingFallbackTimer = null;
+    let checkingPreSnapshot = null;
+    let checkingPreWasEnabled = false;
+    let checkingPreUpdatedAtMs = 0;
+    let toggleSeq = 0;
+    let graceDeadlineMs = 0;
+    let graceAnchorSig = '';
+    let graceExhausted = false;
+    let graceTickTimer = null;
     let lastExpandedControlsSig = '';
 
     function clearCheckingFallbackTimer() {
@@ -71,14 +71,46 @@ export const SmartAwakeConfig = defineComponent({
     function stopCheckingStatus() {
       clearCheckingFallbackTimer();
       isCheckingStatus = false;
+      checkingSaveInFlight = false;
+      checkingPreSnapshot = null;
+      checkingPreWasEnabled = false;
+      checkingPreUpdatedAtMs = 0;
     }
 
-    function armCheckingFallbackTimer() {
+    function isPostSaveFreshSnapshot(snap) {
+      if (checkingSaveInFlight) return false;
+      if (!snap || typeof snap !== 'object' || snap.enabled !== true) return false;
+      if (snap === checkingPreSnapshot) return false;
+      const snapUpdatedAt = Number(snap.updatedAtMs || 0);
+      if (
+        checkingPreWasEnabled &&
+        checkingPreUpdatedAtMs > 0 &&
+        snapUpdatedAt > 0 &&
+        snapUpdatedAt <= checkingPreUpdatedAtMs
+      ) {
+        return false;
+      }
+      return true;
+    }
+
+    function clearGraceTickTimer({ resetAnchor = true } = {}) {
+      if (graceTickTimer !== null) {
+        clearInterval(graceTickTimer);
+        graceTickTimer = null;
+      }
+      graceDeadlineMs = 0;
+      if (resetAnchor) {
+        graceAnchorSig = '';
+        graceExhausted = false;
+      }
+    }
+
+    function armCheckingFallbackTimer(seq) {
       clearCheckingFallbackTimer();
       checkingFallbackTimer = setTimeout(() => {
         checkingFallbackTimer = null;
-        if (!disposed && isCheckingStatus) {
-          isCheckingStatus = false;
+        if (!disposed && isCheckingStatus && seq === toggleSeq) {
+          stopCheckingStatus();
           renderControls();
         }
       }, 2500);
@@ -91,13 +123,20 @@ export const SmartAwakeConfig = defineComponent({
       }
     };
 
+    function isWindowsHost() {
+      const p = String(latestSmartAwake?.platform || latestHostPlatform || '').toLowerCase();
+      return p === 'win32';
+    }
+
     function isSupported() {
+      if (endpointSwitching) return false;
+      if (latestEndpoint && latestEndpoint.isRemote === true) return false;
       if (latestSmartAwake && typeof latestSmartAwake === 'object') {
         if (latestSmartAwake.supported === false) return false;
         if (latestSmartAwake.state === 'unsupported') return false;
       }
       const plat = String(latestHostPlatform || '').toLowerCase();
-      if (plat && plat !== 'darwin') return false;
+      if (plat && plat !== 'darwin' && plat !== 'win32') return false;
       return true;
     }
 
@@ -124,6 +163,13 @@ export const SmartAwakeConfig = defineComponent({
       return pct === null ? '' : t('settings.oth.smartAwakePowerPctOnly', { pct });
     }
 
+    function resolveCurrentGraceRemainingSec(info) {
+      if (graceDeadlineMs > 0) {
+        return Math.max(0, Math.ceil((graceDeadlineMs - Date.now()) / 1000));
+      }
+      return Math.max(0, Math.ceil(Number(info?.graceRemainingSec ?? info?.graceSec ?? draftGraceSec) || 0));
+    }
+
     function buildStatusDisplay() {
       if (!isSupported()) {
         return { visible: true, text: t('settings.oth.smartAwakeStateUnsupported'), tone: '' };
@@ -148,12 +194,7 @@ export const SmartAwakeConfig = defineComponent({
             tone = 'is-active';
             break;
           case 'grace': {
-            const remainingSec = Math.max(
-              0,
-              Math.ceil(
-                Number(info.graceRemainingSec ?? info.graceSec ?? draftGraceSec) || 0
-              )
-            );
+            const remainingSec = resolveCurrentGraceRemainingSec(info);
             label = t('settings.oth.smartAwakeStateGrace', { sec: remainingSec });
             tone = 'is-info';
             break;
@@ -183,6 +224,64 @@ export const SmartAwakeConfig = defineComponent({
       }
       const powerText = formatPowerReadout(info);
       return { visible: true, text: powerText ? `${label} · ${powerText}` : label, tone };
+    }
+
+    function paintStatusOnly() {
+      if (disposed) return;
+      const status = buildStatusDisplay();
+      patchAttr(statusEl, 'hidden', !status.visible);
+      patchText(statusTextEl, status.text);
+      patchAttr(statusEl, 'title', status.visible ? status.text : '');
+      patchClasses(statusEl, {
+        'is-active': status.visible && status.tone === 'is-active',
+        'is-info': status.visible && status.tone === 'is-info',
+        'is-warn': status.visible && status.tone === 'is-warn',
+      });
+    }
+
+    function syncGraceTicker() {
+      const info =
+        latestSmartAwake && typeof latestSmartAwake === 'object' ? latestSmartAwake : null;
+      const shouldTick = Boolean(
+        !disposed &&
+          isSupported() &&
+          draftEnabled &&
+          !isCheckingStatus &&
+          info &&
+          info.state === 'grace'
+      );
+      if (!shouldTick) {
+        clearGraceTickTimer();
+        return;
+      }
+      const remainingSec = Math.max(
+        0,
+        Math.ceil(Number(info.graceRemainingSec ?? info.graceSec ?? draftGraceSec) || 0)
+      );
+      if (remainingSec <= 0) {
+        clearGraceTickTimer();
+        return;
+      }
+      const nextAnchorSig = `${Number(info.updatedAtMs || 0)}|${remainingSec}`;
+      if (nextAnchorSig === graceAnchorSig && (graceExhausted || graceDeadlineMs > 0)) {
+        return;
+      }
+      graceAnchorSig = nextAnchorSig;
+      graceExhausted = false;
+      graceDeadlineMs = Date.now() + remainingSec * 1000;
+      if (graceTickTimer === null) {
+        graceTickTimer = setInterval(() => {
+          if (disposed || graceDeadlineMs <= 0) {
+            clearGraceTickTimer({ resetAnchor: false });
+            return;
+          }
+          paintStatusOnly();
+          if (Date.now() >= graceDeadlineMs) {
+            graceExhausted = true;
+            clearGraceTickTimer({ resetAnchor: false });
+          }
+        }, 1000);
+      }
     }
 
     const toggleLabelEl = h('span', {
@@ -232,31 +331,43 @@ export const SmartAwakeConfig = defineComponent({
           renderControls();
           return;
         }
+        const seq = ++toggleSeq;
         const nextEnabled = val === 'on';
+        const prevEnabled = draftEnabled;
         draftEnabled = nextEnabled;
         isExpanded = nextEnabled;
         if (nextEnabled) {
           isCheckingStatus = true;
+          checkingSaveInFlight = true;
+          checkingPreSnapshot = latestSmartAwake;
+          checkingPreWasEnabled = Boolean(latestSmartAwake?.enabled === true);
+          checkingPreUpdatedAtMs = Number(latestSmartAwake?.updatedAtMs || 0);
           clearCheckingFallbackTimer();
         } else {
           stopCheckingStatus();
+          clearGraceTickTimer();
         }
         renderControls();
         getProps?.()?.onLayoutChange?.();
         try {
           await savePatch({ smartAwakeEnabled: nextEnabled });
         } catch {
+          if (disposed || seq !== toggleSeq) return;
           stopCheckingStatus();
+          draftEnabled = latestSettings
+            ? normalizeSmartAwakeEnabled(latestSettings.smartAwakeEnabled)
+            : prevEnabled;
           renderControls();
           return;
         }
-        if (disposed || !nextEnabled || !draftEnabled) return;
+        if (disposed || seq !== toggleSeq || !nextEnabled || !draftEnabled) return;
+        checkingSaveInFlight = false;
         if (isCheckingStatus) {
-          if (latestSmartAwake && latestSmartAwake.enabled === true) {
+          if (isPostSaveFreshSnapshot(latestSmartAwake)) {
             stopCheckingStatus();
             renderControls();
           } else {
-            armCheckingFallbackTimer();
+            armCheckingFallbackTimer(seq);
           }
         }
       },
@@ -287,10 +398,19 @@ export const SmartAwakeConfig = defineComponent({
           renderControls();
           return;
         }
+        const prev = draftAcOnly;
         const nextVal = val === 'on';
         draftAcOnly = nextVal;
         renderControls();
-        await savePatch({ smartAwakeAcOnly: nextVal });
+        try {
+          await savePatch({ smartAwakeAcOnly: nextVal });
+        } catch {
+          if (disposed) return;
+          draftAcOnly = latestSettings
+            ? normalizeSmartAwakeAcOnly(latestSettings.smartAwakeAcOnly)
+            : prev;
+          renderControls();
+        }
       },
     });
     const acOnlyRowEl = h('div', { className: 'settings-action-block smart-awake-subrow' }, [
@@ -311,10 +431,19 @@ export const SmartAwakeConfig = defineComponent({
           renderControls();
           return;
         }
+        const prev = draftLowBatteryCutoffPct;
         const nextVal = normalizeSmartAwakeLowBatteryCutoffPct(Number(val));
         draftLowBatteryCutoffPct = nextVal;
         renderControls();
-        await savePatch({ smartAwakeLowBatteryCutoffPct: nextVal });
+        try {
+          await savePatch({ smartAwakeLowBatteryCutoffPct: nextVal });
+        } catch {
+          if (disposed) return;
+          draftLowBatteryCutoffPct = latestSettings
+            ? normalizeSmartAwakeLowBatteryCutoffPct(latestSettings.smartAwakeLowBatteryCutoffPct)
+            : prev;
+          renderControls();
+        }
       },
     });
     const lowBatteryRowEl = SettingRow({
@@ -336,10 +465,19 @@ export const SmartAwakeConfig = defineComponent({
           renderControls();
           return;
         }
+        const prev = draftGraceSec;
         const nextVal = normalizeSmartAwakeGraceSec(Number(val));
         draftGraceSec = nextVal;
         renderControls();
-        await savePatch({ smartAwakeGraceSec: nextVal });
+        try {
+          await savePatch({ smartAwakeGraceSec: nextVal });
+        } catch {
+          if (disposed) return;
+          draftGraceSec = latestSettings
+            ? normalizeSmartAwakeGraceSec(latestSettings.smartAwakeGraceSec)
+            : prev;
+          renderControls();
+        }
       },
     });
     const graceRowEl = SettingRow({
@@ -365,10 +503,19 @@ export const SmartAwakeConfig = defineComponent({
           renderControls();
           return;
         }
+        const prev = draftPauseOnWaitingUser;
         const nextVal = val === 'on';
         draftPauseOnWaitingUser = nextVal;
         renderControls();
-        await savePatch({ smartAwakePauseOnWaitingUser: nextVal });
+        try {
+          await savePatch({ smartAwakePauseOnWaitingUser: nextVal });
+        } catch {
+          if (disposed) return;
+          draftPauseOnWaitingUser = latestSettings
+            ? normalizeSmartAwakePauseOnWaitingUser(latestSettings.smartAwakePauseOnWaitingUser)
+            : prev;
+          renderControls();
+        }
       },
     });
     const waitingUserRowEl = h('div', { className: 'settings-action-block smart-awake-subrow' }, [
@@ -402,18 +549,10 @@ export const SmartAwakeConfig = defineComponent({
     function renderControls() {
       if (disposed) return;
       const supported = isSupported();
-      const status = buildStatusDisplay();
-      patchAttr(statusEl, 'hidden', !status.visible);
-      patchText(statusTextEl, status.text);
-      patchAttr(statusEl, 'title', status.visible ? status.text : '');
-      patchClasses(statusEl, {
-        'is-active': status.visible && status.tone === 'is-active',
-        'is-info': status.visible && status.tone === 'is-info',
-        'is-warn': status.visible && status.tone === 'is-warn',
-      });
+      syncGraceTicker();
+      paintStatusOnly();
 
-      enabledToggle.setProps({ modelValue: draftEnabled ? 'on' : 'off' });
-      setToggleDisabled(enabledToggle, !supported);
+      enabledToggle.setProps({ modelValue: draftEnabled ? 'on' : 'off', disabled: !supported });
 
       const canExpand = canExpandDetails();
       if (!canExpand) isExpanded = false;
@@ -432,6 +571,7 @@ export const SmartAwakeConfig = defineComponent({
       const hostPreventSleepActive = Boolean(
         supported && draftEnabled && !checkingNow && latestSmartAwake?.hostPreventSleepActive
       );
+      const shortcut = isWindowsHost() ? 'Ctrl+,' : 'Cmd+,';
       patchText(
         noteEl,
         !supported
@@ -439,15 +579,16 @@ export const SmartAwakeConfig = defineComponent({
           : checkingNow
             ? t('settings.oth.smartAwakeCheckingNote')
             : hostPreventSleepActive
-              ? t('settings.oth.smartAwakeHostConflictNote')
+              ? t('settings.oth.smartAwakeHostConflictNote', { shortcut })
               : t('settings.oth.smartAwakeNote')
       );
       patchClasses(noteEl, { 'is-warn': hostPreventSleepActive });
 
-      acOnlyToggle.setProps({ modelValue: draftAcOnly ? 'on' : 'off' });
-      setToggleDisabled(acOnlyToggle, !supported);
-      waitingUserToggle.setProps({ modelValue: draftPauseOnWaitingUser ? 'on' : 'off' });
-      setToggleDisabled(waitingUserToggle, !supported);
+      acOnlyToggle.setProps({ modelValue: draftAcOnly ? 'on' : 'off', disabled: !supported });
+      waitingUserToggle.setProps({
+        modelValue: draftPauseOnWaitingUser ? 'on' : 'off',
+        disabled: !supported,
+      });
 
       const wasHidden = configBoxEl.hasAttribute('hidden');
       patchAttr(configBoxEl, 'hidden', !showBox);
@@ -512,18 +653,40 @@ export const SmartAwakeConfig = defineComponent({
       if (wasHidden) getProps?.()?.onLayoutChange?.();
     }
 
-    function update({ settings, smartAwake, hostPlatform } = {}) {
+    function resetEndpointState() {
+      toggleSeq += 1;
+      endpointSwitching = true;
+      latestSmartAwake = null;
+      latestEndpoint = null;
+      stopCheckingStatus();
+      clearGraceTickTimer();
+      renderControls();
+    }
+
+    function update({ settings, smartAwake, hostPlatform, endpoint } = {}) {
+      if (endpoint !== undefined) {
+        latestEndpoint = endpoint || null;
+        if (endpoint && typeof endpoint === 'object') {
+          endpointSwitching = false;
+        }
+      }
       if (smartAwake !== undefined) {
         latestSmartAwake = smartAwake;
-        if (smartAwake && typeof smartAwake === 'object' && smartAwake.enabled === true) {
-          stopCheckingStatus();
+        if (smartAwake && typeof smartAwake === 'object') {
+          endpointSwitching = false;
+          if (isCheckingStatus && isPostSaveFreshSnapshot(smartAwake)) {
+            stopCheckingStatus();
+          }
         }
       }
       if (hostPlatform !== undefined) latestHostPlatform = hostPlatform || '';
       if (settings && typeof settings === 'object') {
         latestSettings = settings;
         draftEnabled = normalizeSmartAwakeEnabled(settings.smartAwakeEnabled);
-        if (!draftEnabled) stopCheckingStatus();
+        if (!draftEnabled) {
+          stopCheckingStatus();
+          clearGraceTickTimer();
+        }
         draftAcOnly = normalizeSmartAwakeAcOnly(settings.smartAwakeAcOnly);
         draftLowBatteryCutoffPct = normalizeSmartAwakeLowBatteryCutoffPct(
           settings.smartAwakeLowBatteryCutoffPct
@@ -551,7 +714,9 @@ export const SmartAwakeConfig = defineComponent({
 
     onCleanup(() => {
       disposed = true;
+      toggleSeq += 1;
       stopCheckingStatus();
+      clearGraceTickTimer();
       enabledToggle.destroy();
       acOnlyToggle.destroy();
       waitingUserToggle.destroy();
@@ -563,6 +728,7 @@ export const SmartAwakeConfig = defineComponent({
       el: rootEl,
       refs: {
         update,
+        resetEndpointState,
         refreshLabels,
         enabledToggle,
         acOnlyToggle,
