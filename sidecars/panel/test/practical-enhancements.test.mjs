@@ -840,6 +840,29 @@ test('Feature 6: model ranking multi-metric sort with efficiency footer & valida
   assert.equal(rows[0].querySelector('.cons-share-pill').textContent, '66.7%');
   assert.equal(rows[0].querySelector('.cons-row-cost').textContent, '20 次');
 
+  consView.destroy();
+  const tel = telemetryStore.getState().telemetry;
+  const ranked = {
+    ...tel,
+    settings: { consumptionModuleConfigs: { ranking: { defaultModelsSort: 'cost', modelsLimit: 3 } } },
+    modelBreakdown: [
+      ...tel.modelBreakdown,
+      { label: 'cheap', totalTokens: 500, calls: 1, costUsd: 0.1 },
+      { label: 'small-expensive', totalTokens: 100, calls: 1, costUsd: 5 },
+    ],
+  };
+  telemetryStore.setState({ telemetry: ranked }, { sync: true });
+  consView = ConsumptionView();
+  document.body.appendChild(consView.el);
+  const visibleModels = () => consView.el.querySelectorAll('.cons-item-row')
+    .map(row => row.querySelector('.cons-row-title-text').textContent);
+  assert.deepEqual(visibleModels(), ['small-expensive', 'model-fast-costly', 'model-high-tok']);
+  consView.el.querySelector('.cons-ranking-sort-wrap > .segmented').querySelectorAll('.seg-btn')[0]
+    .dispatchEvent({ type: 'click', stopPropagation() {} });
+  assert.deepEqual(visibleModels(), ['model-high-tok', 'model-fast-costly', 'cheap']);
+  telemetryStore.setState({ telemetry: { ...ranked, modelBreakdown: [...ranked.modelBreakdown] } }, { sync: true });
+  assert.equal(visibleModels()[0], 'model-high-tok');
+
   // 2. Settings JSON Export & Safe Validated Import
   const exportedJson = buildExportableSettingsJson({
     language: 'en-US',

@@ -10,8 +10,9 @@ import {
   uint8ArrayToBase64,
 } from '../src/core/xlsxBuilder.js';
 import { writeLocalExportFile } from '../backend/api/local-files.mjs';
-import { buildStepsXlsx } from '../src/reports/stepsReport.js';
+import { buildStepsXlsx, buildStepsXlsxAsync } from '../src/reports/stepsReport.js';
 import { buildConsumptionXlsx } from '../src/reports/consumptionReport.js';
+import { normalizeWorkspaceBucket, parseWorkspaceDisplayLabel } from '../shared/workspace-uri.mjs';
 
 function parseZipStoreEntries(bytes) {
   assert.equal(bytes instanceof Uint8Array, true);
@@ -34,6 +35,54 @@ function parseZipStoreEntries(bytes) {
   }
   return entries;
 }
+
+test('workspace exports preserve POSIX paths and case while Windows keys fold case', () => {
+  const topWorkspaces = ['Repo', 'repo'].map((name) => {
+    const uri = 'file:///home/My%20Projects/' + name + '/';
+    const path = '/home/My Projects/' + name;
+    assert.deepEqual(parseWorkspaceDisplayLabel(uri), { name, displayPath: path });
+    const bucket = normalizeWorkspaceBucket(uri, 'linux');
+    assert.equal(bucket.workspaceKey, path);
+    return bucket;
+  });
+  assert.equal(parseWorkspaceDisplayLabel('file:///').displayPath, '/');
+  assert.equal(normalizeWorkspaceBucket('file:///F%3A/Dev/Repo', 'win32').workspaceKey, 'f:/dev/repo');
+  assert.equal(parseWorkspaceDisplayLabel('file:///F%3A/Dev/Repo').displayPath, 'F:/Dev/Repo');
+  const entries = parseZipStoreEntries(buildConsumptionXlsx({ topWorkspaces }, [], { locale: 'en-US' }));
+  const projects = entries.get('xl/worksheets/sheet2.xml');
+  assert.ok(projects.includes('/home/My Projects/Repo'));
+  assert.ok(projects.includes('/home/My Projects/repo'));
+});
+
+test('model calls exclude failed attempts in both subtotals and total while details retain them', () => {
+  const entries = parseZipStoreEntries(buildStepsXlsx([
+    { modelLabel: 'First', costUsd: 1 },
+    null,
+    { modelLabel: 'First', isFailedAttemptStep: true, turnPrompt: 'Failed attempt' },
+    { modelLabel: 'Second', costUsd: 0 },
+  ]));
+  const details = entries.get('xl/worksheets/sheet1.xml');
+  assert.match(details, /Failed attempt/);
+  assert.match(details, /<c r="A4" s="\d+"><v>3<\/v>/);
+  const models = entries.get('xl/worksheets/sheet2.xml');
+  assert.deepEqual([...models.matchAll(/<c r="B\d+" s="\d+"><v>(\d+)<\/v>/g)].map(m => +m[1]), [1, 1, 2]);
+  assert.match(entries.get('xl/worksheets/sheet3.xml'), /<c r="C3" s="\d+"><v>2<\/v>/);
+});
+
+test('chunked step export yields between batches and matches the synchronous workbook', async () => {
+  let reads = 0;
+  const steps = Array.from({ length: 1001 }, (_, i) => ({
+    stepIndex: i + 1, modelLabel: 'Neon', costUsd: i % 2 ? null : 0,
+    get inputTokens() { reads++; return i; },
+  }));
+  let yielded = false;
+  setTimeout(() => { yielded = true; }, 0);
+  const bytes = await buildStepsXlsxAsync(steps, { locale: 'en-US' });
+  assert.equal(yielded, true);
+  assert.equal(reads, steps.length);
+  assert.deepEqual(parseZipStoreEntries(bytes), parseZipStoreEntries(buildStepsXlsx(steps, { locale: 'en-US' })));
+  assert.equal(reads, steps.length * 2);
+});
 
 test('buildStepsXlsx appends dynamic SUBTOTAL filtered cost row after static total, updates dimension, preserves AutoFilter, and keeps user prompt text inlineStr', () => {
   const steps = [

@@ -47,6 +47,7 @@ import {
 import {
   isLocalWorkspaceUriOrPath,
   normalizePathForWorkspaceMatch,
+  normalizeWorkspaceBucket,
 } from '../shared/workspace-uri.mjs';
 import { LOCAL_ENDPOINT_ID } from '../shared/window-bridge-protocol.mjs';
 import { buildCapsuleSlotContext } from '../src/components/widgets/CapsuleBarWidget.js';
@@ -56,6 +57,10 @@ function stripAnsi(str) {
 }
 
 test('workspace-uri and canonicalizePathForWorkspaceMatch normalize macOS /private, symlinks, and reject remote URIs', () => {
+  assert.equal(normalizePathForWorkspaceMatch('/private/tmp/Repo'), '/private/tmp/Repo');
+  assert.equal(normalizePathForWorkspaceMatch('file:///C:/Users/Dev/Repo'), 'c:/users/dev/repo');
+  assert.equal(normalizeWorkspaceBucket('//Server/Share/Repo').workspaceKey, '//server/share/repo');
+  assert.equal(normalizeWorkspaceBucket('file:///home/Dev/Repo').workspaceKey, '/home/Dev/Repo');
   assert.equal(isLocalWorkspaceUriOrPath('file:///Users/dev/project'), true);
   assert.equal(isLocalWorkspaceUriOrPath('C:\\Users\\dev\\project'), true);
   assert.equal(isLocalWorkspaceUriOrPath('/tmp/demo'), true);

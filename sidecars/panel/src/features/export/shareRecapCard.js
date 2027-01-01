@@ -696,14 +696,17 @@ export function buildPeriodRecapCardSvg(
 const receiptSummaryWeakCache = new WeakMap();
 
 function summarizeSessionStepsForReceipt(steps, activeConv, displaySettings, exportLocale, explicitSavedUsd) {
-  if (Array.isArray(steps)) {
+  const hasSteps = Array.isArray(steps);
+  if (hasSteps) {
     const cacheKey = `${exportLocale}|${explicitSavedUsd ?? ''}|${buildModelDisplaySettingsSig(displaySettings)}`;
     const hit = receiptSummaryWeakCache.get(steps);
     if (hit && hit.key === cacheKey && hit.activeConv === activeConv) {
       return hit.result;
     }
   }
-  const list = Array.isArray(steps) ? steps.filter(Boolean) : [];
+  const fallback = hasSteps ? null : activeConv;
+  const source = hasSteps ? steps : activeConv?.recentSteps;
+  const list = Array.isArray(source) ? source.filter(Boolean) : [];
   let sumIn = 0;
   let sumCache = 0;
   let sumOut = 0;
@@ -817,19 +820,12 @@ function summarizeSessionStepsForReceipt(steps, activeConv, displaySettings, exp
     if (Number.isFinite(cost) && cost > 0) acc.costUsd += cost;
   }
 
-  const totalTokens =
-    sumIn + sumCache + sumOut > 0
-      ? sumIn + sumCache + sumOut
-      : Math.max(0, Number(activeConv?.totalTokens || 0));
-  const effIn = sumIn > 0 || list.length > 0 ? sumIn : Math.max(0, Number(activeConv?.inputTokens || 0));
-  const effCache =
-    sumCache > 0 || list.length > 0 ? sumCache : Math.max(0, Number(activeConv?.cacheReadTokens || 0));
-  const effOut =
-    sumOut > 0 || list.length > 0 ? sumOut : Math.max(0, Number(activeConv?.outputTokens || 0));
+  const totalTokens = sumIn + sumCache + sumOut || Math.max(0, Number(fallback?.totalTokens || 0));
+  const effIn = list.length ? sumIn : Math.max(0, Number(fallback?.inputTokens || 0));
+  const effCache = list.length ? sumCache : Math.max(0, Number(fallback?.cacheReadTokens || 0));
+  const effOut = list.length ? sumOut : Math.max(0, Number(fallback?.outputTokens || 0));
   const totalCostUsd =
-    sumCost > 0
-      ? sumCost
-      : Math.max(0, Number(activeConv?.aggregated?.sessionCostUsd ?? activeConv?.sessionCostUsd ?? 0));
+    sumCost || Math.max(0, Number(fallback?.aggregated?.sessionCostUsd ?? fallback?.sessionCostUsd ?? 0));
 
   const savedCostUsd =
     explicitSavedUsd != null && Number.isFinite(Number(explicitSavedUsd))
@@ -839,15 +835,15 @@ function summarizeSessionStepsForReceipt(steps, activeConv, displaySettings, exp
   const avgTokPerSec =
     tpsSecSum > 0
       ? tpsTokSum / tpsSecSum
-      : Number(activeConv?.avgTokPerSec) > 0
-        ? Number(activeConv.avgTokPerSec)
+      : Number(fallback?.avgTokPerSec) > 0
+        ? Number(fallback.avgTokPerSec)
         : null;
   const resolvedPeakTps = peakTokPerSec ?? fallbackPeakTps ?? avgTokPerSec;
   const avgTtftSec =
     ttftCnt > 0
       ? ttftSum / ttftCnt
-      : activeConv?.ttftSummary?.avgTtftSec != null && Number.isFinite(Number(activeConv.ttftSummary.avgTtftSec))
-        ? Number(activeConv.ttftSummary.avgTtftSec)
+      : fallback?.ttftSummary?.avgTtftSec != null && Number.isFinite(Number(fallback.ttftSummary.avgTtftSec))
+        ? Number(fallback.ttftSummary.avgTtftSec)
         : null;
 
   const subagentCount = Math.max(
@@ -866,12 +862,12 @@ function summarizeSessionStepsForReceipt(steps, activeConv, displaySettings, exp
   }
 
   const result = {
-    stepsCount: list.length || Math.max(0, Number(activeConv?.stepCount || 0)),
+    stepsCount: list.length || Math.max(0, Number(fallback?.stepCount || 0)),
     inputTokens: effIn,
     cacheReadTokens: effCache,
     outputTokens: effOut,
     totalTokens,
-    cacheHitPct: computeCacheHitRatio(effIn, effCache, activeConv?.sessionCacheHitPct) * 100,
+    cacheHitPct: computeCacheHitRatio(effIn, effCache, fallback?.sessionCacheHitPct) * 100,
     costUsd: totalCostUsd,
     savedCostUsd,
     peakTokPerSec: resolvedPeakTps,
@@ -882,7 +878,7 @@ function summarizeSessionStepsForReceipt(steps, activeConv, displaySettings, exp
     sortedModels,
     latestStepMs: latestStepMs || Number(activeConv?.lastModifiedMs || 0),
   };
-  if (Array.isArray(steps)) {
+  if (hasSteps) {
     const cacheKey = `${exportLocale}|${explicitSavedUsd ?? ''}|${buildModelDisplaySettingsSig(displaySettings)}`;
     receiptSummaryWeakCache.set(steps, { key: cacheKey, activeConv, result });
   }
@@ -923,11 +919,6 @@ export function buildSessionReceiptCardSvg(
   const palette = resolveShareCardPalette({ theme, accentKey, accentColor, liveTheme });
 
   const activeConv = input?.activeConversation || {};
-  const steps = Array.isArray(input?.steps)
-    ? input.steps
-    : Array.isArray(activeConv.recentSteps)
-      ? activeConv.recentSteps
-      : [];
   const cascadeId = String(input?.cascadeId || activeConv.cascadeId || '').trim();
   const shortId = extractShortSessionId(cascadeId);
   const rawTitle = String(input?.title || activeConv.title || '').trim();
@@ -940,7 +931,7 @@ export function buildSessionReceiptCardSvg(
   const fxStatus = input?.fxStatus || null;
 
   const agg = summarizeSessionStepsForReceipt(
-    steps,
+    input?.steps,
     activeConv,
     displaySettings,
     exportLocale,

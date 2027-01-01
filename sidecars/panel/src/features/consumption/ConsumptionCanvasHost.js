@@ -1495,6 +1495,9 @@ export function createConsumptionCanvasHost({
       activeModuleSet.has('sources') ||
       activeModuleSet.has('monthly');
 
+    if (activeModuleSet.has('ranking')) {
+      ranking.syncDefaultModelsSort(effectiveCfgs.ranking.defaultModelsSort);
+    }
     const model = needViewModel
       ? consumptionViewModel.prepare(
           slice,

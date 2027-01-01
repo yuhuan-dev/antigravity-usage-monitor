@@ -16,11 +16,8 @@ import {
   normalizeConsumptionOverviewMetrics,
   normalizeConsumptionTimeRanges,
   normalizeMetricStageRules,
-  normalizeModelDisplayMode,
-  normalizeModelHideEffortSuffix,
-  normalizeModelHideVendorPrefix,
-  normalizeModelPlaceholderCodeMode,
   normalizeTokenUnitMode,
+  resolveEffectiveModelDisplaySettings,
 } from '../../shared/settings-normalization.mjs';
 import { normalizeDisplayCurrency } from '../../shared/currency-catalog.mjs';
 import {
@@ -92,10 +89,7 @@ export const ConsumptionView = defineComponent({
                 consumption: cons,
                 modelBreakdown: latestSlice?.modelBreakdown || [],
                 rangeKey: latestSlice?.range || 'all',
-                displaySettings: {
-                  modelDisplayMode: latestSlice?.modelDisplayMode,
-                  showUpstreamModel: latestSlice?.showUpstreamModel,
-                },
+                displaySettings: resolveEffectiveModelDisplaySettings(latestSlice),
                 displayCurrency: latestSlice?.displayCurrency || 'auto',
                 fxStatus: latestSlice?.fxStatus || null,
               },
@@ -110,15 +104,8 @@ export const ConsumptionView = defineComponent({
           onSelect: () => {
             const cons = latestSlice?.consumption;
             if (!cons) return;
-            const displaySettings = {
-              modelDisplayMode: latestSlice?.modelDisplayMode,
-              showUpstreamModel: latestSlice?.showUpstreamModel,
-              modelHideVendorPrefix: latestSlice?.modelHideVendorPrefix,
-              modelPlaceholderCodeMode: latestSlice?.modelPlaceholderCodeMode,
-              modelHideEffortSuffix: latestSlice?.modelHideEffortSuffix,
-            };
             const bytes = buildConsumptionXlsx(cons, latestSlice?.modelBreakdown || [], {
-              displaySettings,
+              displaySettings: resolveEffectiveModelDisplaySettings(latestSlice),
             });
             const baseName = buildConsumptionExportBaseName(cons, latestSlice?.range || 'all');
             void exportBinaryFileWithFeedback(sanitizeExportFilename(baseName, 'xlsx'), bytes);
@@ -132,15 +119,8 @@ export const ConsumptionView = defineComponent({
           onSelect: () => {
             const cons = latestSlice?.consumption;
             if (!cons) return;
-            const displaySettings = {
-              modelDisplayMode: latestSlice?.modelDisplayMode,
-              showUpstreamModel: latestSlice?.showUpstreamModel,
-              modelHideVendorPrefix: latestSlice?.modelHideVendorPrefix,
-              modelPlaceholderCodeMode: latestSlice?.modelPlaceholderCodeMode,
-              modelHideEffortSuffix: latestSlice?.modelHideEffortSuffix,
-            };
             const md = buildConsumptionMarkdownReport(cons, latestSlice?.modelBreakdown || [], {
-              displaySettings,
+              displaySettings: resolveEffectiveModelDisplaySettings(latestSlice),
             });
             void copyTextWithFeedback(md, t('cons.exportMdDone'));
           },
@@ -179,6 +159,7 @@ export const ConsumptionView = defineComponent({
         });
       },
       onRankingChange: () => {
+        lastRenderedTuple = null;
         if (latestSlice) renderConsumptionData(latestSlice);
       },
       onInitialDraw: () => {
@@ -399,14 +380,7 @@ export const ConsumptionView = defineComponent({
           weeklyLimitMode: s?.weeklyLimitMode,
           consumption: st.telemetry?.consumption,
           modelBreakdown: st.telemetry?.modelBreakdown,
-          modelDisplayMode: normalizeModelDisplayMode(s?.modelDisplayMode, s?.showUpstreamModel),
-          showUpstreamModel: Boolean(s?.showUpstreamModel),
-          modelHideVendorPrefix: normalizeModelHideVendorPrefix(
-            s?.modelHideVendorPrefix,
-            s?.modelDisplayMode
-          ),
-          modelPlaceholderCodeMode: normalizeModelPlaceholderCodeMode(s?.modelPlaceholderCodeMode),
-          modelHideEffortSuffix: normalizeModelHideEffortSuffix(s?.modelHideEffortSuffix),
+          ...resolveEffectiveModelDisplaySettings(s),
           displayCurrency: normalizeDisplayCurrency(s?.displayCurrency),
           tokenUnitMode: normalizeTokenUnitMode(s?.tokenUnitMode),
           fxStatus: st.telemetry?.fxStatus || null,
