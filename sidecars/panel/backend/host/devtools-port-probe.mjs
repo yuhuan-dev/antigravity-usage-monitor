@@ -13,7 +13,8 @@ import { discoverPosixVsCodePorts, isPosixVsCodeProbePlatform } from './devtools
 const DEVTOOLS_PROBE_DEFAULT_TIMEOUT_MS = 1000;
 const DEVTOOLS_PROBE_TIMEOUT_NEG_TTL_MS = 15_000;
 const DEVTOOLS_PROCESS_SCAN_COOLDOWN_MS = 15_000;
-const DEVTOOLS_PROCESS_SCAN_MAX_PORTS = 24;
+const DEVTOOLS_PROCESS_SCAN_MAX_PORTS = 128;
+const DEVTOOLS_PROCESS_SCAN_CONCURRENCY = 24;
 const DEVTOOLS_PROBE_REFUSED_NEG_TTL_MS = 60_000;
 const DEVTOOLS_PROBE_MAX_NEGATIVE_CACHE = 64;
 const DEVTOOLS_PROBE_MAX_BODY_BYTES = 16 * 1024;
@@ -312,18 +313,15 @@ function inspectBrowserCdpVersionPayload(versionPayload, expectedVsCodePort = nu
 }
 
 export function parseWindowsNetstatListeningPorts(netstatOut, pidToProduct) {
-  if (typeof netstatOut !== 'string' || !(pidToProduct instanceof Map) || pidToProduct.size === 0) {
-    return [];
-  }
+  if (typeof netstatOut !== 'string' || !(pidToProduct instanceof Map) || pidToProduct.size === 0) return [];
   const found = [];
   const seenPorts = new Set();
+  const pidCounts = new Map();
   for (const rawLine of netstatOut.split(/\r?\n/)) {
     const cols = rawLine.trim().split(/\s+/);
     if (cols.length < 5 || !/^TCP$/i.test(cols[0])) continue;
     const foreignAddr = cols[2] || '';
-    const isListening =
-      /\bLISTENING\b/i.test(rawLine) || foreignAddr === '0.0.0.0:0' || foreignAddr === '[::]:0';
-    if (!isListening) continue;
+    if (!/\bLISTENING\b/i.test(rawLine) && foreignAddr !== '0.0.0.0:0' && foreignAddr !== '[::]:0') continue;
     const pid = cols[cols.length - 1];
     const product = pidToProduct.get(pid);
     if (!product) continue;
@@ -332,10 +330,13 @@ export function parseWindowsNetstatListeningPorts(netstatOut, pidToProduct) {
     const port = Number(addrMatch[1]);
     if (!Number.isInteger(port) || port < 1024 || port > 65535 || seenPorts.has(port)) continue;
     seenPorts.add(port);
-    found.push({ product, port });
-    if (found.length >= DEVTOOLS_PROCESS_SCAN_MAX_PORTS) break;
+    pidCounts.set(pid, (pidCounts.get(pid) || 0) + 1);
+    found.push({ product, port, pid });
   }
-  return found;
+  const rank = ({ pid, port }) =>
+    ((pidCounts.get(pid) || 0) <= 2 ? 0 : 2) + (port >= 49152 || (port >= 9222 && port <= 9239) ? 0 : 1);
+  if (found.length > 1) found.sort((a, b) => rank(a) - rank(b));
+  return found.slice(0, DEVTOOLS_PROCESS_SCAN_MAX_PORTS).map(({ product, port }) => ({ product, port }));
 }
 
 /**
@@ -944,9 +945,10 @@ export function createDevToolsPortProber(options = {}) {
           .slice(0, DEVTOOLS_PROCESS_SCAN_MAX_PORTS);
         const recoveredThisScan = new Set();
         const recoveredPortsThisScan = [];
-        if (filteredCandidates.length > 0) {
+        for (let i = 0; i < filteredCandidates.length; i += DEVTOOLS_PROCESS_SCAN_CONCURRENCY) {
+          const batch = filteredCandidates.slice(i, i + DEVTOOLS_PROCESS_SCAN_CONCURRENCY);
           const settled = await Promise.allSettled(
-            filteredCandidates.map(async (cand) => {
+            batch.map(async (cand) => {
               const payload = await fetchVersion(cand.port, recoveryTimeoutMs);
               const inspected = inspectBrowserCdpVersionPayload(payload, posixVsCode && cand.product === 'vscode' ? cand.port : null);
               return { cand, inspected };
