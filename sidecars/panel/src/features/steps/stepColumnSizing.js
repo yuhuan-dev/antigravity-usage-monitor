@@ -521,6 +521,66 @@ function selectColumnProbes(tableSteps, wantedSet, cellCtx, { skipModelProbe = f
   return { colSteps, badgeText: bestBadgeText, badgeClass: bestBadgeClass, hasBoldFirstCol, candidates };
 }
 
+const naturalStepWidths = new WeakMap();
+
+export function invalidateStepTableWidth(tableEl) {
+  naturalStepWidths.delete(tableEl);
+}
+
+export function measureStepTableWidths(tables, popoverEl, sig, refresh) {
+  const widths = [];
+  const pending = [];
+  for (const table of tables) {
+    const cached = naturalStepWidths.get(table);
+    if (!refresh && cached?.sig === sig) {
+      widths.push(cached.width);
+      continue;
+    }
+    const locked = table.classList.contains('is-cols-locked');
+    const virtual = table.classList.contains('is-virtualized');
+    const branch = virtual && table.classList.contains('has-branch-rail');
+    const isolate = virtual && (branch || table.querySelector('tr.step-vsizer'));
+    const headers = locked ? Array.from(table.querySelectorAll('thead th')) : [];
+    pending.push({
+      table, locked, isolate, headers, index: widths.length,
+      rail: branch ? Math.max(0, Number(table.dataset.railExtraPx || 0)) : 0,
+      width: table.style.width || '', minWidth: table.style.minWidth || '',
+      headerWidths: headers.map(th => th.style.width || ''),
+    });
+    widths.push(0);
+  }
+  // 按轮视图的子表共用一次布局，全部解除列宽锁后再集中读宽，最后同步恢复。
+  try {
+    for (const { table, locked, headers, isolate } of pending) {
+      if (locked) {
+        table.classList.remove('is-cols-locked');
+        for (const th of headers) th.style.width = '';
+      }
+      if (isolate) table.classList.add('is-measuring-cols');
+      table.style.minWidth = '';
+      table.style.width = 'max-content';
+    }
+    for (const { table, index, rail } of pending) {
+      const { scaleX } = getVisualTransformScale(table, popoverEl);
+      const rectWidth = Number(table.getBoundingClientRect?.()?.width || 0) / scaleX;
+      const width = Math.ceil(Math.max(rectWidth, table.scrollWidth || 0, table.offsetWidth || 0) + rail);
+      widths[index] = width;
+      if (width > 0) naturalStepWidths.set(table, { sig, width });
+    }
+  } finally {
+    for (const { table, locked, isolate, headers, headerWidths, width, minWidth } of pending) {
+      if (isolate) table.classList.remove('is-measuring-cols');
+      table.style.width = width;
+      table.style.minWidth = minWidth;
+      if (locked) {
+        headers.forEach((th, i) => { th.style.width = headerWidths[i]; });
+        table.classList.add('is-cols-locked');
+      }
+    }
+  }
+  return widths;
+}
+
 export function createStepColumnSizer({ tableEl, theadRow, paneEl, getDataset, getFontScale }) {
   let lockedColKey = '';
   let lockedPaneWidth = 0;

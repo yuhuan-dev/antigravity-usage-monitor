@@ -2035,7 +2035,8 @@ export const QuotaPoolsWidget = defineComponent({
       return true;
     }
 
-    function update({ data, minuteTick } = {}) {
+    function update({ data, minuteTick, filterPoolFamily: family } = {}) {
+      if (family !== undefined) filterPoolFamily = String(family || '').toLowerCase();
       lastUpdateArgs = { data, minuteTick };
       const quotaCfg = resolveEffectiveModuleConfigs(widgetMode, data?.settings).quotas;
       const quotaDisplayMode = data?.settings?.quotaDisplayMode === 'remaining' ? 'remaining' : 'used';
@@ -2287,7 +2288,9 @@ export const QuotaPoolsWidget = defineComponent({
     }
 
     function setFilterPoolFamily(nextFamily) {
-      filterPoolFamily = String(nextFamily || '').toLowerCase();
+      const family = String(nextFamily || '').toLowerCase();
+      if (family === filterPoolFamily) return;
+      filterPoolFamily = family;
       if (lastUpdateArgs) update(lastUpdateArgs);
     }
 

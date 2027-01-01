@@ -534,7 +534,8 @@ export function createOverlaySideComposerManager({
     const { btn, text: nextText } = readSidePanelComposerModelButton(
       pane.composerWrap,
       capsuleHost,
-      portalHost
+      portalHost,
+      pane.modelBtn
     );
     pane.modelBtn = btn || null;
     if (nextText !== (pane.modelText || '')) {

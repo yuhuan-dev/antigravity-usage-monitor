@@ -72,6 +72,7 @@ export const StepsDetailView = defineComponent({
     let onlyAnomalies = false;
     let anomalyKindFilter = '';
     let stepSearchQuery = '';
+    let searchFrame = null;
     let stepQuickChip = '';
     let currentTableSteps = [];
     let currentAllConvSteps = [];
@@ -236,6 +237,12 @@ export const StepsDetailView = defineComponent({
     );
 
     // --- 步骤搜索栏及快捷诊断芯片 ---
+    function cancelSearchFrame() {
+      if (searchFrame === null) return;
+      if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(searchFrame);
+      searchFrame = null;
+    }
+
     const stepSearchBox = createSearchInput({
       wrapClassName: 'steps-search-wrap',
       iconClassName: 'steps-search-icon',
@@ -247,7 +254,15 @@ export const StepsDetailView = defineComponent({
       closeIconSize: 11,
       onInput: (val) => {
         stepSearchQuery = String(val ?? '');
-        if (latestSlice) renderStepsData(latestSlice);
+        if (!latestSlice) return;
+        if (!stepSearchQuery || typeof requestAnimationFrame !== 'function') {
+          renderStepsData(latestSlice);
+        } else if (searchFrame === null) {
+          searchFrame = requestAnimationFrame(() => {
+            searchFrame = null;
+            renderStepsData(latestSlice);
+          });
+        }
       },
       onClear: () => {
         stepSearchQuery = '';
@@ -484,12 +499,14 @@ export const StepsDetailView = defineComponent({
     }
 
     function renderStepsData(slice, { allowNewRowFade = false, skipChartMorph = false, syncSummaryLayoutBeforeCharts = false } = {}) {
+      cancelSearchFrame();
       if (!slice) return;
       const uiSt = uiStore.getState();
       const locale = getEffectiveLocale();
 
       const currentCid = String(slice.cascadeId || slice.activeConversation?.cascadeId || '');
       if (summaryPanel.syncConversation(currentCid)) {
+        stepSelector.reset();
         selectedAgentScopes = [uiSt.selectedAgentScope || 'all'];
         lastSyncedUiScope = uiSt.selectedAgentScope || 'all';
         selectedTableModels = ['__all__'];
@@ -915,7 +932,7 @@ export const StepsDetailView = defineComponent({
           showStepAgentBadge: slice.showStepAgentBadge !== false,
           showStepSpeedColor: slice.showStepSpeedColor === true,
           showStepSafetyReview: slice.showStepSafetyReview === true,
-          stepTokenComboFormat: slice.stepTokenComboFormat,
+          stepTokenComboFormat: normTokenFmt,
           displaySettings,
           allConversationSteps,
           allowNewRowFade: shouldAnimateNewRows,
@@ -929,7 +946,7 @@ export const StepsDetailView = defineComponent({
           const fxStatusSig = fxStatus
             ? `${fxStatus.source || 'builtin'}|${fxStatus.date || ''}|${Number(fxStatus.fetchedAtMs || 0)}`
             : '';
-          const tableOptsSig = `${colKeys.join(',')}|${effectiveScopes.join(',')}|${hasSubagents ? 1 : 0}|${isMergedMultiAgents ? 1 : 0}|${slice.showStepAgentBadge !== false ? 1 : 0}|${slice.showStepSpeedColor === true ? 1 : 0}|${slice.showStepSafetyReview === true ? 1 : 0}|${normTokenFmt}|${buildModelDisplaySettingsSig(displaySettings)}|${slice.fontScale || ''}|${sortKey}|${sortDir}|${currencyOpts?.currency || ''}|${fxStatusSig}`;
+          const tableOptsSig = `${colKeys.join(',')}|${effectiveScopes.join(',')}|${hasSubagents ? 1 : 0}|${isMergedMultiAgents ? 1 : 0}|${slice.showStepAgentBadge !== false ? 1 : 0}|${slice.showStepSpeedColor === true ? 1 : 0}|${slice.showStepSafetyReview === true ? 1 : 0}|${sortSig}|${slice.fontScale || ''}`;
           const didUpdateTurns = turnsList.render(turnGroups || [], {
             cascadeId: slice.cascadeId,
             colKeys,
@@ -1045,9 +1062,10 @@ export const StepsDetailView = defineComponent({
         tokenUnitMode: normalizeTokenUnitMode(st.telemetry?.settings?.tokenUnitMode),
         fxStatus: st.telemetry?.fxStatus || null,
       }),
-      (slice) => {
+      (slice, previous) => {
         latestSlice = slice;
         if (getVisibleMonitorView() !== 'steps') {
+          if (previous?.cascadeId !== slice.cascadeId) stepSelector.reset();
           summaryPanel.suspendAutomaticPin();
           isDirty = true;
           return;
@@ -1077,6 +1095,7 @@ export const StepsDetailView = defineComponent({
         prevScope = uiSlice.selectedAgentScope;
         prevActiveView = uiSlice.activeView;
         if (uiSlice.activeView !== 'steps') {
+          cancelSearchFrame();
           hideTurnTip();
           hideAnomalyTip();
           shareRecapModal.refs.close();
@@ -1108,6 +1127,7 @@ export const StepsDetailView = defineComponent({
     );
 
     onCleanup(() => {
+      cancelSearchFrame();
       shareRecapModal.destroy();
       stepsExportMenu.destroy();
       summaryPanel.destroy();

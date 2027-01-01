@@ -33205,7 +33205,8 @@ boundMetricKey = key;
 },
 };
 }
-function applyUpdatePayload({data} ={}){
+function applyUpdatePayload({data,singleMetricKey: key} ={}){
+if(key !== undefined)singleMetricKey = String(key || '');
 lastUpdatePayload ={data};
 patchAttr(matrixEl,'aria-label',t('module.metrics'));
 const baseSettings = data?.settings ||{};
@@ -33556,7 +33557,9 @@ editor.playFlipFrom(beforeFlipRects);
 syncObservedSparklineWraps(trendKeys);
 }
 function setSingleMetricKey(nextKey){
-singleMetricKey = nextKey ? String(nextKey): '';
+const key = String(nextKey || '');
+if(key === singleMetricKey)return;
+singleMetricKey = key;
 if(lastUpdatePayload){
 applyUpdatePayload(lastUpdatePayload);
 }
@@ -36843,7 +36846,8 @@ if(familyFilter === 'argon')return /argon/.test(hay);
 if(familyFilter === 'gemini')return /gemini/.test(hay)&& !/argon/.test(hay);
 return true;
 }
-function update({data,minuteTick} ={}){
+function update({data,minuteTick,filterPoolFamily: family} ={}){
+if(family !== undefined)filterPoolFamily = String(family || '').toLowerCase();
 lastUpdateArgs ={data,minuteTick};
 const quotaCfg = resolveEffectiveModuleConfigs(widgetMode,data?.settings).quotas;
 const quotaDisplayMode = data?.settings?.quotaDisplayMode === 'remaining' ? 'remaining' : 'used';
@@ -37090,7 +37094,9 @@ patchText(refs.txt,it.label);
 }
 }
 function setFilterPoolFamily(nextFamily){
-filterPoolFamily = String(nextFamily || '').toLowerCase();
+const family = String(nextFamily || '').toLowerCase();
+if(family === filterPoolFamily)return;
+filterPoolFamily = family;
 if(lastUpdateArgs)update(lastUpdateArgs);
 }
 return{
@@ -43453,7 +43459,7 @@ return { RING_RADIUS, RING_CIRCUMFERENCE, tokenizeCapsuleOdometerText, patchCaps
 })();
 
 // --- src/features/steps/stepColumnSizing.js ---
-const { buildColumnSizerSpec, selectVisibleModelProbe, withModelSizerOverride, createStepColumnSizer } = (() => {
+const { buildColumnSizerSpec, selectVisibleModelProbe, withModelSizerOverride, invalidateStepTableWidth, measureStepTableWidths, createStepColumnSizer } = (() => {
 function estProportionalTextWidth(text){
 const s = String(text || '');
 let w = 0;
@@ -43917,6 +43923,63 @@ const candidates = winners.size <= 128 && tableSteps[0]
 ? tableSteps.filter(st => winners.delete(st)): null;
 return{colSteps,badgeText: bestBadgeText,badgeClass: bestBadgeClass,hasBoldFirstCol,candidates};
 }
+const naturalStepWidths = new WeakMap();
+function invalidateStepTableWidth(tableEl){
+naturalStepWidths.delete(tableEl);
+}
+function measureStepTableWidths(tables,popoverEl,sig,refresh){
+const widths =[];
+const pending =[];
+for(const table of tables){
+const cached = naturalStepWidths.get(table);
+if(!refresh && cached?.sig === sig){
+widths.push(cached.width);
+continue;
+}
+const locked = table.classList.contains('is-cols-locked');
+const virtual = table.classList.contains('is-virtualized');
+const branch = virtual && table.classList.contains('has-branch-rail');
+const isolate = virtual &&(branch || table.querySelector('tr.step-vsizer'));
+const headers = locked ? Array.from(table.querySelectorAll('thead th')):[];
+pending.push({
+table,locked,isolate,headers,index: widths.length,
+rail: branch ? Math.max(0,Number(table.dataset.railExtraPx || 0)): 0,
+width: table.style.width || '',minWidth: table.style.minWidth || '',
+headerWidths: headers.map(th => th.style.width || ''),
+});
+widths.push(0);
+}
+
+try{
+for(const{table,locked,headers,isolate} of pending){
+if(locked){
+table.classList.remove('is-cols-locked');
+for(const th of headers)th.style.width = '';
+}
+if(isolate)table.classList.add('is-measuring-cols');
+table.style.minWidth = '';
+table.style.width = 'max-content';
+}
+for(const{table,index,rail} of pending){
+const{scaleX} = getVisualTransformScale(table,popoverEl);
+const rectWidth = Number(table.getBoundingClientRect?.()?.width || 0)/ scaleX;
+const width = Math.ceil(Math.max(rectWidth,table.scrollWidth || 0,table.offsetWidth || 0)+ rail);
+widths[index]= width;
+if(width > 0)naturalStepWidths.set(table,{sig,width});
+}
+} finally{
+for(const{table,locked,isolate,headers,headerWidths,width,minWidth} of pending){
+if(isolate)table.classList.remove('is-measuring-cols');
+table.style.width = width;
+table.style.minWidth = minWidth;
+if(locked){
+headers.forEach((th,i)=>{th.style.width = headerWidths[i];});
+table.classList.add('is-cols-locked');
+}
+}
+}
+return widths;
+}
 function createStepColumnSizer({tableEl,theadRow,paneEl,getDataset,getFontScale}){
 let lockedColKey = '';
 let lockedPaneWidth = 0;
@@ -44141,7 +44204,7 @@ readUiFontScale,
 needsLock,
 };
 }
-return { buildColumnSizerSpec, selectVisibleModelProbe, withModelSizerOverride, createStepColumnSizer };
+return { buildColumnSizerSpec, selectVisibleModelProbe, withModelSizerOverride, invalidateStepTableWidth, measureStepTableWidths, createStepColumnSizer };
 })();
 
 // --- src/features/steps/stepVirtualWindow.js ---
@@ -46543,8 +46606,9 @@ unlockColumnWidths();
 lastAppliedRailExtraPx = targetExtra;
 const deferApply = Boolean(notifyLayout && onLayoutChange);
 const railChanged = setRailExtraWidth(targetExtra,{deferApply});
-if((modelChanged || railChanged)&& deferApply){
-onLayoutChange({sync: true});
+if(modelChanged || railChanged){
+invalidateStepTableWidth(stepsTableEl);
+if(deferApply)onLayoutChange({sync: true});
 }
 if(modelChanged){
 if(rerenderSizer && !findWidthMorphingPopover(stepsTablePane)){
@@ -46588,6 +46652,7 @@ function syncFontScaleIfChanged(fallbackScaleKey = ''){
 const nextScale = readUiFontScale(fallbackScaleKey);
 if(Math.abs(nextScale - lastFontScale)< 0.005)return false;
 lastFontScale = nextScale;
+invalidateStepTableWidth(stepsTableEl);
 calibratedSingleRowH = 0;
 unlockColumnWidths();
 if(activeDataset?.isVirtualized){
@@ -47049,6 +47114,7 @@ refreshViewport();
 }
 return;
 }
+invalidateStepTableWidth(stepsTableEl);
 syncFontScaleIfChanged(normFontScale);
 const wantedSet = new Set(colKeys);
 syncTableHeaderColumns(colKeys,{
@@ -81576,6 +81642,11 @@ let merged = null;
 let filtered = null;
 let fallback = null;
 return{
+reset(){
+merged = null;
+filtered = null;
+fallback = null;
+},
 merge(units){
 const same = merged && merged.refs.length === units.length &&
 units.every((unit,i)=> unit?.recentSteps === merged.refs[i]&&
@@ -81586,7 +81657,10 @@ lengths: units.map(u => u?.recentSteps?.length)};
 return result;
 },
 filter(steps,keys){
-if(keys.includes('__all__'))return steps;
+if(keys.includes('__all__')){
+filtered = null;
+return steps;
+}
 const sig = JSON.stringify([getEffectiveLocale(),keys]);
 const previous = filtered?.sig === sig && filtered.length === filtered.steps.length ? filtered : null;
 if(previous?.steps === steps)return previous.rows;
@@ -81930,6 +82004,7 @@ return { createStepViewSelector, mergeSelectedAgentUnits, resolveDefaultActiveMo
 // --- src/features/steps/stepTurnRollup.js ---
 const { countStepTurns, groupStepsByTurn, filterAndGroupStepsByTurn, sortTurnGroups } = (() => {
 const finalizedTurnCacheByAnchor = new WeakMap();
+const partitionsBySteps = new WeakMap();
 function sameStepRefList(a,b){
 if(!Array.isArray(a)|| !Array.isArray(b)|| a.length !== b.length)return false;
 for(let i = 0;i < a.length;i += 1){
@@ -82035,6 +82110,8 @@ promptRaw,
 }
 function partitionChronologicalGroups(filteredSteps,useRootTurn){
 const n = filteredSteps.length;
+const cached = partitionsBySteps.get(filteredSteps);
+if(cached && cached.useRootTurn === useRootTurn && cached.length === n)return cached;
 let ascVotes = 0;
 let descVotes = 0;
 let hasRootTurnInfo = false;
@@ -82115,7 +82192,9 @@ current.promptRaw = meta.promptRaw;
 }
 }
 }
-return{rawGroups,effectiveUseRootTurn};
+const partition ={rawGroups,effectiveUseRootTurn,useRootTurn,length: n};
+partitionsBySteps.set(filteredSteps,partition);
+return partition;
 }
 function finalizeTurnGroup(
 rawGroup,
@@ -83096,7 +83175,7 @@ function getCachedTurnDisplay(turn,ctx){
 const locale = ctx?.locale || 'zh-CN';
 const displayCurrency = ctx?.displayCurrency || 'auto';
 const fxStatusSig = ctx?.fxStatusSig || '';
-const tokenUnitSig = getEffectiveTokenUnitSig(locale);
+const tokenUnitSig = ctx.tokenUnitSig;
 const allStepsSig = getAllStepsBoundarySig(ctx);
 const key = `${locale}|${tokenUnitSig}|${displayCurrency}|${fxStatusSig}|${allStepsSig}`;
 if(key !== displayCacheKey){
@@ -83496,6 +83575,7 @@ return[
 cascadeId,
 rowIdx & 1,
 locale,
+ctx.tokenUnitSig,
 displayCurrency,
 fxStatusSig,
 tableOptsSig,
@@ -83705,7 +83785,7 @@ record.rowIdx = idx;
 record.sig = sig;
 updateTurnGroup(record.refs,turn,idx,record.el,ctx,{deferChild});
 rowRecords.set(key,record);
-} else if(record.sig !== sig){
+} else if(record.sig !== sig ||(isExpanded && record.turn.steps !== turn.steps)){
 record.turn = turn;
 record.rowIdx = idx;
 record.sig = sig;
@@ -83812,8 +83892,15 @@ renderCurrentWindow({force: false,fromScroll: false});
 }
 return false;
 }
+
+if(lastRenderCtx && lastRenderCtx.tokenUnitSig !== tokenUnitSig){
+for(const record of rowRecords.values()){
+releaseChildTable(record.refs,{hardDestroy: true});
+}
+drainChildPools();
+}
 lastTurns = safeTurns;
-lastRenderCtx = ctx;
+lastRenderCtx ={...ctx,tokenUnitSig};
 lastRenderCtxSig = nextCtxSig;
 syncTableShell(safeTurns);
 syncHeaders(String(tableOpts?.sortKey || ''),String(tableOpts?.sortDir || ''));
@@ -84663,6 +84750,7 @@ const stepSelector = createStepViewSelector();
 let onlyAnomalies = false;
 let anomalyKindFilter = '';
 let stepSearchQuery = '';
+let searchFrame = null;
 let stepQuickChip = '';
 let currentTableSteps =[];
 let currentAllConvSteps =[];
@@ -84818,6 +84906,11 @@ const anomalyFilterBarEl = h(
 [anomalyFilterLabelEl,anomalyFilterClearBtn]
 );
 
+function cancelSearchFrame(){
+if(searchFrame === null)return;
+if(typeof cancelAnimationFrame === 'function')cancelAnimationFrame(searchFrame);
+searchFrame = null;
+}
 const stepSearchBox = createSearchInput({
 wrapClassName: 'steps-search-wrap',
 iconClassName: 'steps-search-icon',
@@ -84829,7 +84922,15 @@ clearAriaLabel: t('steps.searchClearAria'),
 closeIconSize: 11,
 onInput:(val)=>{
 stepSearchQuery = String(val ?? '');
-if(latestSlice)renderStepsData(latestSlice);
+if(!latestSlice)return;
+if(!stepSearchQuery || typeof requestAnimationFrame !== 'function'){
+renderStepsData(latestSlice);
+} else if(searchFrame === null){
+searchFrame = requestAnimationFrame(()=>{
+searchFrame = null;
+renderStepsData(latestSlice);
+});
+}
 },
 onClear:()=>{
 stepSearchQuery = '';
@@ -85059,11 +85160,13 @@ options:[
 }
 }
 function renderStepsData(slice,{allowNewRowFade = false,skipChartMorph = false,syncSummaryLayoutBeforeCharts = false} ={}){
+cancelSearchFrame();
 if(!slice)return;
 const uiSt = uiStore.getState();
 const locale = getEffectiveLocale();
 const currentCid = String(slice.cascadeId || slice.activeConversation?.cascadeId || '');
 if(summaryPanel.syncConversation(currentCid)){
+stepSelector.reset();
 selectedAgentScopes =[uiSt.selectedAgentScope || 'all'];
 lastSyncedUiScope = uiSt.selectedAgentScope || 'all';
 selectedTableModels =['__all__'];
@@ -85470,7 +85573,7 @@ showStepTurnRail: slice.showStepTurnRail === true,
 showStepAgentBadge: slice.showStepAgentBadge !== false,
 showStepSpeedColor: slice.showStepSpeedColor === true,
 showStepSafetyReview: slice.showStepSafetyReview === true,
-stepTokenComboFormat: slice.stepTokenComboFormat,
+stepTokenComboFormat: normTokenFmt,
 displaySettings,
 allConversationSteps,
 allowNewRowFade: shouldAnimateNewRows,
@@ -85484,7 +85587,7 @@ const fxStatus = slice.fxStatus || null;
 const fxStatusSig = fxStatus
 ? `${fxStatus.source || 'builtin'}|${fxStatus.date || ''}|${Number(fxStatus.fetchedAtMs || 0)}`
 : '';
-const tableOptsSig = `${colKeys.join(',')}|${effectiveScopes.join(',')}|${hasSubagents ? 1 : 0}|${isMergedMultiAgents ? 1 : 0}|${slice.showStepAgentBadge !== false ? 1 : 0}|${slice.showStepSpeedColor === true ? 1 : 0}|${slice.showStepSafetyReview === true ? 1 : 0}|${normTokenFmt}|${buildModelDisplaySettingsSig(displaySettings)}|${slice.fontScale || ''}|${sortKey}|${sortDir}|${currencyOpts?.currency || ''}|${fxStatusSig}`;
+const tableOptsSig = `${colKeys.join(',')}|${effectiveScopes.join(',')}|${hasSubagents ? 1 : 0}|${isMergedMultiAgents ? 1 : 0}|${slice.showStepAgentBadge !== false ? 1 : 0}|${slice.showStepSpeedColor === true ? 1 : 0}|${slice.showStepSafetyReview === true ? 1 : 0}|${sortSig}|${slice.fontScale || ''}`;
 const didUpdateTurns = turnsList.render(turnGroups ||[],{
 cascadeId: slice.cascadeId,
 colKeys,
@@ -85597,9 +85700,10 @@ displayCurrency: normalizeDisplayCurrency(st.telemetry?.settings?.displayCurrenc
 tokenUnitMode: normalizeTokenUnitMode(st.telemetry?.settings?.tokenUnitMode),
 fxStatus: st.telemetry?.fxStatus || null,
 }),
-(slice)=>{
+(slice,previous)=>{
 latestSlice = slice;
 if(getVisibleMonitorView()!== 'steps'){
+if(previous?.cascadeId !== slice.cascadeId)stepSelector.reset();
 summaryPanel.suspendAutomaticPin();
 isDirty = true;
 return;
@@ -85627,6 +85731,7 @@ const viewEntered = uiSlice.activeView === 'steps' && prevActiveView !== 'steps'
 prevScope = uiSlice.selectedAgentScope;
 prevActiveView = uiSlice.activeView;
 if(uiSlice.activeView !== 'steps'){
+cancelSearchFrame();
 hideTurnTip();
 hideAnomalyTip();
 shareRecapModal.refs.close();
@@ -85656,6 +85761,7 @@ isDirty = true;
 }
 );
 onCleanup(()=>{
+cancelSearchFrame();
 shareRecapModal.destroy();
 stepsExportMenu.destroy();
 summaryPanel.destroy();
@@ -88276,9 +88382,19 @@ if(isAvailableConv(single))return single;
 }
 return null;
 }
-function readSidePanelComposerModelButton(composerWrap,capsuleNode = null,portalNode = null){
+function readSidePanelComposerModelButton(composerWrap,capsuleNode = null,portalNode = null,cachedBtn = null){
 if(!composerWrap || typeof composerWrap.querySelectorAll !== 'function'){
 return{btn: null,text: ''};
+}
+if(
+cachedBtn?.isConnected && composerWrap.contains(cachedBtn)&&
+!isInsideOverlayHost(cachedBtn,capsuleNode,portalNode)&& !isNodeHiddenByStyle(cachedBtn)
+){
+const text = cleanComposerButtonText(cachedBtn);
+if(text &&(cachedBtn.getAttribute('data-testid')=== 'model-selector-trigger' ||
+COMPOSER_MODEL_LABEL_RE.test(text))){
+return{btn: cachedBtn,text};
+}
 }
 const btns = collectComposerBottomButtons(composerWrap,null,null,capsuleNode,portalNode,{
 withinRoot: composerWrap,
@@ -89685,7 +89801,8 @@ if(!pane?.composerWrap)return false;
 const{btn,text: nextText} = readSidePanelComposerModelButton(
 pane.composerWrap,
 capsuleHost,
-portalHost
+portalHost,
+pane.modelBtn
 );
 pane.modelBtn = btn || null;
 if(nextText !==(pane.modelText || '')){
@@ -90838,74 +90955,23 @@ anc = anc.parentElement || anc.parentNode;
 }
 return false;
 };
-const measureStepTablePopoverWidth =(pane,curPopW)=>{
-const tableEl = pane.querySelector?.('.steps-data-table')|| pane.firstElementChild;
-if(!tableEl)return 0;
+const measureStepTablePopoverWidth =(panes,curPopW)=>{
+const tables =[];
+const chrome =[];
+for(const pane of panes){
+const table = pane.querySelector?.('.steps-data-table')|| pane.firstElementChild;
+if(!table)continue;
 const paneContentW = getElementContentWidth(pane);
-let naturalTableW = 0;
-if(tableEl.style){
-const wasLocked = Boolean(tableEl.classList?.contains?.('is-cols-locked'));
-const isVirtualizedTable = Boolean(tableEl.classList?.contains?.('is-virtualized'));
-const useVirtualBranchMeasure = Boolean(
-isVirtualizedTable && tableEl.classList?.contains?.('has-branch-rail')
-);
-const useVirtualMeasureIsolation = Boolean(
-isVirtualizedTable &&
-(useVirtualBranchMeasure || Boolean(tableEl.querySelector?.('tr.step-vsizer')))
-);
-const railExtraPx = useVirtualBranchMeasure
-? Math.max(0,Number(tableEl.dataset?.railExtraPx || 0))
-: 0;
-const prevW = tableEl.style.width || '';
-const prevMinW = tableEl.style.minWidth || '';
-const theadEl = wasLocked ? tableEl.querySelector?.('thead'): null;
-const lockedThs = theadEl?.querySelectorAll
-? Array.from(theadEl.querySelectorAll('th'))
-:[];
-const prevThWidths = lockedThs.map((th)=> th?.style?.width || '');
-try{
-if(wasLocked){
-tableEl.classList.remove('is-cols-locked');
-for(let i = 0;i < lockedThs.length;i++){
-if(lockedThs[i]?.style)lockedThs[i].style.width = '';
+tables.push(table);
+chrome.push(paneContentW > 0 && curPopW >= paneContentW
+? Math.max(24,curPopW - paneContentW): 52);
 }
+const widths = measureStepTableWidths(tables,popoverEl,`${stepsWidthSig}|${maxPopCardW}`,opts.refreshStepWidth);
+let widest = 0;
+for(let i = 0;i < widths.length;i++){
+if(widths[i]> 0)widest = Math.max(widest,widths[i]+ chrome[i]+ 4);
 }
-if(useVirtualMeasureIsolation){
-
-tableEl.classList.add('is-measuring-cols');
-}
-tableEl.style.minWidth = '';
-tableEl.style.width = 'max-content';
-const{scaleX: tableScaleX} = getVisualTransformScale(tableEl,popoverEl);
-const rawTableRectW = Number(tableEl.getBoundingClientRect?.()?.width || 0);
-const unscaledRectW = rawTableRectW > 0 ? rawTableRectW / tableScaleX : 0;
-const layoutTableW = Math.max(
-Number(tableEl.scrollWidth || 0),
-Number(tableEl.offsetWidth || 0)
-);
-naturalTableW = Math.ceil(Math.max(unscaledRectW,layoutTableW)+ railExtraPx);
-} finally{
-if(useVirtualMeasureIsolation){
-tableEl.classList.remove('is-measuring-cols');
-}
-tableEl.style.width = prevW;
-tableEl.style.minWidth = prevMinW;
-if(wasLocked){
-for(let i = 0;i < lockedThs.length;i++){
-if(lockedThs[i]?.style)lockedThs[i].style.width = prevThWidths[i];
-}
-tableEl.classList.add('is-cols-locked');
-}
-}
-} else{
-naturalTableW = Math.ceil(Number(tableEl.scrollWidth || tableEl.offsetWidth || 0));
-}
-if(naturalTableW <= 0)return 0;
-const chromeW =
-paneContentW > 0 && curPopW >= paneContentW
-? Math.max(24,curPopW - paneContentW)
-: 52;
-return Math.min(POPOVER_MAX_AUTO_WIDTH,maxPopCardW,naturalTableW + chromeW + 4);
+return Math.min(POPOVER_MAX_AUTO_WIDTH,maxPopCardW,widest);
 };
 const panes = popoverEl.querySelectorAll('.table-viewport.is-step-table');
 const{scaleX: popScaleX} = getVisualTransformScale(popoverEl);
@@ -90915,17 +90981,8 @@ popoverEl.offsetWidth ||
 (rawPopRectW > 0 ? rawPopRectW / popScaleX : 0)||
 POPOVER_BASE_WIDTH
 );
-let sawPrimaryStepPane = false;
-let measuredStepAutoW = baseAutoPopW;
-for(const pane of panes){
-if(isInHiddenTree(pane)|| isInTurnRollupTree(pane))continue;
-sawPrimaryStepPane = true;
-const candidateW = measureStepTablePopoverWidth(pane,curPopW);
-if(candidateW > 0){
-measuredStepAutoW = Math.max(measuredStepAutoW,candidateW);
-}
-}
-if(sawPrimaryStepPane){
+const primaryPanes = Array.from(panes).filter(pane => !isInHiddenTree(pane)&& !isInTurnRollupTree(pane));
+if(primaryPanes.length){
 
 if(!isInitialPopoverOpen && isConversationSwitchPending()&& popoverEl.style.width){
 const heldW = Number.parseFloat(popoverEl.style.width);
@@ -90933,7 +90990,7 @@ if(Number.isFinite(heldW)&& heldW > 0){
 desiredPopW = Math.min(POPOVER_MAX_AUTO_WIDTH,maxPopCardW,Math.round(heldW));
 }
 } else{
-desiredPopW = Math.max(desiredPopW,measuredStepAutoW);
+desiredPopW = Math.max(desiredPopW,measureStepTablePopoverWidth(primaryPanes,curPopW));
 lastStepsAutoWidth = desiredPopW;
 lastStepsAutoWidthSig = stepsWidthSig;
 }
@@ -90947,16 +91004,12 @@ desiredPopW,
 Math.min(POPOVER_MAX_AUTO_WIDTH,maxPopCardW,lastStepsAutoWidth)
 );
 } else{
-let fallbackW = 0;
-for(const pane of panes){
-if(!isInTurnRollupTree(pane)|| isInHiddenTree(pane))continue;
-const candidateW = measureStepTablePopoverWidth(pane,curPopW);
-if(candidateW > fallbackW)fallbackW = candidateW;
-}
+const turnPanes = Array.from(panes).filter(pane => isInTurnRollupTree(pane)&& !isInHiddenTree(pane));
+const fallbackW = measureStepTablePopoverWidth(turnPanes,curPopW);
 if(fallbackW > 0){
 desiredPopW = Math.max(desiredPopW,fallbackW);
 lastStepsAutoWidth = desiredPopW;
-lastStepsAutoWidthSig = stepsWidthSig;
+lastStepsAutoWidthSig = '';
 } else if(lastStepsAutoWidth > 0){
 desiredPopW = Math.max(
 desiredPopW,
@@ -92820,7 +92873,7 @@ return appInstance;
 const onPopoverAnimationEnd =(e)=>{
 if(isDisposed()|| !popoverOpen)return;
 if(e?.target && e.target !== popoverEl)return;
-positionFloatingElements();
+positionFloatingElements({refreshStepWidth: true});
 refreshActiveViewScrollbars();
 };
 popoverEl.addEventListener?.('animationend',onPopoverAnimationEnd);
@@ -93199,7 +93252,6 @@ singleSlotWidget = QuotaPoolsWidget({
 mode: 'hover',
 compactHover: true,
 hoverInteractive: true,
-filterPoolFamily: mapSlotToQuotaFamily(activeHoverSlotKey),
 });
 singleSlotContainer.appendChild(singleSlotWidget.el);
 } else{
@@ -93210,13 +93262,11 @@ singleMetricKey: mapSlotToMetricKey(activeHoverSlotKey),
 singleSlotContainer.appendChild(singleSlotWidget.el);
 }
 }
-if(targetKind === 'quota'){
-singleSlotWidget?.refs?.setFilterPoolFamily?.(mapSlotToQuotaFamily(activeHoverSlotKey));
-} else if(targetKind === 'metric'){
-singleSlotWidget?.refs?.setSingleMetricKey?.(mapSlotToMetricKey(activeHoverSlotKey));
-}
+const payload ={data: effectiveTelemetry,minuteTick: tick};
+if(targetKind === 'quota')payload.filterPoolFamily = mapSlotToQuotaFamily(activeHoverSlotKey);
+if(targetKind === 'metric')payload.singleMetricKey = mapSlotToMetricKey(activeHoverSlotKey);
 patchClasses(hoverTipEl,{'is-single-metric': targetKind === 'metric'});
-singleSlotWidget?.refs?.update?.({data: effectiveTelemetry,minuteTick: tick});
+singleSlotWidget?.refs?.update?.(payload);
 return;
 }
 patchClasses(hoverTipEl,{'is-single-metric': false});
@@ -94491,7 +94541,7 @@ activePopoverTrigger = null;
 restoreMainUiScopeAfterSidePopover();
 },
 carryOverPointer,
-isDisposed:()=> disposed,positionFloatingElements:()=> positionFloatingElements(),
+isDisposed:()=> disposed,positionFloatingElements:(opts)=> positionFloatingElements(opts),
 renderCapsuleTelemetry,inspectSessionInMonitor,
 });
 scope.add(panels.destroy);

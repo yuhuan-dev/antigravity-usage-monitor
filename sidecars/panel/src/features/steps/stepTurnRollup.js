@@ -9,6 +9,7 @@ import { buildModelDisplaySettingsSig } from '../../../shared/settings-normaliza
 import { getEffectiveLocale, t } from '../../i18n/index.js';
 
 const finalizedTurnCacheByAnchor = new WeakMap();
+const partitionsBySteps = new WeakMap();
 
 function sameStepRefList(a, b) {
   if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false;
@@ -126,6 +127,8 @@ function resolveStepTurnFields(st, useRootTurn) {
 
 function partitionChronologicalGroups(filteredSteps, useRootTurn) {
   const n = filteredSteps.length;
+  const cached = partitionsBySteps.get(filteredSteps);
+  if (cached && cached.useRootTurn === useRootTurn && cached.length === n) return cached;
   let ascVotes = 0;
   let descVotes = 0;
   let hasRootTurnInfo = false;
@@ -214,7 +217,9 @@ function partitionChronologicalGroups(filteredSteps, useRootTurn) {
     }
   }
 
-  return { rawGroups, effectiveUseRootTurn };
+  const partition = { rawGroups, effectiveUseRootTurn, useRootTurn, length: n };
+  partitionsBySteps.set(filteredSteps, partition);
+  return partition;
 }
 
 function finalizeTurnGroup(

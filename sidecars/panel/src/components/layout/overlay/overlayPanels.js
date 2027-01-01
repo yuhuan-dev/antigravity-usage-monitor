@@ -692,7 +692,7 @@ export function createOverlayPanels({ capsuleBtn, multiBtn, topbarUpdateBtn, zon
   const onPopoverAnimationEnd = (e) => {
     if (isDisposed() || !popoverOpen) return;
     if (e?.target && e.target !== popoverEl) return;
-    positionFloatingElements();
+    positionFloatingElements({ refreshStepWidth: true });
     refreshActiveViewScrollbars();
   };
   popoverEl.addEventListener?.('animationend', onPopoverAnimationEnd);
@@ -1081,7 +1081,6 @@ export function createOverlayPanels({ capsuleBtn, multiBtn, topbarUpdateBtn, zon
             mode: 'hover',
             compactHover: true,
             hoverInteractive: true,
-            filterPoolFamily: mapSlotToQuotaFamily(activeHoverSlotKey),
           });
           singleSlotContainer.appendChild(singleSlotWidget.el);
         } else {
@@ -1093,13 +1092,11 @@ export function createOverlayPanels({ capsuleBtn, multiBtn, topbarUpdateBtn, zon
         }
       }
 
-      if (targetKind === 'quota') {
-        singleSlotWidget?.refs?.setFilterPoolFamily?.(mapSlotToQuotaFamily(activeHoverSlotKey));
-      } else if (targetKind === 'metric') {
-        singleSlotWidget?.refs?.setSingleMetricKey?.(mapSlotToMetricKey(activeHoverSlotKey));
-      }
+      const payload = { data: effectiveTelemetry, minuteTick: tick };
+      if (targetKind === 'quota') payload.filterPoolFamily = mapSlotToQuotaFamily(activeHoverSlotKey);
+      if (targetKind === 'metric') payload.singleMetricKey = mapSlotToMetricKey(activeHoverSlotKey);
       patchClasses(hoverTipEl, { 'is-single-metric': targetKind === 'metric' });
-      singleSlotWidget?.refs?.update?.({ data: effectiveTelemetry, minuteTick: tick });
+      singleSlotWidget?.refs?.update?.(payload);
       return;
     }
 

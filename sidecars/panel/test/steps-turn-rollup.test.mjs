@@ -9,6 +9,7 @@ import {
   sortTurnGroups,
 } from '../src/features/steps/stepTurnRollup.js';
 import { StepsDetailView } from '../src/views/StepsDetailView.js';
+import { getTokenUnitMode, setTokenUnitMode } from '../src/core/formatters.js';
 import { sortStepsByColumn } from '../src/registries/stepColumnRegistry.js';
 import { i18nStore, setI18nLanguage } from '../src/i18n/index.js';
 import { telemetryStore } from '../src/store/telemetryState.js';
@@ -281,6 +282,22 @@ test('groupStepsByTurn handles multi-agent root turns cleanly without subagent c
   assert.equal(onlyTurn.totalCostUsd, null);
   assert.equal(onlyTurn.allStepsUnpriced, true);
   assert.deepEqual(onlyTurn.agentIds, ['main', 'sub-1']);
+});
+
+test('turn filtering reuses partitions across search, chips and clear until the source or scope changes', () => {
+  let reads = 0;
+  const steps = [createBaseStep({ turnIndex: 1, rootTurnIndex: 3, turnPromptClean: 'alpha', isCompactionStep: true })];
+  Object.defineProperty(steps[0], 'isTurnStart', { get() { reads++; return true; } });
+  const filter = (options) => filterAndGroupStepsByTurn(steps, { useRootTurn: false, ...options });
+  assert.equal(filter().turns[0].turnNumber, 1);
+  assert.equal(filter({ query: 'alpha' }).matchedSteps.length, 1);
+  assert.equal(filter({ query: 'missing' }).matchedSteps.length, 0);
+  assert.equal(filter({ quickChip: 'compaction' }).matchedSteps.length, 1);
+  assert.equal(filter().matchedSteps.length, 1);
+  assert.equal(reads, 1);
+  assert.equal(filter({ useRootTurn: true }).turns[0].turnNumber, 3);
+  filterAndGroupStepsByTurn([...steps], { useRootTurn: false });
+  assert.equal(reads, 2);
 });
 
 test('filterAndGroupStepsByTurn matches turn prompt or inner step and combines with diagnostic chips & sorting', (t) => {
@@ -722,6 +739,122 @@ test('StepsDetailView integrates single 3-option sub-tab (按轮 / 按步查看 
     view.refs.turnsList.refs.tableEl.querySelectorAll('thead th').map((th) => th.textContent),
     ['Turn', 'Prompt', 'Steps', 'Time(s)', 'Context', 'Cache', 'Cost']
   );
+});
+
+test('turn search coalesces input and cancels pending frames on clear, view exit, conversation switch and disposal', (t) => {
+  const saved = [globalThis.document, globalThis.window, globalThis.requestAnimationFrame, globalThis.cancelAnimationFrame];
+  const prevUi = uiStore.getState(), prevTel = telemetryStore.getState();
+  globalThis.document = createMockDom().document;
+  globalThis.window = { document, addEventListener() {}, removeEventListener() {} };
+  const setConversation = cascadeId => telemetryStore.setState({ telemetry: {
+    settings: { showStepFilterToolbar: true },
+    activeConversation: { cascadeId, recentSteps: [createBaseStep({ turnIndex: 1, turnPromptClean: 'alpha' })] },
+  } }, { sync: true });
+  setConversation('first');
+  uiStore.setState({ activeView: 'steps', stepsSubTab: 'turns', monitorVisible: true }, { sync: true });
+  const view = StepsDetailView();
+  t.after(() => {
+    view.destroy();
+    uiStore.setState(prevUi, { sync: true });
+    telemetryStore.setState(prevTel, { sync: true });
+    [globalThis.document, globalThis.window, globalThis.requestAnimationFrame, globalThis.cancelAnimationFrame] = saved;
+  });
+  const frames = new Map();
+  let id = 0;
+  globalThis.requestAnimationFrame = fn => { frames.set(++id, fn); return id; };
+  globalThis.cancelAnimationFrame = key => frames.delete(key);
+  const input = view.refs.stepSearchInput;
+  const search = value => {
+    input.value = value;
+    input.dispatchEvent({ type: 'input', target: input });
+    return id;
+  };
+  const count = () => view.refs.turnsList.refs.listEl.querySelectorAll('.step-turn-item').length;
+  const frame = search('alpha');
+  assert.equal(search('missing'), frame);
+  assert.equal(count(), 1);
+  const run = frames.get(frame);
+  frames.delete(frame);
+  run();
+  assert.equal(count(), 0);
+  const clear = search('x');
+  search('');
+  assert.equal(frames.has(clear), false);
+  assert.equal(count(), 1);
+  const hide = search('missing');
+  uiStore.setState({ activeView: 'overview' }, { sync: true });
+  assert.equal(frames.has(hide), false);
+  uiStore.setState({ activeView: 'steps' }, { sync: true });
+  assert.equal(count(), 0);
+  const change = search('alpha');
+  setConversation('second');
+  assert.equal(frames.has(change), false);
+  assert.equal(input.value, '');
+  const cancel = globalThis.cancelAnimationFrame;
+  globalThis.cancelAnimationFrame = undefined;
+  search('pending');
+  assert.doesNotThrow(() => search(''));
+  globalThis.cancelAnimationFrame = cancel;
+  const dispose = search('x');
+  view.destroy();
+  assert.equal(frames.has(dispose), false);
+});
+
+test('expanded turns refresh middle steps, column settings, stage rules and token units independently', (t) => {
+  const prevUi = uiStore.getState();
+  const prevTel = telemetryStore.getState();
+  const prevLocale = i18nStore.getState().locale;
+  const prevUnit = getTokenUnitMode();
+  const { document } = createMockDom();
+  const prevDoc = globalThis.document;
+  const prevWin = globalThis.window;
+  globalThis.document = document;
+  globalThis.window = { addEventListener() {}, removeEventListener() {} };
+  let view;
+  t.after(() => {
+    view?.destroy();
+    uiStore.setState(prevUi, { sync: true });
+    telemetryStore.setState(prevTel, { sync: true });
+    setI18nLanguage(prevLocale);
+    setTokenUnitMode(prevUnit);
+    globalThis.document = prevDoc;
+    globalThis.window = prevWin;
+  });
+  setI18nLanguage('zh-CN');
+  setTokenUnitMode('compact');
+  uiStore.setState({ activeView: 'steps', stepsSubTab: 'turns', monitorVisible: true }, { sync: true });
+  const steps = [3, 2, 1].map(stepIndex => createBaseStep({
+    stepIndex, turnIndex: 1, isTurnStart: stepIndex === 1, inputTokens: 20000,
+  }));
+  let settings = { stepTableColumns: ['step', 'tps', 'input_tokens', 'tokens_custom'], stepTokenComboFormat: 'in:out' };
+  let recentSteps = steps;
+  function update(patch) {
+    settings = { ...settings, ...patch };
+    telemetryStore.setState({
+      telemetry: { settings, activeConversation: { cascadeId: 'turn-update', recentSteps, stepCount: 3 } },
+    }, { sync: true });
+  }
+  update({});
+  view = StepsDetailView();
+  document.body.appendChild(view.el);
+  const turn = view.refs.turnsList.refs.listEl.querySelector('.step-turn-item');
+  turn.querySelector('.step-turn-header').dispatchEvent({ type: 'click', stopPropagation() {} });
+  const cells = () => turn.querySelectorAll('.step-turn-body tbody tr')[1].children;
+  assert.match(cells()[1].textContent, /65\.0/);
+  recentSteps = [steps[0], { ...steps[1], tokPerSec: 92 }, steps[2]];
+  update({});
+  assert.match(cells()[1].textContent, /92\.0/);
+  update({ stepColumnConfigs: { step: { density: 'compact' } } });
+  assert.equal(cells()[0].textContent, '2');
+  update({ metricStageRules: { speed: { stagesCount: 3, thresholds: [80, 40], colors: ['#10b981', 'warn', 'danger'] } } });
+  assert.equal(cells()[1].firstChild.style.getPropertyValue('--stage-color'), '#10b981');
+  const combo = cells()[3].textContent;
+  update({ stepTokenComboFormat: 'out:in' });
+  assert.notEqual(cells()[3].textContent, combo);
+  assert.match(cells()[2].textContent, /k/);
+  setTokenUnitMode('cjk');
+  update({ tokenUnitMode: 'cjk' });
+  assert.equal(cells()[2].textContent, '2万');
 });
 
 test('StepsDetailView turns mode supports single-agent filtering in multi-agent sessions and preserves safety/column settings inside expanded rows', async (t) => {

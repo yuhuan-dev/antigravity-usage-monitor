@@ -570,7 +570,7 @@ export function createStepTurnRollupList({
     const locale = ctx?.locale || 'zh-CN';
     const displayCurrency = ctx?.displayCurrency || 'auto';
     const fxStatusSig = ctx?.fxStatusSig || '';
-    const tokenUnitSig = getEffectiveTokenUnitSig(locale);
+    const tokenUnitSig = ctx.tokenUnitSig;
     const allStepsSig = getAllStepsBoundarySig(ctx);
     const key = `${locale}|${tokenUnitSig}|${displayCurrency}|${fxStatusSig}|${allStepsSig}`;
     if (key !== displayCacheKey) {
@@ -1001,6 +1001,7 @@ export function createStepTurnRollupList({
       cascadeId,
       rowIdx & 1,
       locale,
+      ctx.tokenUnitSig,
       displayCurrency,
       fxStatusSig,
       tableOptsSig,
@@ -1226,7 +1227,7 @@ export function createStepTurnRollupList({
         record.sig = sig;
         updateTurnGroup(record.refs, turn, idx, record.el, ctx, { deferChild });
         rowRecords.set(key, record);
-      } else if (record.sig !== sig) {
+      } else if (record.sig !== sig || (isExpanded && record.turn.steps !== turn.steps)) {
         record.turn = turn;
         record.rowIdx = idx;
         record.sig = sig;
@@ -1345,8 +1346,15 @@ export function createStepTurnRollupList({
       return false;
     }
 
+    // Child row signatures omit token units, including in pooled tables.
+    if (lastRenderCtx && lastRenderCtx.tokenUnitSig !== tokenUnitSig) {
+      for (const record of rowRecords.values()) {
+        releaseChildTable(record.refs, { hardDestroy: true });
+      }
+      drainChildPools();
+    }
     lastTurns = safeTurns;
-    lastRenderCtx = ctx;
+    lastRenderCtx = { ...ctx, tokenUnitSig };
     lastRenderCtxSig = nextCtxSig;
 
     syncTableShell(safeTurns);

@@ -14,6 +14,11 @@ export function createStepViewSelector() {
   let filtered = null;
   let fallback = null;
   return {
+    reset() {
+      merged = null;
+      filtered = null;
+      fallback = null;
+    },
     merge(units) {
       const same = merged && merged.refs.length === units.length &&
         units.every((unit, i) => unit?.recentSteps === merged.refs[i] &&
@@ -24,7 +29,10 @@ export function createStepViewSelector() {
       return result;
     },
     filter(steps, keys) {
-      if (keys.includes('__all__')) return steps;
+      if (keys.includes('__all__')) {
+        filtered = null;
+        return steps;
+      }
       const sig = JSON.stringify([getEffectiveLocale(), keys]);
       const previous = filtered?.sig === sig && filtered.length === filtered.steps.length ? filtered : null;
       if (previous?.steps === steps) return previous.rows;

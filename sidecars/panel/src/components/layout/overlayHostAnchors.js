@@ -1871,9 +1871,19 @@ function findMatchingSidePanelConversation(
   return null;
 }
 
-export function readSidePanelComposerModelButton(composerWrap, capsuleNode = null, portalNode = null) {
+export function readSidePanelComposerModelButton(composerWrap, capsuleNode = null, portalNode = null, cachedBtn = null) {
   if (!composerWrap || typeof composerWrap.querySelectorAll !== 'function') {
     return { btn: null, text: '' };
+  }
+  if (
+    cachedBtn?.isConnected && composerWrap.contains(cachedBtn) &&
+    !isInsideOverlayHost(cachedBtn, capsuleNode, portalNode) && !isNodeHiddenByStyle(cachedBtn)
+  ) {
+    const text = cleanComposerButtonText(cachedBtn);
+    if (text && (cachedBtn.getAttribute('data-testid') === 'model-selector-trigger' ||
+        COMPOSER_MODEL_LABEL_RE.test(text))) {
+      return { btn: cachedBtn, text };
+    }
   }
   const btns = collectComposerBottomButtons(composerWrap, null, null, capsuleNode, portalNode, {
     withinRoot: composerWrap,

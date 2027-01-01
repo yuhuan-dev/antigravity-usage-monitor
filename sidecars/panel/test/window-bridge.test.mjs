@@ -12057,6 +12057,7 @@ test('Subagent/Swarm split-pane composer (hideModelSelector, minimal right butto
 test('Side-panel anchor edge cases: multi-sibling conversation matching skips hidden old convs, inline-flex native buttons are never treated as empty leftGroup, and text-only model buttons stay synced', async () => {
   const {
     resolveSidePanelComposerTargets,
+    readSidePanelComposerModelButton,
     readSidePanelComposerModelText,
     resolveComposerZoneTargets,
   } = await import('../src/components/layout/overlayHostAnchors.js');
@@ -12193,6 +12194,20 @@ test('Side-panel anchor edge cases: multi-sibling conversation matching skips hi
       'Model refresh preserves non-testid model selector text consistently with anchor target'
     );
     assert.equal(readSidePanelComposerModelText(compB), '');
+    const query = compA.querySelectorAll.bind(compA);
+    let scans = 0;
+    compA.querySelectorAll = (selector) => { scans++; return query(selector); };
+    const cached = targets[0].modelBtn;
+    cached.textContent = 'Gemini 4 Pro';
+    assert.equal(readSidePanelComposerModelButton(compA, null, null, cached).text, 'Gemini 4 Pro');
+    assert.equal(scans, 0);
+    assert.equal(readSidePanelComposerModelButton(compB, null, null, cached).btn, null);
+    cached.setAttribute('hidden', '');
+    assert.equal(readSidePanelComposerModelButton(compA, null, null, cached).btn, null);
+    assert.ok(scans > 0);
+    cached.removeAttribute('hidden');
+    cached.textContent = 'Claude Sonnet 4.6';
+    compA.querySelectorAll = query;
 
     // When convA is hidden, compA must NOT borrow convB (stays empty ID while compB keeps subagent-B)
     convA.setAttribute('aria-hidden', 'true');

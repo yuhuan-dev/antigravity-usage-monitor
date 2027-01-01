@@ -620,6 +620,28 @@ test('general settings reuse preset normalization and matching across unrelated 
   assert.equal(snapshots, before[0] * 2);
 });
 
+test('single-slot updates apply new filters without reading the previous telemetry again', (t) => {
+  const dom = setupDomEnv(t);
+  const quota = QuotaPoolsWidget({ mode: 'hover', compactHover: true });
+  const matrix = MetricMatrixWidget({ mode: 'hover' });
+  t.after(() => { quota.destroy(); matrix.destroy(); dom.cleanup(); });
+  const data = buildStructurePreviewTelemetry({});
+  let reads = 0;
+  const previous = { ...data, get settings() { reads++; return data.settings; } };
+  quota.refs.update({ data: previous, filterPoolFamily: 'gemini' });
+  matrix.refs.update({ data: previous, singleMetricKey: 'tps' });
+  const before = reads;
+  quota.refs.setFilterPoolFamily('GEMINI');
+  matrix.refs.setSingleMetricKey('tps');
+  quota.refs.update({ data, filterPoolFamily: 'claude' });
+  matrix.refs.update({ data, singleMetricKey: 'ttft' });
+  assert.equal(reads, before);
+  assert.match(quota.refs.poolsListEl.textContent, /Claude/);
+  assert.equal(matrix.el.querySelector('.matrix-cell').getAttribute('data-metric-key'), 'ttft');
+  matrix.refs.setSingleMetricKey('tps');
+  assert.equal(matrix.el.querySelector('.matrix-cell').getAttribute('data-metric-key'), 'tps');
+});
+
 test('5. SettingsGeneralTab layout preset dropdown (apply/save/delete), Structure tab zero top preset chrome, and Step column customization', (t) => {
   const dom = setupDomEnv(t);
   setI18nLanguage('zh-CN');
