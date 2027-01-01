@@ -111,6 +111,13 @@ const AGENT_SPEND_LABELS = Object.freeze({
     costSharePct: '已知費用占比',
     unpricedCalls: '未定價呼叫',
   }),
+  'th-TH': Object.freeze({
+    sheet: 'สัดส่วนค่าใช้จ่ายตามเอเจนต์',
+    agentKind: 'ประเภทเอเจนต์',
+    knownCostUsd: 'ค่าใช้จ่ายที่คำนวณได้ (USD)',
+    costSharePct: 'สัดส่วนค่าใช้จ่าย',
+    unpricedCalls: 'ครั้งที่ไม่มีราคา',
+  }),
   default: Object.freeze({
     sheet: 'Agent Spend',
     agentKind: 'Agent Kind',

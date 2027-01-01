@@ -18,6 +18,7 @@ import { I18N_MESSAGES_VI_VN } from './vi-VN.js';
 import { I18N_MESSAGES_RU_RU } from './ru-RU.js';
 import { I18N_MESSAGES_IT_IT } from './it-IT.js';
 import { I18N_MESSAGES_PT_BR } from './pt-BR.js';
+import { I18N_MESSAGES_TH_TH } from './th-TH.js';
 
 const I18N_RAW_LOADERS = {
   'zh-CN': I18N_MESSAGES_ZH_CN,
@@ -31,6 +32,7 @@ const I18N_RAW_LOADERS = {
   'ru-RU': I18N_MESSAGES_RU_RU,
   'it-IT': I18N_MESSAGES_IT_IT,
   'pt-BR': I18N_MESSAGES_PT_BR,
+  'th-TH': I18N_MESSAGES_TH_TH,
 };
 
 const _i18nDictionaries = {};
