@@ -315,7 +315,7 @@ async function callRemoteEndpointLsRpc(endpoint, method, body, timeoutMs) {
   throw new Error(`Remote LS transport unavailable for endpoint ${endpoint.id}`);
 }
 
-function isRpcTimeoutError(err) {
+export function isRpcTimeoutError(err) {
   if (!err || typeof err !== 'object') return false;
   const name = String(err.name || '');
   const code = String(err.code || err.cause?.code || '');
@@ -324,9 +324,11 @@ function isRpcTimeoutError(err) {
     name === 'TimeoutError' ||
     name === 'AbortError' ||
     code === 'ABORT_ERR' ||
+    code === 'ETIMEDOUT' ||
+    code === 'UND_ERR_CONNECT_TIMEOUT' ||
     code === 'UND_ERR_HEADERS_TIMEOUT' ||
     code === 'UND_ERR_BODY_TIMEOUT' ||
-    /\b(?:timed?\s*out|timeout|aborted due to timeout)\b/i.test(msg)
+    /\b(?:timed?\s*out|timeout|etimedout|aborted due to timeout)\b/i.test(msg)
   );
 }
 
@@ -526,8 +528,8 @@ export async function getOfficialQuotaSummary(forceRefresh = false, accountName 
   flight.promise = (async () => {
     try {
       const [res, statusWrap, keyRes] = await Promise.all([
-        callLsRpc('RetrieveUserQuotaSummary', { forceRefresh: true }, 6000, endpoint),
-        callLsRpc('GetUserStatus', {}, 2500, endpoint),
+        callLsRpc('RetrieveUserQuotaSummary', { forceRefresh: true }, isRemoteEp ? 15000 : 6000, endpoint),
+        callLsRpc('GetUserStatus', {}, isRemoteEp ? 8000 : 2500, endpoint),
         isRemoteEp
           ? Promise.resolve(null)
           : callLsRpc('GetGeminiApiKeyStatus', {}, 1500, endpoint).catch(() => null),
@@ -552,14 +554,15 @@ export async function getOfficialQuotaSummary(forceRefresh = false, accountName 
           Array.isArray(payload.groups) || Array.isArray(payload.buckets)
             ? payload
             : { ...payload, groups: [] };
-        qCache.ts = now;
+        const completedAt = Date.now();
+        qCache.ts = completedAt;
         qCache.data = normalized;
         qCache.error = null;
         return {
           data: normalized,
           geminiApiKeyStatus,
           vertexAdcActive,
-          fetchedAtMs: now,
+          fetchedAtMs: completedAt,
           isStale: false,
           refreshFailed: false,
           error: null,
@@ -567,10 +570,12 @@ export async function getOfficialQuotaSummary(forceRefresh = false, accountName 
         };
       }
       qCache.error = 'Quota summary empty';
+      qCache.lastAttemptTs = Date.now();
     } catch (err) {
       if (generation !== qCache.accountGeneration) return {};
       console.error(`RetrieveUserQuotaSummary failed: ${err.message}`);
       qCache.error = err.message;
+      qCache.lastAttemptTs = Date.now();
     }
     return {
       data: qCache.data,
