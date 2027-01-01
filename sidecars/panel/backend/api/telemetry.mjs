@@ -33,6 +33,7 @@ import { ensureLsEndpointDiscovered } from '../upstream/discovery.mjs';
 import { getQuotaReservationLogSnapshot } from '../quota/reservation-tracker.mjs';
 import { isDeepStrictEqual } from 'node:util';
 import { isLocalBackgroundRebuildActive } from '../scanner/background-drain.mjs';
+import { isPluginUpdateBusy } from '../updater/staged-apply.mjs';
 import { loadSettings } from '../settings/store.mjs';
 import { lsRuntimeEndpoint } from '../core/environment.mjs';
 import { randomUUID } from 'node:crypto';
@@ -941,8 +942,21 @@ export function executePromptCacheAutoCompactAction(data = undefined, opts = {})
   return { status: 400, contentType: 'application/json', headers: { 'Cache-Control': 'no-store' }, body: JSON.stringify({ ok: false, error: 'Unsupported promptCache auto-compact action' }) };
 }
 
+function triggerBundleDriftRestart(onRestart) {
+  if (typeof onRestart === 'function') {
+    onRestart();
+  } else {
+    scheduleSidecarRestart(150);
+  }
+}
+
 export async function executeTelemetryAction(data, opts = {}) {
-  const { onRestart = null } = opts || {};
+  const {
+    onRestart = null,
+    isPluginUpdateBusyFn = isPluginUpdateBusy,
+    buildTelemetryPayloadFn = buildTelemetryPayload,
+    computeRuntimeCodeVersionFn = computeRuntimeCodeVersion,
+  } = opts || {};
   const epCtx = resolveActionEndpoint(data, opts);
   if (!epCtx.ok) {
     return buildEndpointErrorResponse(epCtx);
@@ -1004,18 +1018,19 @@ export async function executeTelemetryAction(data, opts = {}) {
   let payload;
   trackEndpointRequestStart(epCtx.endpoint);
   try {
-    payload = await buildTelemetryPayload(convId, force, filterOpts);
+    payload = await buildTelemetryPayloadFn(convId, force, filterOpts);
   } catch (err) {
-    if (
-      lsRuntimeEndpoint.addr !== 'test.invalid' &&
-      bootBundleVersion &&
-      String(computeRuntimeCodeVersion()) !== String(bootBundleVersion)
-    ) {
-      if (typeof onRestart === 'function') {
-        onRestart();
-      } else {
-        scheduleSidecarRestart(150);
+    try {
+      if (
+        lsRuntimeEndpoint.addr !== 'test.invalid' &&
+        bootBundleVersion &&
+        !isPluginUpdateBusyFn() &&
+        String(computeRuntimeCodeVersionFn()) !== String(bootBundleVersion)
+      ) {
+        triggerBundleDriftRestart(onRestart);
       }
+    } catch {
+      // 漂移重启属于旁路保护，不得覆盖原始遥测异常与堆栈
     }
     throw err;
   } finally {
@@ -1024,13 +1039,10 @@ export async function executeTelemetryAction(data, opts = {}) {
   if (
     bootBundleVersion &&
     payload?.uiBundleVersion &&
-    String(payload.uiBundleVersion) !== String(bootBundleVersion)
+    String(payload.uiBundleVersion) !== String(bootBundleVersion) &&
+    !isPluginUpdateBusyFn()
   ) {
-    if (typeof onRestart === 'function') {
-      onRestart();
-    } else {
-      scheduleSidecarRestart(150);
-    }
+    triggerBundleDriftRestart(onRestart);
   }
   const isScopedConsumptionPayload =
     payload?.scope === 'consumption' || payload?.scope === 'consumption-presets';
