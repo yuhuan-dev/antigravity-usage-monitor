@@ -11,15 +11,62 @@ const SESSION_ARTIFACT_RECONCILE_MS = 60_000;
 const SESSION_ARTIFACT_MAX_DIRS = 24;
 const sessionArtifactDirectories = new Map();
 
+function closeSessionArtifactWatcher(watcher) {
+  if (!watcher) return;
+  try {
+    watcher.close();
+  } catch {
+    // 忽略已关闭或失效的目录监听
+  }
+}
+
 function forgetSessionArtifactDir(dirPath) {
   const state = sessionArtifactDirectories.get(dirPath);
   sessionArtifactDirectories.delete(dirPath);
-  state?.watcher?.close();
+  if (!state) return;
+  const watcher = state.watcher;
+  state.watcher = null;
+  closeSessionArtifactWatcher(watcher);
 }
 
 export function clearSessionArtifactIndex() {
   for (const dirPath of Array.from(sessionArtifactDirectories.keys())) {
     forgetSessionArtifactDir(dirPath);
+  }
+}
+
+function attachSessionArtifactWatcher(dirPath, state, recursive, classify) {
+  if (state.watcher || state.watchDisabled) return;
+  let watcher = null;
+  try {
+    watcher = watch(dirPath, { recursive, persistent: false }, (_event, filename) => {
+      if (state.watcher !== watcher || sessionArtifactDirectories.get(dirPath) !== state) return;
+      if (!filename) {
+        state.lastFull = 0;
+        return;
+      }
+      const name = String(filename).split(/[\\/]/, 1)[0];
+      if (classify(name)) state.dirty.add(name);
+    });
+    watcher.on('close', () => {
+      if (state.watcher !== watcher) return;
+      state.watcher = null;
+      state.lastFull = 0;
+      state.watchCooldownAt = Date.now();
+    });
+    watcher.on('error', () => {
+      if (state.watcher !== watcher) return;
+      state.watcher = null;
+      state.lastFull = 0;
+      state.watchCooldownAt = Date.now();
+      closeSessionArtifactWatcher(watcher);
+    });
+    state.watcher = watcher;
+    state.watchCooldownAt = 0;
+  } catch {
+    closeSessionArtifactWatcher(watcher);
+    // 不支持递归 watch 或目录不可监听时，在该目录身份内不再重试，退回按次轮询
+    state.watchDisabled = true;
   }
 }
 
@@ -33,30 +80,13 @@ function trackSessionArtifactDir(dirPath, identity, recursive, classify) {
     sessions: new Map(),
     dirty: new Set(),
     watcher: null,
+    watchDisabled: false,
+    watchCooldownAt: 0,
     lastFull: 0,
     listingStamp: '',
   };
   sessionArtifactDirectories.set(dirPath, state);
-  try {
-    state.watcher = watch(dirPath, { recursive, persistent: false }, (_event, filename) => {
-      if (!filename) {
-        state.lastFull = 0;
-        return;
-      }
-      const name = String(filename).split(/[\\/]/, 1)[0];
-      if (classify(name)) state.dirty.add(name);
-    });
-    state.watcher.on('close', () => {
-      state.watcher = null;
-    });
-    state.watcher.on('error', () => {
-      if (sessionArtifactDirectories.get(dirPath) === state) {
-        forgetSessionArtifactDir(dirPath);
-      }
-    });
-  } catch {
-    // 不支持递归 watch 的文件系统自动退回按次轮询
-  }
+  attachSessionArtifactWatcher(dirPath, state, recursive, classify);
   return state;
 }
 
@@ -68,12 +98,28 @@ export function readSessionArtifactDirectory(check, { recursive = false, classif
   }
   const identity = [stat.dev, stat.ino, stat.birthtimeMs].join(':');
   let state = sessionArtifactDirectories.get(dirPath);
+  const now = Date.now();
   if (state?.identity !== identity) {
     forgetSessionArtifactDir(dirPath);
     state = trackSessionArtifactDir(dirPath, identity, recursive, classify);
+  } else {
+    // 命中时移到 Map 尾部，使 24 目录上限按 LRU 而非 FIFO 淘汰
+    sessionArtifactDirectories.delete(dirPath);
+    sessionArtifactDirectories.set(dirPath, state);
+    const inWatchCooldown =
+      state.watchCooldownAt > 0 &&
+      now >= state.watchCooldownAt &&
+      now - state.watchCooldownAt < SESSION_ARTIFACT_RECONCILE_MS;
+    if (!state.watcher && !state.watchDisabled && !inWatchCooldown) {
+      attachSessionArtifactWatcher(dirPath, state, recursive, classify);
+      if (state.watcher) state.lastFull = 0;
+    }
   }
-  const now = Date.now();
-  const full = !state.watcher || !state.lastFull || now - state.lastFull >= SESSION_ARTIFACT_RECONCILE_MS;
+  const full =
+    !state.watcher ||
+    !state.lastFull ||
+    now < state.lastFull ||
+    now - state.lastFull >= SESSION_ARTIFACT_RECONCILE_MS;
   const stamp = [stat.mtimeMs, stat.ctimeMs].join(':');
   if (full || stamp !== state.listingStamp) {
     let names;

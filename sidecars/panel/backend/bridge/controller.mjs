@@ -761,9 +761,10 @@ export function createWindowBridgeController(options) {
 
   function stopSettingsFileWatcher() {
     if (settingsWatchTimer) { clearTimeout(settingsWatchTimer); settingsWatchTimer = null; }
-    if (settingsWatcher) {
-      try { settingsWatcher.close(); } catch {}
-      settingsWatcher = null;
+    const watcher = settingsWatcher;
+    settingsWatcher = null;
+    if (watcher) {
+      try { watcher.close(); } catch {}
     }
   }
 
@@ -793,9 +794,10 @@ export function createWindowBridgeController(options) {
     const watchDir = dirname(targetPath);
     const targetName = basename(targetPath).toLowerCase();
     if (!watchDir || !existsHostFn(watchDir)) return;
+    let watcher = null;
     try {
-      settingsWatcher = watch(watchDir, { persistent: false }, (_eventType, filename) => {
-        if (lifecycleState.stopped || lifecycleState.stopping) return;
+      watcher = watch(watchDir, { persistent: false }, (_eventType, filename) => {
+        if (settingsWatcher !== watcher || lifecycleState.stopped || lifecycleState.stopping) return;
         if (filename && String(filename).toLowerCase() !== targetName) return;
         if (settingsWatchTimer) clearTimeout(settingsWatchTimer);
         settingsWatchTimer = setTimeout(() => {
@@ -804,8 +806,17 @@ export function createWindowBridgeController(options) {
         }, Math.max(10, Number(settingsWatchDebounceMs) || 40));
         settingsWatchTimer.unref?.();
       });
-      settingsWatcher.on?.('error', () => stopSettingsFileWatcher());
+      watcher.on?.('close', () => {
+        if (settingsWatcher === watcher) settingsWatcher = null;
+      });
+      watcher.on?.('error', () => {
+        if (settingsWatcher === watcher) stopSettingsFileWatcher();
+      });
+      settingsWatcher = watcher;
     } catch {
+      if (watcher) {
+        try { watcher.close(); } catch {}
+      }
       settingsWatcher = null;
     }
   }
