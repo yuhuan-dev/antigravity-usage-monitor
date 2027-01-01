@@ -33,6 +33,9 @@ export const CLOUD_CATALOG_URLS = [
   `https://raw.githubusercontent.com/${OFFICIAL_GITHUB_REPO}/main/pricing-catalog.json`,
   `https://api.github.com/repos/${OFFICIAL_GITHUB_REPO}/contents/pricing-catalog.json?ref=main`,
 ];
+export const PREVIEW_MANIFEST_URLS = [
+  `https://github.com/${OFFICIAL_GITHUB_REPO}/releases/download/preview/preview-manifest.json`,
+];
 export const DEFAULT_RELEASE_URL =
   `https://github.com/${OFFICIAL_GITHUB_REPO}/releases/latest`;
 export const DEFAULT_DOWNLOAD_URL =
@@ -89,8 +92,9 @@ export function detectCustomGitForkRepo() {
   }
 }
 
-/** 云端目录常规自动检查间隔（6 小时）与失败冷却时间（5 分钟）。 */
+/** 云端目录常规自动检查间隔（6 小时）、预览清单缓存间隔（10 分钟）与失败冷却时间（5 分钟）。 */
 export const CLOUD_SYNC_TTL_MS = 6 * 3600 * 1000;
+export const PREVIEW_MANIFEST_TTL_MS = 10 * 60 * 1000;
 export const CLOUD_SYNC_RETRY_COOLDOWN_MS = 5 * 60 * 1000;
 
 /** 云端价格与版本目录同步状态。 */
@@ -99,6 +103,8 @@ export const cloudSyncState = {
   updatedAt: null,
   fetchedAtMs: 0,
   lastAttemptMs: 0,
+  previewFetchedAtMs: 0,
+  previewLastAttemptMs: 0,
   source: 'builtin', // 'builtin' | 'local' | 'remote'
   sourceUrl: '',
   latestPluginVersion: null,
@@ -658,6 +664,40 @@ function isValidPlaceholderEntry(entry) {
 }
 
 /**
+ * 清洗并校验来自滚动 `preview` Release 附件的 `preview-manifest.json` 载荷。
+ * 仅接受合法 SemVer 预发布版本号和官方仓库 HTTPS 白名单链接。
+ *
+ * @param {unknown} raw
+ */
+export function sanitizePreviewManifestPayload(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const rawVer =
+    typeof raw.latestPrereleaseVersion === 'string' ? raw.latestPrereleaseVersion.trim() : '';
+  const latestPrereleaseVersion = isPrereleaseSemver(rawVer)
+    ? rawVer.replace(/^v/i, '')
+    : null;
+  const prereleaseDownloadUrl = sanitizeTrustedGithubUrl(raw.prereleaseDownloadUrl, '');
+  if (!latestPrereleaseVersion || !prereleaseDownloadUrl) return null;
+  const prereleaseUrl = sanitizeTrustedGithubUrl(
+    raw.prereleaseUrl,
+    `https://github.com/${OFFICIAL_GITHUB_REPO}/releases/tag/preview`
+  );
+  const updatedAt =
+    typeof raw.updatedAt === 'string' && raw.updatedAt.trim() ? raw.updatedAt.trim() : null;
+  const rawSha = typeof raw.commitSha === 'string' ? raw.commitSha.trim() : '';
+  const commitSha = /^[0-9a-f]{7,40}$/i.test(rawSha) ? rawSha.toLowerCase() : '';
+  const fetchedAtMs = Number(raw.fetchedAtMs || 0);
+  return {
+    latestPrereleaseVersion,
+    prereleaseUrl,
+    prereleaseDownloadUrl,
+    updatedAt,
+    commitSha,
+    fetchedAtMs: Number.isFinite(fetchedAtMs) && fetchedAtMs > 0 ? fetchedAtMs : 0,
+  };
+}
+
+/**
  * 清洗并校验来自本地或云端的 `pricing-catalog.json` 原始对象。
  * 任何格式不合法的单条记录会被自动过滤，防止异常数据污染内存价格表。
  *
@@ -717,7 +757,13 @@ export function sanitizeCatalogPayload(raw) {
   const latestPrereleaseVersion = isPrereleaseSemver(rawPrereleaseVer)
     ? rawPrereleaseVer.replace(/^v/i, '')
     : null;
-  if (validPricingCount === 0 && validPlaceholderCount === 0 && !latestPluginVersion) {
+  const previewManifest = sanitizePreviewManifestPayload(raw.previewManifest);
+  if (
+    validPricingCount === 0 &&
+    validPlaceholderCount === 0 &&
+    !latestPluginVersion &&
+    !previewManifest
+  ) {
     return null;
   }
 
@@ -747,6 +793,7 @@ export function sanitizeCatalogPayload(raw) {
     latestPrereleaseVersion,
     prereleaseUrl: explicitPrereleaseUrl,
     prereleaseDownloadUrl: explicitPrereleaseDownloadUrl,
+    previewManifest,
     fetchedAtMs: isLegacySource ? 0 : Number(raw.fetchedAtMs || 0),
     sourceUrl: isLegacySource ? '' : rawSourceUrl,
     pricing,
@@ -839,6 +886,17 @@ export function rebuildActiveCatalog() {
     }
   }
 
+  const remotePreview = !customForkRepo ? remoteCat?.previewManifest || null : null;
+  if (
+    remotePreview &&
+    (!latestPrereleaseVersion ||
+      compareSemver(remotePreview.latestPrereleaseVersion, latestPrereleaseVersion) >= 0)
+  ) {
+    latestPrereleaseVersion = remotePreview.latestPrereleaseVersion;
+    prereleaseUrl = remotePreview.prereleaseUrl;
+    prereleaseDownloadUrl = remotePreview.prereleaseDownloadUrl;
+  }
+
   for (const k of Object.keys(MODEL_PRICING)) delete MODEL_PRICING[k];
   Object.assign(MODEL_PRICING, nextPricing);
 
@@ -868,6 +926,8 @@ export function rebuildActiveCatalog() {
   cloudSyncState.catalogVersion = catalogVersion;
   cloudSyncState.updatedAt = updatedAt;
   cloudSyncState.fetchedAtMs = remoteCat?.fetchedAtMs || cloudSyncState.fetchedAtMs || 0;
+  cloudSyncState.previewFetchedAtMs =
+    remotePreview?.fetchedAtMs || cloudSyncState.previewFetchedAtMs || 0;
   cloudSyncState.sourceUrl = remoteCat?.sourceUrl || cloudSyncState.sourceUrl || '';
   cloudSyncState.latestPluginVersion = latestPluginVersion;
   cloudSyncState.releaseUrl = releaseUrl;

@@ -22,9 +22,10 @@
 import {
   CLOUD_CATALOG_URLS, CLOUD_SYNC_RETRY_COOLDOWN_MS, CLOUD_SYNC_TTL_MS,
   DEFAULT_ARCHIVE_FALLBACK_URL, DEFAULT_DOWNLOAD_URL, LEGACY_GITHUB_REPOS, OFFICIAL_GITHUB_REPO,
+  PREVIEW_MANIFEST_TTL_MS, PREVIEW_MANIFEST_URLS,
   cloudSyncState, compareSemver, getCloudStatus, isValidSemver,
   pluginUpdateState, readInstalledPluginVersion, rebuildActiveCatalog, resolveEffectiveReleaseTarget,
-  sanitizeCatalogPayload, isGitUpdateClaimActiveOnDisk, resolvePluginGitDir,
+  sanitizeCatalogPayload, sanitizePreviewManifestPayload, isGitUpdateClaimActiveOnDisk, resolvePluginGitDir,
 } from '../pricing/catalog.mjs';
 import { DATA_DIR, LS_ADDR, REMOTE_CATALOG_CACHE_FILE, lsRuntimeEndpoint } from '../core/environment.mjs';
 import { PLUGIN_ROOT } from '../core/paths.mjs';
@@ -33,7 +34,11 @@ import { chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rm
 import { inflateRawSync } from 'node:zlib';
 import { loadJson, saveJson } from '../storage/cache/json-files.mjs';
 import { removePathQuietly, removePathSafely } from '../core/fs-atomic.mjs';
-import { normalizeNetworkProxyMode, normalizeNetworkProxyUrl } from '../../shared/settings-normalization.mjs';
+import {
+  normalizeNetworkProxyMode,
+  normalizeNetworkProxyUrl,
+  normalizePluginUpdateChannel,
+} from '../../shared/settings-normalization.mjs';
 import { loadSettings } from '../settings/store.mjs';
 import { PLUGIN_PROXY_ENV_KEYS, resolveEffectivePluginProxyUrl } from '../proxy/system-proxy.mjs';
 import { fetchHttpsViaExplicitProxy } from '../proxy/tunnel.mjs';
@@ -1007,38 +1012,113 @@ export async function performPluginUpdate({ isAuto = false } = {}) {
   return pluginUpdateState.inFlight;
 }
 
-/**
- * 同步云端 `pricing-catalog.json` 目录并在满足条件时触发插件自动更新。
- *
- * @param {{ force?: boolean, urls?: string[] }} [options]
- * @returns {Promise<ReturnType<typeof getCloudStatus>>}
- */
-export async function syncCloudCatalog({ force = false, urls = CLOUD_CATALOG_URLS } = {}) {
+async function fetchRemotePreviewManifest({ force = false, previewUrls = PREVIEW_MANIFEST_URLS } = {}) {
+  cloudSyncState.previewLastAttemptMs = Date.now();
+  let lastErr = null;
+  let sawNotFound = false;
+  for (const url of previewUrls) {
+    try {
+      const reqUrl = force ? `${url}${url.includes('?') ? '&' : '?'}_t=${Date.now()}` : url;
+      const res = await fetchPluginRemoteViaProxy(reqUrl, {
+        headers: { Accept: 'application/json', 'Cache-Control': 'no-cache' },
+        timeoutMs: 4500,
+        signal: AbortSignal.timeout(4500),
+      });
+      if (res.status === 404) {
+        sawNotFound = true;
+        continue;
+      }
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const sanitized = sanitizePreviewManifestPayload(await res.json());
+      const nowMs = Date.now();
+      cloudSyncState.previewFetchedAtMs = nowMs;
+      return { ok: true, manifest: sanitized ? { ...sanitized, fetchedAtMs: nowMs } : null };
+    } catch (err) {
+      lastErr = err;
+    }
+  }
+  if (sawNotFound && !lastErr) {
+    cloudSyncState.previewFetchedAtMs = Date.now();
+    return { ok: true, manifest: null };
+  }
+  return { ok: false, manifest: undefined };
+}
+
+function maybeTriggerAutoPluginUpdate(statusAfter, settings) {
+  const allowAutoUpdate =
+    settings.pluginUpdateMode !== undefined
+      ? settings.pluginUpdateMode === 'auto'
+      : Boolean(settings.autoUpdatePlugin);
+  if (!statusAfter.updateAvailable || !allowAutoUpdate || isPluginUpdateBusy()) return;
+  if (pluginUpdateState.lastAutoAttemptVersion === statusAfter.latestPluginVersion) return;
+  const attemptedVersion = statusAfter.latestPluginVersion;
+  pluginUpdateState.lastAutoAttemptVersion = attemptedVersion;
+  performPluginUpdate({ isAuto: true })
+    .then((autoRes) => {
+      const isTransient = autoRes && !autoRes.ok && (!autoRes.skipped || autoRes.reason === 'update_in_progress');
+      if (isTransient && pluginUpdateState.lastAutoAttemptVersion === attemptedVersion) {
+        pluginUpdateState.lastAutoAttemptVersion = '';
+      }
+    })
+    .catch(() => {
+      if (pluginUpdateState.lastAutoAttemptVersion === attemptedVersion) {
+        pluginUpdateState.lastAutoAttemptVersion = '';
+      }
+    });
+}
+
+/** 同步云端 `pricing-catalog.json`（预览通道 ZIP 安装额外读取 `preview-manifest.json`）并按需触发自动更新。 */
+export async function syncCloudCatalog({
+  force = false,
+  urls = CLOUD_CATALOG_URLS,
+  previewUrls = PREVIEW_MANIFEST_URLS,
+} = {}) {
   if (cloudSyncState.inFlight) return cloudSyncState.inFlight;
   const now = Date.now();
   const readCurrentCloudStatus = () =>
     getCloudStatus({ updateChannel: loadSettings()?.pluginUpdateChannel });
-  if (!force) {
-    if (cloudSyncState.fetchedAtMs > 0 && now - cloudSyncState.fetchedAtMs < CLOUD_SYNC_TTL_MS) {
-      return readCurrentCloudStatus();
-    }
-    if (
-      cloudSyncState.lastAttemptMs > 0 &&
-      now - cloudSyncState.lastAttemptMs < CLOUD_SYNC_RETRY_COOLDOWN_MS
-    ) {
-      return readCurrentCloudStatus();
-    }
-  }
+  const isPrereleaseZip =
+    !existsSync(join(PLUGIN_ROOT, '.git')) &&
+    normalizePluginUpdateChannel(loadSettings()?.pluginUpdateChannel) === 'prerelease';
+  const catalogSucceededFresh =
+    !force && cloudSyncState.fetchedAtMs > 0 && now - cloudSyncState.fetchedAtMs < CLOUD_SYNC_TTL_MS;
+  const catalogRetryBlocked =
+    !force && cloudSyncState.lastAttemptMs > 0 && now - cloudSyncState.lastAttemptMs < CLOUD_SYNC_RETRY_COOLDOWN_MS;
+  if (catalogRetryBlocked && !catalogSucceededFresh) return readCurrentCloudStatus();
+  const needsPreviewOnly =
+    isPrereleaseZip &&
+    catalogSucceededFresh &&
+    (cloudSyncState.previewFetchedAtMs <= 0 || now - cloudSyncState.previewFetchedAtMs >= PREVIEW_MANIFEST_TTL_MS) &&
+    (cloudSyncState.previewLastAttemptMs <= 0 || now - cloudSyncState.previewLastAttemptMs >= CLOUD_SYNC_RETRY_COOLDOWN_MS);
+  if (catalogSucceededFresh && !needsPreviewOnly) return readCurrentCloudStatus();
 
   cloudSyncState.inFlight = (async () => {
     cloudSyncState.isSyncing = true;
-    cloudSyncState.lastAttemptMs = Date.now();
-    let lastErr = null;
     try {
+      if (needsPreviewOnly) {
+        const previewRes = await fetchRemotePreviewManifest({ force: false, previewUrls });
+        if (previewRes.ok) {
+          const prevCache = loadJson(REMOTE_CATALOG_CACHE_FILE, null);
+          if (prevCache && typeof prevCache === 'object' && !Array.isArray(prevCache)) {
+            const nextCache = { ...prevCache };
+            if (previewRes.manifest) nextCache.previewManifest = previewRes.manifest;
+            else delete nextCache.previewManifest;
+            saveJson(REMOTE_CATALOG_CACHE_FILE, nextCache);
+          } else if (previewRes.manifest) {
+            saveJson(REMOTE_CATALOG_CACHE_FILE, { schemaVersion: 1, previewManifest: previewRes.manifest });
+          }
+          rebuildActiveCatalog();
+        }
+        const statusAfter = readCurrentCloudStatus();
+        maybeTriggerAutoPluginUpdate(statusAfter, loadSettings());
+        return statusAfter;
+      }
+
+      cloudSyncState.lastAttemptMs = Date.now();
+      let lastErr = null;
       for (const url of urls) {
         try {
-          const sep = url.includes('?') ? '&' : '?';
-          const reqUrl = force ? `${url}${sep}_t=${Date.now()}` : url;
+          const reqUrl = force ? `${url}${url.includes('?') ? '&' : '?'}_t=${Date.now()}` : url;
           const res = await fetchPluginRemoteViaProxy(reqUrl, {
             headers: {
               Accept: url.startsWith('https://api.github.com/')
@@ -1049,16 +1129,18 @@ export async function syncCloudCatalog({ force = false, urls = CLOUD_CATALOG_URL
             timeoutMs: 4500,
             signal: AbortSignal.timeout(4500),
           });
-          if (!res.ok) {
-            throw new Error(`HTTP ${res.status}`);
-          }
-          const raw = await res.json();
-          const sanitized = sanitizeCatalogPayload(raw);
-          if (!sanitized) {
-            throw new Error('Invalid cloud catalog schema');
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const sanitized = sanitizeCatalogPayload(await res.json());
+          if (!sanitized) throw new Error('Invalid cloud catalog schema');
+          const prevCache = loadJson(REMOTE_CATALOG_CACHE_FILE, null);
+          let nextPreviewManifest = sanitizePreviewManifestPayload(prevCache?.previewManifest);
+          if (isPrereleaseZip) {
+            const previewRes = await fetchRemotePreviewManifest({ force, previewUrls });
+            if (previewRes.ok) nextPreviewManifest = previewRes.manifest;
           }
           const persisted = {
             ...sanitized,
+            ...(nextPreviewManifest ? { previewManifest: nextPreviewManifest } : {}),
             fetchedAtMs: Date.now(),
             sourceUrl: url,
           };
@@ -1070,32 +1152,7 @@ export async function syncCloudCatalog({ force = false, urls = CLOUD_CATALOG_URL
 
           const settings = loadSettings();
           const statusAfter = getCloudStatus({ updateChannel: settings?.pluginUpdateChannel });
-          const allowAutoUpdate =
-            settings.pluginUpdateMode !== undefined
-              ? settings.pluginUpdateMode === 'auto'
-              : Boolean(settings.autoUpdatePlugin);
-          if (
-            statusAfter.updateAvailable &&
-            allowAutoUpdate &&
-            !isPluginUpdateBusy() &&
-            pluginUpdateState.lastAutoAttemptVersion !== statusAfter.latestPluginVersion
-          ) {
-            const attemptedVersion = statusAfter.latestPluginVersion;
-            pluginUpdateState.lastAutoAttemptVersion = attemptedVersion;
-            performPluginUpdate({ isAuto: true })
-              .then((autoRes) => {
-                const isTransient =
-                  autoRes && !autoRes.ok && (!autoRes.skipped || autoRes.reason === 'update_in_progress');
-                if (isTransient && pluginUpdateState.lastAutoAttemptVersion === attemptedVersion) {
-                  pluginUpdateState.lastAutoAttemptVersion = '';
-                }
-              })
-              .catch(() => {
-                if (pluginUpdateState.lastAutoAttemptVersion === attemptedVersion) {
-                  pluginUpdateState.lastAutoAttemptVersion = '';
-                }
-              });
-          }
+          maybeTriggerAutoPluginUpdate(statusAfter, settings);
           return statusAfter;
         } catch (err) {
           lastErr = err;

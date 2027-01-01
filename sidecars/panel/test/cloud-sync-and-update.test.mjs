@@ -2493,3 +2493,129 @@ test('pluginUpdateChannel prerelease resolves GitHub Pre-release for ZIP only, b
   assert.equal(withdrawnStatus.latestPrereleaseVersion, null);
   assert.equal(withdrawnStatus.latestReleaseChannel, 'stable');
 });
+
+test('preview-manifest.json rolling pre-release discovery, preview-only refresh, 404 withdrawal, 503 cache retention, and stable isolation', async () => {
+  const previewTagUrl = 'https://github.com/yuhuan-dev/antigravity-usage-monitor/releases/tag/preview';
+  const previewZip1 = 'https://github.com/yuhuan-dev/antigravity-usage-monitor/releases/download/preview/usage-monitor-1.6.9-preview.1.zip';
+  const previewZip2 = 'https://github.com/yuhuan-dev/antigravity-usage-monitor/releases/download/preview/usage-monitor-1.6.9-preview.2.zip';
+  const baseCatalog = {
+    schemaVersion: 1,
+    catalogVersion: '2027.01.02.1',
+    updatedAt: '2027-01-02T00:00:00Z',
+    latestPluginVersion: '1.6.8',
+    pricing: { 'gemini-4-argon': { input: 2, cache: 0.1, output: 10, short: 'argon-4', family: 'Gemini' } },
+  };
+
+  // 1. sanitizePreviewManifestPayload validation
+  const hSan = backendHarness();
+  assert.equal(hSan.sanitizePreviewManifestPayload(null), null);
+  assert.equal(
+    hSan.sanitizePreviewManifestPayload({
+      latestPrereleaseVersion: '1.6.9', // not a prerelease SemVer
+      prereleaseDownloadUrl: previewZip1,
+    }),
+    null
+  );
+  assert.equal(
+    hSan.sanitizePreviewManifestPayload({
+      latestPrereleaseVersion: '1.6.9-preview.1',
+      prereleaseDownloadUrl: 'https://evil.example.com/usage-monitor-1.6.9-preview.1.zip',
+    }),
+    null
+  );
+  const validManifest = hSan.sanitizePreviewManifestPayload({
+    latestPrereleaseVersion: 'v1.6.9-preview.1',
+    prereleaseDownloadUrl: previewZip1,
+    commitSha: 'D6FADF6C',
+    updatedAt: '2027-01-02T08:00:00Z',
+  });
+  assert.equal(validManifest.latestPrereleaseVersion, '1.6.9-preview.1');
+  assert.equal(validManifest.prereleaseUrl, previewTagUrl);
+  assert.equal(validManifest.prereleaseDownloadUrl, previewZip1);
+  assert.equal(validManifest.commitSha, 'd6fadf6c');
+
+  // 2. Stable channel never fetches preview-manifest.json; switching to prerelease with fresh catalog runs preview-only fetch
+  const seenUrls = [];
+  let previewMode = 'v1';
+  const hFlow = backendHarness({
+    hasGitDir: false,
+    pluginManifest: { name: 'usage-monitor', version: '1.6.8' },
+    settings: { pluginUpdateChannel: 'stable' },
+    remoteFetch: async (url) => {
+      const u = String(url);
+      seenUrls.push(u);
+      if (u.includes('preview-manifest.json')) {
+        if (previewMode === '404') return { ok: false, status: 404, json: async () => ({}) };
+        if (previewMode === '503') return { ok: false, status: 503, json: async () => ({}) };
+        const ver = previewMode === 'v2' ? '1.6.9-preview.2' : '1.6.9-preview.1';
+        const zip = previewMode === 'v2' ? previewZip2 : previewZip1;
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            schemaVersion: 1,
+            updatedAt: '2027-01-02T08:30:00Z',
+            latestPrereleaseVersion: ver,
+            prereleaseUrl: previewTagUrl,
+            prereleaseDownloadUrl: zip,
+            commitSha: 'abcdef123456',
+          }),
+        };
+      }
+      return { ok: true, status: 200, json: async () => baseCatalog };
+    },
+  });
+
+  const stableSync = await hFlow.syncCloudCatalog({ force: true });
+  assert.equal(stableSync.updateAvailable, false);
+  assert.equal(seenUrls.some((u) => u.includes('preview-manifest.json')), false);
+
+  // Switch to prerelease while pricing-catalog is still fresh: force=false fetches ONLY preview-manifest.json
+  seenUrls.length = 0;
+  hFlow.executeSettingsAction({ pluginUpdateChannel: 'prerelease' });
+  const preOnlyStatus = await hFlow.syncCloudCatalog({ force: false });
+  assert.equal(seenUrls.length, 1);
+  assert.ok(seenUrls[0].includes('preview-manifest.json'));
+  assert.equal(preOnlyStatus.updateAvailable, true);
+  assert.equal(preOnlyStatus.latestPluginVersion, '1.6.9-preview.1');
+  assert.equal(preOnlyStatus.latestReleaseChannel, 'prerelease');
+  assert.equal(preOnlyStatus.downloadUrl, previewZip1);
+  assert.equal(preOnlyStatus.lastSyncError, null);
+  assert.equal(hFlow.resolveEffectiveReleaseTarget('prerelease', '1.6.8').archiveFallbackUrl, '');
+
+  // 3. Transient 503 on preview-manifest.json preserves cached preview and does not fail catalog sync
+  previewMode = '503';
+  const retainedStatus = await hFlow.syncCloudCatalog({ force: true });
+  assert.equal(retainedStatus.lastSyncError, null);
+  assert.equal(retainedStatus.updateAvailable, true);
+  assert.equal(retainedStatus.latestPluginVersion, '1.6.9-preview.1');
+
+  // 4. Rolling update to preview.2 updates target cleanly
+  previewMode = 'v2';
+  const v2Status = await hFlow.syncCloudCatalog({ force: true });
+  assert.equal(v2Status.updateAvailable, true);
+  assert.equal(v2Status.latestPluginVersion, '1.6.9-preview.2');
+  assert.equal(v2Status.downloadUrl, previewZip2);
+
+  // 5. Deleting preview release (404) clears previewManifest cleanly without failing catalog sync
+  previewMode = '404';
+  const clearedStatus = await hFlow.syncCloudCatalog({ force: true });
+  assert.equal(clearedStatus.lastSyncError, null);
+  assert.equal(clearedStatus.updateAvailable, false);
+  assert.equal(clearedStatus.latestPrereleaseVersion, null);
+  assert.equal(clearedStatus.latestReleaseChannel, 'stable');
+
+  // 6. Git install on prerelease channel never fetches preview-manifest.json
+  const gitUrls = [];
+  const hGit = backendHarness({
+    hasGitDir: true,
+    pluginManifest: { name: 'usage-monitor', version: '1.6.8' },
+    settings: { pluginUpdateChannel: 'prerelease' },
+    remoteFetch: async (url) => {
+      gitUrls.push(String(url));
+      return { ok: true, status: 200, json: async () => baseCatalog };
+    },
+  });
+  await hGit.syncCloudCatalog({ force: true });
+  assert.equal(gitUrls.some((u) => u.includes('preview-manifest.json')), false);
+});

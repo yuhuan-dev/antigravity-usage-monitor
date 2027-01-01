@@ -1,0 +1,78 @@
+name: Publish Preview Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      branch:
+        description: 'Target branch (leave empty to auto-pick latest release/v* above main)'
+        required: false
+        default: ''
+        type: string
+      force:
+        description: 'Force republish even if latest commit was already published'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+concurrency:
+  group: preview-release
+  cancel-in-progress: false
+
+jobs:
+  publish-preview:
+    name: Build & Publish Rolling Preview
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Stage publisher script and fetch release refs
+        shell: bash
+        run: |
+          cp .github/scripts/publish-preview.mjs "$RUNNER_TEMP/publish-preview.mjs"
+          git fetch origin --depth=50 +refs/heads/main:refs/remotes/origin/main '+refs/heads/release/*:refs/remotes/origin/release/*'
+
+      - name: Resolve target branch and preview version
+        id: resolve
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_BRANCH: ${{ inputs.branch }}
+          INPUT_FORCE: ${{ inputs.force }}
+        run: node "$RUNNER_TEMP/publish-preview.mjs" resolve --repo-root "$GITHUB_WORKSPACE"
+
+      - name: Checkout resolved preview commit
+        if: steps.resolve.outputs.should_publish == 'true'
+        env:
+          TARGET_SHA: ${{ steps.resolve.outputs.commit_sha }}
+        run: git checkout --detach "$TARGET_SHA"
+
+      - name: Run quality gates and release pack verification
+        if: steps.resolve.outputs.should_publish == 'true'
+        run: |
+          npm --prefix sidecars/panel run check:frontend
+          npm --prefix sidecars/panel run check:backend
+          npm --prefix sidecars/panel run check:bundle
+          node host-i18n/scripts/build-packs.mjs --check
+          node --test sidecars/panel/test/release-pack.test.mjs
+
+      - name: Pack preview ZIP and update rolling preview release
+        if: steps.resolve.outputs.should_publish == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET_BRANCH: ${{ steps.resolve.outputs.branch }}
+          TARGET_SHA: ${{ steps.resolve.outputs.commit_sha }}
+          PREVIEW_VERSION: ${{ steps.resolve.outputs.preview_version }}
+          STABLE_VERSION: ${{ steps.resolve.outputs.stable_version }}
+          ASSET_NAME: ${{ steps.resolve.outputs.asset_name }}
+        run: node "$RUNNER_TEMP/publish-preview.mjs" pack-and-publish --repo-root "$GITHUB_WORKSPACE"
