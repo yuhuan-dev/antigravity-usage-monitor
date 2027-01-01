@@ -10,7 +10,10 @@
 import { parentPort, workerData } from 'node:worker_threads';
 import {
   bootBundleVersion,
+  clearPromptCacheAutoCompactTimers,
+  clearPromptCacheDesktopAlerts,
 } from '../api/telemetry.mjs';
+import { clearSessionArtifactIndex } from '../sessions/artifact-index.mjs';
 import {
   bootWindowBridgeRuntime,
   dispatchBridgeApiRequest,
@@ -26,7 +29,18 @@ import { setActiveSamePidWorkerThreads } from '../pricing/catalog.mjs';
 import { isPluginUpdateBusy } from '../updater/staged-apply.mjs';
 
 let shuttingDown = false;
+let shutdownPromise = null;
 let reloadRequested = false;
+
+function clearPromptCacheTimersSafe() {
+  for (const stopTimerFn of [clearPromptCacheDesktopAlerts, clearPromptCacheAutoCompactTimers]) {
+    try {
+      stopTimerFn();
+    } catch {
+      // Ignore prompt cache timer cleanup errors
+    }
+  }
+}
 
 function requestWorkerReload() {
   if (shuttingDown || reloadRequested) return;
@@ -58,36 +72,43 @@ const driftWatchTimer = setInterval(() => {
 driftWatchTimer.unref?.();
 
 async function gracefulStop() {
-  if (shuttingDown) return;
+  if (shutdownPromise) return shutdownPromise;
   shuttingDown = true;
-  clearInterval(driftWatchTimer);
-  try {
-    await stopLocalBackgroundCacheRebuild();
-  } catch {
-    // Ignore background rebuild cancellation errors
-  }
-  try {
-    await shutdownSessionPages();
-  } catch {
-    // Ignore session scan worker termination errors
-  }
-  for (const flushFn of [
-    flushAccountQuotaHistoryNow,
-    flushQuotaReservationStateNow,
-    flushSafetyMonitorStateNow,
-    flushAllEndpointCachesNow,
-  ]) {
+  shutdownPromise = (async () => {
+    clearInterval(driftWatchTimer);
+    clearPromptCacheTimersSafe();
     try {
-      flushFn();
+      await stopLocalBackgroundCacheRebuild();
     } catch {
-      // Ignore cache flush errors
+      // Ignore background rebuild cancellation errors
     }
-  }
-  try {
-    await bridgeController?.stop?.({ disposeWindows: false });
-  } catch {
-    // Ignore shutdown errors
-  }
+    try {
+      await shutdownSessionPages();
+    } catch {
+      // Ignore session scan worker termination errors
+    }
+    try {
+      await bridgeController?.stop?.({ disposeWindows: false });
+    } catch {
+      // Ignore shutdown errors
+    }
+    // Wait until background scans and bridge HTTP shutdown finish before final cleanup and flush.
+    clearPromptCacheTimersSafe();
+    for (const flushFn of [
+      clearSessionArtifactIndex,
+      flushAccountQuotaHistoryNow,
+      flushQuotaReservationStateNow,
+      flushSafetyMonitorStateNow,
+      flushAllEndpointCachesNow,
+    ]) {
+      try {
+        flushFn();
+      } catch {
+        // Ignore cache flush errors
+      }
+    }
+  })();
+  return shutdownPromise;
 }
 
 parentPort?.on('message', async (msg) => {
@@ -108,6 +129,15 @@ parentPort?.on('message', async (msg) => {
 
   if (msg.type === 'api') {
     const reqId = msg.id;
+    if (shuttingDown) {
+      parentPort?.postMessage({
+        type: 'api_result',
+        id: reqId,
+        ok: false,
+        error: 'Worker is shutting down',
+      });
+      return;
+    }
     try {
       const out = await dispatchBridgeApiRequest(
         String(msg.pathname || ''),
