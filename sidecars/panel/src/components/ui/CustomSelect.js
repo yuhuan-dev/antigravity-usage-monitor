@@ -510,7 +510,10 @@ export const CustomSelect = defineComponent({
           VIRTUAL_SELECT_ROW_H * 2,
           Number(optionsListEl.clientHeight || 0) || VIRTUAL_SELECT_DEFAULT_VIEW_H
         );
-        const scrollTop = Math.max(0, Number(optionsListEl.scrollTop || 0));
+        const totalH = getVirtualTotalHeight(visibleOpts);
+        const maxTop = Math.max(0, totalH - viewH);
+        const scrollTop = Math.min(maxTop, Math.max(0, optionsListEl.scrollTop || 0));
+        if (!fromScroll && optionsListEl.scrollTop > maxTop) optionsListEl.scrollTop = maxTop;
         const dividerShift = visibleOpts[0]?.dividerAfter ? VIRTUAL_SELECT_DIVIDER_EXTRA_H : 0;
         const firstVis =
           scrollTop <= VIRTUAL_SELECT_ROW_H + dividerShift
@@ -536,7 +539,6 @@ export const CustomSelect = defineComponent({
         }
         virtualRenderedRange = { startIdx, endIdx, total: visibleOpts.length };
         topSpacerH = getVirtualOptionTop(visibleOpts, startIdx);
-        const totalH = getVirtualTotalHeight(visibleOpts);
         const endTop = endIdx < visibleOpts.length ? getVirtualOptionTop(visibleOpts, endIdx) : totalH;
         bottomSpacerH = Math.max(0, totalH - endTop);
         sliceOpts = visibleOpts.slice(startIdx, endIdx);

@@ -5,6 +5,7 @@
 import { t } from '../i18n/index.js';
 import {
   formatPctNumber,
+  formatSafetyBlockedDuration,
   formatSecondaryCostApprox,
   formatTokens,
   formatTokensPrecise,
@@ -219,17 +220,6 @@ export function buildStepRevertedDiagnostic(st, displaySettings = {}) {
   };
 }
 
-function formatStepSafetyDuration(rawMs) {
-  const ms = Math.max(0, Number(rawMs) || 0);
-  if (ms === 0) return '0s';
-  if (ms < 1000) return `${Math.round(ms)}ms`;
-  const totalSec = ms / 1000;
-  if (totalSec < 60) return `${Number(totalSec.toFixed(1))}s`;
-  const mins = Math.floor(totalSec / 60);
-  const remSec = Math.round(totalSec % 60);
-  return remSec > 0 ? `${mins}m ${remSec}s` : `${mins}m`;
-}
-
 function formatStepSafetyTriggerRule(rule) {
   const clean = String(rule || '').trim();
   if (!clean) return '';
@@ -418,7 +408,7 @@ export function buildStepSafetyReviewDiagnostic(st) {
     title: isHeavy
       ? t('steps.safetyStepHeavyTitle', { step: stepNum })
       : t('steps.safetyStepLightTitle', { step: stepNum }),
-    sub: blockedMs > 0 ? t('steps.safetyBlockedSub', { dur: formatStepSafetyDuration(blockedMs) }) : '',
+    sub: blockedMs > 0 ? t('steps.safetyBlockedSub', { dur: formatSafetyBlockedDuration(blockedMs) }) : '',
     rows,
     hint: hints.join(' · '),
     severity: isHeavy ? 'danger' : 'warn',
@@ -433,7 +423,7 @@ export function buildStepSafetyReviewInlineRow(st) {
   const blockedMs = Math.max(0, Number(sr.blockedMs) || 0);
   const countText = formatStepSafetyCountsText(sr);
   const valParts = [countText];
-  if (blockedMs > 0) valParts.push(formatStepSafetyDuration(blockedMs));
+  if (blockedMs > 0) valParts.push(formatSafetyBlockedDuration(blockedMs));
   const detailParts = [];
   const lowTok = Math.max(0, Number(sr.estInputTokensLower) || 0);
   const highTok = Math.max(0, Number(sr.estInputTokensUpper) || 0);

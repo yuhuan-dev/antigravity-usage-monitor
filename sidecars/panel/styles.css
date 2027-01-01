@@ -1191,6 +1191,10 @@ html[data-standalone="true"] .app-shell {
   min-height: 0;
 }
 
+.select-vspacer {
+  flex: none;
+}
+
 .select-empty {
   padding: 12px 8px;
   text-align: center;
@@ -3695,6 +3699,10 @@ html[data-standalone="true"] .app-shell {
   width: 0 !important;
   height: 0 !important;
   display: none !important;
+}
+
+.live-sub-vspacer {
+  flex: none;
 }
 
 .live-sub-row {

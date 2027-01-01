@@ -94,6 +94,10 @@ export function resolveHostRouteMatch(telemetry, rawRouteId) {
 const scopedStepProjectionMemo = new WeakMap();
 let lastMergedMultiAgentSteps = null;
 
+export function resetMergedMultiAgentSteps() {
+  lastMergedMultiAgentSteps = null;
+}
+
 export function resolveScopedConversation(
   telemetry,
   selectedAgentScope = 'all',

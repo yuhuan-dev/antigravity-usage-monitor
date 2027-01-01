@@ -41,9 +41,33 @@ export function createHoverPopover({
   let retractTimer = null;
   let openRaf = 0;
   let trackRaf = 0;
+  let moveRaf = null;
+  let movePointer = null;
+  let trackedHost = null;
+  let scrollRoot = null;
+  let resizeObserver = null;
+  const frameHost = typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function'
+    ? window : globalThis;
   let activeAnchorEl = null;
   let activeOpts = null;
   let disposed = false;
+
+  function invalidatePosition() {
+    movePointer = null;
+  }
+
+  function stopTracking() {
+    if (moveRaf !== null) frameHost.cancelAnimationFrame?.(moveRaf);
+    moveRaf = null;
+    invalidatePosition();
+    if (!trackedHost) return;
+    resizeObserver?.disconnect();
+    resizeObserver = null;
+    scrollRoot?.removeEventListener?.('scroll', invalidatePosition, true);
+    scrollRoot = null;
+    window.removeEventListener?.('resize', invalidatePosition);
+    trackedHost = null;
+  }
 
   const canAnimateTransitions = () =>
     typeof window !== 'undefined' &&
@@ -52,6 +76,7 @@ export function createHoverPopover({
     typeof el.getBoundingClientRect === 'function';
 
   const cancelFrameTimers = () => {
+    stopTracking();
     if (
       openRaf &&
       typeof window !== 'undefined' &&
@@ -131,21 +156,46 @@ export function createHoverPopover({
     }, delayMs);
   }
 
-  function reposition(pointerX = null) {
+  function positionNow() {
+    moveRaf = null;
     if (disposed || !open || !activeAnchorEl) return;
     const hostEl = typeof getHostEl === 'function' ? getHostEl() : null;
     if (!hostEl) return;
-    const opts = activeOpts || {};
-    positionFloatingPopup(hostEl, activeAnchorEl, el, {
-      margin: opts.margin ?? 6,
-      gap: opts.gap ?? 6,
-      maxWidth: opts.maxWidth ?? 0,
-      maxHeight: opts.maxHeight ?? 0,
-      minFlipSpace: opts.minFlipSpace ?? 90,
-      align: opts.align ?? 'center',
-      pointerX: pointerX !== null ? pointerX : opts.pointerX ?? null,
-      preferAbove: opts.preferAbove !== false,
-    });
+    if (activeOpts.pointerX !== null) {
+      if (hostEl === trackedHost && movePointer) {
+        movePointer(activeOpts.pointerX);
+        return;
+      }
+      if (hostEl !== trackedHost && typeof window !== 'undefined') {
+        stopTracking();
+        trackedHost = hostEl;
+        scrollRoot = hostEl.getRootNode?.();
+        scrollRoot?.addEventListener?.('scroll', invalidatePosition, true);
+        window.addEventListener?.('resize', invalidatePosition);
+        if (typeof ResizeObserver === 'function') {
+          resizeObserver = new ResizeObserver(invalidatePosition);
+          resizeObserver.observe(hostEl);
+          resizeObserver.observe(activeAnchorEl);
+          resizeObserver.observe(el);
+        }
+      }
+    }
+    movePointer = positionFloatingPopup(hostEl, activeAnchorEl, el, activeOpts);
+  }
+
+  function reposition(pointerX = null) {
+    if (!open || disposed) return;
+    if (pointerX === null) {
+      invalidatePosition();
+    } else {
+      activeOpts.pointerX = pointerX;
+    }
+    if (moveRaf !== null) return;
+    if (pointerX !== null && typeof frameHost.requestAnimationFrame === 'function') {
+      moveRaf = frameHost.requestAnimationFrame(positionNow);
+    } else {
+      positionNow();
+    }
   }
 
   function show({
@@ -201,7 +251,7 @@ export function createHoverPopover({
         'is-open': true,
         'is-interactive': interactiveMode,
       });
-      reposition(pointerX);
+      positionNow();
       return;
     }
 
@@ -212,7 +262,7 @@ export function createHoverPopover({
         'is-interactive': interactiveMode,
         'is-tracking': false,
       });
-      reposition(pointerX);
+      positionNow();
       return;
     }
 
@@ -223,7 +273,7 @@ export function createHoverPopover({
       'is-interactive': interactiveMode,
       'is-tracking': false,
     });
-    reposition(pointerX);
+    positionNow();
     void el.offsetWidth;
     openRaf = window.requestAnimationFrame(() => {
       openRaf = 0;

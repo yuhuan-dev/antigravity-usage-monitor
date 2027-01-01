@@ -1250,12 +1250,14 @@ export function isEquivalentTelemetry(prev, next) {
       pPools[i]?.reservedPct !== nPools[i]?.reservedPct ||
       pPools[i]?.reservedLeaseCount !== nPools[i]?.reservedLeaseCount ||
       pPools[i]?.externalUsedPct !== nPools[i]?.externalUsedPct ||
+      pPools[i]?.safetyReviewUsedPct !== nPools[i]?.safetyReviewUsedPct ||
       pPools[i]?.resetTime !== nPools[i]?.resetTime ||
       pPools[i]?.weeklyUsedPct !== nPools[i]?.weeklyUsedPct ||
       pPools[i]?.weeklyRemainingPct !== nPools[i]?.weeklyRemainingPct ||
       pPools[i]?.weeklyReservedPct !== nPools[i]?.weeklyReservedPct ||
       pPools[i]?.weeklyReservedLeaseCount !== nPools[i]?.weeklyReservedLeaseCount ||
       pPools[i]?.weeklyExternalUsedPct !== nPools[i]?.weeklyExternalUsedPct ||
+      pPools[i]?.weeklySafetyReviewUsedPct !== nPools[i]?.weeklySafetyReviewUsedPct ||
       pPools[i]?.weeklyResetTime !== nPools[i]?.weeklyResetTime ||
       pPools[i]?.cycle5h?.tokens !== nPools[i]?.cycle5h?.tokens ||
       pPools[i]?.cycle5h?.costUsd !== nPools[i]?.cycle5h?.costUsd ||
@@ -1289,6 +1291,7 @@ export function isEquivalentTelemetry(prev, next) {
     for (let i = 0; i < pConvs.length; i++) {
       if (
         pConvs[i]?.cascadeId !== nConvs[i]?.cascadeId ||
+        !sameArr(pConvs[i]?.memberCascadeIds, nConvs[i]?.memberCascadeIds) ||
         pConvs[i]?.title !== nConvs[i]?.title ||
         pConvs[i]?.status !== nConvs[i]?.status ||
         pConvs[i]?.stepCount !== nConvs[i]?.stepCount ||
@@ -1296,6 +1299,7 @@ export function isEquivalentTelemetry(prev, next) {
         (pConvs[i]?.swarmCount || 0) !== (nConvs[i]?.swarmCount || 0) ||
         (pConvs[i]?.swarmTitle || '') !== (nConvs[i]?.swarmTitle || '') ||
         (pConvs[i]?.workspaceName || '') !== (nConvs[i]?.workspaceName || '') ||
+        (pConvs[i]?.workspacePath || '') !== (nConvs[i]?.workspacePath || '') ||
         pConvs[i]?.totalStepCount !== nConvs[i]?.totalStepCount
       ) {
         return false;
@@ -1356,7 +1360,7 @@ export function isEquivalentTelemetry(prev, next) {
 
   return true;
 }
-export function applyConversationSliceToTelemetry(baseTelemetry, slice) {
+export function applyConversationSliceToTelemetry(baseTelemetry, slice, rangeKey, cachedRange) {
   if (!baseTelemetry || !slice?.activeConversation) return baseTelemetry;
   const activeCidLower = String(slice.activeConversation.cascadeId || '').toLowerCase();
   const prevQuotas = baseTelemetry.quotas || {};
@@ -1370,21 +1374,26 @@ export function applyConversationSliceToTelemetry(baseTelemetry, slice) {
       : prevQuotas;
 
   const prevCons = baseTelemetry.consumption || {};
+  const sameConversation = String(baseTelemetry.activeConversation?.cascadeId || '').toLowerCase() === activeCidLower;
+  const session = (rangeKey && slice.sessionRangeKey === rangeKey && slice.sessionConsumption) ||
+    (cachedRange?.conversationId === activeCidLower && cachedRange.session) ||
+    (sameConversation && prevCons.session) || slice.sessionPresets?.[rangeKey] || null;
   let nextPresets = prevCons.presets;
-  if (slice.sessionPresets && prevCons.presets && typeof prevCons.presets === 'object') {
+  if ((slice.sessionPresets || !sameConversation) && prevCons.presets) {
     nextPresets = { ...prevCons.presets };
-    for (const [k, sBucket] of Object.entries(slice.sessionPresets)) {
-      if (sBucket && nextPresets[k]) {
-        nextPresets[k] = { ...nextPresets[k], session: sBucket };
+    for (const [key, preset] of Object.entries(prevCons.presets)) {
+      const bucket = slice.sessionPresets?.[key];
+      if (preset && (bucket || !sameConversation)) {
+        nextPresets[key] = { ...preset, session: bucket || null };
       }
     }
   }
   const nextCons =
-    slice.sessionConsumption || slice.sessionPresets || nextPresets !== prevCons.presets
+    session !== prevCons.session || slice.sessionPresets || !sameConversation
       ? {
           ...prevCons,
-          ...(slice.sessionConsumption ? { session: slice.sessionConsumption } : {}),
-          ...(slice.sessionPresets ? { sessionPresets: slice.sessionPresets } : {}),
+          session,
+          sessionPresets: slice.sessionPresets || (sameConversation ? prevCons.sessionPresets : null),
           ...(nextPresets !== prevCons.presets ? { presets: nextPresets } : {}),
         }
       : prevCons;
@@ -1417,17 +1426,18 @@ export function applyConversationSliceToTelemetry(baseTelemetry, slice) {
 export function applyCachedConsumptionSlice(baseTelemetry, cachedEntry, targetRevision = 0) {
   if (!baseTelemetry || !cachedEntry) return baseTelemetry;
   const prevCons = baseTelemetry.consumption || {};
-  const sameConversation = (baseTelemetry.activeConversation?.cascadeId || '') === cachedEntry.conversationId;
+  const sameConversation = (baseTelemetry.activeConversation?.cascadeId || '').toLowerCase() === cachedEntry.conversationId;
+  const presetKey = cachedEntry.cacheKey || cachedEntry.selectedRange?.key;
   const session = sameConversation
     ? cachedEntry.session
-    : prevCons.sessionPresets?.[cachedEntry.selectedRange?.key] ?? prevCons.presets?.[cachedEntry.selectedRange?.key]?.session;
+    : prevCons.sessionPresets?.[presetKey] ?? prevCons.presets?.[presetKey]?.session;
   return {
     ...baseTelemetry,
     consumption: {
       ...prevCons,
       ...(targetRevision > 0 ? { revision: targetRevision } : {}),
       selectedRange: cachedEntry.selectedRange,
-      session: session ?? prevCons.session,
+      session: session ?? null,
       account: cachedEntry.account ?? prevCons.account,
       trendSeries: cachedEntry.trendSeries,
       sourcesBreakdown: cachedEntry.sourcesBreakdown,

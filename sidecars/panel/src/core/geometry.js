@@ -373,6 +373,7 @@ export function positionAnchoredPopup(
  * @param {HTMLElement} anchorEl 任意后代触发元素
  * @param {HTMLElement} popupEl 浮层节点 (`position: absolute`)
  * @param {{ margin?: number, gap?: number, maxHeight?: number, maxWidth?: number, minFlipSpace?: number, align?: 'left'|'right'|'center'|'host-left', pointerX?: number|null, preferAbove?: boolean }} [opts]
+ * @returns {((x: number) => void)|undefined} 几何尺寸不变时，仅跟随鼠标更新横向位置。
  */
 export function positionFloatingPopup(
   hostEl,
@@ -442,13 +443,15 @@ export function positionFloatingPopup(
 
   const safeLeft = bound.left + margin;
   const safeRight = bound.right - margin;
-  const hasPointerX = pointerX !== null && Number.isFinite(Number(pointerX));
-  let targetLeft;
-  if (hasPointerX) {
-    const clampedX = Math.max(anchorRect.left, Math.min(anchorRect.right, Number(pointerX)));
-    targetLeft = clampedX - popupW / 2;
+  const movePointer = (x) => {
+    const clampedX = Math.max(anchorRect.left, Math.min(anchorRect.right, x));
+    const left = Math.max(safeLeft, Math.min(safeRight - popupW, clampedX - popupW / 2));
+    popupEl.style.left = `${Math.round(left - hostRect.left)}px`;
+  };
+  if (pointerX !== null && Number.isFinite(Number(pointerX))) {
+    movePointer(Number(pointerX));
   } else {
-    targetLeft =
+    let targetLeft =
       align === 'host-left'
         ? safeLeft
         : align === 'right'
@@ -456,16 +459,12 @@ export function positionFloatingPopup(
           : align === 'center'
             ? anchorRect.left + (anchorRect.width - popupW) / 2
             : anchorRect.left;
+    if (targetLeft + popupW > safeRight) {
+      const rightAligned = anchorRect.right - popupW;
+      targetLeft = rightAligned >= safeLeft ? rightAligned : Math.max(safeLeft, safeRight - popupW);
+    }
+    popupEl.style.left = `${Math.round(Math.max(safeLeft, targetLeft) - hostRect.left)}px`;
   }
-
-  if (targetLeft + popupW > safeRight) {
-    const rightAligned = hasPointerX ? safeRight - popupW : anchorRect.right - popupW;
-    targetLeft = rightAligned >= safeLeft ? rightAligned : Math.max(safeLeft, safeRight - popupW);
-  }
-  if (targetLeft < safeLeft) {
-    targetLeft = safeLeft;
-  }
-  popupEl.style.left = `${Math.round(targetLeft - hostRect.left)}px`;
 
   const spaceBelow = Math.max(0, bound.bottom - anchorRect.bottom - gap - margin);
   const spaceAbove = Math.max(0, anchorRect.top - bound.top - gap - margin);
@@ -494,5 +493,6 @@ export function positionFloatingPopup(
     ? Math.max(bound.top + margin, anchorRect.top - gap - finalH)
     : anchorRect.bottom + gap;
   popupEl.style.top = `${Math.round(targetTop - hostRect.top)}px`;
+  return movePointer;
 }
 

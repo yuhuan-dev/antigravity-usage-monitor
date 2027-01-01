@@ -200,6 +200,10 @@
   min-height: 0;
 }
 
+.select-vspacer {
+  flex: none;
+}
+
 .select-empty {
   padding: 12px 8px;
   text-align: center;

@@ -12,7 +12,7 @@ import {
   patchStyleVar,
   patchText,
 } from '../../core/domPatch.js';
-import { formatPctNumber, formatTokens, getEffectiveTokenUnitSig } from '../../core/formatters.js';
+import { formatPctNumber, formatSafetyBlockedDuration, formatTokens, getEffectiveTokenUnitSig } from '../../core/formatters.js';
 import { scaleBucketsExact } from '../../../shared/telemetry-display-rules.mjs';
 import { createSvgIcon } from '../../icons/SvgIcon.js';
 import { getEffectiveLocale, t } from '../../i18n/index.js';
@@ -47,17 +47,6 @@ export function resolveSafetyMonitorAlert(alerts) {
   if (alerts.hasHeavyBurst) return 'heavyBurst';
   if (alerts.nearFlashLiteLimit) return 'nearLimit';
   return '';
-}
-
-function formatSafetyBlockedDuration(rawMs) {
-  const ms = Math.max(0, Number(rawMs) || 0);
-  if (ms === 0) return '0s';
-  if (ms < 1000) return `${Math.round(ms)}ms`;
-  const totalSec = ms / 1000;
-  if (totalSec < 60) return `${Number(totalSec.toFixed(1))}s`;
-  const mins = Math.floor(totalSec / 60);
-  const remSec = Math.round(totalSec % 60);
-  return remSec > 0 ? `${mins}m ${remSec}s` : `${mins}m`;
 }
 
 function getSafetyWindowCalls(win) {

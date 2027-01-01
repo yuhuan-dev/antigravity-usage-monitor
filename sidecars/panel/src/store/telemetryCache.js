@@ -28,6 +28,12 @@ export function makeConsumptionRangeCacheKey(
   return key;
 }
 
+export function selectedRangeCacheKey(range) {
+  return range?.key
+    ? makeConsumptionRangeCacheKey(range.key, range.startMs, range.endMs, range.pool)
+    : '';
+}
+
 let consumptionCacheEpoch = 0;
 
 export function getConsumptionCacheEpoch() {
@@ -56,7 +62,9 @@ function buildConsumptionScopeSig(payload) {
   const cloud = payload.cloudStatus || {};
   return `${String(ep.id || LOCAL_ENDPOINT_ID)}|${String(acct.status || '')}|${String(acct.email || acct.name || '').toLowerCase()}|${String(set.weeklyLimitMode || '')}|${String(cloud.catalogVersion || '')}|${JSON.stringify(set.promptCacheFamilyTtlSec || null)}|${JSON.stringify(set.promptCacheModelTtlSec || null)}|${resolveConsumptionComputeFlags(set).sig}`;
 }
-export function recordConversationViewToCache(payload) {
+export function recordConversationViewToCache(
+  payload, sessionRangeKey = selectedRangeCacheKey(payload?.consumption?.selectedRange)
+) {
   const active = payload?.activeConversation;
   const cidLower = String(active?.cascadeId || '').trim().toLowerCase();
   if (!cidLower || payload?.stepsOmitted || !Array.isArray(active?.recentSteps)) return;
@@ -73,6 +81,7 @@ export function recordConversationViewToCache(payload) {
     activeConversation: active,
     activePool: payload.quotas?.activePool || null,
     weekly: payload.quotas?.weekly || null,
+    sessionRangeKey,
     sessionConsumption: payload.consumption?.session || null,
     sessionPresets:
       payload.consumption?.sessionPresets ||
@@ -146,10 +155,11 @@ export function recordConsumptionSliceToCache(
     resolvedPool
   );
   putConsumptionRangeCacheEntry(cacheKey, {
+    cacheKey,
     revision: Number(cons.revision ?? usageRevision ?? 0),
     selectedRange: cons.selectedRange,
     session: cons.session,
-    conversationId,
+    conversationId: conversationId.toLowerCase(),
     account: cons.account,
     trendSeries: Array.isArray(cons.trendSeries) ? cons.trendSeries : [],
     sourcesBreakdown: Array.isArray(cons.sourcesBreakdown) ? cons.sourcesBreakdown : [],

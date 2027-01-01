@@ -711,6 +711,10 @@
   display: none !important;
 }
 
+.live-sub-vspacer {
+  flex: none;
+}
+
 .live-sub-row {
   display: flex;
   align-items: center;

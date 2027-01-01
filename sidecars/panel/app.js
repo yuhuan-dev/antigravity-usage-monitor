@@ -7520,13 +7520,15 @@ popupEl.style.minWidth = '0px';
 const popupW = Math.min(effectiveMaxW,naturalW > 0 ? naturalW : 210);
 const safeLeft = bound.left + margin;
 const safeRight = bound.right - margin;
-const hasPointerX = pointerX !== null && Number.isFinite(Number(pointerX));
-let targetLeft;
-if(hasPointerX){
-const clampedX = Math.max(anchorRect.left,Math.min(anchorRect.right,Number(pointerX)));
-targetLeft = clampedX - popupW / 2;
+const movePointer =(x)=>{
+const clampedX = Math.max(anchorRect.left,Math.min(anchorRect.right,x));
+const left = Math.max(safeLeft,Math.min(safeRight - popupW,clampedX - popupW / 2));
+popupEl.style.left = `${Math.round(left - hostRect.left)}px`;
+};
+if(pointerX !== null && Number.isFinite(Number(pointerX))){
+movePointer(Number(pointerX));
 } else{
-targetLeft =
+let targetLeft =
 align === 'host-left'
 ? safeLeft
 : align === 'right'
@@ -7534,15 +7536,12 @@ align === 'host-left'
 : align === 'center'
 ? anchorRect.left +(anchorRect.width - popupW)/ 2
 : anchorRect.left;
-}
 if(targetLeft + popupW > safeRight){
-const rightAligned = hasPointerX ? safeRight - popupW : anchorRect.right - popupW;
+const rightAligned = anchorRect.right - popupW;
 targetLeft = rightAligned >= safeLeft ? rightAligned : Math.max(safeLeft,safeRight - popupW);
 }
-if(targetLeft < safeLeft){
-targetLeft = safeLeft;
+popupEl.style.left = `${Math.round(Math.max(safeLeft,targetLeft)- hostRect.left)}px`;
 }
-popupEl.style.left = `${Math.round(targetLeft - hostRect.left)}px`;
 const spaceBelow = Math.max(0,bound.bottom - anchorRect.bottom - gap - margin);
 const spaceAbove = Math.max(0,anchorRect.top - bound.top - gap - margin);
 const naturalH = Math.max(
@@ -7569,6 +7568,7 @@ const targetTop = shouldOpenAbove
 ? Math.max(bound.top + margin,anchorRect.top - gap - finalH)
 : anchorRect.bottom + gap;
 popupEl.style.top = `${Math.round(targetTop - hostRect.top)}px`;
+return movePointer;
 }
 return { POPOVER_WIDTH_SETTLED_EVENT, findWidthMorphingPopover, resolvePopoverMorphWidthDelta, getElementContentWidth, getVisualTransformScale, resolvePopupBoundaryRect, positionAnchoredPopup, positionFloatingPopup };
 })();
@@ -8393,7 +8393,7 @@ return { SettingRow };
 })();
 
 // --- src/core/formatters.js ---
-const { formatShortMonthName, formatShortWeekdayName, resolveFormatterLocale, formatMetric, formatSpeedMetric, formatCachePct, resolveMetricStageStyle, getSpeedToneClass, getCacheToneClass, getStepCostToneClass, getTtftToneClass, setTokenUnitMode, getTokenUnitMode, getEffectiveTokenUnitSig, formatTokens, formatTokensPrecise, formatCompactBytes, formatCnyApprox, formatSecondaryCostApprox, formatFxRateCaption, formatDateSpanBadge, formatTrendSlotFullLabel, formatUsd, formatCountdown, formatAlternateResetTime, formatCompactDateTime, formatElapsedSec, formatCompactDurationMs, formatQuotaPoolLabel } = (() => {
+const { formatShortMonthName, formatShortWeekdayName, resolveFormatterLocale, formatMetric, formatSpeedMetric, formatCachePct, resolveMetricStageStyle, getSpeedToneClass, getCacheToneClass, getStepCostToneClass, getTtftToneClass, setTokenUnitMode, getTokenUnitMode, getEffectiveTokenUnitSig, formatTokens, formatTokensPrecise, formatCompactBytes, formatCnyApprox, formatSecondaryCostApprox, formatFxRateCaption, formatDateSpanBadge, formatTrendSlotFullLabel, formatUsd, formatCountdown, formatAlternateResetTime, formatCompactDateTime, formatElapsedSec, formatSafetyBlockedDuration, formatCompactDurationMs, formatQuotaPoolLabel } = (() => {
 const LOCALE_MONTH_SHORT = Object.freeze({
 'en-US': Object.freeze(['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec']),
 'vi-VN': Object.freeze(['Th1','Th2','Th3','Th4','Th5','Th6','Th7','Th8','Th9','Th10','Th11','Th12']),
@@ -8762,6 +8762,17 @@ const h = Math.floor(m / 60);
 const remM = m % 60;
 return `${h}h ${remM}m`;
 }
+function formatSafetyBlockedDuration(rawMs){
+const ms = Math.max(0,Number(rawMs)|| 0);
+if(ms === 0)return '0s';
+if(ms < 1000)return `${Math.round(ms)}ms`;
+const totalSec = ms / 1000;
+if(totalSec < 60)return `${Number(totalSec.toFixed(1))}s`;
+const roundedSec = Math.round(totalSec);
+const mins = Math.floor(roundedSec / 60);
+const remSec = roundedSec % 60;
+return remSec > 0 ? `${mins}m ${remSec}s` : `${mins}m`;
+}
 
 function formatCompactDurationMs(durationMs){
 const ms = Number(durationMs);
@@ -8789,7 +8800,7 @@ if(!text)return fallback || unknownText;
 if(text === '未知' || text.toLowerCase()=== 'unknown')return unknownText;
 return text;
 }
-return { formatShortMonthName, formatShortWeekdayName, resolveFormatterLocale, formatMetric, formatSpeedMetric, formatCachePct, resolveMetricStageStyle, getSpeedToneClass, getCacheToneClass, getStepCostToneClass, getTtftToneClass, setTokenUnitMode, getTokenUnitMode, getEffectiveTokenUnitSig, formatTokens, formatTokensPrecise, formatCompactBytes, formatCnyApprox, formatSecondaryCostApprox, formatFxRateCaption, formatDateSpanBadge, formatTrendSlotFullLabel, formatUsd, formatCountdown, formatAlternateResetTime, formatCompactDateTime, formatElapsedSec, formatCompactDurationMs, formatQuotaPoolLabel };
+return { formatShortMonthName, formatShortWeekdayName, resolveFormatterLocale, formatMetric, formatSpeedMetric, formatCachePct, resolveMetricStageStyle, getSpeedToneClass, getCacheToneClass, getStepCostToneClass, getTtftToneClass, setTokenUnitMode, getTokenUnitMode, getEffectiveTokenUnitSig, formatTokens, formatTokensPrecise, formatCompactBytes, formatCnyApprox, formatSecondaryCostApprox, formatFxRateCaption, formatDateSpanBadge, formatTrendSlotFullLabel, formatUsd, formatCountdown, formatAlternateResetTime, formatCompactDateTime, formatElapsedSec, formatSafetyBlockedDuration, formatCompactDurationMs, formatQuotaPoolLabel };
 })();
 
 // --- src/domain/modelPresentation.js ---
@@ -10129,16 +10140,6 @@ hint: '',
 severity: 'reverted',
 };
 }
-function formatStepSafetyDuration(rawMs){
-const ms = Math.max(0,Number(rawMs)|| 0);
-if(ms === 0)return '0s';
-if(ms < 1000)return `${Math.round(ms)}ms`;
-const totalSec = ms / 1000;
-if(totalSec < 60)return `${Number(totalSec.toFixed(1))}s`;
-const mins = Math.floor(totalSec / 60);
-const remSec = Math.round(totalSec % 60);
-return remSec > 0 ? `${mins}m ${remSec}s` : `${mins}m`;
-}
 function formatStepSafetyTriggerRule(rule){
 const clean = String(rule || '').trim();
 if(!clean)return '';
@@ -10319,7 +10320,7 @@ return{
 title: isHeavy
 ? t('steps.safetyStepHeavyTitle',{step: stepNum})
 : t('steps.safetyStepLightTitle',{step: stepNum}),
-sub: blockedMs > 0 ? t('steps.safetyBlockedSub',{dur: formatStepSafetyDuration(blockedMs)}): '',
+sub: blockedMs > 0 ? t('steps.safetyBlockedSub',{dur: formatSafetyBlockedDuration(blockedMs)}): '',
 rows,
 hint: hints.join(' · '),
 severity: isHeavy ? 'danger' : 'warn',
@@ -10333,7 +10334,7 @@ const isHeavy = sr.tier === 'heavy' || Number(sr.heavyCalls)> 0;
 const blockedMs = Math.max(0,Number(sr.blockedMs)|| 0);
 const countText = formatStepSafetyCountsText(sr);
 const valParts =[countText];
-if(blockedMs > 0)valParts.push(formatStepSafetyDuration(blockedMs));
+if(blockedMs > 0)valParts.push(formatSafetyBlockedDuration(blockedMs));
 const detailParts =[];
 const lowTok = Math.max(0,Number(sr.estInputTokensLower)|| 0);
 const highTok = Math.max(0,Number(sr.estInputTokensUpper)|| 0);
@@ -10752,7 +10753,7 @@ return { speedReasonText, formatStreamSpeedHoverTip, formatAnomalyKindLabel, for
 })();
 
 // --- src/domain/telemetrySelectors.js ---
-const { findStepInsertion, getDefaultCtxInspectorAgentId, resolveOverlayCtxInspectorAgentId, resolveHostRouteMatch, resolveScopedConversation } = (() => {
+const { findStepInsertion, getDefaultCtxInspectorAgentId, resolveOverlayCtxInspectorAgentId, resolveHostRouteMatch, resetMergedMultiAgentSteps, resolveScopedConversation } = (() => {
 function findStepInsertion(rows,previous){
 const extra = rows.length -(previous?.length || 0);
 if(!previous?.length || extra <= 0)return null;
@@ -10813,6 +10814,9 @@ return null;
 
 const scopedStepProjectionMemo = new WeakMap();
 let lastMergedMultiAgentSteps = null;
+function resetMergedMultiAgentSteps(){
+lastMergedMultiAgentSteps = null;
+}
 function resolveScopedConversation(
 telemetry,
 selectedAgentScope = 'all',
@@ -10949,7 +10953,7 @@ scopedConv,
 ctxAgent,
 };
 }
-return { findStepInsertion, getDefaultCtxInspectorAgentId, resolveOverlayCtxInspectorAgentId, resolveHostRouteMatch, resolveScopedConversation };
+return { findStepInsertion, getDefaultCtxInspectorAgentId, resolveOverlayCtxInspectorAgentId, resolveHostRouteMatch, resetMergedMultiAgentSteps, resolveScopedConversation };
 })();
 
 // --- src/core/browserIO.js ---
@@ -11083,7 +11087,7 @@ return { triggerBlobDownload, triggerTextFileDownload, copyPlainTextToClipboard,
 })();
 
 // --- src/core/stepInspector.js ---
-const { STEP_LOW_CACHE_MIN_PROMPT_TOKENS, STEP_LOW_CACHE_MAX_PCT, STEP_SLOW_TTFT_MIN_SEC, getStepSelectionKey, isLowCacheStep, isSlowTtftStep, isCacheAnomalyStep, computeStepQuickChipCounts, filterStepsBySearchAndChip, findPrevAgentContextTokens, computeStepTimingWaterfall, buildStepDiagnosticMarkdown } = (() => {
+const { STEP_LOW_CACHE_MIN_PROMPT_TOKENS, STEP_LOW_CACHE_MAX_PCT, STEP_SLOW_TTFT_MIN_SEC, getStepSelectionKey, isLowCacheStep, isSlowTtftStep, isCacheAnomalyStep, resetStepFilterMemo, computeStepQuickChipCounts, filterStepsBySearchAndChip, findPrevAgentContextTokens, computeStepTimingWaterfall, buildStepDiagnosticMarkdown } = (() => {
 const STEP_LOW_CACHE_MIN_PROMPT_TOKENS = 2000;
 const STEP_LOW_CACHE_MAX_PCT = 50;
 const STEP_SLOW_TTFT_MIN_SEC = 30;
@@ -11128,6 +11132,10 @@ return hasStepCacheDiagnosis(st);
 const chipCountsMemo = new WeakMap();
 const stepSearchHaystackCache = new WeakMap();
 let lastFilterMemo = null;
+function resetStepFilterMemo(){
+if(lastFilterMemo)resetMergedMultiAgentSteps();
+lastFilterMemo = null;
+}
 function getStepSearchHaystack(st,displaySettings,settingsSig){
 const cached = stepSearchHaystackCache.get(st);
 if(cached && cached.settingsSig === settingsSig){
@@ -11217,7 +11225,10 @@ function filterStepsBySearchAndChip(
 steps,
 {query = '',quickChip = '',anomalyKindFilter = '',displaySettings ={}} ={}
 ){
-if(!Array.isArray(steps)|| steps.length === 0)return[];
+if(!Array.isArray(steps)|| steps.length === 0){
+resetStepFilterMemo();
+return[];
+}
 const rawTerms = String(query || '')
 .trim()
 .toLowerCase()
@@ -11226,6 +11237,7 @@ const rawTerms = String(query || '')
 const chip = String(quickChip || '').trim();
 const kind = String(anomalyKindFilter || '').trim();
 if(!chip && !kind && rawTerms.length === 0){
+resetStepFilterMemo();
 return steps;
 }
 const normalizedQuery = rawTerms.join(' ');
@@ -11447,7 +11459,7 @@ lines.push('','> ' + promptText.replace(/\r?\n/g,'\n> '));
 }
 return lines.join('\n');
 }
-return { STEP_LOW_CACHE_MIN_PROMPT_TOKENS, STEP_LOW_CACHE_MAX_PCT, STEP_SLOW_TTFT_MIN_SEC, getStepSelectionKey, isLowCacheStep, isSlowTtftStep, isCacheAnomalyStep, computeStepQuickChipCounts, filterStepsBySearchAndChip, findPrevAgentContextTokens, computeStepTimingWaterfall, buildStepDiagnosticMarkdown };
+return { STEP_LOW_CACHE_MIN_PROMPT_TOKENS, STEP_LOW_CACHE_MAX_PCT, STEP_SLOW_TTFT_MIN_SEC, getStepSelectionKey, isLowCacheStep, isSlowTtftStep, isCacheAnomalyStep, resetStepFilterMemo, computeStepQuickChipCounts, filterStepsBySearchAndChip, findPrevAgentContextTokens, computeStepTimingWaterfall, buildStepDiagnosticMarkdown };
 })();
 
 // --- src/core/settingsBackup.js ---
@@ -16136,7 +16148,7 @@ return { areSettingValuesEqual, getSettingsRevision, advanceSettingsRevision, be
 })();
 
 // --- src/store/telemetryCache.js ---
-const { makeConsumptionRangeCacheKey, getConsumptionCacheEpoch, advanceConsumptionCacheEpoch, invalidateConsumptionCache, invalidateConversationCache, recordConversationViewToCache, resolveCachedConversationRootId, recordConsumptionSliceToCache, hasAllPresetRangesCached, trackConsumptionCacheScope, resetConsumptionCacheScope, getConsumptionRangeCacheEntry, getConversationViewCacheEntry } = (() => {
+const { makeConsumptionRangeCacheKey, selectedRangeCacheKey, getConsumptionCacheEpoch, advanceConsumptionCacheEpoch, invalidateConsumptionCache, invalidateConversationCache, recordConversationViewToCache, resolveCachedConversationRootId, recordConsumptionSliceToCache, hasAllPresetRangesCached, trackConsumptionCacheScope, resetConsumptionCacheScope, getConsumptionRangeCacheEntry, getConversationViewCacheEntry } = (() => {
 const MAX_CONSUMPTION_RANGE_CACHE = 24;
 const MAX_CONVERSATION_VIEW_CACHE = 12;
 const MAX_CONVERSATION_VIEW_CACHE_STEPS = 10000;
@@ -16157,6 +16169,11 @@ if(key === 'cycle' && cyclePool && cyclePool !== 'all'){
 return `cycle:${String(cyclePool)}`;
 }
 return key;
+}
+function selectedRangeCacheKey(range){
+return range?.key
+? makeConsumptionRangeCacheKey(range.key,range.startMs,range.endMs,range.pool)
+: '';
 }
 let consumptionCacheEpoch = 0;
 function getConsumptionCacheEpoch(){
@@ -16181,7 +16198,9 @@ const set = payload.settings ||{};
 const cloud = payload.cloudStatus ||{};
 return `${String(ep.id || LOCAL_ENDPOINT_ID)}|${String(acct.status || '')}|${String(acct.email || acct.name || '').toLowerCase()}|${String(set.weeklyLimitMode || '')}|${String(cloud.catalogVersion || '')}|${JSON.stringify(set.promptCacheFamilyTtlSec || null)}|${JSON.stringify(set.promptCacheModelTtlSec || null)}|${resolveConsumptionComputeFlags(set).sig}`;
 }
-function recordConversationViewToCache(payload){
+function recordConversationViewToCache(
+payload,sessionRangeKey = selectedRangeCacheKey(payload?.consumption?.selectedRange)
+){
 const active = payload?.activeConversation;
 const cidLower = String(active?.cascadeId || '').trim().toLowerCase();
 if(!cidLower || payload?.stepsOmitted || !Array.isArray(active?.recentSteps))return;
@@ -16198,6 +16217,7 @@ cascadeId: active.cascadeId,
 activeConversation: active,
 activePool: payload.quotas?.activePool || null,
 weekly: payload.quotas?.weekly || null,
+sessionRangeKey,
 sessionConsumption: payload.consumption?.session || null,
 sessionPresets:
 payload.consumption?.sessionPresets ||
@@ -16269,10 +16289,11 @@ rangeKey === 'custom' ? customEndMs || cons.selectedRange?.endMs || 0 : 0,
 resolvedPool
 );
 putConsumptionRangeCacheEntry(cacheKey,{
+cacheKey,
 revision: Number(cons.revision ?? usageRevision ?? 0),
 selectedRange: cons.selectedRange,
 session: cons.session,
-conversationId,
+conversationId: conversationId.toLowerCase(),
 account: cons.account,
 trendSeries: Array.isArray(cons.trendSeries)? cons.trendSeries :[],
 sourcesBreakdown: Array.isArray(cons.sourcesBreakdown)? cons.sourcesBreakdown :[],
@@ -16304,7 +16325,7 @@ return changed;
 function resetConsumptionCacheScope(){consumptionCacheScopeSig = '';}
 function getConsumptionRangeCacheEntry(key){return consumptionRangeCache.get(key);}
 function getConversationViewCacheEntry(key){return conversationViewCache.get(key);}
-return { makeConsumptionRangeCacheKey, getConsumptionCacheEpoch, advanceConsumptionCacheEpoch, invalidateConsumptionCache, invalidateConversationCache, recordConversationViewToCache, resolveCachedConversationRootId, recordConsumptionSliceToCache, hasAllPresetRangesCached, trackConsumptionCacheScope, resetConsumptionCacheScope, getConsumptionRangeCacheEntry, getConversationViewCacheEntry };
+return { makeConsumptionRangeCacheKey, selectedRangeCacheKey, getConsumptionCacheEpoch, advanceConsumptionCacheEpoch, invalidateConsumptionCache, invalidateConversationCache, recordConversationViewToCache, resolveCachedConversationRootId, recordConsumptionSliceToCache, hasAllPresetRangesCached, trackConsumptionCacheScope, resetConsumptionCacheScope, getConsumptionRangeCacheEntry, getConversationViewCacheEntry };
 })();
 
 // --- src/store/telemetryReconcile.js ---
@@ -17492,12 +17513,14 @@ pPools[i]?.remainingPct !== nPools[i]?.remainingPct ||
 pPools[i]?.reservedPct !== nPools[i]?.reservedPct ||
 pPools[i]?.reservedLeaseCount !== nPools[i]?.reservedLeaseCount ||
 pPools[i]?.externalUsedPct !== nPools[i]?.externalUsedPct ||
+pPools[i]?.safetyReviewUsedPct !== nPools[i]?.safetyReviewUsedPct ||
 pPools[i]?.resetTime !== nPools[i]?.resetTime ||
 pPools[i]?.weeklyUsedPct !== nPools[i]?.weeklyUsedPct ||
 pPools[i]?.weeklyRemainingPct !== nPools[i]?.weeklyRemainingPct ||
 pPools[i]?.weeklyReservedPct !== nPools[i]?.weeklyReservedPct ||
 pPools[i]?.weeklyReservedLeaseCount !== nPools[i]?.weeklyReservedLeaseCount ||
 pPools[i]?.weeklyExternalUsedPct !== nPools[i]?.weeklyExternalUsedPct ||
+pPools[i]?.weeklySafetyReviewUsedPct !== nPools[i]?.weeklySafetyReviewUsedPct ||
 pPools[i]?.weeklyResetTime !== nPools[i]?.weeklyResetTime ||
 pPools[i]?.cycle5h?.tokens !== nPools[i]?.cycle5h?.tokens ||
 pPools[i]?.cycle5h?.costUsd !== nPools[i]?.cycle5h?.costUsd ||
@@ -17530,6 +17553,7 @@ if(pConvs.length !== nConvs.length)return false;
 for(let i = 0;i < pConvs.length;i++){
 if(
 pConvs[i]?.cascadeId !== nConvs[i]?.cascadeId ||
+!sameArr(pConvs[i]?.memberCascadeIds,nConvs[i]?.memberCascadeIds)||
 pConvs[i]?.title !== nConvs[i]?.title ||
 pConvs[i]?.status !== nConvs[i]?.status ||
 pConvs[i]?.stepCount !== nConvs[i]?.stepCount ||
@@ -17537,6 +17561,7 @@ pConvs[i]?.subagentCount !== nConvs[i]?.subagentCount ||
 (pConvs[i]?.swarmCount || 0)!==(nConvs[i]?.swarmCount || 0)||
 (pConvs[i]?.swarmTitle || '')!==(nConvs[i]?.swarmTitle || '')||
 (pConvs[i]?.workspaceName || '')!==(nConvs[i]?.workspaceName || '')||
+(pConvs[i]?.workspacePath || '')!==(nConvs[i]?.workspacePath || '')||
 pConvs[i]?.totalStepCount !== nConvs[i]?.totalStepCount
 ){
 return false;
@@ -17595,7 +17620,7 @@ return false;
 }
 return true;
 }
-function applyConversationSliceToTelemetry(baseTelemetry,slice){
+function applyConversationSliceToTelemetry(baseTelemetry,slice,rangeKey,cachedRange){
 if(!baseTelemetry || !slice?.activeConversation)return baseTelemetry;
 const activeCidLower = String(slice.activeConversation.cascadeId || '').toLowerCase();
 const prevQuotas = baseTelemetry.quotas ||{};
@@ -17608,21 +17633,26 @@ slice.activePool || slice.weekly
 }
 : prevQuotas;
 const prevCons = baseTelemetry.consumption ||{};
+const sameConversation = String(baseTelemetry.activeConversation?.cascadeId || '').toLowerCase()=== activeCidLower;
+const session =(rangeKey && slice.sessionRangeKey === rangeKey && slice.sessionConsumption)||
+(cachedRange?.conversationId === activeCidLower && cachedRange.session)||
+(sameConversation && prevCons.session)|| slice.sessionPresets?.[rangeKey]|| null;
 let nextPresets = prevCons.presets;
-if(slice.sessionPresets && prevCons.presets && typeof prevCons.presets === 'object'){
+if((slice.sessionPresets || !sameConversation)&& prevCons.presets){
 nextPresets ={...prevCons.presets};
-for(const[k,sBucket]of Object.entries(slice.sessionPresets)){
-if(sBucket && nextPresets[k]){
-nextPresets[k]={...nextPresets[k],session: sBucket};
+for(const[key,preset]of Object.entries(prevCons.presets)){
+const bucket = slice.sessionPresets?.[key];
+if(preset &&(bucket || !sameConversation)){
+nextPresets[key]={...preset,session: bucket || null};
 }
 }
 }
 const nextCons =
-slice.sessionConsumption || slice.sessionPresets || nextPresets !== prevCons.presets
+session !== prevCons.session || slice.sessionPresets || !sameConversation
 ?{
 ...prevCons,
-...(slice.sessionConsumption ?{session: slice.sessionConsumption} :{}),
-...(slice.sessionPresets ?{sessionPresets: slice.sessionPresets} :{}),
+session,
+sessionPresets: slice.sessionPresets ||(sameConversation ? prevCons.sessionPresets : null),
 ...(nextPresets !== prevCons.presets ?{presets: nextPresets} :{}),
 }
 : prevCons;
@@ -17653,17 +17683,18 @@ consumption: nextCons,
 function applyCachedConsumptionSlice(baseTelemetry,cachedEntry,targetRevision = 0){
 if(!baseTelemetry || !cachedEntry)return baseTelemetry;
 const prevCons = baseTelemetry.consumption ||{};
-const sameConversation =(baseTelemetry.activeConversation?.cascadeId || '')=== cachedEntry.conversationId;
+const sameConversation =(baseTelemetry.activeConversation?.cascadeId || '').toLowerCase()=== cachedEntry.conversationId;
+const presetKey = cachedEntry.cacheKey || cachedEntry.selectedRange?.key;
 const session = sameConversation
 ? cachedEntry.session
-: prevCons.sessionPresets?.[cachedEntry.selectedRange?.key]?? prevCons.presets?.[cachedEntry.selectedRange?.key]?.session;
+: prevCons.sessionPresets?.[presetKey]?? prevCons.presets?.[presetKey]?.session;
 return{
 ...baseTelemetry,
 consumption:{
 ...prevCons,
 ...(targetRevision > 0 ?{revision: targetRevision} :{}),
 selectedRange: cachedEntry.selectedRange,
-session: session ?? prevCons.session,
+session: session ?? null,
 account: cachedEntry.account ?? prevCons.account,
 trendSeries: cachedEntry.trendSeries,
 sourcesBreakdown: cachedEntry.sourcesBreakdown,
@@ -18232,7 +18263,28 @@ clearConversationViewCache();
 }
 reconcileSelectedCyclePool(payload);
 }
+function resetConversationStepMemos(){
+resetMergedMultiAgentSteps();
+resetStepFilterMemo();
+}
+function currentRangeKey(state){
+return makeConsumptionRangeCacheKey(
+state.selectedTimeRange,state.customStartMs,state.customEndMs,state.selectedCyclePool
+);
+}
+function rangeConversationId(state,effectiveConvId){
+return resolveCachedConversationRootId(state.telemetry,effectiveConvId)||
+state.telemetry?.activeConversation?.cascadeId || '';
+}
+function mergeConversationView(state,slice){
+const key = currentRangeKey(state);
+const displayed = selectedRangeCacheKey(state.telemetry.consumption?.selectedRange);
+
+const rangeKey = displayed && displayed !== key ? null : key;
+return applyConversationSliceToTelemetry(state.telemetry,slice,rangeKey,getConsumptionRangeCacheEntry(rangeKey));
+}
 function resetTelemetryForEndpointSwitch(){
+resetConversationStepMemos();
 endpointSwitchEpoch += 1;
 telemetryReadEpoch += 1;
 latestRequestSeq += 1;
@@ -18574,7 +18626,10 @@ consecutivePollFailures = 0;
 let resolvedPayload = reconcileIncomingTelemetrySettings(payload,reqSettingsRev);
 clearCachesIfRebuildFinished(telemetryStore.getState().telemetry,resolvedPayload);
 syncConsumptionCacheScope(resolvedPayload);
-recordConversationViewToCache(resolvedPayload);
+const requestKey = makeConsumptionRangeCacheKey(reqRange,reqStartMs,reqEndMs,reqPool);
+recordConversationViewToCache(
+resolvedPayload,selectedRangeCacheKey(resolvedPayload.consumption?.selectedRange)|| requestKey
+);
 if(resolvedPayload?.consumption){
 recordConsumptionSliceToCache(resolvedPayload.consumption,resolvedPayload.modelBreakdown,{
 customStartMs: reqStartMs,
@@ -18585,34 +18640,21 @@ conversationId: resolvedPayload.activeConversation?.cascadeId || '',
 }
 const latestSt = telemetryStore.getState();
 const incomingRev = Number(resolvedPayload?.consumption?.revision || 0);
-const activePoolPref = latestSt.selectedCyclePool || 'all';
-const matchesCurrentRange =
-!reqRange ||
-(reqRange === latestSt.selectedTimeRange &&
-(reqRange !== 'cycle' || reqPool === activePoolPref)&&
-(reqRange !== 'custom' ||
-(reqStartMs === Number(latestSt.customStartMs || 0)&&
-reqEndMs === Number(latestSt.customEndMs || 0))));
+if(latestSt.telemetry?.activeConversation?.cascadeId !== resolvedPayload?.activeConversation?.cascadeId){
+resetConversationStepMemos();
+}
+const activeKey = currentRangeKey(latestSt);
+const matchesCurrentRange = !reqRange || requestKey === activeKey;
 
 let needsSilentRangeRevalidate = false;
 if(!matchesCurrentRange && resolvedPayload?.consumption){
-const activeKey = makeConsumptionRangeCacheKey(
-latestSt.selectedTimeRange,
-latestSt.customStartMs,
-latestSt.customEndMs,
-activePoolPref
-);
 const cachedActive = getConsumptionRangeCacheEntry(activeKey);
 if(cachedActive){
 resolvedPayload = applyCachedConsumptionSlice(resolvedPayload,cachedActive,incomingRev);
 if(incomingRev > 0 && cachedActive.revision !== incomingRev){
 needsSilentRangeRevalidate = true;
 }
-} else if(
-latestSt.telemetry?.consumption?.selectedRange?.key === latestSt.selectedTimeRange &&
-(latestSt.selectedTimeRange !== 'cycle' ||
-(latestSt.telemetry?.consumption?.selectedRange?.pool || 'all')=== activePoolPref)
-){
+} else if(selectedRangeCacheKey(latestSt.telemetry?.consumption?.selectedRange)=== activeKey){
 resolvedPayload ={
 ...resolvedPayload,
 consumption:{
@@ -18719,16 +18761,12 @@ customStartMs,
 customEndMs,
 cyclePool: targetPool,
 usageRevision: usageRev,
-conversationId: current.telemetry?.activeConversation?.cascadeId || '',
+conversationId: rangeConversationId(current,effectiveConvId),
 });
 if(reqSeq !== latestConsumptionReqSeq)return payload;
 const latestSt = telemetryStore.getState();
-const stillMatches =
-latestSt.selectedTimeRange === targetRange &&
-(targetRange !== 'cycle' ||(latestSt.selectedCyclePool || 'all')=== targetPool)&&
-(targetRange !== 'custom' ||
-(Number(latestSt.customStartMs || 0)=== Number(customStartMs || 0)&&
-Number(latestSt.customEndMs || 0)=== Number(customEndMs || 0)));
+const stillMatches = currentRangeKey(latestSt)===
+makeConsumptionRangeCacheKey(targetRange,customStartMs,customEndMs,targetPool);
 if(!stillMatches)return payload;
 const prevTelemetry = latestSt.telemetry;
 if(prevTelemetry){
@@ -18777,6 +18815,7 @@ nextConvId,
 {hostRouteConversationId = undefined} ={}
 ){
 const switchSeq = ++latestConversationSwitchSeq;
+resetConversationStepMemos();
 latestRequestSeq += 1;
 inFlightTelemetryPoll = null;
 abortSidecarApiKey('telemetry-poll');
@@ -18806,7 +18845,7 @@ activeConversation: cachedEntry.activeConversation,
 })
 : null;
 if(cachedEntry && prevTelemetry){
-const optimisticTelemetry = applyConversationSliceToTelemetry(prevTelemetry,{
+const optimisticTelemetry = mergeConversationView(prevSt,{
 ...cachedEntry,
 stepsOmitted: false,
 });
@@ -18850,6 +18889,8 @@ params.set('stepRevision',cachedSteps?.revision || '');
 params.set('displayDelta','1');
 }
 params.set('scope','conversation');
+const requestKey = currentRangeKey(current);
+const rangeSeqAtSwitch = latestConsumptionReqSeq;
 const reqEpoch = endpointSwitchEpoch;
 const switchStartPubSeq = acceptedPublicationSeq;
 const reqSettingsRev = getSettingsRevision();
@@ -18858,7 +18899,7 @@ try{
 let payload = await queryTelemetry(params,'conversation-switch',switchContext);
 if(!payload || typeof payload !== 'object' || reqEpoch !== endpointSwitchEpoch)return null;
 if(switchSeq !== latestConversationSwitchSeq)return payload;
-const latestSt = telemetryStore.getState();
+let latestSt = telemetryStore.getState();
 const latestEffectiveId =
 String(latestSt.selectedConversationId || latestSt.hostRouteConversationId || '').trim();
 if(latestEffectiveId !== effectiveConvId)return payload;
@@ -18884,8 +18925,8 @@ retryParams.delete('displayDelta');
 payload = await queryTelemetry(retryParams,'conversation-switch',switchContext);
 if(!payload || typeof payload !== 'object' || reqEpoch !== endpointSwitchEpoch)return null;
 if(switchSeq !== latestConversationSwitchSeq)return payload;
-const postRetrySt = telemetryStore.getState();
-const postRetryEffectiveId = String(postRetrySt.selectedConversationId || postRetrySt.hostRouteConversationId || '').trim();
+latestSt = telemetryStore.getState();
+const postRetryEffectiveId = String(latestSt.selectedConversationId || latestSt.hostRouteConversationId || '').trim();
 if(postRetryEffectiveId !== effectiveConvId)return payload;
 const postRetryCid = String(payload.activeConversation?.cascadeId || effectiveConvId || '').trim();
 if(
@@ -18919,7 +18960,10 @@ return steps ?{...agent,recentSteps: steps} : agent;
 });
 }
 }
-if(payload.scope === 'conversation' && active){
+const rangeKey = currentRangeKey(latestSt);
+const sessionRangeKey = selectedRangeCacheKey(payload.consumption?.selectedRange)|| requestKey;
+const staleRange = sessionRangeKey !== rangeKey;
+if((payload.scope === 'conversation' || staleRange)&& active){
 if(payload.stepsOmitted && !shouldOmitOverlaySteps()){
 return fetchTelemetry({force: false,_omittedRetryCount: MAX_OMITTED_STEPS_RETRIES});
 }
@@ -18927,13 +18971,14 @@ lastReceivedSteps = payload.stepsOmitted
 ? null
 : readDisplaySteps(payload)|| lastReceivedSteps;
 lastReceivedAgentSummaries = null;
-recordConversationViewToCache(payload);
+recordConversationViewToCache(payload,sessionRangeKey);
 const baseTelemetry = latestSt.telemetry;
 if(baseTelemetry){
-const mergedTelemetry = applyConversationSliceToTelemetry(baseTelemetry,{
+const mergedTelemetry = mergeConversationView(latestSt,{
 activeConversation: active,
 activePool: payload.quotas?.activePool || null,
 weekly: payload.quotas?.weekly || null,
+sessionRangeKey,
 sessionConsumption: payload.consumption?.session || null,
 sessionPresets: payload.consumption?.sessionPresets || null,
 stepRevision: payload.stepRevision || '',
@@ -18943,6 +18988,17 @@ if(!isEquivalentTelemetry(baseTelemetry,mergedTelemetry)){
 telemetryStore.setState({
 telemetry: mergedTelemetry,
 minuteTick: Math.floor(Date.now()/ 30000),
+});
+}
+const displayed = selectedRangeCacheKey(baseTelemetry.consumption?.selectedRange);
+const needsRange =(displayed && displayed !== rangeKey)||
+(staleRange && !mergedTelemetry.consumption.session);
+if(needsRange && rangeSeqAtSwitch === latestConsumptionReqSeq){
+void fetchConsumptionRangeSlice({
+range: latestSt.selectedTimeRange,
+customStartMs: latestSt.customStartMs,
+customEndMs: latestSt.customEndMs,
+cyclePool: latestSt.selectedCyclePool,
 });
 }
 } else{
@@ -18967,7 +19023,7 @@ lastReceivedSteps = resolvedPayload?.stepsOmitted
 : readDisplaySteps(resolvedPayload)|| lastReceivedSteps;
 lastReceivedAgentSummaries = readDisplayAgentSummaries(resolvedPayload);
 lastReceivedRankings = readDisplayRankings(resolvedPayload);
-recordConversationViewToCache(resolvedPayload);
+recordConversationViewToCache(resolvedPayload,sessionRangeKey);
 if(resolvedPayload?.consumption){
 recordConsumptionSliceToCache(resolvedPayload.consumption,resolvedPayload.modelBreakdown,{
 customStartMs: Number(current.customStartMs || 0),
@@ -19046,7 +19102,7 @@ cached,
 currentRev > 0 ? currentRev : cached.revision
 );
 telemetryStore.setState({...statePatch,telemetry: nextTelemetry});
-if(currentRev > 0 && cached.revision === currentRev){
+if(currentRev > 0 && cached.revision === currentRev &&(!cached.session || nextTelemetry.consumption.session)){
 return Promise.resolve(nextTelemetry);
 }
 return fetchConsumptionRangeSlice({
@@ -19105,12 +19161,13 @@ const task = queryTelemetry(params,'consumption-presets',captureEndpointContext(
 if(reqEpoch !== endpointSwitchEpoch || cacheEpoch !== getConsumptionCacheEpoch())return false;
 if(payload?.scope === 'consumption-presets' && payload.ranges && typeof payload.ranges === 'object'){
 const rev = Number(payload.usageRevision || currentRev || 0);
+const conversationId = rangeConversationId(current,effectiveConvId);
 for(const[rangeKey,entry]of Object.entries(payload.ranges)){
 if(!entry || typeof entry !== 'object')continue;
 recordConsumptionSliceToCache(
 {...entry,revision: rev},
 entry.modelBreakdown,
-{usageRevision: rev,conversationId: current.telemetry?.activeConversation?.cascadeId || ''}
+{usageRevision: rev,conversationId}
 );
 }
 if(rev > 0){
@@ -21472,7 +21529,10 @@ const viewH = Math.max(
 VIRTUAL_SELECT_ROW_H * 2,
 Number(optionsListEl.clientHeight || 0)|| VIRTUAL_SELECT_DEFAULT_VIEW_H
 );
-const scrollTop = Math.max(0,Number(optionsListEl.scrollTop || 0));
+const totalH = getVirtualTotalHeight(visibleOpts);
+const maxTop = Math.max(0,totalH - viewH);
+const scrollTop = Math.min(maxTop,Math.max(0,optionsListEl.scrollTop || 0));
+if(!fromScroll && optionsListEl.scrollTop > maxTop)optionsListEl.scrollTop = maxTop;
 const dividerShift = visibleOpts[0]?.dividerAfter ? VIRTUAL_SELECT_DIVIDER_EXTRA_H : 0;
 const firstVis =
 scrollTop <= VIRTUAL_SELECT_ROW_H + dividerShift
@@ -21498,7 +21558,6 @@ return;
 }
 virtualRenderedRange ={startIdx,endIdx,total: visibleOpts.length};
 topSpacerH = getVirtualOptionTop(visibleOpts,startIdx);
-const totalH = getVirtualTotalHeight(visibleOpts);
 const endTop = endIdx < visibleOpts.length ? getVirtualOptionTop(visibleOpts,endIdx): totalH;
 bottomSpacerH = Math.max(0,totalH - endTop);
 sliceOpts = visibleOpts.slice(startIdx,endIdx);
@@ -21859,15 +21918,38 @@ let closeTimer = null;
 let retractTimer = null;
 let openRaf = 0;
 let trackRaf = 0;
+let moveRaf = null;
+let movePointer = null;
+let trackedHost = null;
+let scrollRoot = null;
+let resizeObserver = null;
+const frameHost = typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function'
+? window : globalThis;
 let activeAnchorEl = null;
 let activeOpts = null;
 let disposed = false;
+function invalidatePosition(){
+movePointer = null;
+}
+function stopTracking(){
+if(moveRaf !== null)frameHost.cancelAnimationFrame?.(moveRaf);
+moveRaf = null;
+invalidatePosition();
+if(!trackedHost)return;
+resizeObserver?.disconnect();
+resizeObserver = null;
+scrollRoot?.removeEventListener?.('scroll',invalidatePosition,true);
+scrollRoot = null;
+window.removeEventListener?.('resize',invalidatePosition);
+trackedHost = null;
+}
 const canAnimateTransitions =()=>
 typeof window !== 'undefined' &&
 typeof window.requestAnimationFrame === 'function' &&
 typeof window.getComputedStyle === 'function' &&
 typeof el.getBoundingClientRect === 'function';
 const cancelFrameTimers =()=>{
+stopTracking();
 if(
 openRaf &&
 typeof window !== 'undefined' &&
@@ -21941,21 +22023,45 @@ closeTimer = null;
 hide();
 },delayMs);
 }
-function reposition(pointerX = null){
+function positionNow(){
+moveRaf = null;
 if(disposed || !open || !activeAnchorEl)return;
 const hostEl = typeof getHostEl === 'function' ? getHostEl(): null;
 if(!hostEl)return;
-const opts = activeOpts ||{};
-positionFloatingPopup(hostEl,activeAnchorEl,el,{
-margin: opts.margin ?? 6,
-gap: opts.gap ?? 6,
-maxWidth: opts.maxWidth ?? 0,
-maxHeight: opts.maxHeight ?? 0,
-minFlipSpace: opts.minFlipSpace ?? 90,
-align: opts.align ?? 'center',
-pointerX: pointerX !== null ? pointerX : opts.pointerX ?? null,
-preferAbove: opts.preferAbove !== false,
-});
+if(activeOpts.pointerX !== null){
+if(hostEl === trackedHost && movePointer){
+movePointer(activeOpts.pointerX);
+return;
+}
+if(hostEl !== trackedHost && typeof window !== 'undefined'){
+stopTracking();
+trackedHost = hostEl;
+scrollRoot = hostEl.getRootNode?.();
+scrollRoot?.addEventListener?.('scroll',invalidatePosition,true);
+window.addEventListener?.('resize',invalidatePosition);
+if(typeof ResizeObserver === 'function'){
+resizeObserver = new ResizeObserver(invalidatePosition);
+resizeObserver.observe(hostEl);
+resizeObserver.observe(activeAnchorEl);
+resizeObserver.observe(el);
+}
+}
+}
+movePointer = positionFloatingPopup(hostEl,activeAnchorEl,el,activeOpts);
+}
+function reposition(pointerX = null){
+if(!open || disposed)return;
+if(pointerX === null){
+invalidatePosition();
+} else{
+activeOpts.pointerX = pointerX;
+}
+if(moveRaf !== null)return;
+if(pointerX !== null && typeof frameHost.requestAnimationFrame === 'function'){
+moveRaf = frameHost.requestAnimationFrame(positionNow);
+} else{
+positionNow();
+}
 }
 function show({
 anchorEl,
@@ -22007,7 +22113,7 @@ patchClasses(el,{
 'is-open': true,
 'is-interactive': interactiveMode,
 });
-reposition(pointerX);
+positionNow();
 return;
 }
 if(!canAnimateTransitions()){
@@ -22017,7 +22123,7 @@ patchClasses(el,{
 'is-interactive': interactiveMode,
 'is-tracking': false,
 });
-reposition(pointerX);
+positionNow();
 return;
 }
 
@@ -22027,7 +22133,7 @@ patchClasses(el,{
 'is-interactive': interactiveMode,
 'is-tracking': false,
 });
-reposition(pointerX);
+positionNow();
 void el.offsetWidth;
 openRaf = window.requestAnimationFrame(()=>{
 openRaf = 0;
@@ -28208,12 +28314,16 @@ cachedPlotSvgRect = null;
 return;
 }
 const relX =((e.clientX - rect.left)/ rect.width)* viewW;
-const{leftX,spanX} = resolvePlotBounds(viewW);
-const ratio =(relX - leftX)/ Math.max(1,spanX);
-const idx = Math.max(
-0,
-Math.min(currentPoints.length - 1,Math.round(ratio *(currentPoints.length - 1)))
-);
+let lo = 0;
+let hi = currentPoints.length - 1;
+while(lo < hi){
+const mid =(lo + hi)>>> 1;
+if(currentPoints[mid].x < relX)lo = mid + 1;
+else hi = mid;
+}
+const idx = lo > 0 && Math.abs(currentPoints[lo - 1].x - relX)<= Math.abs(currentPoints[lo].x - relX)
+? lo - 1
+: lo;
 const pointer =
 Number.isFinite(Number(e?.clientX))&& Number.isFinite(Number(e?.clientY))
 ?{clientX: Number(e.clientX),clientY: Number(e.clientY)}
@@ -33760,6 +33870,8 @@ const preview = Boolean(props.preview);
 const previewEditable = Boolean(props.previewEditable);
 const hoverInteractive = Boolean(props.hoverInteractive);
 const interactiveInspector = props.interactiveInspector !== false;
+const isVisibleFn =
+typeof props.isVisibleFn === 'function' ? props.isVisibleFn :()=> true;
 const enableRichHover = interactiveInspector || preview || hoverInteractive;
 const onClickSubElement =
 typeof props.onClickSubElement === 'function' ? props.onClickSubElement : null;
@@ -38907,7 +39019,7 @@ el: rowEl,
 refs:{rowEl,statusEl,dotEl,titleEl},
 };
 }
-function createLiveSubRow(){
+function createLiveSubRow(sub){
 const subCtxRing = createLiveMiniContextRing();
 const subBadge = h('span',{
 className: 'agent-badge badge-sub-1',
@@ -38929,6 +39041,7 @@ return{
 el: rowEl,
 refs:{
 rowEl,
+timerKey: `sub:${sub.cascadeId}`,
 subCtxRing,
 subBadge,
 subRole,
@@ -38938,12 +39051,28 @@ subElapsed,
 },
 };
 }
+function destroyLiveTaskCard(refs){
+if(refs._subScrollRafId && typeof cancelAnimationFrame === 'function'){
+cancelAnimationFrame(refs._subScrollRafId);
+}
+if(refs._onSubScroll){
+refs.subListEl.removeEventListener('scroll',refs._onSubScroll);
+}
+refs._renderSubSlice = null;
+clearStepsExpandAnim(refs);
+clearSubExpandAnim(refs);
+refs.subScroll.destroy();
+}
+function clearLiveTaskCards(){
+stopLiveTicker();
+patchKeyedList(cardsContainer,[],{destroyRow: destroyLiveTaskCard});
+}
 function update({data = null,items = null,hostRouteConversationId = '',settings = null} ={}){
 latestUpdateArgs ={data,items,hostRouteConversationId,settings};
 const effSettings = settings || data?.settings || null;
 if(!data && !Array.isArray(items)){
 patchAttr(liveActivityBar,'hidden',true);
-stopLiveTicker();
+clearLiveTaskCards();
 return;
 }
 let rawRunningList = Array.isArray(items)? items : null;
@@ -38971,14 +39100,7 @@ manualStepsExpandMap.delete(id);
 const hasRunningTasks = rawRunningList.length > 0;
 patchAttr(liveActivityBar,'hidden',!hasRunningTasks);
 if(!hasRunningTasks){
-stopLiveTicker();
-patchKeyedList(cardsContainer,[],{
-destroyRow:(refs)=>{
-clearStepsExpandAnim(refs);
-clearSubExpandAnim(refs);
-refs?.subScroll?.destroy?.();
-},
-});
+clearLiveTaskCards();
 return;
 }
 if(!isVisibleFn()){
@@ -39519,7 +39641,8 @@ Number(a?.index || 0)- Number(b?.index || 0)
 )
 : rawSubItems;
 const SUB_WINDOW_THRESHOLD = 24;
-const SUB_ROW_H = 26;
+const SUB_ROW_H = 30;
+const SUB_ROW_GAP = 8;
 const SUB_OVERSCAN = 3;
 const renderSubSlice =({fromScroll = false} ={})=>{
 const list = refs._latestSubItems ||[];
@@ -39527,9 +39650,11 @@ const useSubWindow = list.length > SUB_WINDOW_THRESHOLD;
 let visibleSubs = list;
 let topH = 0;
 let bottomH = 0;
-if(useSubWindow){
 const viewH = Math.max(SUB_ROW_H * 4,Number(refs.subListEl.clientHeight || 0)|| 196);
-const scrollTop = Math.max(0,Number(refs.subListEl.scrollTop || 0));
+const maxTop = Math.max(0,list.length * SUB_ROW_H - SUB_ROW_GAP - viewH);
+if(!fromScroll && refs.subListEl.scrollTop > maxTop)refs.subListEl.scrollTop = maxTop;
+if(useSubWindow){
+const scrollTop = Math.min(maxTop,Math.max(0,refs.subListEl.scrollTop || 0));
 const firstVis = Math.max(0,Math.floor(scrollTop / SUB_ROW_H));
 const visCount = Math.ceil(viewH / SUB_ROW_H)+ 1;
 const start = Math.max(0,firstVis - SUB_OVERSCAN);
@@ -39544,8 +39669,8 @@ refs._subWinRange.len === list.length
 return;
 }
 refs._subWinRange ={start,end,len: list.length};
-topH = start * SUB_ROW_H;
-bottomH = Math.max(0,(list.length - end)* SUB_ROW_H);
+topH = Math.max(0,start * SUB_ROW_H - SUB_ROW_GAP);
+bottomH = Math.max(0,(list.length - end)* SUB_ROW_H - SUB_ROW_GAP);
 visibleSubs = list.slice(start,end);
 if(refs._subTopSpacer?.parentNode === refs.subListEl){
 refs.subListEl.removeChild(refs._subTopSpacer);
@@ -39562,12 +39687,12 @@ if(refs._subBottomSpacer?.parentNode === refs.subListEl){
 refs.subListEl.removeChild(refs._subBottomSpacer);
 }
 }
-const mountedRunningKeys = useSubWindow ? new Set(): null;
 patchKeyedList(refs.subListEl,visibleSubs,{
 keyFn:(sub)=> sub.cascadeId,
 sigFn:(sub)=>
 `${locale}:${stageSig}:${sub.cascadeId}:${sub.agentKind || ''}:${sub.swarmState || ''}:${sub.role}:${sub.isRunning}:${sub.stepCount}:${sub.contextUsedPct ?? ''}:${sub.liveActivity?.signature || ''}:${getLatestUploadSignature(sub.latestUpload)}:${sub.isRunning ? activityTimersMap.has(`sub:${sub.cascadeId}`): true}`,
 createRow: createLiveSubRow,
+destroyRow:(subRefs)=> activityTimersMap.delete(subRefs.timerKey),
 updateRow:(subRefs,sub)=>{
 patchLiveMiniContextRing(subRefs.subCtxRing,sub.contextUsedPct,effSettings);
 const subAct = sub.liveActivity ||{
@@ -39659,17 +39784,14 @@ formatLiveUploadTooltip(sub.latestUpload)|| null
 patchAttr(subRefs.subUploadBadge,'title',null);
 }
 if(sub.isRunning){
-const subTimerKey = `sub:${sub.cascadeId}`;
-activeTimerKeys.add(subTimerKey);
-if(mountedRunningKeys)mountedRunningKeys.add(subTimerKey);
 bindLiveElapsedTimer(
-subTimerKey,
+subRefs.timerKey,
 `${sub.cascadeId}:${subAct.signature || subLabel}`,
 subAct.startedAtMs || sub.lastModifiedMs,
 subRefs.subElapsed
 );
 } else{
-activityTimersMap.delete(`sub:${sub.cascadeId}`);
+activityTimersMap.delete(subRefs.timerKey);
 patchText(
 subRefs.subElapsed,
 t('header.convMetaSteps',{count: sub.stepCount || 0})
@@ -39692,20 +39814,12 @@ if(bottomH > 0){
 refs._subBottomSpacer.style.height = `${bottomH}px`;
 refs.subListEl.appendChild(refs._subBottomSpacer);
 }
-if(fromScroll){
-for(const sub of list){
-if(!sub?.isRunning)continue;
-const k = `sub:${sub.cascadeId}`;
-if(!mountedRunningKeys.has(k))activityTimersMap.delete(k);
-}
-updateLiveElapsedDisplay();
-}
+if(fromScroll)updateLiveElapsedDisplay();
 }
 };
 refs._latestSubItems = subItems;
 refs._renderSubSlice = renderSubSlice;
-if(!refs._subScrollBound && typeof refs.subListEl.addEventListener === 'function'){
-refs._subScrollBound = true;
+if(!refs._onSubScroll && typeof refs.subListEl.addEventListener === 'function'){
 refs._onSubScroll =()=>{
 if(refs._subScrollRafId || !(refs._latestSubItems?.length > SUB_WINDOW_THRESHOLD))return;
 const run =()=>{
@@ -39724,19 +39838,7 @@ renderSubSlice({fromScroll: false});
 refs.subScroll.refresh();
 }
 },
-destroyRow:(refs)=>{
-if(refs?._subScrollRafId && typeof cancelAnimationFrame === 'function'){
-cancelAnimationFrame(refs._subScrollRafId);
-refs._subScrollRafId = 0;
-}
-if(refs?._subScrollBound && refs?._onSubScroll){
-refs.subListEl?.removeEventListener?.('scroll',refs._onSubScroll);
-refs._subScrollBound = false;
-}
-clearStepsExpandAnim(refs);
-clearSubExpandAnim(refs);
-refs?.subScroll?.destroy?.();
-},
+destroyRow: destroyLiveTaskCard,
 });
 for(const key of[...activityTimersMap.keys()]){
 if(!activeTimerKeys.has(key)){
@@ -39793,16 +39895,7 @@ patchText(refs.txt,it.label);
 });
 }
 }
-onCleanup(()=>{
-stopLiveTicker();
-patchKeyedList(cardsContainer,[],{
-destroyRow:(refs)=>{
-clearStepsExpandAnim(refs);
-clearSubExpandAnim(refs);
-refs?.subScroll?.destroy?.();
-},
-});
-});
+onCleanup(clearLiveTaskCards);
 return{
 el: liveActivityBar,
 refs:{
@@ -48515,16 +48608,6 @@ if(alerts.has429Fallback)return 'fallback429';
 if(alerts.hasHeavyBurst)return 'heavyBurst';
 if(alerts.nearFlashLiteLimit)return 'nearLimit';
 return '';
-}
-function formatSafetyBlockedDuration(rawMs){
-const ms = Math.max(0,Number(rawMs)|| 0);
-if(ms === 0)return '0s';
-if(ms < 1000)return `${Math.round(ms)}ms`;
-const totalSec = ms / 1000;
-if(totalSec < 60)return `${Number(totalSec.toFixed(1))}s`;
-const mins = Math.floor(totalSec / 60);
-const remSec = Math.round(totalSec % 60);
-return remSec > 0 ? `${mins}m ${remSec}s` : `${mins}m`;
 }
 function getSafetyWindowCalls(win){
 if(!win || typeof win !== 'object')return 0;

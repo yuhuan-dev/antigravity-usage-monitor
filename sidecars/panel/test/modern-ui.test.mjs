@@ -1332,6 +1332,97 @@ test('StepTableWidget virtualizes large sessions (>80 rows) with exact turn-rail
   stepTable.destroy();
 });
 
+test('ContextWindowWidget reflows agent pills on visible resizes and ignores hidden resizes', (t) => {
+  const prevDoc = globalThis.document;
+  const prevRO = globalThis.ResizeObserver;
+  const callbacks = new Map();
+  globalThis.document = createMockDom().document;
+  globalThis.ResizeObserver = class {
+    constructor(callback) { this.callback = callback; }
+    observe(el) { callbacks.set(el, this.callback); }
+    disconnect() {}
+  };
+  t.after(() => {
+    globalThis.document = prevDoc;
+    globalThis.ResizeObserver = prevRO;
+  });
+  let visible = false;
+  for (const props of [{ isVisibleFn: () => visible }, {}]) {
+    const widget = ContextWindowWidget(props);
+    const bar = widget.el.querySelector('.ctx-inspector-bar');
+    const agents = Array.from({ length: 9 }, (_, i) => ({
+      agentId: i ? `sub-${i}` : 'main', isMain: !i, index: i, context: { usedPct: 42 },
+    }));
+    bar.clientWidth = 200;
+    widget.refs.update({ data: { activeConversation: { cascadeId: 'root', hasSubagents: true, agents } } });
+    const toggle = () => bar.querySelector('.ctx-agent-pill.is-more-toggle');
+    assert.ok(toggle());
+    bar.clientWidth = 2000;
+    if (props.isVisibleFn) {
+      callbacks.get(widget.el)();
+      assert.ok(toggle());
+      visible = true;
+    }
+    callbacks.get(widget.el)();
+    assert.equal(toggle(), null);
+    widget.destroy();
+  }
+});
+
+test('virtual select and subagent lists preserve spacer height and render their tails after shrinking', (t) => {
+  const prevDoc = globalThis.document;
+  const prevWin = globalThis.window;
+  globalThis.document = createMockDom().document;
+  globalThis.window = { innerWidth: 1200, innerHeight: 800, addEventListener() {}, removeEventListener() {} };
+  const options = Array.from({ length: 200 }, (_, i) => ({ value: String(i), label: `row-${i}`, dividerAfter: !i }));
+  const select = CustomSelect({ virtualize: true, options });
+  const live = LiveActivityWidget({ defaultExpandRunningSubs: true });
+  t.after(() => {
+    select.destroy();
+    live.destroy();
+    globalThis.document = prevDoc;
+    globalThis.window = prevWin;
+  });
+  const css = fs.readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
+  assert.match(css, /\.select-vspacer\s*\{[^}]*flex:\s*none;/);
+  assert.match(css, /\.live-sub-vspacer\s*\{[^}]*flex:\s*none;/);
+  const list = select.refs.optionsListEl;
+  list.clientHeight = 210;
+  select.open();
+  list.scrollTop = 4500;
+  select.setProps({ options: options.slice(0, 70) });
+  assert.equal(list.scrollTop, 70 * 30 + 9 - 210);
+  assert.equal(list.querySelectorAll('.select-option-text').at(-1).textContent, 'row-69');
+  assert.equal(list.querySelector('.select-vspacer').style.height, `${(70 - 7 - 6) * 30 + 9}px`);
+
+  const update = (count) => live.refs.update({ items: [{
+    cascadeId: 'root', isMainRunning: true, subagentCount: count, runningSubagentCount: 1,
+    subagents: options.slice(0, count).map(({ value, label }, index) => ({
+      cascadeId: value, role: label, index, isRunning: !index, stepCount: 1,
+    })),
+  }] });
+  update(200);
+  const subs = live.el.querySelector('.live-sub-list');
+  subs.clientHeight = 196;
+  const height = () => subs.querySelectorAll('.live-sub-row').length * 30 +
+    subs.querySelectorAll('.live-sub-vspacer').reduce((sum, el) => sum + parseInt(el.style.height) + 8, 0) - 8;
+  assert.equal(height(), 200 * 30 - 8);
+  subs.scrollTop = 3000;
+  subs.dispatchEvent({ type: 'scroll' });
+  assert.equal(subs.querySelector('.live-sub-role').textContent, 'row-97');
+  assert.equal(height(), 200 * 30 - 8);
+  update(30);
+  assert.equal(subs.scrollTop, 30 * 30 - 8 - 196);
+  assert.equal(subs.querySelectorAll('.live-sub-role').at(-1).textContent, 'row-29');
+  assert.equal(height(), 30 * 30 - 8);
+  update(24);
+  assert.equal(subs.scrollTop, 24 * 30 - 8 - 196);
+  assert.equal(subs.querySelectorAll('.live-sub-vspacer').length, 0);
+  assert.equal(subs.querySelectorAll('.live-sub-row').length, 24);
+  update(3);
+  assert.equal(subs.scrollTop, 0);
+});
+
 test('CustomSelect collision detection clamps left/right overflow and flips upward near bottom boundary', (t) => {
   const prevDoc = globalThis.document;
   const prevWin = globalThis.window;
