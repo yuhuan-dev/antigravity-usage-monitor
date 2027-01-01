@@ -8,25 +8,20 @@
  */
 
 import { existsSync, readFileSync, statSync } from 'node:fs';
+import { discoverPosixVsCodePorts, isPosixVsCodeProbePlatform } from './devtools-posix-probe.mjs';
 
 const DEVTOOLS_PROBE_DEFAULT_TIMEOUT_MS = 1000;
-
 const DEVTOOLS_PROBE_TIMEOUT_NEG_TTL_MS = 15_000;
-
 const DEVTOOLS_PROCESS_SCAN_COOLDOWN_MS = 15_000;
-
 const DEVTOOLS_PROCESS_SCAN_MAX_PORTS = 24;
-
 const DEVTOOLS_PROBE_REFUSED_NEG_TTL_MS = 60_000;
-
 const DEVTOOLS_PROBE_MAX_NEGATIVE_CACHE = 64;
-
 const DEVTOOLS_PROBE_MAX_BODY_BYTES = 16 * 1024;
 
 const DEVTOOLS_PROBE_MAX_LIST_BODY_BYTES = 256 * 1024;
 
 const BROWSER_CDP_WS_URL_RE =
-  /^ws:\/\/(?:127\.0\.0\.1|localhost|\[::1\]):\d+(\/devtools\/browser\/[^\s/?#]+)$/i;
+  /^ws:\/\/(?:127\.0\.0\.1|localhost|\[::1\]):(\d+)(\/devtools\/browser\/[^\s/?#]+)$/i;
 
 const WIN_PRODUCT_BY_IMAGE_NAME = Object.freeze({
   'antigravity ide.exe': 'ide',
@@ -93,7 +88,7 @@ async function execDevToolsProbeCommand(command, args, opts) {
   const cp = await getDevToolsProbeChildProcessModule();
   return new Promise((resolve, reject) => {
     cp.execFile(command, args, opts, (err, stdout) => {
-      if (err) reject(err);
+      if (err) reject(Object.assign(err, { stdout: String(stdout || '') }));
       else resolve(String(stdout || ''));
     });
   });
@@ -291,15 +286,16 @@ async function defaultFetchDevToolsList(port, timeoutMs = DEVTOOLS_PROBE_DEFAULT
  * 并提取 `/devtools/browser/<id>` 路径及可辨识的宿主产品类型。
  *
  * @param {unknown} versionPayload
+ * @param {number|null} [expectedVsCodePort]
  * @returns {{ valid: boolean, browserWsPath: string, detectedProduct: ''|'ide'|'desktop' }}
  */
-function inspectBrowserCdpVersionPayload(versionPayload) {
+function inspectBrowserCdpVersionPayload(versionPayload, expectedVsCodePort = null) {
   if (!verifyDevToolsBrowserIdentity(versionPayload, '').valid) {
     return { valid: false, browserWsPath: '', detectedProduct: '' };
   }
   const wsUrl = String(versionPayload?.webSocketDebuggerUrl || '').trim();
   const match = BROWSER_CDP_WS_URL_RE.exec(wsUrl);
-  if (!match || !match[1]) {
+  if (!match || !match[2]) {
     return { valid: false, browserWsPath: '', detectedProduct: '' };
   }
   const ua = String(versionPayload?.['User-Agent'] || '');
@@ -309,7 +305,10 @@ function inspectBrowserCdpVersionPayload(versionPayload) {
   } else if (/\bAntigravity\//i.test(ua)) {
     detectedProduct = 'desktop';
   }
-  return { valid: true, browserWsPath: match[1], detectedProduct };
+  if (expectedVsCodePort !== null && (detectedProduct || Number(match[1]) !== expectedVsCodePort)) {
+    return { valid: false, browserWsPath: '', detectedProduct: '' };
+  }
+  return { valid: true, browserWsPath: match[2], detectedProduct };
 }
 
 export function parseWindowsNetstatListeningPorts(netstatOut, pidToProduct) {
@@ -419,12 +418,16 @@ export function createDevToolsPortProber(options = {}) {
   const fsRead = options.fsOps?.readFileSync || readFileSync;
   const fsStat = options.fsOps?.statSync || statSync;
   const platform = options.platform || process.platform;
-  const processFallbackEnabled = Boolean(options.enableProcessFallback) && platform === 'win32';
+  const posixVsCode = Boolean(options.enableProcessFallback) && isPosixVsCodeProbePlatform(platform);
   const discoverProcessPorts =
     typeof options.discoverProcessPortsFn === 'function'
       ? options.discoverProcessPortsFn
-      : processFallbackEnabled
-        ? discoverWindowsProcessListeningPorts
+      : options.enableProcessFallback
+        ? platform === 'win32'
+          ? discoverWindowsProcessListeningPorts
+          : posixVsCode
+            ? (products) => discoverPosixVsCodePorts(products, platform, execDevToolsProbeCommand, readFileSync)
+            : null
         : null;
   const processScanCooldownMs = Math.max(
     1000,
@@ -826,7 +829,8 @@ export function createDevToolsPortProber(options = {}) {
     const missingProducts = new Set();
     for (const prod of candidateProductsSet) {
       if (liveProductsSet.has(prod)) continue;
-      if (staleProductsSet.has(prod) || recoveredLiveByProduct.has(prod)) {
+      const missingDescriptor = posixVsCode && prod === 'vscode' && !fileSigsByProduct.has(prod);
+      if (missingDescriptor || staleProductsSet.has(prod) || recoveredLiveByProduct.has(prod)) {
         missingProducts.add(prod);
       } else {
         processScanStateByProduct.delete(prod);
@@ -876,7 +880,7 @@ export function createDevToolsPortProber(options = {}) {
         const settled = await Promise.allSettled(
           cachedChecks.map(async ({ prod, entry }) => {
             const payload = await fetchVersion(entry.port, recoveryTimeoutMs);
-            const inspected = inspectBrowserCdpVersionPayload(payload);
+            const inspected = inspectBrowserCdpVersionPayload(payload, posixVsCode && prod === 'vscode' ? entry.port : null);
             const pathMatches =
               inspected.valid &&
               (!entry.browserWsPath || inspected.browserWsPath === entry.browserWsPath);
@@ -944,7 +948,7 @@ export function createDevToolsPortProber(options = {}) {
           const settled = await Promise.allSettled(
             filteredCandidates.map(async (cand) => {
               const payload = await fetchVersion(cand.port, recoveryTimeoutMs);
-              const inspected = inspectBrowserCdpVersionPayload(payload);
+              const inspected = inspectBrowserCdpVersionPayload(payload, posixVsCode && cand.product === 'vscode' ? cand.port : null);
               return { cand, inspected };
             })
           );

@@ -36,7 +36,7 @@ function fixture(t) {
 
 test('backend Wave 13 exact graph, original VM injection and native-only boundaries pass', () => {
   const result = checkBackend();
-  assert.deepEqual(result, { wave: 13, modules: 168, vmModules: 123, nativeModules: 39, remainingLegacyFiles: 0, expectedLegacyImports: 0 });
+  assert.deepEqual(result, { wave: 13, modules: 169, vmModules: 124, nativeModules: 39, remainingLegacyFiles: 0, expectedLegacyImports: 0 });
   const harness = readFileSync(new URL('./backend-harness.mjs', import.meta.url), 'utf8');
   const files = readHarnessModuleFiles(harness);
   assert.ok(files.includes('backend/core/paths.mjs'));
@@ -45,7 +45,7 @@ test('backend Wave 13 exact graph, original VM injection and native-only boundar
   for (const file of ['upstream/discovery', 'upstream/rpc', 'upstream/cloud-summaries-stream', 'upstream/endpoints', 'upstream/proxy-transport', 'remote/ide-ssh', 'remote/ssh-probe']) {
     assert.ok(files.includes('backend/' + file + '.mjs'), file);
   }
-  for (const file of ['cli/install', 'cli/terminal', 'cli/render', 'host/devtools-port-probe', 'host/theme-store']) {
+  for (const file of ['cli/install', 'cli/terminal', 'cli/render', 'host/devtools-posix-probe', 'host/devtools-port-probe', 'host/theme-store']) {
     assert.ok(files.includes('backend/' + file + '.mjs'), file);
   }
   for (const file of ['launcher/common', 'launcher/windows', 'launcher/posix', 'launcher/configure', 'launcher/ide-argv',
@@ -440,7 +440,7 @@ test('non-cache imports stay lightweight while cache consumers initialize one sh
   const lightweight = ['runtime/standalone-server', 'core/paths', 'core/environment', 'core/fs-atomic', 'core/http-helpers', 'core/runtime-version', 'settings/schema', 'settings/store', 'proxy/system-proxy', 'proxy/tunnel', 'pricing/catalog', 'pricing/model-pricing', 'pricing/fx-rates',
     'storage/cache/store', 'storage/cache/json-files', 'storage/ledger/search',
     'cli/install', 'cli/terminal', 'cli/render', 'cli/local-session', 'cli/statusline',
-    'host/bundle-fingerprint', 'host/devtools-port-probe', 'host/theme-store', 'host/vscode-support', 'launcher/common', 'launcher/windows', 'launcher/posix', 'launcher/configure', 'launcher/ide-argv',
+    'host/bundle-fingerprint', 'host/devtools-posix-probe', 'host/devtools-port-probe', 'host/theme-store', 'host/vscode-support', 'launcher/common', 'launcher/windows', 'launcher/posix', 'launcher/configure', 'launcher/ide-argv',
     'host-i18n/http-fetch', 'host-i18n/rules', 'host-i18n/pack-manager', 'host-i18n/runtime-translator', 'host-i18n/service', 'api/local-files', 'updater/staged-apply', 'updater/plugin-updater', 'upstream/discovery', 'upstream/cloud-summaries-stream', 'upstream/proxy-transport', 'remote/ide-ssh', 'remote/ssh-probe',
     'bridge/cloudcode-rewrites', 'bridge/hot-update-diff', 'bridge/targets', 'bridge/page-scripts', 'bridge/transports', 'bridge/overlay-sync',
     'safety/log-format', 'safety/log-reader', 'safety/scanner',

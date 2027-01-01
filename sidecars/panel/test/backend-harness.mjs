@@ -160,6 +160,7 @@ export const BACKEND_MODULE_FILES = [
   '../backend/storage/sqlite/native-metadata.mjs',
   '../backend/storage/sqlite/native-summary.mjs',
   '../backend/settings/store.mjs',
+  '../backend/host/devtools-posix-probe.mjs',
   '../backend/host/devtools-port-probe.mjs',
   '../backend/host/theme-store.mjs',
   '../backend/host/bundle-fingerprint.mjs',
