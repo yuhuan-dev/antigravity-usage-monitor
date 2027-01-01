@@ -122,7 +122,8 @@ export function checkBackend(panelDir = PANEL_DIR) {
     if (module.unknownDynamic.length) fail(file, 'DYNAMIC', 'unregistered nonliteral capability import');
     const metaCount = module.special.filter(item => item.kind === 'import-meta').length;
     if (metaCount !== (layout.importMetaCounts[file] || 0)) fail(file, 'PATH', 'new/missing import.meta resource anchor');
-    if (file.startsWith('backend/metrics/') && module.imports.some(item => item.specifier.startsWith('node:'))) fail(file, 'PURE', 'metrics must not import Node capabilities');
+    if ((file.startsWith('backend/metrics/') || file.startsWith('shared/')) &&
+        module.imports.some(item => item.specifier.startsWith('node:'))) fail(file, 'PURE', 'pure modules must not import Node capabilities');
     try {
       new Script(`"use strict"; (async () => { {\n${module.code.replace(/^#![^\n]*/, '').replaceAll('import.meta.url', JSON.stringify('file:///check/sidecars/panel/main.mjs'))}\n} });`, { filename: file });
     } catch (error) { fail(file, 'SYNTAX', error.message); }

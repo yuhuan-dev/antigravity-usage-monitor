@@ -1473,6 +1473,10 @@ export function runHostStringExtraction({ lsPaths = [], jsPaths = [], outPath = 
     absorb(extractUiStringsFromJsSource(raw, { sourceName: label }));
   }
 
+  if ((lsPaths.length || jsPaths.length) && !mergedExact.size && !mergedTemplates.size) {
+    throw new Error('Host string extraction failed: no exact strings or templates found in the supplied sources.');
+  }
+
   const exactList = Array.from(mergedExact.keys()).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
   const templateList = Array.from(mergedTemplates.values()).sort((a, b) =>
     a.key < b.key ? -1 : a.key > b ? 1 : 0

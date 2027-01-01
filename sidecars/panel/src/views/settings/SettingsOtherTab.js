@@ -24,6 +24,7 @@ import {
 } from '../../../shared/settings-normalization.mjs';
 import {
   buildExportableSettingsJson,
+  MAX_SETTINGS_IMPORT_BYTES,
   parseImportedSettingsJson,
 } from '../../core/settingsBackup.js';
 import {
@@ -1504,14 +1505,12 @@ export const SettingsOtherTab = defineComponent({
     const importJsonBtnText = h('span', { text: t('settings.oth.importJsonBtn') });
     let isImportingSettings = false;
 
-    async function applyImportedSettingsText(rawText) {
+    async function saveImportedSettingsText(rawText) {
       const parsed = parseImportedSettingsJson(rawText);
       if (!parsed.ok) {
         showMaintFeedback(t('settings.oth.importInvalid'), 3200);
         return false;
       }
-      isImportingSettings = true;
-      patchAttr(importJsonBtn, 'disabled', true);
       showMaintFeedback(t('settings.saving'), 0);
       try {
         await saveSettingsPatch(parsed.patch);
@@ -1531,11 +1530,31 @@ export const SettingsOtherTab = defineComponent({
         console.error('Settings import save failed', error);
         if (!disposed) showMaintFeedback(t('settings.saveFailed'), 2800);
         return false;
-      } finally {
-        if (!disposed) {
-          isImportingSettings = false;
-          patchAttr(importJsonBtn, 'disabled', false);
+      }
+    }
+
+    async function importSettings(source) {
+      if (isImportingSettings) return false;
+      isImportingSettings = true;
+      patchAttr(importJsonBtn, 'disabled', true);
+      try {
+        let text = source;
+        if (typeof source !== 'string') {
+          if (source.size > MAX_SETTINGS_IMPORT_BYTES) {
+            showMaintFeedback(t('settings.oth.importInvalid'), 3200);
+            return false;
+          }
+          text = typeof source.text === 'function' ? await source.text() : String(source.content || '');
         }
+        if (disposed) return false;
+        return await saveImportedSettingsText(text);
+      } catch (error) {
+        console.error('Settings import file read failed', error);
+        if (!disposed) showMaintFeedback(t('settings.oth.importInvalid'), 3200);
+        return false;
+      } finally {
+        isImportingSettings = false;
+        if (!disposed) patchAttr(importJsonBtn, 'disabled', false);
       }
     }
 
@@ -1545,20 +1564,10 @@ export const SettingsOtherTab = defineComponent({
       className: 'settings-hidden-file-input',
       hidden: true,
     });
-    importFileInput.addEventListener?.('change', async () => {
+    importFileInput.addEventListener?.('change', () => {
       const file = importFileInput.files?.[0];
       importFileInput.value = '';
-      if (!file || isImportingSettings) return;
-      try {
-        const text =
-          typeof file.text === 'function' ? await file.text() : String(file.content || '');
-        if (disposed) return;
-        await applyImportedSettingsText(text);
-      } catch (error) {
-        console.error('Settings import file read failed', error);
-        if (disposed) return;
-        showMaintFeedback(t('settings.oth.importInvalid'), 3200);
-      }
+      if (file) void importSettings(file);
     });
 
     const exportJsonBtn = h(
@@ -1882,7 +1891,7 @@ export const SettingsOtherTab = defineComponent({
         exportJsonBtn,
         importJsonBtn,
         importFileInput,
-        applyImportedSettingsText,
+        applyImportedSettingsText: importSettings,
         renderSettings,
         refreshLabels,
       },

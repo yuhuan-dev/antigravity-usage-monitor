@@ -124,6 +124,14 @@ test('frontend:F14: ownership gates reject concrete violations and accept existi
   assert.equal(checkFrontend(dir).locales, Object.keys(I18N_DICTIONARIES).length);
   assert.equal(checkFrontend(dir).locales, 11);
   const cases = [
+    ['shared/host-i18n-protocol.mjs', 'const host = window.location;\n', /\[PURE\].*window/],
+    ['shared/settings-normalization.mjs', 'const platform = process.platform;\n', /\[PURE\].*process/],
+    ['shared/workspace-uri.mjs', 'const platform = navigator.platform;\n', /\[PURE\].*navigator/],
+    ['shared/window-bridge-protocol.mjs', 'const body = document.body;\n', /\[PURE\].*document/],
+    ['shared/window-bridge-protocol.mjs', 'const platform = process.platform;\n', /\[PURE\].*process/],
+    ['shared/window-bridge-protocol.mjs', 'fetch("/api/settings");\n', /\[PURE\].*fetch/],
+    ['shared/window-bridge-protocol.mjs', 'new XMLHttpRequest();\n', /\[PURE\].*XMLHttpRequest/],
+    ['shared/workspace-uri.mjs', "import '../src/core/hostRoute.js';\n", /\[PURE\].*cannot import/],
     ['src/components/ui/Panel.js', "import { uiStore } from '../../store/uiStore.js';\n", /\[UI\]/],
     ['src/components/ui/Panel.js', "import '../../views/SettingsView.js';\n", /\[UI\]/],
     ['src/domain/telemetrySelectors.js', "import { telemetryStore } from '../store/telemetryState.js';\n", /\[PURE\]/],

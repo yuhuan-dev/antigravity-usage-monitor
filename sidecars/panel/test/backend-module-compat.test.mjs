@@ -316,6 +316,7 @@ test('backend gates reject concrete layout, graph, VM, resource and lifecycle vi
     ['scripts/backend-layout.json', editJson(data => { data.targets['backend/runtime/standalone-server.mjs'].wave = 14; }), /\[WAVE\]/],
     ['trajectory-metrics.mjs', () => 'export const oldMetrics = 1;', /\[LAYOUT\]/],
     ['backend/metrics/activity.mjs', s => s + "\nimport { readFileSync } from 'node:fs';\n", /\[PURE\]/],
+    ['shared/workspace-uri.mjs', s => s + "\nimport 'node:fs';\n", /\[PURE\]/],
     ['backend/metrics/model-steps.mjs', s => s + "\nimport { loadSettings } from '../settings/store.mjs';\n", /\[LAYER\]/],
     ['backend/core/paths.mjs', s => s + "\nimport { loadSettings } from '../settings/store.mjs';\n", /\[LAYER\]|\[LIGHT\]/],
     ['backend/core/paths.mjs', s => s + "\nimport { noSuchExport } from './fs-atomic.mjs';\n", /\[EXPORT\]/],

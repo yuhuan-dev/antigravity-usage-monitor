@@ -238,6 +238,7 @@ export const SettingsGeneralTab = defineComponent({
     let draftPluginUpdateMode = 'manual';
     let draftPluginUpdateChannel = DEFAULT_PLUGIN_UPDATE_CHANNEL;
     let draftStructurePresets = [];
+    let presetSource;
     let activePresetId = '';
     let latestSettings = null;
     let latestCloudStatus = null;
@@ -470,6 +471,7 @@ export const SettingsGeneralTab = defineComponent({
           { id, name, snapshot },
         ]);
         activePresetId = id;
+        presetSource = draftStructurePresets;
         latestSettings = { ...(latestSettings || {}), structurePresets: draftStructurePresets };
         presetBar.setProps({ activePresetId, customPresets: draftStructurePresets });
         void saveAppearancePatch({ structurePresets: draftStructurePresets });
@@ -479,6 +481,7 @@ export const SettingsGeneralTab = defineComponent({
         if (activePresetId === id) {
           activePresetId = resolveMatchingStructurePresetId(latestSettings, draftStructurePresets);
         }
+        presetSource = draftStructurePresets;
         latestSettings = { ...(latestSettings || {}), structurePresets: draftStructurePresets };
         presetBar.setProps({ activePresetId, customPresets: draftStructurePresets });
         void saveAppearancePatch({ structurePresets: draftStructurePresets });
@@ -865,6 +868,14 @@ export const SettingsGeneralTab = defineComponent({
         hostI18nCard.refs.renderBridgeStatus(windowBridge, hostPlatform);
       }
       if (!settings) return;
+      const presetsChanged = settings.structurePresets !== presetSource;
+      if (presetsChanged) {
+        presetSource = settings.structurePresets;
+        draftStructurePresets = normalizeStructurePresets(presetSource);
+      }
+      if (settings !== latestSettings || presetsChanged) {
+        activePresetId = resolveMatchingStructurePresetId(settings, draftStructurePresets, activePresetId);
+      }
       latestSettings = settings;
       draftLanguage = normalizeI18nLanguage(settings.language);
       draftDisplayCurrency = normalizeClientDisplayCurrency(settings.displayCurrency);
@@ -877,12 +888,6 @@ export const SettingsGeneralTab = defineComponent({
         settings.autoUpdatePlugin
       );
       draftPluginUpdateChannel = normalizeClientUpdateChannel(settings.pluginUpdateChannel);
-      draftStructurePresets = normalizeStructurePresets(settings.structurePresets);
-      activePresetId = resolveMatchingStructurePresetId(
-        settings,
-        draftStructurePresets,
-        activePresetId
-      );
 
       languageSwitch.setProps({
         ariaLabel: t('settings.gen.language'),

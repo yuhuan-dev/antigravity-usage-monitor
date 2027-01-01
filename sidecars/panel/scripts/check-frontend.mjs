@@ -160,14 +160,28 @@ export function checkFrontend(panelDir = PANEL_DIR) {
     if (Object.keys(packageJson[key] || {}).length) fail('package.json', 'DEPENDENCIES', `${key} must remain empty`);
   }
 
-  for (const file of new Set(jsOrder)) {
+  const bundled = new Set(jsOrder);
+  const sharedFiles = new Set(walk(join(panelDir, 'shared'))
+    .filter(file => /\.m?js$/.test(file)).map(file => slash(relative(panelDir, file))));
+  for (const file of new Set([...bundled, ...sharedFiles])) {
     if (!existsSync(join(panelDir, file))) continue;
     const source = read(join(panelDir, file));
     const scanned = scanFrontendModule(source);
-    modules.set(file, { ...scanned, source, dependencies: [] });
+    if (bundled.has(file)) modules.set(file, { ...scanned, source, dependencies: [] });
     new Script(scanned.code, { filename: file });
     for (const syntax of scanned.unsupported) fail(file, 'SYNTAX', `${syntax.kind} at line ${source.slice(0, syntax.offset).split('\n').length}; explicit syntax review required`);
-    if (!file.startsWith('src/')) continue;
+    if (file.startsWith('shared/')) {
+      for (const token of scanned.tokens) {
+        if (token.kind !== 'identifier') continue;
+        if (file === 'shared/window-bridge-protocol.mjs' && token.text === 'window') continue;
+        if (['document', 'window', 'fetch', 'XMLHttpRequest', 'process', 'navigator'].includes(token.text)) fail(file, 'PURE', `shared module reads ${token.text}`);
+      }
+      for (const { specifier } of scanned.imports) {
+        const target = slash(relative(panelDir, resolve(panelDir, dirname(file), specifier)));
+        if (!specifier.startsWith('.') || !sharedFiles.has(target)) fail(file, 'PURE', `shared module cannot import ${specifier}`);
+      }
+      continue;
+    }
     const braceFnStack = [];
     for (let idx = 0; idx < scanned.tokens.length; idx += 1) {
       const token = scanned.tokens[idx];

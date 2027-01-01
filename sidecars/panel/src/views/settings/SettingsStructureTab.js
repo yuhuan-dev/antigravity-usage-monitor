@@ -181,12 +181,7 @@ export const SettingsStructureTab = defineComponent({
     );
 
     function syncAllStructureSections() {
-      syncMountSectionMeta();
-      syncCliSectionMeta();
-      syncHoverSectionMeta();
-      syncOverviewSectionMeta();
-      syncConsumptionSectionMeta();
-      syncStepsSectionMeta();
+      for (const section of Object.values(sections)) section.sync();
     }
 
     const sharedStyleBus = {
@@ -217,93 +212,60 @@ export const SettingsStructureTab = defineComponent({
       },
     };
 
-    const mountSettings = MountSettingsSection({
-      canvasMenu, closeCanvasMenu, buildDraftTelemetry, isStructureVisible, persistStructurePatch,
-      onLayoutChange: props.onLayoutChange,
-      refreshCliPreview: (data) => cliSettings.refreshPreview(data),
-      sharedStyleBus,
-    });
-    const mountSection = mountSettings.section;
-    const { capsulePreviewWidget, mountAddSlot, mountBridgeNotice, windowMountSelect, capsuleHoverModeToggle, contextAgentModeToggle } = mountSettings.refs;
-    const refreshMountPreview = mountSettings.refreshPreview;
-    const syncMountSectionMeta = mountSettings.sync;
+    let mountSettings, cliSettings, overviewSettings, hoverSettings, consumptionSettings, stepColumns;
+    let sections = null;
 
-    const cliSettings = CliStatuslineSection({
-      canvasMenu, closeCanvasMenu, buildDraftTelemetry, persistStructurePatch,
-      onLayoutChange: props.onLayoutChange,
-      getTopbarDraft: () => mountSettings.getDraftSettings(),
-      isMountSelected: () => activeThirdTab === 'mount',
-      onStatusResult: (result) => {
-        if (result?.cliStatusLine) latestCliStatusLine = result.cliStatusLine;
-        if (result?.settings) latestSettings = { ...latestSettings, ...result.settings };
-      },
-      sharedStyleBus,
-    });
-    const cliSection = cliSettings.section;
-    const { cliCapsuleToggle, cliStatusGroupEl, cliStatusDetailEl, cliPreviewEl, cliAddSlot, cliStatusFooterEl, cliStatusHintEl, cliStatusActionBtn } = cliSettings.refs;
-    const refreshCliPreview = cliSettings.refreshPreview;
-    const syncCliSectionMeta = cliSettings.sync;
-    const syncCliSectionVisibility = cliSettings.syncVisibility;
+    function ensureSections() {
+      if (sections) return sections;
+      const shared = {
+        canvasMenu, closeCanvasMenu, buildDraftTelemetry, isStructureVisible, persistStructurePatch,
+        onLayoutChange: props.onLayoutChange, sharedStyleBus,
+      };
+      mountSettings = MountSettingsSection({
+        ...shared,
+        refreshCliPreview: (data) => cliSettings.refreshPreview(data),
+      });
+      cliSettings = CliStatuslineSection({
+        ...shared,
+        getTopbarDraft: () => mountSettings.getDraftSettings(),
+        isMountSelected: () => activeThirdTab === 'mount',
+        onStatusResult: (result) => {
+          if (result?.cliStatusLine) latestCliStatusLine = result.cliStatusLine;
+          if (result?.settings) latestSettings = { ...latestSettings, ...result.settings };
+        },
+      });
+      overviewSettings = OverviewSettingsSection({
+        ...shared,
+        isHoverFollowing: () => hoverSettings.isFollowing(),
+        syncHoverSectionMeta: () => hoverSettings.sync(),
+        syncHoverOverflowStrip: () => hoverSettings.syncOverflow(),
+        refreshHoverPreview: () => hoverSettings.refreshPreview(),
+      });
+      hoverSettings = HoverSettingsSection({
+        ...shared, overviewSettings,
+        getContextAgentMode: () => mountSettings.getDraftSettings().contextAgentMode,
+      });
+      consumptionSettings = ConsumptionSettingsSection(shared);
+      stepColumns = StepColumnsSection(shared);
+      sections = { mountSettings, cliSettings, hoverSettings, overviewSettings, consumptionSettings, stepColumns };
+      for (const section of Object.values(sections)) rootEl.insertBefore(section.el, canvasMenu.el);
+      if (!latestSettings) syncAllStructureSections();
+      syncSectionVisibility();
+      if (latestSettings) renderSettings(latestSettings);
+      return sections;
+    }
 
-    const overviewSettings = OverviewSettingsSection({
-      canvasMenu, closeCanvasMenu, buildDraftTelemetry, isStructureVisible, persistStructurePatch,
-      onLayoutChange: props.onLayoutChange,
-      isHoverFollowing: () => hoverSettings.isFollowing(),
-      syncHoverSectionMeta: () => hoverSettings.sync(),
-      syncHoverOverflowStrip: () => hoverSettings.syncOverflow(),
-      refreshHoverPreview: () => hoverSettings.refreshPreview(),
-      sharedStyleBus,
-    });
-    const overviewSection = overviewSettings.section;
-    const {
-      overviewPreviewHost,
-      overviewMetricOverflowStrip,
-      overviewModuleAddSlot,
-      overviewMetricRowsSwitch,
-      overviewMetricTextModeSwitch,
-      quotaDisplayModeToggle,
-      quotaResetTimeFormatToggle,
-      quotaPaceMarkerToggle,
-    } = overviewSettings.refs;
-    const syncOverviewSectionMeta = overviewSettings.sync;
-    const refreshOverviewPreview = overviewSettings.refreshPreview;
-
-    const hoverSettings = HoverSettingsSection({
-      canvasMenu, closeCanvasMenu, buildDraftTelemetry, isStructureVisible, persistStructurePatch,
-      onLayoutChange: props.onLayoutChange, overviewSettings,
-      getContextAgentMode: () => mountSettings.getDraftSettings().contextAgentMode,
-      sharedStyleBus,
-    });
-    const hoverSection = hoverSettings.section;
-    const { hoverPreviewHost, hoverMetricOverflowStrip, hoverModuleAddSlot, hoverMetricRowsSwitch, hoverMetricTextModeSwitch, hoverSyncOverviewToggle } = hoverSettings.refs;
-    const syncHoverSectionMeta = hoverSettings.sync;
-    const refreshHoverPreview = hoverSettings.refreshPreview;
-
-    const consumptionSettings = ConsumptionSettingsSection({
-      canvasMenu, closeCanvasMenu, buildDraftTelemetry, isStructureVisible, persistStructurePatch,
-      onLayoutChange: props.onLayoutChange,
-      sharedStyleBus,
-    });
-    const consumptionSection = consumptionSettings.section;
-    const {
-      previewHost: consumptionPreviewHost,
-      moduleAddSlot: consumptionModuleAddSlot,
-      defaultRangeSelect: consumptionDefaultRangeSelect,
-    } = consumptionSettings.refs;
-    const refreshConsumptionPreview = consumptionSettings.refreshPreview;
-    const syncConsumptionSectionMeta = consumptionSettings.sync;
-
-    const stepColumns = StepColumnsSection({
-      canvasMenu, closeCanvasMenu, buildDraftTelemetry, isStructureVisible, persistStructurePatch,
-      onLayoutChange: props.onLayoutChange,
-      sharedStyleBus,
-    });
-    const stepsSection = stepColumns.section;
-    const { stepTablePreview, stepColAddSlot, stepTurnRailToggle, stepAgentBadgeToggle, stepFilterToolbarToggle, stepSafetyReviewToggle } = stepColumns.refs;
-    const refreshStepsPreview = stepColumns.refreshPreview;
-    const syncStepsSectionMeta = stepColumns.sync;
+    function syncSectionVisibility() {
+      mountSettings.setVisible(activeThirdTab === 'mount');
+      cliSettings.syncVisibility();
+      hoverSettings.setVisible(activeThirdTab === 'hover');
+      overviewSettings.setVisible(activeThirdTab === 'overview');
+      consumptionSettings.setVisible(activeThirdTab === 'consumption');
+      stepColumns.setVisible(activeThirdTab === 'steps');
+    }
 
     function syncPreviewTickers() {
+      if (!sections) return;
       const visible = isStructureVisible();
       hoverSettings.syncTickers(visible && activeThirdTab === 'hover');
       overviewSettings.syncTickers(visible && activeThirdTab === 'overview');
@@ -314,11 +276,15 @@ export const SettingsStructureTab = defineComponent({
 
     function refreshActivePreview() {
       if (!isStructureVisible()) return;
-      if (activeThirdTab === 'mount') refreshMountPreview();
-      else if (activeThirdTab === 'hover') refreshHoverPreview();
-      else if (activeThirdTab === 'overview') refreshOverviewPreview();
-      else if (activeThirdTab === 'consumption') refreshConsumptionPreview();
-      else if (activeThirdTab === 'steps') refreshStepsPreview();
+      if (!sections) {
+        ensureSections();
+        if (latestSettings) return;
+      }
+      if (activeThirdTab === 'mount') mountSettings.refreshPreview();
+      else if (activeThirdTab === 'hover') hoverSettings.refreshPreview();
+      else if (activeThirdTab === 'overview') overviewSettings.refreshPreview();
+      else if (activeThirdTab === 'consumption') consumptionSettings.refreshPreview();
+      else if (activeThirdTab === 'steps') stepColumns.refreshPreview();
     }
 
     function applyActiveThirdTab(nextRawTab) {
@@ -335,24 +301,13 @@ export const SettingsStructureTab = defineComponent({
         patchClasses(entry.btn, { 'is-active': isActive });
         patchAttr(entry.btn, 'aria-selected', isActive ? 'true' : 'false');
       }
-      mountSettings.setVisible(nextTab === 'mount');
-      syncCliSectionVisibility();
-      hoverSettings.setVisible(nextTab === 'hover');
-      overviewSettings.setVisible(nextTab === 'overview');
-      consumptionSettings.setVisible(nextTab === 'consumption');
-      stepColumns.setVisible(nextTab === 'steps');
+      if (sections) syncSectionVisibility();
       refreshActivePreview();
       syncPreviewTickers();
       props.onLayoutChange?.();
     }
 
     rootEl = h('div', { className: 'settings-tab-stack settings-structure-stack' }, [
-      mountSection.el,
-      cliSection.el,
-      hoverSection.el,
-      overviewSection.el,
-      consumptionSection.el,
-      stepsSection.el,
       canvasMenu.el,
     ]);
 
@@ -369,6 +324,7 @@ export const SettingsStructureTab = defineComponent({
       if (hostPlatform) latestHostPlatform = hostPlatform;
       if (cliStatusLine !== undefined) latestCliStatusLine = cliStatusLine;
       if (quotas !== undefined) latestQuotas = quotas;
+      if (!sections) return;
       draftMetricStageRules = normalizeMetricStageRules(settings.metricStageRules);
       draftContextChannelColors = normalizeContextChannelColors(settings.contextChannelColors);
       // Apply every region draft before refreshing previews that read one another.
@@ -389,20 +345,9 @@ export const SettingsStructureTab = defineComponent({
         patchText(entry.labelEl, t(entry.labelKey));
       }
 
-      mountSettings.refreshLabels();
-      cliSettings.refreshLabels();
-
-      hoverSettings.refreshLabels();
-      overviewSettings.refreshLabels();
-      consumptionSettings.refreshLabels();
-      stepColumns.refreshLabels();
-
-      syncMountSectionMeta();
-      syncCliSectionMeta();
-      syncHoverSectionMeta();
-      syncOverviewSectionMeta();
-      syncConsumptionSectionMeta();
-      syncStepsSectionMeta();
+      if (!sections) return;
+      for (const section of Object.values(sections)) section.refreshLabels();
+      syncAllStructureSections();
     }
 
     let wasStructureVisible = isStructureVisible();
@@ -431,24 +376,15 @@ export const SettingsStructureTab = defineComponent({
       }
     );
 
-    syncMountSectionMeta();
-    syncCliSectionMeta();
-    syncHoverSectionMeta();
-    syncOverviewSectionMeta();
-    syncConsumptionSectionMeta();
-    syncStepsSectionMeta();
     applyActiveThirdTab(activeThirdTab);
 
     onCleanup(() => {
       disposed = true;
       unsubUi();
       canvasMenu.destroy();
-      stepColumns.destroy();
-      consumptionSettings.destroy();
-      overviewSettings.destroy();
-      hoverSettings.destroy();
-      cliSettings.destroy();
-      mountSettings.destroy();
+      if (sections) {
+        for (const section of Object.values(sections).reverse()) section.destroy();
+      }
     });
 
     return {
@@ -456,49 +392,49 @@ export const SettingsStructureTab = defineComponent({
       refs: {
         thirdNavBar,
         canvasMenu,
-        capsulePreviewWidget,
-        mountAddSlot,
-        mountBridgeNotice,
-        hoverPreviewHost,
-        hoverModuleAddSlot,
-        hoverMetricOverflowStrip,
-        overviewPreviewHost,
-        overviewModuleAddSlot,
-        overviewMetricOverflowStrip,
-        stepTablePreview,
-        stepColAddSlot,
-        windowMountSelect,
-        capsuleHoverModeToggle,
-        contextAgentModeToggle,
-        cliCapsuleToggle,
-        cliSection,
-        cliStatusGroupEl,
-        cliStatusDetailEl,
-        cliPreviewEl,
-        cliAddSlot,
-        cliStatusFooterEl,
-        cliStatusHintEl,
-        cliStatusActionBtn,
-        hoverMetricRowsSwitch,
-        hoverMetricTextModeSwitch,
-        hoverSyncOverviewToggle,
-        overviewMetricRowsSwitch,
-        overviewMetricTextModeSwitch,
-        quotaDisplayModeToggle,
-        quotaResetTimeFormatToggle,
-        quotaPaceMarkerToggle,
-        stepTurnRailToggle,
-        stepAgentBadgeToggle,
-        stepFilterToolbarToggle,
-        stepSafetyReviewToggle,
-        mountSection,
-        hoverSection,
-        overviewSection,
-        consumptionSection,
-        consumptionPreviewHost,
-        consumptionModuleAddSlot,
-        consumptionDefaultRangeSelect,
-        stepsSection,
+        get capsulePreviewWidget() { return ensureSections().mountSettings.refs.capsulePreviewWidget; },
+        get mountAddSlot() { return ensureSections().mountSettings.refs.mountAddSlot; },
+        get mountBridgeNotice() { return ensureSections().mountSettings.refs.mountBridgeNotice; },
+        get hoverPreviewHost() { return ensureSections().hoverSettings.refs.hoverPreviewHost; },
+        get hoverModuleAddSlot() { return ensureSections().hoverSettings.refs.hoverModuleAddSlot; },
+        get hoverMetricOverflowStrip() { return ensureSections().hoverSettings.refs.hoverMetricOverflowStrip; },
+        get overviewPreviewHost() { return ensureSections().overviewSettings.refs.overviewPreviewHost; },
+        get overviewModuleAddSlot() { return ensureSections().overviewSettings.refs.overviewModuleAddSlot; },
+        get overviewMetricOverflowStrip() { return ensureSections().overviewSettings.refs.overviewMetricOverflowStrip; },
+        get stepTablePreview() { return ensureSections().stepColumns.refs.stepTablePreview; },
+        get stepColAddSlot() { return ensureSections().stepColumns.refs.stepColAddSlot; },
+        get windowMountSelect() { return ensureSections().mountSettings.refs.windowMountSelect; },
+        get capsuleHoverModeToggle() { return ensureSections().mountSettings.refs.capsuleHoverModeToggle; },
+        get contextAgentModeToggle() { return ensureSections().mountSettings.refs.contextAgentModeToggle; },
+        get cliCapsuleToggle() { return ensureSections().cliSettings.refs.cliCapsuleToggle; },
+        get cliSection() { return ensureSections().cliSettings.section; },
+        get cliStatusGroupEl() { return ensureSections().cliSettings.refs.cliStatusGroupEl; },
+        get cliStatusDetailEl() { return ensureSections().cliSettings.refs.cliStatusDetailEl; },
+        get cliPreviewEl() { return ensureSections().cliSettings.refs.cliPreviewEl; },
+        get cliAddSlot() { return ensureSections().cliSettings.refs.cliAddSlot; },
+        get cliStatusFooterEl() { return ensureSections().cliSettings.refs.cliStatusFooterEl; },
+        get cliStatusHintEl() { return ensureSections().cliSettings.refs.cliStatusHintEl; },
+        get cliStatusActionBtn() { return ensureSections().cliSettings.refs.cliStatusActionBtn; },
+        get hoverMetricRowsSwitch() { return ensureSections().hoverSettings.refs.hoverMetricRowsSwitch; },
+        get hoverMetricTextModeSwitch() { return ensureSections().hoverSettings.refs.hoverMetricTextModeSwitch; },
+        get hoverSyncOverviewToggle() { return ensureSections().hoverSettings.refs.hoverSyncOverviewToggle; },
+        get overviewMetricRowsSwitch() { return ensureSections().overviewSettings.refs.overviewMetricRowsSwitch; },
+        get overviewMetricTextModeSwitch() { return ensureSections().overviewSettings.refs.overviewMetricTextModeSwitch; },
+        get quotaDisplayModeToggle() { return ensureSections().overviewSettings.refs.quotaDisplayModeToggle; },
+        get quotaResetTimeFormatToggle() { return ensureSections().overviewSettings.refs.quotaResetTimeFormatToggle; },
+        get quotaPaceMarkerToggle() { return ensureSections().overviewSettings.refs.quotaPaceMarkerToggle; },
+        get stepTurnRailToggle() { return ensureSections().stepColumns.refs.stepTurnRailToggle; },
+        get stepAgentBadgeToggle() { return ensureSections().stepColumns.refs.stepAgentBadgeToggle; },
+        get stepFilterToolbarToggle() { return ensureSections().stepColumns.refs.stepFilterToolbarToggle; },
+        get stepSafetyReviewToggle() { return ensureSections().stepColumns.refs.stepSafetyReviewToggle; },
+        get mountSection() { return ensureSections().mountSettings.section; },
+        get hoverSection() { return ensureSections().hoverSettings.section; },
+        get overviewSection() { return ensureSections().overviewSettings.section; },
+        get consumptionSection() { return ensureSections().consumptionSettings.section; },
+        get consumptionPreviewHost() { return ensureSections().consumptionSettings.refs.previewHost; },
+        get consumptionModuleAddSlot() { return ensureSections().consumptionSettings.refs.moduleAddSlot; },
+        get consumptionDefaultRangeSelect() { return ensureSections().consumptionSettings.refs.defaultRangeSelect; },
+        get stepsSection() { return ensureSections().stepColumns.section; },
         renderSettings,
         refreshLabels,
       },

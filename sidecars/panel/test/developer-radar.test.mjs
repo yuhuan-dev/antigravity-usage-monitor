@@ -10,9 +10,10 @@ import { createMockDom } from './mock-dom.mjs';
 import {
   countDeveloperExperimentOverrides,
   getActiveDeveloperExperimentOverrides,
+  getActiveDeveloperProxyOptions,
   hasActiveDeveloperExperimentOverrides,
   normalizeDeveloperExperimentOverrides,
-} from '../shared/settings-normalization.mjs';
+} from '../backend/settings/schema.mjs';
 import {
   clearHostBundleFingerprintMemo,
   inspectHostBundleFingerprint,
@@ -107,6 +108,11 @@ test('normalizeDeveloperExperimentOverrides validates types, bounds rules, and g
   });
   assert.equal(normalized['empty-model'], undefined);
   assert.equal(countDeveloperExperimentOverrides(normalized), 5);
+  const proxy = { developerModeEnabled: true, riskyFeaturesEnabled: true,
+    developerProxyObserveEnabled: true, developerProxyBlockTelemetry: true };
+  assert.deepEqual(getActiveDeveloperProxyOptions(proxy), { observeEnabled: false, blockTelemetry: false });
+  assert.deepEqual(getActiveDeveloperProxyOptions({ ...proxy, developerExperimentRiskAccepted: true }),
+    { observeEnabled: true, blockTelemetry: true });
 
   assert.equal(
     hasActiveDeveloperExperimentOverrides({

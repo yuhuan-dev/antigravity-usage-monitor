@@ -98,19 +98,20 @@ export function isLocalWorkspaceUriOrPath(rawInput) {
 
 /**
  * Normalizes a workspace URI or local path for cross-platform equality comparison.
- * Strips macOS `/private` symlink prefixes (`/private/tmp`, `/private/var`, `/private/etc`)
- * and lowercases paths on Windows.
+ * Lowercases Windows paths. macOS callers must explicitly pass `'darwin'` as the platform
+ * to strip the `/private` prefix from `/private/tmp`, `/private/var`, and `/private/etc`.
  *
  * @param {unknown} rawPath
- * @param {string} [platform=process.platform]
+ * @param {string} [platform]
  * @returns {string}
  */
-export function normalizePathForWorkspaceMatch(rawPath, platform = process.platform) {
+export function normalizePathForWorkspaceMatch(rawPath, platform) {
   let clean = decodeWorkspaceFileUriToPath(rawPath).replace(/^\/+(?=[A-Za-z]:)/, '');
   if (platform === 'darwin') {
     clean = clean.replace(/^\/private(?=\/(?:tmp|var|etc)(?:\/|$))/, '');
   }
-  return platform === 'win32' ? clean.toLowerCase() : clean;
+  const windows = platform == null ? /^(?:[A-Za-z]:|\/\/)/.test(clean) : platform === 'win32';
+  return windows ? clean.toLowerCase() : clean;
 }
 
 /**

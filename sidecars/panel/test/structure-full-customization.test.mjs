@@ -51,6 +51,7 @@ import { CapsuleBarWidget } from '../src/components/widgets/CapsuleBarWidget.js'
 import { StepTableWidget } from '../src/components/widgets/StepTableWidget.js';
 import { SettingsGeneralTab } from '../src/views/settings/SettingsGeneralTab.js';
 import { SettingsStructureTab } from '../src/views/settings/SettingsStructureTab.js';
+import { SettingsView } from '../src/views/SettingsView.js';
 import { StageRuleEditor } from '../src/components/settings/StageRuleEditor.js';
 import { hexToHsv, hsvToHex } from '../src/components/ui/CustomColorPicker.js';
 import { CustomSelect } from '../src/components/ui/CustomSelect.js';
@@ -525,6 +526,98 @@ test('4. Capsule compact/full (简/繁), mini bar, multi-session style, single-s
     uiStore.setState(prevUiState, { sync: true });
     dom.cleanup();
   }
+});
+
+test('SettingsView shows the default consumption preview before telemetry arrives', (t) => {
+  const dom = setupDomEnv(t);
+  const prevUi = uiStore.getState(), prevTel = telemetryStore.getState();
+  uiStore.setState({ activeView: 'overview', settingsSubTab: 'structure', settingsStructureTab: 'consumption',
+    monitorVisible: true }, { sync: true });
+  telemetryStore.setState({ telemetry: null }, { sync: true });
+  const view = SettingsView();
+  t.after(() => {
+    view.destroy();
+    uiStore.setState(prevUi, { sync: true });
+    telemetryStore.setState(prevTel, { sync: true });
+    dom.cleanup();
+  });
+  uiStore.setState({ activeView: 'settings' }, { sync: true });
+  assert.ok(view.refs.structureTab.el.querySelector('.cons-preview-time-strip'));
+});
+
+test('SettingsView defers structure and consumption previews and hidden developer controls', (t) => {
+  const dom = setupDomEnv(t);
+  const prevUi = uiStore.getState(), prevTel = telemetryStore.getState();
+  const settings = { developerModeEnabled: true, riskyFeaturesEnabled: true, developerExperimentRiskAccepted: true };
+  uiStore.setState({ activeView: 'overview', settingsSubTab: 'structure', settingsStructureTab: 'mount',
+    monitorVisible: true, deepDeveloperUnlocked: true }, { sync: true });
+  telemetryStore.setState({ telemetry: { settings } }, { sync: true });
+  const view = SettingsView();
+  t.after(() => {
+    view.destroy();
+    uiStore.setState(prevUi, { sync: true });
+    telemetryStore.setState(prevTel, { sync: true });
+    dom.cleanup();
+  });
+  const structure = view.refs.structureTab;
+  const dev = view.refs.developerTab.refs;
+  const controls = t.mock.method(dev.compactSelect, 'setProps');
+  const stale = t.mock.method(dev, 'markStale');
+  t.mock.method(dev, 'ensureLoaded', async () => {});
+  assert.equal(structure.el.querySelector('.structure-preview-canvas'), null);
+  telemetryStore.setState({ endpointEpoch: prevTel.endpointEpoch + 1, telemetry: { settings: { ...settings } } }, { sync: true });
+  assert.equal(stale.mock.callCount(), 1);
+  assert.equal(controls.mock.callCount(), 0);
+  uiStore.setState({ activeView: 'settings' }, { sync: true });
+  assert.equal(view.refs.windowMountSelect, structure.refs.windowMountSelect);
+  assert.equal(structure.el.querySelector('.cons-preview-time-strip'), null);
+  uiStore.setState({ settingsStructureTab: 'consumption' }, { sync: true });
+  const canvas = structure.el.querySelector('.cons-preview-time-strip');
+  assert.ok(canvas);
+  uiStore.setState({ settingsSubTab: 'developer' }, { sync: true });
+  assert.ok(controls.mock.callCount() > 0);
+  assert.equal(dev.expRiskMaskEl.hasAttribute('hidden'), true);
+  uiStore.setState({ settingsSubTab: 'structure' }, { sync: true });
+  assert.equal(structure.el.querySelector('.cons-preview-time-strip'), canvas);
+  const before = controls.mock.callCount();
+  telemetryStore.setState({ telemetry: { settings: { ...settings, developerExperimentRiskAccepted: false } } }, { sync: true });
+  assert.equal(controls.mock.callCount(), before);
+  uiStore.setState({ settingsSubTab: 'developer' }, { sync: true });
+  assert.equal(dev.expRiskMaskEl.hasAttribute('hidden'), false);
+});
+
+test('general settings reuse preset normalization and matching across unrelated telemetry', (t) => {
+  const dom = setupDomEnv(t);
+  const prevUi = uiStore.getState(), prevTel = telemetryStore.getState();
+  let snapshots = 0, matches = 0;
+  const presets = Array.from({ length: 8 }, (_, i) => ({
+    id: 'custom_' + i, name: 'Layout ' + i, get snapshot() { snapshots++; return {}; },
+  }));
+  const settings = { structurePresets: presets, get overviewModules() { matches++; return ['metrics']; } };
+  dom.window.sidecar = { fetch: async () => ({ ok: true, json: async () => ({ ok: true, locale: 'off', depth: 'light', packs: [] }) }) };
+  uiStore.setState({ activeView: 'settings', settingsSubTab: 'general', monitorVisible: true }, { sync: true });
+  telemetryStore.setState({ telemetry: { settings } }, { sync: true });
+  const view = SettingsView();
+  t.after(() => {
+    view.destroy();
+    uiStore.setState(prevUi, { sync: true });
+    telemetryStore.setState(prevTel, { sync: true });
+    dom.cleanup();
+  });
+  const general = view.refs.generalTab.refs;
+  const render = t.mock.method(general, 'renderSettings');
+  const before = [snapshots, matches];
+  assert.ok(snapshots > 0 && matches > 0);
+  for (const key of ['account', 'quotas', 'fxStatus', 'cloudStatus']) {
+    telemetryStore.setState({ telemetry: { settings, [key]: {} } }, { sync: true });
+  }
+  assert.equal(render.mock.callCount(), 0);
+  general.renderSettings(settings);
+  assert.deepEqual([snapshots, matches], before);
+  general.renderSettings({ ...settings, overviewModules: ['context'] });
+  assert.equal(snapshots, before[0]);
+  general.renderSettings({ ...settings, structurePresets: presets.slice() });
+  assert.equal(snapshots, before[0] * 2);
 });
 
 test('5. SettingsGeneralTab layout preset dropdown (apply/save/delete), Structure tab zero top preset chrome, and Step column customization', (t) => {
