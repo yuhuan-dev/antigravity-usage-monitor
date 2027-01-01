@@ -101,6 +101,25 @@ export function redactLedgerStepDetailObject(rawDetail) {
   };
 }
 
+export function tslParseLedgerMeta(json) {
+  try { return JSON.parse(json) || {}; } catch { return {}; }
+}
+
+export function redactLedgerEntry(entry, placeholderTitle) {
+  const { meta, changed } = redactLedgerMetaObject(entry, { placeholderTitle });
+  let redactedSteps = 0;
+  const steps = (Array.isArray(entry.steps) ? entry.steps : []).map((step) => {
+    const result = redactLedgerStepDetailObject(step);
+    if (result.changed) redactedSteps += 1;
+    return result.detail ?? {};
+  });
+  return {
+    entry: { ...meta, privacyRedacted: true, steps },
+    changed: changed || redactedSteps > 0,
+    redactedSteps,
+  };
+}
+
 const TSL_FLAG_COMPACTION = 1 << 0;
 
 const TSL_FLAG_IMAGE_GEN = 1 << 1;

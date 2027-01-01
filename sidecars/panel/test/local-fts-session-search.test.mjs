@@ -14,6 +14,7 @@ import {
   collectConversationArtifactNames,
   extractConversationSearchDoc,
   sanitizeFtsSearchQuery,
+  searchLedgerDb,
   searchLedgerSqliteFile,
   tslBackfillSearchIndexInDb,
   tslEnsureSearchSchema,
@@ -380,6 +381,11 @@ test('Wave 3 interactive search limits synchronous work, drains between requests
   });
   db.exec('DELETE FROM session_search_docs');
   const count = () => db.prepare('SELECT count(*) AS n FROM session_search_docs').get().n;
+  const fallback = maxFallbackScan => searchLedgerDb(db, { query: 'needle', readOnly: true, maxFallbackScan, brainDirs: [] }).total;
+  assert.equal(fallback(null), 24);
+  assert.equal(fallback(''), 24);
+  assert.equal(fallback(-Infinity), 24);
+  assert.equal(fallback(0), 0);
   const jobs = new Set();
   t.mock.method(globalThis, 'setTimeout', fn => {
     const timer = { run: () => { jobs.delete(timer); fn(); }, unref() {} };
@@ -387,7 +393,11 @@ test('Wave 3 interactive search limits synchronous work, drains between requests
     return timer;
   });
   t.mock.method(globalThis, 'clearTimeout', timer => jobs.delete(timer));
+  const prepare = t.mock.method(DatabaseSync.prototype, 'prepare');
+  const pendingSql = () => prepare.mock.calls.map(c => c.arguments[0]).filter(sql => /LEFT JOIN session_search_docs/.test(sql));
   const search = () => store.searchSessions({ query: 'needle' });
+  assert.equal(store.searchSessions({ query: 'needle', readOnly: true, maxBackfill: 0 }).total, 0);
+  assert.equal(pendingSql().length, 1);
   store.searchSessions({ query: 'needle', readOnly: true });
   assert.equal(jobs.size, 0);
   assert.equal(count(), 0);
@@ -396,7 +406,9 @@ test('Wave 3 interactive search limits synchronous work, drains between requests
   assert.equal(first.backfill.remaining, 24 - count());
   assert.equal(jobs.size, 1);
   const n = count();
+  prepare.mock.resetCalls();
   [...jobs][0].run();
+  assert.equal(pendingSql().some(sql => /COUNT\(\*\)/i.test(sql)), false);
   assert.ok(count() > n && count() <= n + 8);
   assert.equal(jobs.size, 1);
   store.closeSqliteConnection();
@@ -405,7 +417,11 @@ test('Wave 3 interactive search limits synchronous work, drains between requests
   for (let i = 0; jobs.size && i < 24; i++) [...jobs][0].run();
   assert.equal(count(), 24);
   assert.equal(jobs.size, 0);
+  prepare.mock.resetCalls();
   assert.equal(search().total, 24);
+  assert.equal(pendingSql().length, 1, 'a complete index needs only the initial pending check');
+  db.exec('DELETE FROM session_search_docs');
+  assert.deepEqual(tslBackfillSearchIndexInDb(db, { budgetMs: 0, brainDirs: [], countRemaining: false }), { indexed: 1, hasMore: true });
   db.exec('DELETE FROM session_search_docs');
   assert.deepEqual(tslBackfillSearchIndexInDb(db, { budgetMs: 0, brainDirs: [] }), { indexed: 1, remaining: 23 });
 });

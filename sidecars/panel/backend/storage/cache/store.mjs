@@ -22,7 +22,7 @@ import { existsSync } from 'node:fs';
 import { createTrajectorySqliteLedger } from '../ledger/store.mjs';
 import { searchInMemoryTrajectoryEntries } from '../ledger/search.mjs';
 import { tslReadLedgerVersionMeta } from '../ledger/read.mjs';
-import { DEFAULT_REDACTED_SESSION_TITLE, computePrecomputedStepFlags, redactLedgerMetaObject, redactLedgerStepDetailObject } from '../ledger/codec.mjs';
+import { DEFAULT_REDACTED_SESSION_TITLE, computePrecomputedStepFlags, redactLedgerEntry } from '../ledger/codec.mjs';
 import { isPlainObject } from '../../core/http-helpers.mjs';
 
 export const CACHE_RUNNING_SAVE_INTERVAL_MS = 30_000;
@@ -45,6 +45,15 @@ function tcsMarkColdSlimSteps(steps) {
 
 function tcsIsColdEntry(entry) {
   return Boolean(entry && (entry._coldSteps === true || entry.steps?._isColdSlimSteps === true));
+}
+
+function tcsRedactedEntry(previous, cleaned) {
+  const cold = tcsIsColdEntry(previous);
+  tcsDefineHiddenProp(cleaned, '_coldSteps', cold);
+  if (cold) tcsMarkColdSlimSteps(cleaned.steps);
+  tcsAttachEntryStepFlags(cleaned, previous?._stepFlags);
+  tcsAssignNextAccountingRev(cleaned);
+  return cleaned;
 }
 
 // Process-wide monotonic sequence so _accountingRev never collides across distinct
@@ -231,6 +240,17 @@ export function createTrajectoryCacheStore({
     }
   }
 
+  function mergeDirtyEntry(lower, dirty, peer) {
+    if (!peer?.privacyRedacted && !(peer?.archived && peer.title === DEFAULT_REDACTED_SESSION_TITLE)) return dirty;
+    const peerCount = Array.isArray(peer.steps) ? peer.steps.length : 0;
+    const dirtyCount = Array.isArray(dirty.steps) ? dirty.steps.length : 0;
+    if (tcsIsColdEntry(dirty) || peerCount > dirtyCount) {
+      dirtyUpserts.delete(lower);
+      return peer;
+    }
+    return tcsRedactedEntry(dirty, redactLedgerEntry(dirty, peer.title).entry);
+  }
+
   function syncExternalChangesNow({ force = true } = {}) {
     if (!useSqlite || !sqliteLedger || !loadedOnce) return false;
     lastWalSyncCheckMs = Date.now();
@@ -243,12 +263,7 @@ export function createTrajectoryCacheStore({
     if (!res || !res.changed) return false;
     sharedEntries = null;
     if (res.fullReset && res.cacheObj) {
-      for (const [cid, entry] of Object.entries(res.cacheObj)) {
-        const lower = cid.toLowerCase();
-        if (dirtyUpserts.has(lower)) continue;
-        finalizeColdEntryInPlace(entry);
-      }
-      // Preserve any local unflushed dirty entries on top of the peer reset
+      // Merge dirty entries only after rebuilding the peer's case-insensitive index.
       const preservedDirty = [];
       for (const dirtyLower of dirtyUpserts) {
         const canon = byLower.get(dirtyLower);
@@ -259,16 +274,28 @@ export function createTrajectoryCacheStore({
       cacheObj = res.cacheObj;
       rebuildLowerIndexFromCacheObj(true);
       for (const [canon, dirtyEntry] of preservedDirty) {
-        cacheObj[canon] = dirtyEntry;
-        byLower.set(canon.toLowerCase(), canon);
-        touchHotSession(canon.toLowerCase());
+        const lower = canon.toLowerCase();
+        const peerCanon = byLower.get(lower);
+        const entry = mergeDirtyEntry(lower, dirtyEntry, cacheObj[peerCanon]);
+        if (entry === cacheObj[peerCanon]) continue;
+        if (peerCanon && peerCanon !== canon) delete cacheObj[peerCanon];
+        cacheObj[canon] = entry;
+        byLower.set(lower, canon);
+        if (!tcsIsColdEntry(entry)) touchHotSession(lower);
       }
       return true;
     }
     if (Array.isArray(res.updatedEntries)) {
       for (const { cascadeId, lowerId, entry } of res.updatedEntries) {
-        if (dirtyUpserts.has(lowerId) || dirtyRemovals.has(lowerId)) continue;
+        if (dirtyRemovals.has(lowerId)) continue;
         const prevCanon = byLower.get(lowerId);
+        if (dirtyUpserts.has(lowerId)) {
+          const merged = mergeDirtyEntry(lowerId, cacheObj[prevCanon], entry);
+          if (merged !== entry) {
+            cacheObj[prevCanon] = merged;
+            continue;
+          }
+        }
         if (prevCanon && prevCanon !== cascadeId) {
           delete cacheObj[prevCanon];
         }
@@ -320,13 +347,23 @@ export function createTrajectoryCacheStore({
       }
       const removals = Array.from(dirtyRemovals);
       try {
+        let reloadRedacted = false;
         sqliteLedger.flushDeltaBatch({
           upserts,
           removals,
           bumpEpoch: pendingEpochBump,
+          onRedacted(canon, cleaned) {
+            if (!cleaned) {
+              reloadRedacted = true;
+              return;
+            }
+            cacheObj[canon] = tcsRedactedEntry(cacheObj[canon], cleaned);
+            sharedEntries = null;
+          },
         });
         dirtyUpserts.clear();
         dirtyRemovals.clear();
+        if (reloadRedacted) syncExternalChangesNow({ force: true });
         pendingEpochBump = false;
         state.needsSave = false;
         state.lastSavedAtMs = Date.now();
@@ -509,11 +546,11 @@ export function createTrajectoryCacheStore({
 
   // 每轮只构建少量文档，在事务之间让出事件循环。失败时由下一次搜索恢复。
   function scheduleSearchBackfill(progress, dirs, geminiDir) {
-    if (!progress?.remaining || !progress.indexed || searchTimer || typeof setTimeout !== 'function') return;
+    if (!(progress?.hasMore ?? progress?.remaining) || !progress.indexed || searchTimer || typeof setTimeout !== 'function') return;
     searchTimer = setTimeout(() => {
       searchTimer = null;
       try {
-        const batch = sqliteLedger.backfillSearchIndex({ maxBatch: 8, budgetMs: 10, brainDirs: dirs, geminiDir });
+        const batch = sqliteLedger.backfillSearchIndex({ maxBatch: 8, budgetMs: 10, countRemaining: false, brainDirs: dirs, geminiDir });
         scheduleSearchBackfill(batch, dirs, geminiDir);
       } catch { /* retry on demand */ }
     }, 40);
@@ -656,6 +693,9 @@ export function createTrajectoryCacheStore({
         delete cacheObj[prevCanon];
       }
       if (entry && typeof entry === 'object') {
+        if (prevEntry?.privacyRedacted) {
+          entry = tcsRedactedEntry(entry, redactLedgerEntry(entry, prevEntry.title).entry);
+        }
         const isStillCold = Boolean(entry.steps?._isColdSlimSteps === true);
         tcsDefineHiddenProp(entry, '_coldSteps', isStillCold);
         const preservedFlags =
@@ -701,8 +741,7 @@ export function createTrajectoryCacheStore({
       }
     },
     hasPendingTrajectoryCacheSave() {
-      ensureLoaded();
-      return state.needsSave;
+      return loadedOnce && state.needsSave;
     },
     /**
      * 在线隐私脱敏指定已删会话的标题与用户输入提示词（保留 100% Token 与费用统计），
@@ -730,14 +769,19 @@ export function createTrajectoryCacheStore({
         };
       }
 
-      if (useSqlite && sqliteLedger) {
-        // 先刷盘任何待落盘脏数据，避免后续脱敏漏掉内存中的最新标题/提示词
-        flushTrajectoryCacheNow();
-      }
-
+      let ledgerError = '';
       let dbResult = { redactedConversations: 0, redactedSteps: 0, changedIds: [] };
       if (useSqlite && sqliteLedger) {
-        dbResult = sqliteLedger.redactConversations(targetLowerSet, { placeholderTitle });
+        // 先刷盘任何待落盘脏数据，避免后续脱敏漏掉内存中的最新标题/提示词
+        try {
+          if (flushTrajectoryCacheNow()) {
+            dbResult = sqliteLedger.redactConversations(targetLowerSet, { placeholderTitle });
+          } else {
+            ledgerError = 'SQLite cache flush failed';
+          }
+        } catch (err) {
+          ledgerError = err.message || String(err);
+        }
       }
 
       // 同步脱敏内存热缓存对象
@@ -745,71 +789,48 @@ export function createTrajectoryCacheStore({
       let memStepsChanged = 0;
       const changedIdSet = new Set(dbResult.changedIds || []);
 
-      for (const lower of targetLowerSet) {
+      for (const lower of ledgerError ? [] : targetLowerSet) {
         const canon = byLower.get(lower);
         const entry = canon ? cacheObj[canon] : null;
         if (!entry || typeof entry !== 'object') continue;
-        const isCold = tcsIsColdEntry(entry);
-        const preFlags = entry._stepFlags || null;
-        const { meta: redactedMeta, changed: metaChanged } = redactLedgerMetaObject(entry, {
-          placeholderTitle,
-        });
-        let entryStepsChanged = 0;
-        let nextSteps = entry.steps;
-        if (Array.isArray(entry.steps)) {
-          const clonedSteps = entry.steps.slice();
-          for (let i = 0; i < clonedSteps.length; i += 1) {
-            const st = clonedSteps[i];
-            if (!st || typeof st !== 'object') continue;
-            const { detail: cleanedStep, changed: stChanged } = redactLedgerStepDetailObject(st);
-            if (stChanged && cleanedStep) {
-              clonedSteps[i] = cleanedStep;
-              entryStepsChanged += 1;
-            }
-          }
-          if (metaChanged || entryStepsChanged > 0) {
-            nextSteps = clonedSteps;
-          }
-        }
-        if (metaChanged || entryStepsChanged > 0) {
-          const nextEntry = { ...redactedMeta, steps: nextSteps };
-          if (isCold) {
-            tcsDefineHiddenProp(nextEntry, '_coldSteps', true);
-            tcsMarkColdSlimSteps(nextEntry.steps);
-          } else {
-            tcsDefineHiddenProp(nextEntry, '_coldSteps', false);
-          }
-          if (preFlags) {
-            tcsDefineHiddenProp(nextEntry, '_stepFlags', preFlags);
-          }
-          tcsAssignNextAccountingRev(nextEntry);
-          cacheObj[canon] = nextEntry;
+        const result = redactLedgerEntry(entry, placeholderTitle);
+        if (result.changed) {
+          cacheObj[canon] = tcsRedactedEntry(entry, result.entry);
           sharedEntries = null;
-          dirtyUpserts.delete(lower);
           memConvsChanged += 1;
-          memStepsChanged += entryStepsChanged;
+          memStepsChanged += result.redactedSteps;
           changedIdSet.add(canon);
         }
       }
 
-      if (!useSqlite && cacheFilePath && (memConvsChanged > 0 || memStepsChanged > 0)) {
-        doWriteJson(cacheFilePath, cacheObj);
-        state.needsSave = false;
-        state.lastSavedAtMs = Date.now();
+      if (!useSqlite && cacheFilePath && (memConvsChanged || state.needsSave)) {
+        state.needsSave = true;
+        try {
+          if (!flushTrajectoryCacheNow()) ledgerError = 'JSON cache write failed';
+        } catch (err) {
+          ledgerError = err.code || err.message || String(err);
+        }
       }
 
-      const redactedBakConversations = tcsRedactBackup(cacheFilePath, targetLowerSet, placeholderTitle);
-
+      let redactedBakConversations = 0;
+      let backupError = '';
+      try {
+        redactedBakConversations = tcsRedactBackup(cacheFilePath, targetLowerSet, placeholderTitle);
+      } catch (err) {
+        backupError = err.code || err.message || String(err);
+      }
+      const ledgerOk = !ledgerError;
+      const backupOk = !backupError;
+      const ok = ledgerOk && backupOk;
       return {
-        ok: true,
-        redactedConversations: useSqlite
-          ? Math.max(dbResult.redactedConversations, memConvsChanged)
-          : memConvsChanged,
-        redactedSteps: useSqlite
-          ? Math.max(dbResult.redactedSteps, memStepsChanged)
-          : memStepsChanged,
+        ok,
+        ...(!ok && { ledgerOk, backupOk, error: ledgerOk ? 'ledger_backup_redaction_failed' : 'ledger_write_failed' }),
+        ...(ledgerError && { ledgerError }),
+        ...(backupError && { backupError }),
+        redactedConversations: Math.max(dbResult.redactedConversations, ledgerOk ? memConvsChanged : 0),
+        redactedSteps: Math.max(dbResult.redactedSteps, ledgerOk ? memStepsChanged : 0),
         redactedBakConversations,
-        changedIds: Array.from(changedIdSet),
+        changedIds: ledgerOk ? Array.from(changedIdSet) : dbResult.changedIds,
       };
     },
     /**

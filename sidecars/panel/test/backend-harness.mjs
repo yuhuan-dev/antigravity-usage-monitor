@@ -500,7 +500,7 @@ export function backendHarness({
       return JSON.stringify(cache);
     },
     writeFileSync:(p,s)=>{
-      if (/\.tmp-\d+$/.test(String(p))) {
+      if (/\.tmp-\d+-\d+$/.test(String(p))) {
         pendingTmpWrites.set(String(p), s);
         return;
       }

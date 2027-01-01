@@ -102,7 +102,7 @@ function qrIsPeerExternalValidForTarget(allowExternal, targetSt, peerSt, peerExt
 /**
  * 创建独立的配额预占状态追踪器（支持可选持久化钩子和单元测试隔离）。
  *
- * @param {{ loadState?: () => object|null, saveState?: (payload: object) => void }} [options]
+ * @param {{ loadState?: () => object|null, saveState?: (payload: object) => boolean|void }} [options]
  */
 export function createQuotaReservationTracker({
   loadState = null,
@@ -206,15 +206,17 @@ export function createQuotaReservationTracker({
   function persistNow(nowMs) {
     if (typeof saveState !== 'function') return false;
     persistTimer.clear();
-    lastPersistMs = nowMs;
-    dirty = false;
     try {
-      saveState(serializeState(nowMs));
-      return true;
+      if (saveState(serializeState(nowMs)) !== false) {
+        lastPersistMs = nowMs;
+        dirty = false;
+        return true;
+      }
     } catch {
       // 持久化失败不影响内存态主流程
-      return false;
     }
+    persistTimer.schedule(minPersistIntervalMs);
+    return false;
   }
 
   function persistIfNeeded(eventKind, nowMs) {
@@ -690,7 +692,7 @@ function qrIsTestRuntime() {
 const defaultQuotaReservationTracker = createQuotaReservationTracker({
   loadState: () => (qrIsTestRuntime() ? null : loadJson(QUOTA_RESERVATION_STATE_FILE, null)),
   saveState: (payload) => {
-    if (!qrIsTestRuntime()) saveJson(QUOTA_RESERVATION_STATE_FILE, payload, { indent: 0 });
+    if (!qrIsTestRuntime()) return saveJson(QUOTA_RESERVATION_STATE_FILE, payload, { indent: 0 });
   },
   enableTrailingTimer: true,
 });

@@ -56,6 +56,9 @@ export async function startBridgeDaemon() {
     { normalizeStandalonePort },
     { createStandaloneWebServer, parseStandaloneCliArgs },
     { stopLocalBackgroundCacheRebuild },
+    { flushAccountQuotaHistoryNow },
+    { flushQuotaReservationStateNow },
+    { flushSafetyMonitorStateNow },
     { isPluginUpdateBusy },
   ] = await Promise.all([
     import('./backend/api/telemetry.mjs'),
@@ -66,6 +69,9 @@ export async function startBridgeDaemon() {
     import('./backend/settings/schema.mjs'),
     import('./backend/runtime/standalone-server.mjs'),
     import('./backend/scanner/background-drain.mjs'),
+    import('./backend/quota/account-history.mjs'),
+    import('./backend/quota/reservation-tracker.mjs'),
+    import('./backend/safety/scanner.mjs'),
     import('./backend/updater/staged-apply.mjs'),
   ]);
 
@@ -163,9 +169,17 @@ export async function startBridgeDaemon() {
     shuttingDown = true;
     clearInterval(driftWatchTimer);
     setStandalonePortListener(null);
-    const forceTimer = setTimeout(() => {
+    const flushAndExit = () => {
+      for (const flush of [flushAccountQuotaHistoryNow, flushQuotaReservationStateNow, flushSafetyMonitorStateNow]) {
+        try {
+          flush();
+        } catch {
+          // 单项刷盘失败不阻断其他状态的保存
+        }
+      }
       process.exit(exitCode);
-    }, 1500);
+    };
+    const forceTimer = setTimeout(flushAndExit, 1500);
     forceTimer.unref?.();
     try {
       await stopLocalBackgroundCacheRebuild().catch(() => {});
@@ -177,7 +191,7 @@ export async function startBridgeDaemon() {
       // 忽略退出清理异常
     } finally {
       clearTimeout(forceTimer);
-      process.exit(exitCode);
+      flushAndExit();
     }
   }
 

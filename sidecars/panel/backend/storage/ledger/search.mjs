@@ -61,15 +61,12 @@ const TSL_SEARCH_UPSERT_SQL = `
     artifact_names = excluded.artifact_names, updated_at_ms = excluded.updated_at_ms,
     step_count = excluded.step_count, is_archived = excluded.is_archived,
     is_redacted = excluded.is_redacted, source_write_seq = excluded.source_write_seq
-`;
-
-const TSL_SEARCH_BUMP_SEQ_SQL =
-  'UPDATE session_search_docs SET source_write_seq = ? WHERE lower_id = ?';
-
-const TSL_SEARCH_BACKFILL_UPSERT_SQL = `${TSL_SEARCH_UPSERT_SQL}
   WHERE excluded.source_write_seq >= session_search_docs.source_write_seq
     AND session_search_docs.is_redacted = 0
 `;
+
+const TSL_SEARCH_BUMP_SEQ_SQL =
+  'UPDATE session_search_docs SET source_write_seq = MAX(source_write_seq, ?) WHERE lower_id = ?';
 
 const TSL_SEARCH_SUBSTRING_CLAUSE_ASCII =
   '(instr(lower(d.title), ?) > 0 OR instr(lower(d.prompts_text), ?) > 0 OR instr(lower(d.artifact_names), ?) > 0 OR instr(lower(d.workspace_path), ?) > 0)';
@@ -355,7 +352,7 @@ function tslSearchAssembleDoc({
   const safeWriteSeq = Math.max(0, Math.floor(Number(writeSeq) || 0));
 
   // Already-redacted archived rows must never expose plaintext or leftover artifact filenames.
-  if (archived && (!rawTitle || rawTitle === DEFAULT_REDACTED_SESSION_TITLE) && !promptsText) {
+  if (m.privacyRedacted || (archived && (!rawTitle || rawTitle === DEFAULT_REDACTED_SESSION_TITLE) && !promptsText)) {
     return {
       cascadeId: cid, lowerId, title: '', workspacePath: '', appSource,
       promptsText: '', promptTurnsJson: '[]', artifactNames: '',
@@ -532,8 +529,8 @@ export function tslUpdateColdSearchMetaInDb(
   const cid = String(cascadeId || '').trim();
   const lowerId = cid.toLowerCase();
   if (!lowerId) return;
-  const existing = db.prepare('SELECT doc_id, is_redacted, updated_at_ms FROM session_search_docs WHERE lower_id = ?').get(lowerId);
-  if (!existing || existing.is_redacted) return;
+  const existing = db.prepare('SELECT is_redacted, updated_at_ms, source_write_seq FROM session_search_docs WHERE lower_id = ?').get(lowerId);
+  if (!existing || existing.is_redacted || existing.source_write_seq > writeSeq || meta.privacyRedacted) return;
   const m = isPlainObject(meta) ? meta : {};
   const title = String(m.title || m.swarmMeta?.title || '').replace(/\0/g, '').replace(/\s+/g, ' ').trim().slice(0, TSL_SEARCH_MAX_TITLE_CHARS);
   const nextUpdatedAtMs = Math.max(parseIsoMs(m.lastModifiedTime), Number(m.lastModifiedMs || 0), Number(updatedAtMs || 0), Number(existing.updated_at_ms || 0));
@@ -724,15 +721,15 @@ function tslSearchLoadDocFromLedgerRows(
   });
 }
 
-export function tslBackfillSearchIndexInDb(db, { maxBatch = TSL_SEARCH_DEFAULT_BACKFILL_BATCH, budgetMs = Infinity, brainDirs = null, geminiDir = '' } = {}) {
+export function tslBackfillSearchIndexInDb(db, {
+  maxBatch = TSL_SEARCH_DEFAULT_BACKFILL_BATCH, budgetMs = Infinity, countRemaining = true, brainDirs = null, geminiDir = '',
+} = {}) {
   const deadline = Date.now() + budgetMs;
   tslEnsureSearchSchema(db);
   const limit = Math.max(1, Math.min(1000, Math.floor(Number(maxBatch) || TSL_SEARCH_DEFAULT_BACKFILL_BATCH)));
   const pendingRows = db.prepare(TSL_SEARCH_PENDING_SQL).all(limit + 1);
-  if (!pendingRows || pendingRows.length === 0) return { indexed: 0, remaining: 0 };
-
-  const hasMore = pendingRows.length > limit;
-  const batch = hasMore ? pendingRows.slice(0, limit) : pendingRows;
+  if (!pendingRows.length) return countRemaining ? { indexed: 0, remaining: 0 } : { indexed: 0, hasMore: false };
+  const batch = pendingRows.slice(0, limit);
 
   // Build search docs (streaming step reads + artifact directory scans) BEFORE acquiring
   // the exclusive SQLite write lock so `BEGIN IMMEDIATE` only executes tight upserts.
@@ -744,7 +741,7 @@ export function tslBackfillSearchIndexInDb(db, { maxBatch = TSL_SEARCH_DEFAULT_B
     if (Date.now() >= deadline) break;
   }
 
-  const backfillUpsertStmt = db.prepare(TSL_SEARCH_BACKFILL_UPSERT_SQL);
+  const backfillUpsertStmt = tslPrepareSearchUpsertStmt(db);
   let indexed = 0;
   db.exec('BEGIN IMMEDIATE');
   try {
@@ -758,8 +755,10 @@ export function tslBackfillSearchIndexInDb(db, { maxBatch = TSL_SEARCH_DEFAULT_B
     throw err;
   }
 
+  const hasMore = docs.length < pendingRows.length;
+  if (!countRemaining) return { indexed, hasMore };
   let remaining = 0;
-  if (indexed > 0 && (hasMore || docs.length < batch.length)) {
+  if (indexed > 0 && hasMore) {
     const cntRow = db.prepare(`
       SELECT COUNT(*) AS cnt FROM conversations c
       LEFT JOIN session_search_docs d ON d.lower_id = c.lower_id
@@ -1034,9 +1033,11 @@ export function searchLedgerDb(
   }
 
   // In read-only mode (e.g. CLI on an unbackfilled DB), seamlessly scan bounded unindexed rows.
-  if (readOnly && tslSearchHasTable(db, 'conversations')) {
-    const scanCap = Math.max(0, Math.min(500, Math.floor(Number(maxFallbackScan) || TSL_SEARCH_DEFAULT_BACKFILL_BATCH)));
-    if (scanCap > 0) {
+  if (readOnly) {
+    const scanBudget = maxFallbackScan == null || maxFallbackScan === '' ? null : Number(maxFallbackScan);
+    const scanCap = Number.isFinite(scanBudget)
+      ? Math.max(0, Math.min(500, Math.floor(scanBudget))) : TSL_SEARCH_DEFAULT_BACKFILL_BATCH;
+    if (scanCap > 0 && tslSearchHasTable(db, 'conversations')) {
       const unindexedRows = hasDocsTable
         ? db.prepare(TSL_SEARCH_PENDING_SQL).all(scanCap)
         : db.prepare('SELECT cascade_id, lower_id, is_archived, step_count, write_seq, updated_at_ms, meta_json FROM conversations ORDER BY updated_at_ms DESC LIMIT ?').all(scanCap);
@@ -1127,7 +1128,7 @@ export function searchLedgerSqliteFile(
         if (!needsBackfill || readOnly || !allowWriteBackfill) {
           fastResult = searchLedgerDb(db, {
             query: parsedQuery.query, limit, source: sourceFilter, includeArchived,
-            readOnly: true, maxFallbackScan: maxBackfill ?? TSL_SEARCH_DEFAULT_BACKFILL_BATCH, brainDirs, geminiDir,
+            readOnly: true, maxFallbackScan: needsBackfill ? maxBackfill ?? TSL_SEARCH_DEFAULT_BACKFILL_BATCH : 0, brainDirs, geminiDir,
           });
         }
       });

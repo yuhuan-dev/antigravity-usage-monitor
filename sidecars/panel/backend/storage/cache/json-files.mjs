@@ -8,7 +8,7 @@ import {
   rmSync,
   statSync,
 } from 'node:fs';
-import { computePrecomputedStepFlags, redactLedgerMetaObject, redactLedgerStepDetailObject } from '../ledger/codec.mjs';
+import { computePrecomputedStepFlags, redactLedgerEntry } from '../ledger/codec.mjs';
 import { isPlainObject } from '../../core/http-helpers.mjs';
 import { normalizeCachedStep } from '../../metrics/measurement.mjs';
 import { inferCompactionStepModels } from '../../metrics/model-evidence.mjs';
@@ -104,46 +104,28 @@ export function tcsDefaultWriteCache(targetPath, dataObj) {
 
 export function tcsRedactBackup(cacheFilePath, targetLowerSet, placeholderTitle) {
   // 同步脱敏历史迁移残留的 trajectory_usage_cache.json.bak（若存在）
-  let redactedBakConversations = 0;
   const bakPath = cacheFilePath ? `${cacheFilePath}.bak` : '';
-  if (bakPath && !tcsIsVirtualSandboxPath(bakPath) && existsSync(bakPath)) {
-    try {
-      const parsedBak = JSON.parse(readFileSync(bakPath, 'utf8'));
-      if (isPlainObject(parsedBak)) {
-        let bakDirty = false;
-        const nextBak = { ...parsedBak };
-        for (const [rawKey, rawEntry] of Object.entries(parsedBak)) {
-          const lower = String(rawKey || '').trim().toLowerCase();
-          if (!targetLowerSet.has(lower) || !isPlainObject(rawEntry)) continue;
-          const { meta: nextMeta, changed: mChanged } = redactLedgerMetaObject(rawEntry, {
-            placeholderTitle,
-          });
-          let sChangedCount = 0;
-          const origSteps = Array.isArray(rawEntry.steps) ? rawEntry.steps : [];
-          const nextSteps = origSteps.map((st) => {
-            if (!isPlainObject(st)) return st;
-            const { detail: cleaned, changed: sc } = redactLedgerStepDetailObject(st);
-            if (sc && cleaned) {
-              sChangedCount += 1;
-              return cleaned;
-            }
-            return st;
-          });
-          if (mChanged || sChangedCount > 0) {
-            nextBak[rawKey] = { ...nextMeta, steps: nextSteps };
-            redactedBakConversations += 1;
-            bakDirty = true;
-          }
-        }
-        if (bakDirty) {
-          writeJsonAtomicSync(bakPath, nextBak);
-        }
-      }
-    } catch {
-      // 忽略损坏的旧 .bak 文件
+  if (!bakPath || tcsIsVirtualSandboxPath(bakPath)) return 0;
+  let backup;
+  try {
+    backup = JSON.parse(readFileSync(bakPath, 'utf8'));
+  } catch (err) {
+    if (err.code === 'ENOENT') return 0;
+    if (err instanceof SyntaxError) throw new Error('Invalid trajectory backup JSON');
+    throw err;
+  }
+  if (!isPlainObject(backup)) throw new Error('Invalid trajectory backup');
+  let changed = 0;
+  for (const [key, entry] of Object.entries(backup)) {
+    if (!targetLowerSet.has(key.trim().toLowerCase()) || !isPlainObject(entry)) continue;
+    const result = redactLedgerEntry(entry, placeholderTitle);
+    if (result.changed) {
+      backup[key] = result.entry;
+      changed += 1;
     }
   }
-  return redactedBakConversations;
+  if (changed) writeJsonAtomicSync(bakPath, backup);
+  return changed;
 }
 
 export function tcsRekeyBackup(cacheFilePath, validSpecs) {
