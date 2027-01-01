@@ -2011,6 +2011,29 @@ test('GetAvailableModels custom-* / LLAMA_WITH_SPECIAL entries and third-party D
   assert.equal(offlineGlmInfo.billingChannel, 'external_custom');
 });
 
+test('normal trajectory refresh keeps desktop API billing out of CLI subscription steps', async () => {
+  const h = backendHarness({
+    summaries: { cli: { stepCount: 1, source: 'CLI' }, desktop: { stepCount: 1 } },
+    trajectories: {
+      cli: { trajectory: { steps: [makeStep(1, FLASH)] } },
+      desktop: { trajectory: { steps: [makeStep(1, FLASH)] } },
+    },
+    geminiApiKeyStatus: { active: true, hasSavedKey: true },
+    userStatus: { email: 'test@example.com', isUsingLocalGeminiApiKey: true },
+    quotaSummary: {
+      groups: [{ displayName: 'Gemini Models', buckets: [
+        { bucketId: 'gemini-5h', window: '5h', remainingFraction: 1, resetTime: new Date(Date.now() + 3600_000).toISOString() },
+      ] }],
+    },
+  });
+  const payload = await h.buildTelemetryPayloadInternal('cli');
+  assert.equal(h.getCachedTrajectory('cli').appSource, 'cli');
+  assert.equal(h.getCachedTrajectory('cli').steps[0].billingChannel, undefined);
+  assert.equal(h.getCachedTrajectory('desktop').steps[0].billingChannel, 'gemini_api');
+  assert.equal(payload.quotas.pools.find((pool) => pool.poolKey === 'Gemini').cycle5h.tokens, 5500);
+  assert.equal(payload.quotas.externalChannels.find((channel) => channel.channelKey === 'gemini_api').total.tokens, 5500);
+});
+
 test('Gemini API BYOK and Vertex AI ADC channels isolate live steps, persist in ledger t[21], skip historical backfill, and preserve official ANTHROPIC_VERTEX/OPENAI_VERTEX subscription steps', async () => {
   const [
     { splitStepForStorage, buildSlimStepFromAccounting },

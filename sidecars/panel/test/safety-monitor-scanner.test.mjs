@@ -1760,6 +1760,86 @@ test('reviewLatency flags only windows that the 2000-event cap can truncate', ()
   }
 });
 
+test('safety backfill resumes across scans and restart, sharing one byte budget with live files', () => {
+  const nowMs = new Date(2026, 11, 5, 14, 20, 30).getTime();
+  const minute = Math.floor(nowMs / 60_000);
+  const line = (n) => `I${makeGlogTs(nowMs - n * 1000)} 101 llm_monitor.go:785] LLM Monitor sir_flash_lite: Evaluation complete. Triggered: false\n`;
+  const logs = [Buffer.from(line(4) + line(3) + line(1)), Buffer.from(line(2)), Buffer.from(line(0))];
+  const stride = Buffer.byteLength(line(0));
+  const budget = stride + 10;
+  let saved = {
+    version: 1, reviewEventsSchema: 1,
+    files: { a: { offset: 2 * stride }, b: { offset: stride } },
+    minuteBuckets: { [minute]: { fl: 3 } },
+  };
+  let bytes = 0;
+  const create = () => createSafetyMonitorScanner({
+    loadState: () => saved,
+    saveState: (state) => { saved = structuredClone(state); },
+    maxBytesPerScan: budget, persistMinIntervalMs: 0,
+    discoverSources: () => ['a', 'b', 'c'].map((key, path) => ({ key, path })),
+    fsOps: {
+      openSync: path => path,
+      fstatSync: fd => ({ size: logs[fd].length, mtimeMs: nowMs }),
+      readSync(fd, buffer, offset, length, pos) {
+        const count = logs[fd].copy(buffer, offset, pos, pos + length);
+        bytes += count;
+        return count;
+      },
+      closeSync() {},
+    },
+  });
+  let scanner = create();
+  for (let round = 1; round <= 5; round++) {
+    bytes = 0;
+    scanner.refresh({ nowMs, force: true });
+    assert.ok(bytes <= budget);
+    if (round < 3) {
+      assert.equal(saved.reviewEventsSchema, 1);
+      assert.equal(saved.modelBreakdownSchema, 0);
+      assert.equal(saved.files.a.offset, 2 * stride);
+    }
+    if (round === 1) {
+      assert.equal(saved.backfillFiles.a.offset, stride);
+      scanner = create();
+    }
+  }
+  assert.equal(saved.reviewEventsSchema, 3);
+  assert.equal(saved.modelBreakdownSchema, 1);
+  assert.equal(saved.backfillFiles, undefined);
+  assert.equal(saved.recentReviewEvents.length, 5);
+  assert.equal(saved.minuteBuckets[minute].fl, 5);
+  assert.equal(saved.minuteBuckets[minute].m.sir_flash_lite.c, 5);
+});
+
+test('safety backfill drops a rotated log cursor and finishes the upgrade after the active log', (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'ag-sm-rotation-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const path = join(root, 'cli.log');
+  writeFileSync(path, 'a\nb\n');
+  const nowMs = Date.now();
+  let saved = {
+    version: 1, reviewEventsSchema: 1, modelBreakdownSchema: 0,
+    files: { live: { offset: 4, mtimeMs: nowMs }, rotated: { offset: 4, mtimeMs: nowMs } },
+    backfillFiles: { live: { offset: 0, size: 4 }, rotated: { offset: 2, size: 4 } },
+  };
+  const scanner = createSafetyMonitorScanner({
+    loadState: () => saved,
+    saveState: state => { saved = state; },
+    discoverSources: () => [{ key: 'live', path }],
+    maxBytesPerScan: 2, persistMinIntervalMs: 0,
+  });
+  scanner.refresh({ nowMs, force: true });
+  assert.deepEqual(saved.backfillFiles, { live: { offset: 2, size: 4 } });
+  assert.equal(saved.reviewEventsSchema, 1);
+  assert.equal(saved.modelBreakdownSchema, 0);
+  scanner.refresh({ nowMs, force: true });
+  assert.equal(saved.backfillFiles, undefined);
+  assert.equal(saved.reviewEventsSchema, 3);
+  assert.equal(saved.modelBreakdownSchema, 1);
+  assert.equal(saved.files.rotated.offset, 4);
+});
+
 test('reviewLatency handles legacy and backfilled reviews without durations and respects scan throttling', () => {
   const nowMs = new Date(2026, 11, 5, 14, 20).getTime();
   const log = Buffer.from(
@@ -1795,4 +1875,29 @@ test('reviewLatency handles legacy and backfilled reviews without durations and 
   assert.equal(next.window24h.reviewLatency.missingDurationCount, 2);
   assert.equal(opens, 3);
   assert.equal(reads, 1);
+});
+
+test('safety scanner keeps dirty state and retries after failed or throwing saveState', async () => {
+  const nowMs = Date.now();
+  let attempts = 0;
+  const scanner = createSafetyMonitorScanner({
+    persistMinIntervalMs: 20,
+    enableTrailingTimer: true,
+    loadState: () => ({ version: 1, discoveredModelAliases: { invalid: '' } }),
+    discoverSources: () => [],
+    saveState() {
+      attempts++;
+      if (attempts === 1) return false;
+      if (attempts === 2) throw new Error('locked');
+    },
+  });
+  scanner.refresh({ nowMs });
+  assert.equal(attempts, 1);
+  scanner.flush();
+  assert.equal(attempts, 2);
+  await new Promise((resolve) => setTimeout(resolve, 60));
+  assert.equal(attempts, 3);
+  scanner.flush();
+  assert.equal(attempts, 3);
+  scanner.reset();
 });

@@ -38,6 +38,7 @@ import {
   buildConversationListViews,
   buildExternalChannelsView,
   buildRunningConversationViews,
+  buildTopRankingEnrichmentContext,
   buildWeeklyCapacityEstimate,
   createEmptyCycleSummary,
   createTelemetryQuickStats,
@@ -460,6 +461,7 @@ export async function buildTelemetryPayloadInternal(
   const isTrueRemote = isTrueRemoteEndpoint(endpoint);
   const endpointId = isRemote ? String(endpoint.id || 'remote') : LOCAL_ENDPOINT_ID;
   const endpointLabel = isRemote ? String(endpoint.label || 'SSH') : '';
+  endpoint?.disposeCallbacks?.set('telemetry', clearTelemetryBuilderMemo.bind(null, endpointId));
   const cacheStore = getEndpointCacheStore(endpoint);
   const buildGeneration = isTrueRemote ? 0 : getLocalRebuildGeneration();
 
@@ -876,6 +878,9 @@ export async function buildTelemetryPayloadInternal(
   if (!isRemote && isUploadProgressFeatureActive(settings)) activeConversationWithSafety = applyActiveUploadsToRunningViews(runningConversations, getDefaultCloudCodeUploadHistory(runningConversations, activeConversationWithSafety), activeConversationWithSafety);
   maybeScheduleBackgroundDeveloperRadarCheck(settings, isRemote ? endpoint : null);
 
+  const rankingContext = topConversations.length || topWorkspaces.length
+    ? buildTopRankingEnrichmentContext(conversations)
+    : null;
   const finalPayload = {
     timestamp: new Date().toISOString(),
     hostPlatform: process.platform || 'unknown',
@@ -955,8 +960,8 @@ export async function buildTelemetryPayloadInternal(
       presets: finalizedPresets,
       trendSeries,
       sourcesBreakdown,
-      topConversations: enrichTopConversationTitles(topConversations, conversations),
-      topWorkspaces: enrichTopWorkspaces(topWorkspaces, conversations),
+      topConversations: rankingContext ? enrichTopConversationTitles(topConversations, rankingContext) : topConversations,
+      topWorkspaces: rankingContext ? enrichTopWorkspaces(topWorkspaces, rankingContext) : topWorkspaces,
       modelCongestion,
       ...(consumptionFlags.safety && selectedSafetyRange ? { safetyRange: selectedSafetyRange } : {}),
       monthlyYear: currentYear,
@@ -1030,7 +1035,6 @@ export async function buildTelemetryPayloadInternal(
         resolveStepModel,
         quotaPoolsMap,
         modelInputs,
-        endpoint,
       },
     });
 

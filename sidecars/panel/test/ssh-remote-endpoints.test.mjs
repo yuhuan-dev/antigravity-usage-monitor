@@ -28,7 +28,7 @@ import {
   WINDOW_OVERLAY_KEY,
 } from '../shared/window-bridge-protocol.mjs';
 import { extractModelSteps } from '../backend/metrics/model-steps.mjs';
-import { backendHarness } from './backend-harness.mjs';
+import { BACKEND_MODULE_FILES, backendHarness } from './backend-harness.mjs';
 
 test('Desktop SSH rejects ambiguous bounds and isolates concurrent origins before registration', t => {
   clearRemoteEndpointRegistry();
@@ -1583,7 +1583,9 @@ test('Fast snapshot invalidates when a remote endpoint is pruned and re-register
   const cid = 'abababab-1111-2222-3333-444444444444';
   let currentRemoteTokens = 250;
 
+  const source = BACKEND_MODULE_FILES.map(rel => fs.readFileSync(new URL(rel, import.meta.url), 'utf8')).join('\n');
   const h = backendHarness({
+    sourceText: source + '\nObject.assign(executeTelemetryAction, { getCompletedTelemetrySnapshot, displayEndpointGenByKey });',
     userStatus: { email: 'u@example.com' },
   });
 
@@ -1639,11 +1641,17 @@ test('Fast snapshot invalidates when a remote endpoint is pruned and re-register
   );
   assert.equal(JSON.parse(firstRes.body).consumption.account.totalTokens, 250);
 
+  const { getCompletedTelemetrySnapshot, displayEndpointGenByKey } = h.executeTelemetryAction;
+  assert.equal('endpoint' in getCompletedTelemetrySnapshot(ep1.id).aggContext, false);
+  assert.equal(displayEndpointGenByKey.has(ep1.id), true);
+
   // Prune endpoint, change remote data, and re-register on the exact same baseUrl
   ep1.lastSeenMs = Date.now() - 120_000;
   h.pruneStaleRemoteEndpoints(new Set(), 1000);
   assert.equal(h.getRegisteredRemoteEndpoint(ep1.id), null);
 
+  assert.equal(getCompletedTelemetrySnapshot(ep1.id), undefined);
+  assert.equal(displayEndpointGenByKey.has(ep1.id), false);
   currentRemoteTokens = 900;
   const ep2 = h.registerRemoteEndpoint({
     origin: 'https://127.0.0.1:64201',
@@ -4209,6 +4217,48 @@ test('Slim overlay telemetry (includeSteps=0) caps and merges multi-agent sparkl
   assert.equal(isEquivalentTelemetry(slimPayload, clonedDiff), false, 'isEquivalentTelemetry must detect sparklineSteps changes');
 });
 
+test('remote incremental sync follows a truncated short page without a rawStepCount', async (t) => {
+  const { createTrajectoryBatchFetcher } = await import('../backend/scanner/trajectory-refresh.mjs');
+  const { setRemoteIncrementalCursor } = await import('../backend/scanner/incremental-activity.mjs');
+  const { getRemoteWindowRpcInvoker, setRemoteWindowRpcInvoker } = await import('../backend/upstream/endpoints.mjs');
+  const endpoint = { id: 'ssh-short-page', isRemote: true };
+  const conv = { cascadeId: 'missing-count', diskMtimeMs: 0 };
+  const previous = {
+    steps: [], subagentRefs: [], contextLimitTelemetry: true, speedClearedTelemetry: true,
+    turnRailTelemetry: true, contextGroupsTelemetry: 3, anomalyTelemetry: 2, contextDetailsTelemetry: 1, imageGenTelemetry: 1,
+  };
+  const key = `${endpoint.id}::${conv.cascadeId}`;
+  const originalInvoker = getRemoteWindowRpcInvoker();
+  t.after(() => {
+    setRemoteWindowRpcInvoker(originalInvoker);
+    setRemoteIncrementalCursor(key, null);
+  });
+  setRemoteIncrementalCursor(key, {
+    stepsRef: new WeakRef(previous.steps), stableRawStepOffset: 0, stableModelStepsCount: 0, stableGenMetaOffset: 0,
+  });
+  const offsets = [];
+  setRemoteWindowRpcInvoker(async (_ep, method, { stepOffset }) => {
+    if (method !== 'GetCascadeTrajectorySteps') return {};
+    offsets.push(stepOffset);
+    return {
+      truncated: stepOffset === 0,
+      steps: [{ type: 'CORTEX_STEP_TYPE_PLANNER_RESPONSE', status: 'CORTEX_STEP_STATUS_DONE',
+        metadata: { modelUsage: { model: 'gemini-4-carbon-high', inputTokens: '100', outputTokens: '50' } } }],
+    };
+  });
+  let saved;
+  const fetchBatch = createTrajectoryBatchFetcher({
+    endpoint, isRemote: true, maxConcurrentRpc: 1, remoteFetchBudget: {}, attemptedFetchIds: new Set(),
+    isRemoteFetchHalted: () => false, getRemoteRemainingBudgetMs: () => 5000, sliceYielder: { maybeYield() {} },
+    buildConvSig: () => 'short-page', getHydratedEntry: () => previous, getEntry: () => previous,
+    setEntry: (_id, entry) => { saved = entry; }, cacheWriteState: {}, mergedSideQuestionParents: {},
+    activeCooldownMap: new Map(), activeLiveActivityMemo: new Map(),
+  });
+  await fetchBatch([conv]);
+  assert.deepEqual(offsets, [0, 1]);
+  assert.equal(saved.steps.length, 2);
+});
+
 test('truncated GetCascadeTrajectory paginates missing tail via GetCascadeTrajectorySteps and multi-endpoint caches avoid thrashing', async () => {
   const h = backendHarness({
     userStatus: { email: 'local@example.com' },
@@ -4270,6 +4320,7 @@ test('truncated GetCascadeTrajectory paginates missing tail via GetCascadeTrajec
     chatModel: { model: 'gemini-4-carbon-high', timeToFirstToken: '0.5s' },
   }));
   const rpcLog = [];
+  let pageSize = 25;
   let summaryStepCount = 100;
   let summaryLastMod = '2026-12-01T00:10:00Z';
 
@@ -4303,8 +4354,7 @@ test('truncated GetCascadeTrajectory paginates missing tail via GetCascadeTrajec
     }
     if (method === 'GetCascadeTrajectorySteps') {
       const off = Number(body?.stepOffset || 0);
-      // Paginate 25 steps per page to verify multi-page continuation
-      return { steps: allSteps.slice(off, off + 25) };
+      return { steps: allSteps.slice(off, off + pageSize) };
     }
     if (method === 'GetCascadeTrajectoryGeneratorMetadata') {
       const off = Number(body?.generatorMetadataOffset || 0);
@@ -4336,6 +4386,7 @@ test('truncated GetCascadeTrajectory paginates missing tail via GetCascadeTrajec
     { stepIndices: [100], chatModel: { model: 'gemini-4-carbon-high', timeToFirstToken: '0.5s' } },
     { stepIndices: [101], chatModel: { model: 'gemini-4-carbon-high', timeToFirstToken: '0.5s' } }
   );
+  pageSize = 1;
   summaryStepCount = 102;
   summaryLastMod = '2026-12-01T00:11:00Z';
   rpcLog.length = 0;
@@ -4346,6 +4397,7 @@ test('truncated GetCascadeTrajectory paginates missing tail via GetCascadeTrajec
   );
   const p2 = JSON.parse(res2.body);
   assert.equal(p2.activeConversation.recentSteps.length, 102);
+  assert.equal(rpcLog.filter(c => c.method === 'GetCascadeTrajectorySteps').at(-1).body.stepOffset, 101);
   assert.equal(
     rpcLog.filter((c) => c.method === 'GetCascadeTrajectory').length,
     0,
@@ -4360,6 +4412,17 @@ test('truncated GetCascadeTrajectory paginates missing tail via GetCascadeTrajec
   );
   const p3 = JSON.parse(res3.body);
   assert.equal(p3.stepsUnchanged, true, 'local poll does not evict remote endpoint display cache');
+
+  const store = h.getEndpointCacheStore(ep);
+  const previous = store.getCachedTrajectory(cid);
+  summaryStepCount = 104;
+  allSteps.push(makeStep(102));
+  rpcLog.length = 0;
+  await h.executeTelemetryAction({ conversationId: cid, range: 'all' }, { endpointId: ep.id });
+  assert.ok(rpcLog.some(c => c.method === 'GetCascadeTrajectorySteps' && c.body.stepOffset === 103));
+  assert.ok(rpcLog.some(c => c.method === 'GetCascadeTrajectory'));
+  assert.equal(store.getCachedTrajectory(cid).signature, previous.signature);
+  assert.equal(store.getCachedTrajectory(cid).steps.length, 102);
 });
 
 

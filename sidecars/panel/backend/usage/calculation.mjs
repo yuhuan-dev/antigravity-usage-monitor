@@ -187,7 +187,7 @@ export function resolveTimeWindow(
     case '24h':
       return { key: '24h', label: '近 24 小时', startMs: nowMs - 24 * 3600 * 1000, endMs: nowMs };
     case 'week': {
-      const resetWkMs = cycleAnchors.weeklyResetMs || 0;
+      const resetWkMs = !isCustomWeeklyMode ? cycleAnchors.weeklyResetMs || 0 : 0;
       const startWkMs =
         resetWkMs > nowMs
           ? Math.min(nowMs, resetWkMs - 7 * 24 * 3600 * 1000)

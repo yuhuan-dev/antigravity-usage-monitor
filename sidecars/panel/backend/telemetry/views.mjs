@@ -582,56 +582,56 @@ export function buildWeeklyCapacityEstimate({
 export function buildTopRankingEnrichmentContext(convSummaries) {
   const titleMap = new Map();
   const jumpableIds = new Set();
-  if (Array.isArray(convSummaries)) {
-    for (const c of convSummaries) {
-      const cid = String(c?.cascadeId || '').toLowerCase();
-      if (cid) jumpableIds.add(cid);
-      const title = String(c?.title || '').trim();
-      if (cid && title && !titleMap.has(cid)) titleMap.set(cid, title);
-      if (Array.isArray(c?.subagents)) {
-        for (const sub of c.subagents) {
-          const sid = String(sub?.cascadeId || '').toLowerCase();
-          if (sid && title && !titleMap.has(sid)) titleMap.set(sid, title);
-        }
+  for (const c of Array.isArray(convSummaries) ? convSummaries : []) {
+    const cid = String(c?.cascadeId || '').toLowerCase();
+    if (cid) jumpableIds.add(cid);
+    const title = String(c?.title || '').trim();
+    if (cid && title && !titleMap.has(cid)) titleMap.set(cid, title);
+    if (Array.isArray(c?.subagents)) {
+      for (const sub of c.subagents) {
+        const sid = String(sub?.cascadeId || '').toLowerCase();
+        if (sid && title && !titleMap.has(sid)) titleMap.set(sid, title);
       }
     }
   }
   return { titleMap, jumpableIds };
 }
 
-export function enrichTopConversationTitles(topList, convSummariesOrCtx) {
-  if (!Array.isArray(topList) || topList.length === 0) return [];
-  const titleMap =
-    convSummariesOrCtx && convSummariesOrCtx.titleMap instanceof Map
-      ? convSummariesOrCtx.titleMap
-      : buildTopRankingEnrichmentContext(convSummariesOrCtx).titleMap;
-  return topList.map((item) => {
-    if (!item || typeof item !== 'object') return item;
-    const cidLower = String(item.cascadeId || '').toLowerCase();
-    const fallbackTitle = titleMap.get(cidLower) || '';
-    const existingTitle = String(item.title || '').trim();
-    const resolvedTitle = existingTitle || fallbackTitle || (item.cascadeId ? item.cascadeId.slice(0, 8) : '—');
-    return {
-      ...item,
-      title: resolvedTitle,
-      canJump: titleMap.has(cidLower),
-    };
+const conversationRankings = new WeakMap();
+const workspaceRankings = new WeakMap();
+
+function enrichRankingRows(rows, memo, enrich) {
+  if (!Array.isArray(rows)) return [];
+  const previous = memo.get(rows);
+  let next;
+  for (let i = 0; i < rows.length; i++) {
+    const item = rows[i];
+    if (!item || typeof item !== 'object') continue;
+    const row = enrich(item, previous?.[i]);
+    if (row === previous?.[i]) continue;
+    next ??= (previous || rows).slice();
+    next[i] = row;
+  }
+  if (next) memo.set(rows, next);
+  return next || previous || rows;
+}
+
+export function enrichTopConversationTitles(topList, ctx) {
+  const titleMap = ctx?.titleMap ?? buildTopRankingEnrichmentContext(ctx).titleMap;
+  return enrichRankingRows(topList, conversationRankings, (item, prev) => {
+    const id = String(item.cascadeId || '').toLowerCase();
+    const title = String(item.title || '').trim() || titleMap.get(id) || item.cascadeId?.slice(0, 8) || '—';
+    const canJump = titleMap.has(id);
+    return prev?.title === title && prev.canJump === canJump ? prev : { ...item, title, canJump };
   });
 }
 
-export function enrichTopWorkspaces(wsList, convSummariesOrCtx) {
-  if (!Array.isArray(wsList) || wsList.length === 0) return [];
-  const jumpableIds =
-    convSummariesOrCtx && convSummariesOrCtx.jumpableIds instanceof Set
-      ? convSummariesOrCtx.jumpableIds
-      : buildTopRankingEnrichmentContext(convSummariesOrCtx).jumpableIds;
-  return wsList.map((item) => {
-    if (!item || typeof item !== 'object') return item;
-    const latestCid = String(item.latestCascadeId || '').toLowerCase();
-    return {
-      ...item,
-      canJump: Boolean(latestCid && (jumpableIds.size === 0 || jumpableIds.has(latestCid))),
-    };
+export function enrichTopWorkspaces(wsList, ctx) {
+  const jumpableIds = ctx?.jumpableIds ?? buildTopRankingEnrichmentContext(ctx).jumpableIds;
+  return enrichRankingRows(wsList, workspaceRankings, (item, prev) => {
+    const id = String(item.latestCascadeId || '').toLowerCase();
+    const canJump = Boolean(id && (!jumpableIds.size || jumpableIds.has(id)));
+    return prev?.canJump === canJump ? prev : { ...item, canJump };
   });
 }
 

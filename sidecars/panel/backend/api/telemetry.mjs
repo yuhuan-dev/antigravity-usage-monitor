@@ -71,6 +71,7 @@ function resolveDisplayEndpointGeneration(endpoint, isRemote) {
   if (prev && prev.sig === sig) return prev.gen;
   const gen = ++displayEndpointGenSeq;
   displayEndpointGenByKey.set(key, { sig, gen });
+  endpoint?.disposeCallbacks?.set('display', clearDisplayProjectionCachesForEndpoint.bind(null, key));
   return gen;
 }
 
@@ -838,7 +839,7 @@ function isPromptCacheCompactCycleHandled(cycleKey) {
   return triggeredAutoCompactCycles.has(cycleKey) || skippedAutoCompactCycles.has(cycleKey) || inFlightAutoCompactCycles.has(cycleKey);
 }
 
-export async function executePromptCacheCompactCycle({ cycleKey, cascadeId }, { dispatchCompactFn, manual = false } = {}) {
+export async function executePromptCacheCompactCycle({ cycleKey, cascadeId, lastTouchMs }, { dispatchCompactFn, manual = false } = {}) {
   if (manual) skippedAutoCompactCycles.delete(cycleKey);
   if (!cycleKey || isPromptCacheCompactCycleHandled(cycleKey)) {
     return { ok: false, status: 'already_handled', reason: 'already_handled', cycleKey };
@@ -849,7 +850,7 @@ export async function executePromptCacheCompactCycle({ cycleKey, cascadeId }, { 
   let result;
   try {
     const dispatch = dispatchCompactFn || dispatchLocalPromptCacheCompactViaLsRpc;
-    result = await dispatch({ cascadeId, endpoint: null });
+    result = await dispatch({ cascadeId, lastTouchMs, endpoint: null });
   } catch (err) {
     result = { ok: false, status: 'failed', reason: String(err?.message || err || 'unknown').slice(0, 140) };
   } finally {

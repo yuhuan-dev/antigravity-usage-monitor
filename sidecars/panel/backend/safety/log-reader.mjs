@@ -159,7 +159,7 @@ export function smCreateEmptyFileState(offset = 0, size = offset, mtimeMs = 0) {
 }
 
 export function createSafetyLogReader({
-  fsOps, fileStates, maxInitialTailBytes, maxBytesPerScan,
+  fsOps, fileStates, maxInitialTailBytes,
   getOrCreateMinuteBucket,
   recordModelAlias,
   recordModelUsageInMinute,
@@ -342,7 +342,7 @@ export function createSafetyLogReader({
     fileState,
     refMs,
     stats,
-    parseOpts = { eventsOnly: false, backfillModelsByMin: null }
+    parseOpts = { eventsOnly: false }
   ) {
     const eventsOnly = Boolean(parseOpts?.eventsOnly);
     const m = SM_GLOG_HEADER_RE.exec(record);
@@ -753,7 +753,7 @@ export function createSafetyLogReader({
     source,
     nowMs,
     stats,
-    { eventsOnly = false, backfillModelsByMin = null, activeAccount = '' } = {}
+    { backfill = null, activeAccount = '' } = {}
   ) {
     if (!openFn || !fstatFn || !readFn || !closeFn) return false;
     let fd = null;
@@ -763,14 +763,18 @@ export function createSafetyLogReader({
       const liveSize = Math.max(0, Number(fst?.size) || 0);
       const liveMtimeMs = Math.max(0, Number(fst?.mtimeMs) || nowMs);
 
-      let fState = eventsOnly ? smCreateEmptyFileState(0, 0, 0) : fileStates.get(source.key);
+      let fState = backfill || fileStates.get(source.key);
       if (!fState) {
         fState = smCreateEmptyFileState(0, 0, 0);
         fileStates.set(source.key, fState);
       }
 
       // 桌面端重启截断或日志轮转：重置文件偏移但完整保留已聚合的分钟桶与近期事件
-      if (!eventsOnly && liveSize < fState.offset) {
+      if (backfill && liveSize < backfill.size) {
+        backfill.size = 0;
+        return true;
+      }
+      if (liveSize < fState.offset) {
         fState.offset = 0;
         fState.completedOffset = 0;
         fState.partialLine = '';
@@ -785,21 +789,17 @@ export function createSafetyLogReader({
         stats.mutated = true;
       }
 
-      if (liveSize === fState.offset) {
-        if (!eventsOnly) {
-          fState.size = liveSize;
-          fState.mtimeMs = liveMtimeMs;
-        }
-        return true;
-      }
+      const end = backfill ? backfill.size : liveSize;
+      fState.size = end;
+      fState.mtimeMs = liveMtimeMs;
+      if (end === fState.offset || stats.bytesLeft <= 0) return true;
 
-      if (fState.offset === 0 && liveSize > maxInitialTailBytes) {
-        fState.offset = liveSize - maxInitialTailBytes;
+      if (fState.offset === 0 && end > maxInitialTailBytes) {
+        fState.offset = end - maxInitialTailBytes;
         fState.skipPartialLine = true;
       }
 
-      const bytesRemaining = liveSize - fState.offset;
-      const bytesBudget = Math.min(bytesRemaining, maxBytesPerScan);
+      const bytesBudget = Math.min(end - fState.offset, stats.bytesLeft);
       const chunkBuf = Buffer.allocUnsafe(Math.min(SM_READ_CHUNK_BYTES, bytesBudget));
       let pos = fState.offset;
       let consumed = 0;
@@ -807,8 +807,8 @@ export function createSafetyLogReader({
       let skipPartialLine = fState.skipPartialLine;
       let completedOffset = fState.completedOffset;
       const refMs = liveMtimeMs > 0 ? liveMtimeMs : nowMs;
-      const parseOpts = eventsOnly
-        ? { eventsOnly: true, backfillModelsByMin }
+      const parseOpts = backfill
+        ? { eventsOnly: true }
         : activeAccount
           ? { eventsOnly: false, activeAccount, scanNowMs: nowMs }
           : undefined;
@@ -822,6 +822,7 @@ export function createSafetyLogReader({
         if (lastNewline >= 0) completedOffset = pos + lastNewline + 1;
         pos += bytesRead;
         consumed += bytesRead;
+        stats.bytesLeft -= bytesRead;
 
         const text = carry + fState.decoder.decode(chunk, { stream: true });
         let lineStart = 0;
@@ -848,15 +849,12 @@ export function createSafetyLogReader({
         }
       }
 
-      if (!eventsOnly) {
-        fState.offset = pos;
-        fState.completedOffset = completedOffset;
-        fState.size = liveSize;
-        fState.mtimeMs = liveMtimeMs;
-        fState.partialLine = carry;
-        fState.skipPartialLine = skipPartialLine;
-        pruneActiveTids(fState.activeByTid, refMs);
-      }
+      fState.offset = pos;
+      fState.completedOffset = completedOffset;
+      fState.partialLine = carry;
+      fState.skipPartialLine = skipPartialLine;
+      // 尚未追到文件末尾时只限制数量，避免按文件修改时间淘汰跨批次的调用。
+      pruneActiveTids(fState.activeByTid, pos === end ? refMs : 0);
       return true;
     } catch {
       return false;

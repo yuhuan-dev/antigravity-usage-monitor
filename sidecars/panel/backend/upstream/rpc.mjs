@@ -945,6 +945,7 @@ function findSummaryParentId(summary) {
  */
 export async function dispatchLocalPromptCacheCompactViaLsRpc({
   cascadeId,
+  lastTouchMs = 0,
   endpoint = null,
   callLsRpcFn = callLsRpc,
   timeoutMs = 8000,
@@ -1031,6 +1032,14 @@ export async function dispatchLocalPromptCacheCompactViaLsRpc({
         if (!st || String(st.status || '').toUpperCase().includes('REVERTED')) continue;
         if (isStepWaitingOrRunning(st)) {
           return { ok: false, status: 'skipped', reason: 'step_busy_or_waiting' };
+        }
+        const usage = st.metadata?.modelUsage || st.metadata?.retryInfos?.[0]?.usage;
+        if (
+          lastTouchMs > 0 && usage && !st.errorMessage && !/ERROR_MESSAGE$/.test(st.type) &&
+          Number(usage.inputTokens || 0) + Number(usage.cacheReadTokens || 0) > 0 &&
+          Date.parse(st.metadata.createdAt) > lastTouchMs
+        ) {
+          return { ok: false, status: 'skipped', reason: 'stale_target' };
         }
         if (!lastLiveStep) lastLiveStep = st;
         if (!lastUserInputStep && st.type === 'CORTEX_STEP_TYPE_USER_INPUT') {
