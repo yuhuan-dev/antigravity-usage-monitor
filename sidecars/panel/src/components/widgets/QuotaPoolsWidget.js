@@ -1160,10 +1160,9 @@ export function syncPoolQuotaRow(refs, item, idx, rowEl) {
     paceEl: refs.pace5h,
   });
 
-  const customTitle =
-    useCustomWeekly && fallbackWeekly?.title
-      ? fallbackWeekly.title
-      : t('quota.weeklyPool', { pool: poolLabel });
+  const customTitle = useCustomWeekly
+    ? t('quota.ringWeeklyTitle')
+    : t('quota.weeklyPool', { pool: poolLabel });
   patchText(refs.titleWk, customTitle);
   if (refs.ringTitleWk) patchText(refs.ringTitleWk, t('quota.ringWeeklyTitle'));
   refs.setCtxWk?.({ poolKey, poolLabel, windowId: winWkId, title: customTitle });

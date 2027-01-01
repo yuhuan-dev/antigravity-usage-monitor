@@ -35944,9 +35944,8 @@ fillExternalEl: refs.fillExternal5h,
 fillReservedEl: refs.fillReserved5h,
 paceEl: refs.pace5h,
 });
-const customTitle =
-useCustomWeekly && fallbackWeekly?.title
-? fallbackWeekly.title
+const customTitle = useCustomWeekly
+? t('quota.ringWeeklyTitle')
 : t('quota.weeklyPool',{pool: poolLabel});
 patchText(refs.titleWk,customTitle);
 if(refs.ringTitleWk)patchText(refs.ringTitleWk,t('quota.ringWeeklyTitle'));
