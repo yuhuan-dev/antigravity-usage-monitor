@@ -358,9 +358,9 @@ export function buildRemoteIncrementalCursor({
   rpcSwarmMeta,
   prevCursor = null,
 }) {
-  if (!trajRes || rpcSwarmMeta) return null;
+  if (!trajRes) return null;
   if (!Array.isArray(extractedSteps) || extractedSteps.length < 4) return null;
-  if (!Array.isArray(mergedSteps) || mergedSteps.some((st) => Boolean(st?.isReverted))) {
+  if (!Array.isArray(mergedSteps)) {
     return null;
   }
   if (!trajRes.incremental && rawSteps.length !== rawStepsUnfilteredLen) {
@@ -371,6 +371,20 @@ export function buildRemoteIncrementalCursor({
   }
 
   const baseOffset = prevCursor && trajRes.incremental ? Number(prevCursor.stableRawStepOffset || 0) : 0;
+  // 统计历史回退边界，确保所有已回退步骤严格封存在不可变前缀内
+  let lastRevertedMergedPos = -1;
+  let maxRevertedStepIdx = -1;
+  let maxRevertedCreatedAtMs = -1;
+  for (let i = 0; i < mergedSteps.length; i += 1) {
+    const st = mergedSteps[i];
+    if (!st?.isReverted) continue;
+    lastRevertedMergedPos = i;
+    const sIdx = Number(st.stepIndex);
+    if (Number.isFinite(sIdx) && sIdx > maxRevertedStepIdx) maxRevertedStepIdx = sIdx;
+    const ts = Number(st.createdAtMs);
+    if (Number.isFinite(ts) && ts > maxRevertedCreatedAtMs) maxRevertedCreatedAtMs = ts;
+  }
+  const hasHistoricalReverts = lastRevertedMergedPos >= 0;
   const errorRawIdxSet = new Set();
   for (let i = 0; i < (rawSteps || []).length; i += 1) {
     const s = rawSteps[i];
@@ -398,6 +412,37 @@ export function buildRemoteIncrementalCursor({
   const cutStep = extractedSteps[cutModelPos];
   const stableRawIdx = Math.floor(Number(cutStep.stepIndex));
   const stableRawStepOffset = stableRawIdx + 1;
+
+  // 将切点精确映射到 mergedSteps，防止保留回退步造成前缀下标错位丢步
+  let cutMergedPos = cutModelPos;
+  if (hasHistoricalReverts) {
+    cutMergedPos = -1;
+    const cutTs = Number(cutStep.createdAtMs || 0);
+    for (let i = mergedSteps.length - 1; i > lastRevertedMergedPos; i -= 1) {
+      const st = mergedSteps[i];
+      if (!st || st.isReverted) continue;
+      if (st === cutStep || (Number(st.stepIndex) === stableRawIdx && Number(st.createdAtMs || 0) === cutTs)) {
+        cutMergedPos = i;
+        break;
+      }
+    }
+    if (cutMergedPos < 2 || cutMergedPos <= lastRevertedMergedPos) return null;
+  }
+  const mergedTailLen = mergedSteps.length - 1 - cutMergedPos;
+  const extractedTailLen = extractedSteps.length - 1 - cutModelPos;
+  if (mergedTailLen !== extractedTailLen) return null;
+  for (let offset = 0; offset <= extractedTailLen; offset += 1) {
+    const mStep = mergedSteps[cutMergedPos + offset];
+    const eStep = extractedSteps[cutModelPos + offset];
+    if (
+      !mStep || !eStep ||
+      Boolean(mStep.isReverted) || Boolean(eStep.isReverted) ||
+      Number(mStep.stepIndex) !== Number(eStep.stepIndex) ||
+      Number(mStep.createdAtMs || 0) !== Number(eStep.createdAtMs || 0)
+    ) {
+      return null;
+    }
+  }
 
   const computeNextGenMetaOffset = () => {
     const gmList = Array.isArray(generatorMeta) ? generatorMeta : [];
@@ -487,14 +532,14 @@ export function buildRemoteIncrementalCursor({
     prefixSubagentRefs = extractSubagentRefsFromSteps(prefixRaw);
   }
 
-  for (let i = 0; i <= cutModelPos; i += 1) {
-    const st = extractedSteps[i];
-    if (st?.isCompactionStep && st.stepIndex != null && Number.isFinite(Number(st.stepIndex))) {
+  for (let i = 0; i <= cutMergedPos; i += 1) {
+    const st = mergedSteps[i];
+    if (!st?.isReverted && st?.isCompactionStep && st.stepIndex != null && Number.isFinite(Number(st.stepIndex))) {
       lastCompactionStepIdx = Math.max(lastCompactionStepIdx, Number(st.stepIndex));
     }
   }
 
-  const stableModelStepsCount = cutModelPos + 1;
+  const stableModelStepsCount = cutMergedPos + 1;
   const turnCounter = Number.isFinite(Number(cutStep.turnIndex)) ? Number(cutStep.turnIndex) : 0;
   const activeTurnIndex = cutStep.turnIndex ?? null;
   const orchSet = new Set([
@@ -519,7 +564,7 @@ export function buildRemoteIncrementalCursor({
     lastCompactionStepIdx,
     lastKnownGmStepIdx: stableRawIdx,
     orchestratorExecModels: Array.from(orchSet),
-    lastExplicitDonorStep: findLastExplicitDonorStep(extractedSteps, stableModelStepsCount),
+    lastExplicitDonorStep: findLastExplicitDonorStep(mergedSteps, stableModelStepsCount),
     lastTaskSteps,
     prefixSubagentRefs,
     isSideQuestion: Boolean(trajRes.isSideQuestion),
@@ -533,18 +578,29 @@ export function buildRemoteIncrementalCursor({
     for (let i = extractedSteps.length - 3; i >= 0; i -= 1) {
       const cand = extractedSteps[i];
       const nextModel = extractedSteps[i + 1];
+      if (!cand || cand.isReverted || !nextModel || nextModel.isReverted) continue;
+      const candIdx = Number(cand.stepIndex);
+      const nextIdx = Number(nextModel.stepIndex);
       if (
-        cand &&
         cand.isComplete === true &&
         !cand.isCompactionStep &&
         !cand.isFailedAttemptStep &&
-        cand.stepIndex != null &&
-        Number.isFinite(Number(cand.stepIndex)) &&
-        nextModel?.stepIndex != null &&
-        Number.isFinite(Number(nextModel.stepIndex)) &&
-        Number(cand.stepIndex) < Number(nextModel.stepIndex) &&
-        !hasErrorBetween(Number(cand.stepIndex), Number(nextModel.stepIndex))
+        Number.isFinite(candIdx) &&
+        Number.isFinite(nextIdx) &&
+        candIdx < nextIdx &&
+        (!hasHistoricalReverts ||
+          (candIdx > maxRevertedStepIdx &&
+            (maxRevertedCreatedAtMs <= 0 || Number(cand.createdAtMs || 0) > maxRevertedCreatedAtMs))) &&
+        !hasErrorBetween(candIdx, nextIdx)
       ) {
+        let tailHasReverted = false;
+        for (let k = i + 1; k < extractedSteps.length; k += 1) {
+          if (extractedSteps[k]?.isReverted) {
+            tailHasReverted = true;
+            break;
+          }
+        }
+        if (tailHasReverted) continue;
         cutModelPos = i;
         break;
       }
@@ -598,7 +654,7 @@ export function serializeRemoteIncMeta(cursor) {
 export function buildSeedRemoteIncrementalCursorFromCachedEntry(prev, conv = null) {
   if (!prev || typeof prev !== 'object') return null;
   if (prev._coldSteps) return null;
-  if (prev.offlineTranscriptFallback || prev.swarmMeta) return null;
+  if (prev.offlineTranscriptFallback) return null;
   if (!Array.isArray(prev.steps) || prev.steps.length < 4) return null;
   if (!Array.isArray(prev.subagentRefs)) return null;
   if (
@@ -619,22 +675,38 @@ export function buildSeedRemoteIncrementalCursorFromCachedEntry(prev, conv = nul
     lastStepIdx != null && Number.isFinite(Number(lastStepIdx)) ? Number(lastStepIdx) + 1 : 0
   );
   if (rawCount < 16) return null;
-  if (prev.steps.some((st) => Boolean(st?.isReverted))) return null;
+
+  let lastRevertedPos = -1;
+  let maxRevertedStepIdx = -1;
+  let maxRevertedCreatedAtMs = -1;
+  for (let i = 0; i < prev.steps.length; i += 1) {
+    const st = prev.steps[i];
+    if (!st?.isReverted) continue;
+    lastRevertedPos = i;
+    const sIdx = Number(st.stepIndex);
+    if (Number.isFinite(sIdx) && sIdx > maxRevertedStepIdx) maxRevertedStepIdx = sIdx;
+    const ts = Number(st.createdAtMs);
+    if (Number.isFinite(ts) && ts > maxRevertedCreatedAtMs) maxRevertedCreatedAtMs = ts;
+  }
+  const hasHistoricalReverts = lastRevertedPos >= 0;
 
   let cutModelPos = -1;
-  for (let i = prev.steps.length - 3; i >= 0; i -= 1) {
+  for (let i = prev.steps.length - 3; i > lastRevertedPos; i -= 1) {
     const cand = prev.steps[i];
     const nextModel = prev.steps[i + 1];
+    if (!cand || cand.isReverted || !nextModel || nextModel.isReverted) continue;
+    const candIdx = Number(cand.stepIndex);
+    const nextIdx = Number(nextModel.stepIndex);
     if (
-      cand &&
       cand.isComplete === true &&
       !cand.isCompactionStep &&
       !cand.isFailedAttemptStep &&
-      cand.stepIndex != null &&
-      Number.isFinite(Number(cand.stepIndex)) &&
-      nextModel?.stepIndex != null &&
-      Number.isFinite(Number(nextModel.stepIndex)) &&
-      Number(cand.stepIndex) < Number(nextModel.stepIndex) &&
+      Number.isFinite(candIdx) &&
+      Number.isFinite(nextIdx) &&
+      candIdx < nextIdx &&
+      (!hasHistoricalReverts ||
+        (candIdx > maxRevertedStepIdx &&
+          (maxRevertedCreatedAtMs <= 0 || Number(cand.createdAtMs || 0) > maxRevertedCreatedAtMs))) &&
       !nextModel?.anomaly
     ) {
       cutModelPos = i;
@@ -666,6 +738,7 @@ export function buildSeedRemoteIncrementalCursorFromCachedEntry(prev, conv = nul
   let hasHumanUserTurn = Boolean(savedMeta?.hasHumanUserTurn);
   for (let i = 0; i <= cutModelPos; i += 1) {
     const st = prev.steps[i];
+    if (st?.isReverted) continue;
     if (st?.isCompactionStep && st.stepIndex != null && Number.isFinite(Number(st.stepIndex))) {
       lastCompactionStepIdx = Math.max(lastCompactionStepIdx, Number(st.stepIndex));
     }

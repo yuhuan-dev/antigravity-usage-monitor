@@ -31,7 +31,7 @@ import {
   setSqliteIncrementalCursor,
   sqliteIncrementalCursorMap,
 } from './incremental-activity.mjs';
-import { callLsRpc } from '../upstream/rpc.mjs';
+import { callLsRpc, isRpcTimeoutError } from '../upstream/rpc.mjs';
 import {
   enrichSqliteStepsFromTranscriptIfNeeded,
   loadOfflineTranscriptConversation,
@@ -345,7 +345,6 @@ export function createTrajectoryBatchFetcher({
                   !hasMissingStepFields(prev) &&
                   !hasMissingTurnRailFields(prev) &&
                   Array.isArray(prev.subagentRefs) &&
-                  !prev.swarmMeta &&
                   prev.steps.length >= candCursor.stableModelStepsCount &&
                   Number(conv.rawStepCount || 0) >= candCursor.stableRawStepOffset
               );
@@ -481,6 +480,7 @@ export function createTrajectoryBatchFetcher({
                   }
                 } catch (incErr) {
                   const incMsg = String(incErr?.message || '');
+                  if (isRpcTimeoutError(incErr)) throw incErr;
                   if (/\b(?:404|501)\b|unimplemented|not allowed|not found|unknown method/i.test(incMsg)) {
                     if (endpoint && !endpoint._remoteIncrementalUnsupported) {
                       endpoint._remoteIncrementalUnsupported = true;
@@ -693,7 +693,7 @@ export function createTrajectoryBatchFetcher({
             } else {
               subagentRefs = tailSubagentRefs;
             }
-            const rpcSwarmMeta = usedIncrementalSqlite ? null : extractSwarmMetaFromSteps(rawSteps);
+            const rpcSwarmMeta = usedIncrementalSqlite ? (prev?.swarmMeta || null) : extractSwarmMetaFromSteps(rawSteps);
             const ownSwarmManifest =
               !isRemote && !conv.isCloud && !conv.isSubagent ? getPollSwarmManifest(cidLower) : null;
             if (ownSwarmManifest?.workerRefs?.length) {
@@ -1118,7 +1118,7 @@ export function createTrajectoryBatchFetcher({
             }
             const errText = String(err?.message || '');
             const isNotFoundErr = /(?:\(404\)|\bnot_found\b)/i.test(errText);
-            const isTimeoutErr = /(?:timed\s*out|timeout|etimedout|aborted)/i.test(errText);
+            const isTimeoutErr = isRpcTimeoutError(err);
             if (isRemote && isTimeoutErr) {
               remoteFetchBudget.remoteConsecutiveTimeouts += 1;
             }
