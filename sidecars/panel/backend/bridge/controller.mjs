@@ -119,7 +119,6 @@ export function createWindowBridgeController(options) {
   const activeCloudCodeProxy =
     cloudCodeProxy || (manageCloudCodeProxy ? getDefaultCloudCodeProxy() : null);
   const enableDefaultProcessPortFallback =
-    platform === 'win32' &&
     !isRemoteHost &&
     options?.env === undefined &&
     options?.homeDir === undefined &&
