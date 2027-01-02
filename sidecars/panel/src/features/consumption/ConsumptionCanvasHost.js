@@ -1382,6 +1382,10 @@ export function createConsumptionCanvasHost({
     const tbCfg = effectiveCfgs.toolbar;
     patchAttr(dateSpanBadge, 'hidden', tbCfg.showDateSpan === false);
     patchText(dateSpanBadge, dateSpan);
+    const isCrossYearSpan =
+      Number.isFinite(rangeInfo.startMs) &&
+      Number.isFinite(rangeInfo.endMs) &&
+      new Date(rangeInfo.startMs).getFullYear() !== new Date(rangeInfo.endMs).getFullYear();
     patchAttr(
       dateSpanBadge,
       'title',
@@ -1391,7 +1395,9 @@ export function createConsumptionCanvasHost({
             rangeInfo.endMs,
             Boolean(rangeInfo.isFallbackWeek)
           )
-        : null
+        : isCrossYearSpan
+          ? formatDateSpanBadge(rangeInfo.startMs, rangeInfo.endMs, { forceYear: true })
+          : null
     );
     if (isEditable) {
       if (previewExportBtn) {

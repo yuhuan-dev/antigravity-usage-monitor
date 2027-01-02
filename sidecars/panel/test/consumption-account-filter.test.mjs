@@ -55,6 +55,7 @@ import { executeTelemetryAction } from '../backend/api/telemetry.mjs';
 
 import { createMockDom } from './mock-dom.mjs';
 import { setI18nLanguage } from '../src/i18n/index.js';
+import { formatDateSpanBadge } from '../src/core/formatters.js';
 import {
   buildAccountSelectOptions,
 } from '../src/features/consumption/consumptionViewModel.js';
@@ -1407,4 +1408,50 @@ test('audit regressions: frontend stale cycle-pool guard, vanished-account reval
   telemetryStore.setState({ selectedConsumptionAccount: 'all' }, { sync: true });
   await prefetchConsumptionPresets();
   assert.equal(presetCalls, 2, 'toggling back to all at same revision must reuse cached presets without re-fetching');
+
+  // Compact cross-year date span omits redundant years only when span < 1 full year and ends in current year
+  const ref2027 = new Date(2027, 0, 2, 12, 0, 0).getTime();
+  assert.equal(
+    formatDateSpanBadge(new Date(2026, 2, 23).getTime(), new Date(2027, 0, 2).getTime(), {
+      locale: 'zh-CN',
+      nowMs: ref2027,
+    }),
+    '3月23日 ~ 1月2日'
+  );
+  assert.equal(
+    formatDateSpanBadge(new Date(2026, 11, 26).getTime(), new Date(2027, 0, 2).getTime(), {
+      locale: 'en-US',
+      nowMs: ref2027,
+    }),
+    'Dec 26 ~ Jan 2'
+  );
+  // Colliding or >= 1 year spans MUST keep years to avoid ambiguity
+  assert.equal(
+    formatDateSpanBadge(new Date(2026, 0, 2).getTime(), new Date(2027, 0, 2).getTime(), {
+      locale: 'zh-CN',
+      nowMs: ref2027,
+    }),
+    '2026年1月2日 ~ 2027年1月2日'
+  );
+  assert.equal(
+    formatDateSpanBadge(new Date(2026, 2, 23).getTime(), new Date(2027, 3, 1).getTime(), {
+      locale: 'zh-CN',
+      nowMs: new Date(2027, 3, 1).getTime(),
+    }),
+    '2026年3月23日 ~ 2027年4月1日'
+  );
+  assert.equal(
+    formatDateSpanBadge(new Date(2024, 11, 26).getTime(), new Date(2025, 0, 2).getTime(), {
+      locale: 'zh-CN',
+      nowMs: ref2027,
+    }),
+    '2024年12月26日 ~ 2025年1月2日'
+  );
+  assert.equal(
+    formatDateSpanBadge(new Date(2026, 2, 23).getTime(), new Date(2027, 0, 2).getTime(), {
+      locale: 'zh-CN',
+      forceYear: true,
+    }),
+    '2026年3月23日 ~ 2027年1月2日'
+  );
 });
