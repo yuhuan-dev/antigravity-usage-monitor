@@ -970,6 +970,7 @@ export function buildRunningConversationViews({
     const qStats = getConversationQuickStats(rootConv);
     runningConversations.push({
       cascadeId: rootConv.cascadeId,
+      ...(rootConv.isCloud ? { isCloud: true } : {}),
       title: rootConv.title || rootConv.cascadeId.slice(0, 8),
       ...(rootConv.swarmTitle ? { swarmTitle: rootConv.swarmTitle } : {}),
       isCurrentSelected:

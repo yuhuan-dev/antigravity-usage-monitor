@@ -11747,9 +11747,14 @@ html[data-standalone="true"] .app-shell {
 .settings-action-block + .settings-action-block,
 .prompt-cache-settings-group + .settings-action-block,
 .prompt-cache-settings-group + .scan-roots-settings-group > .settings-action-block,
+.prompt-cache-settings-group + .smart-awake-settings-group > .settings-action-block,
 .scan-roots-settings-group + .settings-action-block,
+.settings-action-block + .smart-awake-settings-group > .settings-action-block,
 .settings-action-block + .prompt-cache-settings-group > .settings-action-block,
-.settings-action-block + .scan-roots-settings-group > .settings-action-block {
+.settings-action-block + .scan-roots-settings-group > .settings-action-block,
+.smart-awake-settings-group + .settings-action-block,
+.smart-awake-settings-group + .prompt-cache-settings-group > .settings-action-block,
+.smart-awake-settings-group + .scan-roots-settings-group > .settings-action-block {
   padding-top: var(--space-3);
   border-top: none;
 }
@@ -14757,13 +14762,15 @@ html[data-standalone="true"] .app-shell {
   background: var(--surface-hover);
 }
 
-.prompt-cache-settings-group {
+.prompt-cache-settings-group,
+.smart-awake-settings-group {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
 }
 
-.prompt-cache-master-actions {
+.prompt-cache-master-actions,
+.smart-awake-master-actions {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -14784,7 +14791,8 @@ html[data-standalone="true"] .app-shell {
   display: none !important;
 }
 
-.prompt-cache-config-box {
+.prompt-cache-config-box,
+.smart-awake-config-box {
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -14794,19 +14802,42 @@ html[data-standalone="true"] .app-shell {
   border-left: 2px solid color-mix(in srgb, var(--text-primary) 12%, transparent);
 }
 
-.prompt-cache-config-box[hidden] {
+.prompt-cache-config-box[hidden],
+.smart-awake-config-box[hidden] {
   display: none !important;
 }
 
-.prompt-cache-config-box .settings-inline-row > .form-label {
+.prompt-cache-config-box .settings-inline-row > .form-label,
+.smart-awake-config-box .settings-inline-row > .form-label {
   font-size: var(--fs-md);
   font-weight: 500;
   color: var(--text-secondary);
 }
 
 .prompt-cache-config-box > .settings-action-block.prompt-cache-subrow,
+.smart-awake-config-box > .settings-action-block.smart-awake-subrow,
 .prompt-cache-auto-compact-headrow {
   padding-top: 0;
+}
+
+.smart-awake-settings-group .toggle-switch.is-disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.smart-awake-settings-group .toggle-switch.is-disabled .seg-btn {
+  cursor: not-allowed;
+}
+
+.smart-awake-note {
+  margin: 0;
+  font-size: var(--fs-xs);
+  line-height: 1.45;
+  color: var(--text-muted);
+}
+
+.smart-awake-note.is-warn {
+  color: var(--metric-warn);
 }
 
 .prompt-cache-section-divider {
@@ -14846,7 +14877,8 @@ html[data-standalone="true"] .app-shell {
   min-width: 0;
 }
 
-.prompt-cache-auto-compact-status:not([hidden]) {
+.prompt-cache-auto-compact-status:not([hidden]),
+.smart-awake-status:not([hidden]) {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -14858,7 +14890,8 @@ html[data-standalone="true"] .app-shell {
   font-variant-numeric: tabular-nums;
 }
 
-.prompt-cache-status-dot {
+.prompt-cache-status-dot,
+.smart-awake-status-dot {
   width: 6px;
   height: 6px;
   border-radius: var(--radius-pill);
@@ -15155,11 +15188,28 @@ html[data-standalone="true"] .app-shell {
   background: var(--metric-warn);
 }
 
-.prompt-cache-status-text {
+.prompt-cache-status-text,
+.smart-awake-status-text {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.smart-awake-status.is-active .smart-awake-status-dot {
+  background: var(--accent-primary);
+}
+
+.smart-awake-status.is-info .smart-awake-status-dot {
+  background: var(--metric-info);
+}
+
+.smart-awake-status.is-warn {
+  color: var(--metric-warn);
+}
+
+.smart-awake-status.is-warn .smart-awake-status-dot {
+  background: var(--metric-warn);
 }
 
 .dev-editor-box[hidden],

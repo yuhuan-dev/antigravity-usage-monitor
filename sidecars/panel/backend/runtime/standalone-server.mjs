@@ -17,6 +17,7 @@ import {
 } from '../core/environment.mjs';
 import { loadJson } from '../storage/cache/json-files.mjs';
 import { loadSettings } from '../settings/store.mjs';
+import { stopSmartAwake } from '../host/smart-awake.mjs';
 import { isLocalHostRequest, readLocalAsync } from '../core/http-helpers.mjs';
 import { ensureLsEndpointDiscovered } from '../upstream/discovery.mjs';
 import { ensureCliStatusLineConfigured } from '../cli/install.mjs';
@@ -513,9 +514,9 @@ export function createStandaloneWebServer(options = {}) {
   const onRestart = typeof options.onRestart === 'function' ? options.onRestart : () => {};
   const handleApi =
     options.handleApiRequest ||
-    (async (pathname, method, data) => {
+    (async (pathname, method, data, extraOpts = undefined) => {
       const { dispatchBridgeApiRequest } = await import('../api/router.mjs');
-      return dispatchBridgeApiRequest(pathname, method, data, { onRestart });
+      return dispatchBridgeApiRequest(pathname, method, data, { onRestart, ...(extraOpts || {}) });
     });
   const readAsset = options.readAssetFn || readLocalAsync;
   const getSettings = typeof options.getSettingsFn === 'function'
@@ -838,6 +839,24 @@ export function createStandaloneWebServer(options = {}) {
         pathname === '/api/settings' &&
         data &&
         typeof data === 'object' &&
+        Object.keys(data).some((k) => k.startsWith('smartAwake')) &&
+        !isLoopbackClient
+      ) {
+        sendResponse(
+          res,
+          403,
+          'application/json; charset=utf-8',
+          JSON.stringify({
+            ok: false,
+            error: 'Smart Awake controls are only allowed from loopback clients',
+          })
+        );
+        return;
+      }
+      if (
+        pathname === '/api/settings' &&
+        data &&
+        typeof data === 'object' &&
         Object.prototype.hasOwnProperty.call(data, 'extraScanRoots') &&
         !isLoopbackClient
       ) {
@@ -880,7 +899,13 @@ export function createStandaloneWebServer(options = {}) {
       return;
     }
 
-    const out = await handleApi(pathname, method, data);
+    const apiOpts =
+      pathname === '/api/settings/reset' && !isLoopbackClient
+        ? { preserveSmartAwake: true }
+        : undefined;
+    const out = apiOpts
+      ? await handleApi(pathname, method, data, apiOpts)
+      : await handleApi(pathname, method, data);
     sendResponse(
       res,
       out?.status || 200,
@@ -931,10 +956,14 @@ export function createStandaloneWebServer(options = {}) {
     }
   }
 
+  let startedSmartAwake = false;
+  let serverStopped = false;
+
   async function start() {
     if (server && boundPort > 0) {
       return getStatus();
     }
+    serverStopped = false;
     if (!options.skipStartupDiscovery && lsRuntimeEndpoint.addr !== 'test.invalid') {
       const startupSettings = loadSettings();
       ensureCliStatusLineConfigured({ enabled: startupSettings.enableCliStatusLine !== false });
@@ -975,10 +1004,23 @@ export function createStandaloneWebServer(options = {}) {
     server = srv;
     const addrInfo = srv.address();
     boundPort = typeof addrInfo === 'object' && addrInfo ? Number(addrInfo.port || 0) : requestedPort;
+    if (!options.skipStartupDiscovery && lsRuntimeEndpoint.addr !== 'test.invalid' && !serverStopped) {
+      import('../api/router.mjs')
+        .then(({ ensureSmartAwakeMonitorStarted }) => {
+          if (serverStopped) return;
+          if (ensureSmartAwakeMonitorStarted?.()) {
+            startedSmartAwake = true;
+          }
+        })
+        .catch(() => {});
+    }
     return getStatus();
   }
 
   async function stop() {
+    serverStopped = true;
+    const shouldStopSmartAwake = startedSmartAwake;
+    startedSmartAwake = false;
     const [
       { stopLocalBackgroundCacheRebuild },
       { flushAccountQuotaHistoryNow },
@@ -994,6 +1036,13 @@ export function createStandaloneWebServer(options = {}) {
       import('../upstream/endpoints.mjs'),
       import('../sessions/pages.mjs'),
     ]);
+    if (shouldStopSmartAwake) {
+      try {
+        await stopSmartAwake();
+      } catch {
+        // Ignore smart awake release errors during shutdown
+      }
+    }
     try {
       await stopLocalBackgroundCacheRebuild();
     } catch {

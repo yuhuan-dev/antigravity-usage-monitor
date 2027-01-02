@@ -41,11 +41,13 @@ export const ToggleSwitch = defineComponent({
         className: 'seg-btn',
         onClick: (e) => {
           e.stopPropagation();
+          if (getProps().disabled) return;
           const opts = resolveToggleOptions(getProps());
           const opt = opts[slotIdx];
           if (opt) selectValue(opt.value);
         },
         onKeydown: (e) => {
+          if (getProps().disabled) return;
           if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
             e.preventDefault();
             const opts = resolveToggleOptions(getProps());
@@ -71,6 +73,7 @@ export const ToggleSwitch = defineComponent({
     );
 
     function selectValue(nextVal) {
+      if (getProps().disabled) return;
       if (getProps().modelValue !== nextVal) {
         setProps({ modelValue: nextVal });
         emit('update:modelValue', nextVal);
@@ -79,9 +82,12 @@ export const ToggleSwitch = defineComponent({
 
     function syncToggle() {
       const props = getProps();
+      const disabled = Boolean(props.disabled);
       const opts = resolveToggleOptions(props);
       const aria = props.ariaLabelKey ? t(props.ariaLabelKey) : props.ariaLabel || t('ui.seg.defaultAria');
       patchAttr(rootEl, 'aria-label', aria);
+      patchAttr(rootEl, 'aria-disabled', disabled ? 'true' : null);
+      patchClasses(rootEl, { 'is-disabled': disabled });
 
       let activeIdx = 0;
       for (let i = 0; i < 2; i += 1) {
@@ -93,6 +99,7 @@ export const ToggleSwitch = defineComponent({
         patchClasses(btn, { 'is-active': active });
         patchAttr(btn, 'aria-pressed', active ? 'true' : 'false');
         patchAttr(btn, 'data-seg-value', opt.value);
+        patchAttr(btn, 'disabled', disabled);
       }
       patchStyleVar(rootEl, '--seg-active-idx', String(activeIdx));
     }

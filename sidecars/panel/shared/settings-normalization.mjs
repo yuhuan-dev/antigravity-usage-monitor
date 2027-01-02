@@ -3892,3 +3892,65 @@ export function resolvePromptCacheTtlSec(info, settings = null) {
     familyDefaultSec,
   };
 }
+
+// ============================================================================
+// Smart Awake (macOS activity-scoped idle sleep prevention)
+// ============================================================================
+
+export const DEFAULT_SMART_AWAKE_ENABLED = false;
+export const DEFAULT_SMART_AWAKE_AC_ONLY = false;
+export const DEFAULT_SMART_AWAKE_LOW_BATTERY_CUTOFF_PCT = 20;
+export const DEFAULT_SMART_AWAKE_GRACE_SEC = 30;
+export const DEFAULT_SMART_AWAKE_PAUSE_ON_WAITING_USER = true;
+export const SMART_AWAKE_BATTERY_RESUME_HYSTERESIS_PCT = 5;
+export const SMART_AWAKE_LOW_BATTERY_CUTOFF_OPTIONS = Object.freeze([10, 15, 20, 30, 40, 50]);
+export const SMART_AWAKE_GRACE_SEC_OPTIONS = Object.freeze([0, 15, 30, 60, 120, 300]);
+
+export function normalizeSmartAwakeEnabled(val) {
+  if (val === undefined || val === null || val === '') return DEFAULT_SMART_AWAKE_ENABLED;
+  if (typeof val === 'string') {
+    const s = val.trim().toLowerCase();
+    return s === 'true' || s === '1' || s === 'on';
+  }
+  return val === true;
+}
+
+export function normalizeSmartAwakeAcOnly(val) {
+  if (val === undefined || val === null || val === '') return DEFAULT_SMART_AWAKE_AC_ONLY;
+  if (typeof val === 'string') {
+    const s = val.trim().toLowerCase();
+    return s === 'true' || s === '1' || s === 'on';
+  }
+  return val === true;
+}
+
+export function normalizeSmartAwakePauseOnWaitingUser(val) {
+  if (val === undefined || val === null || val === '') {
+    return DEFAULT_SMART_AWAKE_PAUSE_ON_WAITING_USER;
+  }
+  if (typeof val === 'string') {
+    const s = val.trim().toLowerCase();
+    if (s === 'false' || s === '0' || s === 'off') return false;
+    return s === 'true' || s === '1' || s === 'on';
+  }
+  return val !== false;
+}
+
+export function normalizeSmartAwakeLowBatteryCutoffPct(val) {
+  if (val === undefined || val === null || val === '') {
+    return DEFAULT_SMART_AWAKE_LOW_BATTERY_CUTOFF_PCT;
+  }
+  const num = Number(val);
+  if (!Number.isFinite(num) || num <= 0) return DEFAULT_SMART_AWAKE_LOW_BATTERY_CUTOFF_PCT;
+  return Math.max(5, Math.min(80, Math.round(num)));
+}
+
+export function normalizeSmartAwakeGraceSec(val) {
+  if (val === undefined || val === null || val === '') {
+    return DEFAULT_SMART_AWAKE_GRACE_SEC;
+  }
+  const num = Number(val);
+  if (!Number.isFinite(num) || num < 0) return DEFAULT_SMART_AWAKE_GRACE_SEC;
+  return Math.max(0, Math.min(600, Math.round(num)));
+}
+

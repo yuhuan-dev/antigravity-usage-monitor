@@ -18,6 +18,7 @@ export const ACCOUNT_CREDENTIALS_SCRIPT_FILE = join(HERE, 'backend', 'accounts',
 export const ACCOUNT_SWITCH_POSIX_WORKER_FILE = join(HERE, 'backend', 'runtime', 'account-switch-posix-worker.mjs');
 export const SESSION_PAGE_WORKER_FILE = join(HERE, 'backend', 'runtime', 'session-page-worker.mjs');
 export const WINDOWS_SHORTCUT_SCRIPT_FILE = join(HERE, 'backend', 'launcher', 'windows-shortcut-provision.ps1');
+export const WINDOWS_SMART_AWAKE_SCRIPT_FILE = join(HERE, 'backend', 'host', 'windows-smart-awake.ps1');
 
 /**
  * @fileoverview 轻量级跨进程桥接租约与活跃 Sidecar 数据目录定位工具 (`bridge-paths.mjs`).
@@ -73,6 +74,33 @@ export function resolveBridgeLeaseFilePath({
   const scopeKey = normalizeScopeKey(geminiBase, platform) || 'default';
   const scopeHash = createHash('sha256').update(scopeKey).digest('hex').slice(0, 12);
   return join(tmpDir, `antigravity-usage-monitor-lease-${scopeHash}.json`);
+}
+
+/**
+ * 解析跨进程共享的 Smart Awake 持有者租约路径（与桥接租约保持一致的环境哈希隔离）。
+ *
+ * @param {object} [options]
+ * @returns {string}
+ */
+export function resolveSmartAwakeLeaseFilePath({
+  env = process.env,
+  dataDir = '',
+  tmpDir = tmpdir(),
+  homeDir = homedir(),
+  platform = process.platform,
+} = {}) {
+  const explicitLease = String(env?.USAGE_MONITOR_SMART_AWAKE_LEASE_FILE || '').trim();
+  if (explicitLease) {
+    return explicitLease;
+  }
+  if (String(env?.ANTIGRAVITY_LS_ADDRESS || '').trim() === 'test.invalid') {
+    const cleanDataDir = String(dataDir || '').trim();
+    return cleanDataDir ? join(cleanDataDir, 'smart-awake-lease.json') : '';
+  }
+  const geminiBase = resolveSharedGeminiBaseDir(env, homeDir);
+  const scopeKey = normalizeScopeKey(geminiBase, platform) || 'default';
+  const scopeHash = createHash('sha256').update(scopeKey).digest('hex').slice(0, 12);
+  return join(tmpDir, `antigravity-usage-monitor-smart-awake-${scopeHash}.json`);
 }
 
 /**

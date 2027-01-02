@@ -35,6 +35,11 @@ import {
   normalizeQuotaDisplayMode,
   normalizeQuotaPaceMarker,
   normalizeQuotaResetTimeFormat,
+  normalizeSmartAwakeAcOnly,
+  normalizeSmartAwakeEnabled,
+  normalizeSmartAwakeGraceSec,
+  normalizeSmartAwakeLowBatteryCutoffPct,
+  normalizeSmartAwakePauseOnWaitingUser,
   normalizeTokenUnitMode,
   normalizeTopbarMultiSessionMode,
   normalizeVsCodeMountMode,
@@ -194,6 +199,20 @@ export function isEquivalentTelemetry(prev, next) {
   if (
     (pSet?.contextWindowMainEnabled !== false) !== (nSet?.contextWindowMainEnabled !== false) ||
     Boolean(pSet?.contextWindowSwarmEnabled) !== Boolean(nSet?.contextWindowSwarmEnabled)
+  ) {
+    return false;
+  }
+  if (
+    normalizeSmartAwakeEnabled(pSet?.smartAwakeEnabled) !==
+      normalizeSmartAwakeEnabled(nSet?.smartAwakeEnabled) ||
+    normalizeSmartAwakeAcOnly(pSet?.smartAwakeAcOnly) !==
+      normalizeSmartAwakeAcOnly(nSet?.smartAwakeAcOnly) ||
+    normalizeSmartAwakeLowBatteryCutoffPct(pSet?.smartAwakeLowBatteryCutoffPct) !==
+      normalizeSmartAwakeLowBatteryCutoffPct(nSet?.smartAwakeLowBatteryCutoffPct) ||
+    normalizeSmartAwakeGraceSec(pSet?.smartAwakeGraceSec) !==
+      normalizeSmartAwakeGraceSec(nSet?.smartAwakeGraceSec) ||
+    normalizeSmartAwakePauseOnWaitingUser(pSet?.smartAwakePauseOnWaitingUser) !==
+      normalizeSmartAwakePauseOnWaitingUser(nSet?.smartAwakePauseOnWaitingUser)
   ) {
     return false;
   }
@@ -664,6 +683,36 @@ export function isEquivalentTelemetry(prev, next) {
     Number(pReb?.total || 0) !== Number(nReb?.total || 0)
   ) {
     return false;
+  }
+
+  const pSa = prev.smartAwake;
+  const nSa = next.smartAwake;
+  if (Boolean(pSa) !== Boolean(nSa)) return false;
+  if (pSa && nSa) {
+    if (
+      Boolean(pSa.supported) !== Boolean(nSa.supported) ||
+      String(pSa.platform || '') !== String(nSa.platform || '') ||
+      Boolean(pSa.enabled) !== Boolean(nSa.enabled) ||
+      Boolean(pSa.holding) !== Boolean(nSa.holding) ||
+      String(pSa.state || '') !== String(nSa.state || '') ||
+      String(pSa.reason || '') !== String(nSa.reason || '') ||
+      Boolean(pSa.acOnly) !== Boolean(nSa.acOnly) ||
+      Number(pSa.lowBatteryCutoffPct ?? 0) !== Number(nSa.lowBatteryCutoffPct ?? 0) ||
+      Number(pSa.graceSec ?? 0) !== Number(nSa.graceSec ?? 0) ||
+      Number(pSa.graceRemainingSec ?? 0) !== Number(nSa.graceRemainingSec ?? 0) ||
+      Boolean(pSa.pauseOnWaitingUser) !== Boolean(nSa.pauseOnWaitingUser) ||
+      Number(pSa.runningCount ?? 0) !== Number(nSa.runningCount ?? 0) ||
+      Number(pSa.activeWorkCount ?? 0) !== Number(nSa.activeWorkCount ?? 0) ||
+      Number(pSa.waitingHumanCount ?? 0) !== Number(nSa.waitingHumanCount ?? 0) ||
+      String(pSa.powerSource || '') !== String(nSa.powerSource || '') ||
+      (pSa.batteryPercent ?? null) !== (nSa.batteryPercent ?? null) ||
+      Boolean(pSa.batteryCutoffActive) !== Boolean(nSa.batteryCutoffActive) ||
+      Boolean(pSa.hostPreventSleepActive) !== Boolean(nSa.hostPreventSleepActive) ||
+      (pSa.holdPid ?? null) !== (nSa.holdPid ?? null) ||
+      (pSa.caffeinatePid ?? null) !== (nSa.caffeinatePid ?? null)
+    ) {
+      return false;
+    }
   }
 
   // 3. 比对活跃会话的实时测速指标

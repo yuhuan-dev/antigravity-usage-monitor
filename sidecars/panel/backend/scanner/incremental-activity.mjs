@@ -75,14 +75,14 @@ export function setRemoteIncrementalCursor(cursorKey, cursor) {
   remoteIncrementalCursorMap.set(cursorKey, cursor);
 }
 
-export function readCachedActiveBackgroundTasks(cidLower, dbPath, diskFileSig) {
+export function readCachedActiveBackgroundTasks(cidLower, dbPath, diskFileSig, options = {}) {
   if (!cidLower || !dbPath) return [];
   const sig = String(diskFileSig || '');
   const cached = activeTasksMemo.get(cidLower);
   if (cached && cached.dbPath === dbPath && sig && cached.diskFileSig === sig) {
     return cached.tasks;
   }
-  const tasks = readLocalSqliteActiveTasks(dbPath);
+  const tasks = readLocalSqliteActiveTasks(dbPath, options);
   if (activeTasksMemo.size >= MAX_ACTIVE_TASKS_MEMO && !activeTasksMemo.has(cidLower)) {
     const oldestKey = activeTasksMemo.keys().next().value;
     if (oldestKey !== undefined) activeTasksMemo.delete(oldestKey);

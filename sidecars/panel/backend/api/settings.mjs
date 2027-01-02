@@ -75,6 +75,7 @@ import { ensureIdeRemoteDebuggingArgv } from '../launcher/ide-argv.mjs';
 import { handleHostI18nGetRequest, handleHostI18nPostAction } from '../host-i18n/service.mjs';
 import { isPlainObject } from '../core/http-helpers.mjs';
 import { loadSettings } from '../settings/store.mjs';
+import { notifySmartAwakeSettingsChanged } from '../host/smart-awake.mjs';
 import { invalidateDefaultCloudCodeProxyUpstreamCache } from '../bridge/cloudcode-proxy.mjs';
 import { clearOsSystemProxyCache } from '../proxy/system-proxy.mjs';
 import { resolveDevToolsPortCandidates } from '../bridge/targets.mjs';
@@ -416,6 +417,9 @@ export function executeSettingsAction(data) {
       // 忽略独立端口热重载回调异常
     }
   }
+  if (typeof notifySmartAwakeSettingsChanged === 'function') {
+    void notifySmartAwakeSettingsChanged(updated);
+  }
   return {
     ok: true,
     status: 200,
@@ -505,9 +509,17 @@ export async function executeModelContextWindowAction(data, opts = {}) {
   return respond(200, { modelContextWindows: current.modelContextWindows });
 }
 
-export function executeResetSettingsAction() {
+export function executeResetSettingsAction(options = {}) {
+  const preserveSmartAwake = Boolean(options && options.preserveSmartAwake);
   const current = loadSettings();
   const updated = createDefaultSettingsObject();
+  if (preserveSmartAwake) {
+    updated.smartAwakeEnabled = current.smartAwakeEnabled;
+    updated.smartAwakeAcOnly = current.smartAwakeAcOnly;
+    updated.smartAwakeLowBatteryCutoffPct = current.smartAwakeLowBatteryCutoffPct;
+    updated.smartAwakeGraceSec = current.smartAwakeGraceSec;
+    updated.smartAwakePauseOnWaitingUser = current.smartAwakePauseOnWaitingUser;
+  }
   if (!saveJson(SETTINGS_FILE, updated)) {
     return {
       ok: false,
@@ -576,6 +588,9 @@ export function executeResetSettingsAction() {
     } catch {
       // 忽略独立端口热重载回调异常
     }
+  }
+  if (!preserveSmartAwake && typeof notifySmartAwakeSettingsChanged === 'function') {
+    void notifySmartAwakeSettingsChanged(updated);
   }
   return {
     ok: true,

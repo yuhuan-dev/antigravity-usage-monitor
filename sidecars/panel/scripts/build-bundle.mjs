@@ -753,6 +753,7 @@ export const jsOrder = [
   'src/components/settings/NetworkProxyCard.js',
   'src/components/settings/PromptCacheAutoCompactCard.js',
   'src/components/settings/PromptCacheAlertConfig.js',
+  'src/components/settings/SmartAwakeConfig.js',
   'src/components/settings/ScanRootsConfig.js',
   'src/features/sessions/sessionManagerController.js',
   'src/components/settings/SessionManagerCard.js',

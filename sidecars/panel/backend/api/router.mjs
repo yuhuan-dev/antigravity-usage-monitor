@@ -6,6 +6,8 @@
  * 2. Antigravity IDE / 2.0 后台守护桥接进程 (`mcp-entry.mjs` -> `bridge-daemon.mjs`)。
  */
 
+import { existsSync, statSync } from 'node:fs';
+import { join } from 'node:path';
 import { BRIDGE_API_ROUTE_DEFS, LOCAL_ENDPOINT_ID } from '../../shared/window-bridge-protocol.mjs';
 import { isPromptCacheAutoCompactGateOpen } from '../../shared/settings-normalization.mjs';
 import { buildPromptCacheCycleKey } from '../../shared/telemetry-display-rules.mjs';
@@ -21,10 +23,20 @@ import {
 import { getCompletedTelemetrySnapshot, tryBuildFastConversationPayload } from '../telemetry/fast-scopes.mjs';
 import { clearTelemetryBuilderMemo } from '../telemetry/service.mjs';
 import { findTrajectoryCacheEntry } from '../telemetry/steps.mjs';
+import { extractLiveActivity } from '../metrics/activity.mjs';
+import { readCachedActiveBackgroundTasks } from '../scanner/incremental-activity.mjs';
+import { probeLocalRunningLiveTailSteps } from '../scanner/live-tail-probe.mjs';
+import { readLocalSummarySnapshot } from '../storage/sqlite/native-summary.mjs';
+import { readLocalSqliteLiveTail } from '../storage/sqlite/native-live.mjs';
 import { ensureCliStatusLineConfigured } from '../cli/install.mjs';
 import { ensureCliUsageHookConfigured } from '../cli/usage-hook-config.mjs';
 import { ensureLsEndpointDiscovered } from '../upstream/discovery.mjs';
-import { buildEndpointErrorResponse, resolveActionEndpoint } from '../upstream/endpoints.mjs';
+import {
+  buildEndpointErrorResponse,
+  isTrueRemoteEndpoint,
+  resolveActionEndpoint,
+} from '../upstream/endpoints.mjs';
+import { callLsRpc } from '../upstream/rpc.mjs';
 import { executeAccountCredentialAction } from './accounts.mjs';
 import {
   executeBridgeRelaunchAction,
@@ -55,10 +67,11 @@ import {
 } from './sessions.mjs';
 import { getCloudStatus, pluginUpdateState, readInstalledPluginVersion, rebuildActiveCatalog } from '../pricing/catalog.mjs';
 import { getEffectiveHostTheme, recordPreloadHostTheme } from '../host/theme-store.mjs';
+import { startSmartAwakeMonitor, waitForSmartAwakeSettled } from '../host/smart-awake.mjs';
 import { isAccountSwitchFeatureActive } from '../settings/schema.mjs';
 import { isPlainObject, readLocalAsync } from '../core/http-helpers.mjs';
 import { loadSettings } from '../settings/store.mjs';
-import { lsRuntimeEndpoint } from '../core/environment.mjs';
+import { getActiveProductDataRoots, lsRuntimeEndpoint } from '../core/environment.mjs';
 import {
   cleanupStaleUpdateStagingDirs,
   performPluginUpdate,
@@ -326,15 +339,61 @@ export async function dispatchBridgeApiRequest(pathname, method, data, opts = un
           }),
         };
       }
-      return executeSettingsAction(data);
+      {
+        const hasSmartAwakeMutation =
+          isPlainObject(data) && Object.keys(data).some((k) => k.startsWith('smartAwake'));
+        const hasExplicitEndpoint =
+          opts?.endpointId !== undefined ||
+          (isPlainObject(data) && data.endpointId !== undefined);
+        if (hasSmartAwakeMutation && hasExplicitEndpoint) {
+          const epRes = resolveActionEndpoint(data, opts);
+          if (!epRes?.ok) return buildEndpointErrorResponse(epRes);
+          if (isTrueRemoteEndpoint(epRes.endpoint)) {
+            return {
+              status: 403,
+              contentType: 'application/json',
+              headers: { 'Cache-Control': 'no-store' },
+              body: JSON.stringify({
+                ok: false,
+                error: 'Smart Awake settings are only available on the local host',
+                errorCode: 'unsupported_remote',
+              }),
+            };
+          }
+        }
+        const res = executeSettingsAction(data);
+        if (
+          res?.ok &&
+          hasSmartAwakeMutation &&
+          typeof waitForSmartAwakeSettled === 'function'
+        ) {
+          await waitForSmartAwakeSettled(500);
+        }
+        return res;
+      }
     case 'accounts_get':
       return executeAccountCredentialAction(undefined, opts);
     case 'accounts_update':
       return executeAccountCredentialAction(data, opts);
     case 'context_window':
       return executeModelContextWindowAction(data, opts);
-    case 'settings_reset':
-      return executeResetSettingsAction();
+    case 'settings_reset': {
+      const hasExplicitEndpoint =
+        opts?.endpointId !== undefined ||
+        (isPlainObject(data) && data.endpointId !== undefined);
+      let isRemoteReset = false;
+      if (hasExplicitEndpoint) {
+        const epRes = resolveActionEndpoint(data, opts);
+        if (!epRes?.ok) return buildEndpointErrorResponse(epRes);
+        isRemoteReset = isTrueRemoteEndpoint(epRes.endpoint);
+      }
+      const preserveSmartAwake = Boolean(opts?.preserveSmartAwake || isRemoteReset);
+      const res = executeResetSettingsAction({ preserveSmartAwake });
+      if (res?.ok && !preserveSmartAwake && typeof waitForSmartAwakeSettled === 'function') {
+        await waitForSmartAwakeSettled(500);
+      }
+      return res;
+    }
     case 'cache_rebuild':
       return executeRebuildCacheAction(data, opts);
     case 'cloud_sync':
@@ -395,6 +454,235 @@ export async function dispatchBridgeApiRequest(pathname, method, data, opts = un
   }
 }
 
+const SMART_AWAKE_STALE_LOCAL_RUNNING_MAX_AGE_MS = 10 * 60_000;
+const SMART_AWAKE_PROBE_BUDGET_MS = 1500;
+const SMART_AWAKE_PROBE_SQLITE_OPTS = Object.freeze({ busyTimeoutMs: 50, maxAttempts: 1 });
+const SMART_AWAKE_BG_TASK_ACTIVITY = Object.freeze({
+  phase: 'working',
+  actionKey: 'background_task',
+  waitingApproval: false,
+});
+
+function resolveLocalConversationDbMeta(cid, roots) {
+  for (const root of roots) {
+    if (!root) continue;
+    const candidate = join(root, 'conversations', `${cid}.db`);
+    if (!existsSync(candidate)) continue;
+    let mtimeMs = 0;
+    let size = 0;
+    let walMtimeMs = 0;
+    let walSize = 0;
+    try {
+      const st = statSync(candidate);
+      mtimeMs = Number(st.mtimeMs || 0);
+      size = Number(st.size || 0);
+    } catch {
+      // 忽略瞬间并发删除
+    }
+    try {
+      const walSt = statSync(`${candidate}-wal`);
+      walMtimeMs = Number(walSt.mtimeMs || 0);
+      walSize = Number(walSt.size || 0);
+    } catch {
+      // 无 WAL 文件属正常情况
+    }
+    return {
+      dbPath: candidate,
+      mtimeMs: Math.max(mtimeMs, walMtimeMs),
+      diskFileSig: `${size}:${Math.trunc(mtimeMs)}:${walSize}:${Math.trunc(walMtimeMs)}`,
+    };
+  }
+  return { dbPath: '', mtimeMs: 0, diskFileSig: '' };
+}
+
+function readLocalRunningActivityForCid(cid, lastModifiedMs, dbMeta) {
+  if (!dbMeta?.dbPath) return extractLiveActivity([], true, lastModifiedMs);
+  const tail = readLocalSqliteLiveTail(dbMeta.dbPath, 16, SMART_AWAKE_PROBE_SQLITE_OPTS);
+  return extractLiveActivity(Array.isArray(tail?.steps) ? tail.steps : [], true, lastModifiedMs);
+}
+
+function parseRpcSummaryModifiedMs(summary) {
+  const raw = summary?.lastModifiedTime ?? summary?.lastModifiedMs ?? summary?.updatedAt;
+  if (typeof raw === 'number' && Number.isFinite(raw)) return raw;
+  if (typeof raw === 'string' && raw.trim()) {
+    const parsed = Date.parse(raw);
+    if (Number.isFinite(parsed)) return parsed;
+  }
+  return 0;
+}
+
+/**
+ * 轻量探测本机运行中的会话状态（不进入完整遥测、配额、安全扫描、自动切号或 CLI 写盘链路）。
+ */
+export async function probeLocalRunningConversationsForSmartAwake() {
+  const startedMs = Date.now();
+  const snapshot = getCompletedTelemetrySnapshot(LOCAL_ENDPOINT_ID);
+  const snapshotAgeMs = startedMs - Number(snapshot?.completedAtMs || 0);
+  if (snapshot && snapshotAgeMs >= 0 && snapshotAgeMs < 12000) {
+    const list = Array.isArray(snapshot.runningConversations) ? snapshot.runningConversations : [];
+    return list.filter((c) => !c?.isCloud);
+  }
+  const localSummaries = readLocalSummarySnapshot(null, SMART_AWAKE_PROBE_SQLITE_OPTS);
+  if (localSummaries?.available && localSummaries.byId instanceof Map) {
+    const roots = getActiveProductDataRoots();
+    const sideQuestionParents = localSummaries.sideQuestionParents || {};
+    const runningRoots = new Map();
+    const runningChildrenByParent = new Map();
+    const dbMetaByCid = new Map();
+    const getDbMeta = (cid) => {
+      if (!dbMetaByCid.has(cid)) dbMetaByCid.set(cid, resolveLocalConversationDbMeta(cid, roots));
+      return dbMetaByCid.get(cid);
+    };
+
+    for (const [cid, entry] of localSummaries.byId.entries()) {
+      if (!entry || entry.killed) continue;
+      if (Date.now() - startedMs >= SMART_AWAKE_PROBE_BUDGET_MS) return null;
+
+      let activeMode = '';
+      let dbMeta = null;
+      if (entry.status === 'CASCADE_RUN_STATUS_RUNNING') {
+        dbMeta = getDbMeta(cid);
+        const latestTouchMs = Math.max(dbMeta.mtimeMs || 0, Number(entry.lastModifiedMs || 0));
+        if (
+          latestTouchMs > 0 &&
+          startedMs - latestTouchMs <= SMART_AWAKE_STALE_LOCAL_RUNNING_MAX_AGE_MS
+        ) {
+          activeMode = 'running';
+        }
+      }
+      if (!activeMode && entry.notFullyIdle) {
+        dbMeta = dbMeta || getDbMeta(cid);
+        if (dbMeta.dbPath) {
+          const bgTasks = readCachedActiveBackgroundTasks(
+            cid,
+            dbMeta.dbPath,
+            dbMeta.diskFileSig,
+            SMART_AWAKE_PROBE_SQLITE_OPTS
+          );
+          if (bgTasks.length > 0) activeMode = 'bg_task';
+        }
+      }
+      if (!activeMode) continue;
+
+      const parentId = String(
+        entry.parentConversationId || sideQuestionParents[cid]?.parentConversationId || ''
+      )
+        .trim()
+        .toLowerCase();
+      const record = { cid, entry, activeMode, dbMeta };
+      if (parentId && parentId !== cid) {
+        const list = runningChildrenByParent.get(parentId) || [];
+        list.push(record);
+        runningChildrenByParent.set(parentId, list);
+      } else {
+        runningRoots.set(cid, record);
+      }
+    }
+
+    const resolveActivity = ({ cid, entry, activeMode, dbMeta }) => {
+      if (activeMode === 'bg_task') return SMART_AWAKE_BG_TASK_ACTIVITY;
+      return readLocalRunningActivityForCid(cid, Number(entry.lastModifiedMs || 0), dbMeta);
+    };
+
+    const out = [];
+    const seenRootIds = new Set();
+    for (const [rootCid, record] of runningRoots.entries()) {
+      if (Date.now() - startedMs >= SMART_AWAKE_PROBE_BUDGET_MS) return null;
+      seenRootIds.add(rootCid);
+      const childItems = runningChildrenByParent.get(rootCid) || [];
+      const subagents = [];
+      for (const childRec of childItems) {
+        if (Date.now() - startedMs >= SMART_AWAKE_PROBE_BUDGET_MS) return null;
+        subagents.push({
+          cascadeId: childRec.cid,
+          isRunning: true,
+          liveActivity: resolveActivity(childRec),
+        });
+      }
+      out.push({
+        cascadeId: rootCid,
+        isCloud: false,
+        isMainRunning: true,
+        isRunning: true,
+        mainActivity: resolveActivity(record),
+        subagents,
+      });
+    }
+    for (const [parentId, childItems] of runningChildrenByParent.entries()) {
+      if (seenRootIds.has(parentId)) continue;
+      if (Date.now() - startedMs >= SMART_AWAKE_PROBE_BUDGET_MS) return null;
+      const subagents = [];
+      for (const childRec of childItems) {
+        if (Date.now() - startedMs >= SMART_AWAKE_PROBE_BUDGET_MS) return null;
+        subagents.push({
+          cascadeId: childRec.cid,
+          isRunning: true,
+          liveActivity: resolveActivity(childRec),
+        });
+      }
+      out.push({
+        cascadeId: parentId,
+        isCloud: false,
+        isMainRunning: false,
+        isRunning: true,
+        mainActivity: null,
+        subagents,
+      });
+    }
+    return out;
+  }
+
+  const rpcRes = await callLsRpc('GetAllCascadeTrajectories', {}, 4000).catch(() => null);
+  const summaries = rpcRes?.trajectorySummaries;
+  if (!summaries || typeof summaries !== 'object') return null;
+  const rawRunning = [];
+  for (const [cid, summary] of Object.entries(summaries)) {
+    if (
+      !summary ||
+      summary.cloud === true ||
+      summary.killed ||
+      summary.status !== 'CASCADE_RUN_STATUS_RUNNING'
+    ) {
+      continue;
+    }
+    rawRunning.push({
+      cascadeId: cid,
+      status: 'CASCADE_RUN_STATUS_RUNNING',
+      stepCount: Number(summary.stepCount || 0),
+      lastModifiedMs: parseRpcSummaryModifiedMs(summary),
+    });
+  }
+  if (rawRunning.length === 0) return [];
+  const tailStepsByCid = await probeLocalRunningLiveTailSteps({
+    rawConversations: rawRunning,
+    callLsRpcFn: callLsRpc,
+    useDefaultRpc: true,
+    nowMs: Date.now(),
+  }).catch(() => new Map());
+  return rawRunning.map((conv) => {
+    const tailSteps = tailStepsByCid.get(String(conv.cascadeId || '').toLowerCase()) || [];
+    return {
+      cascadeId: conv.cascadeId,
+      isCloud: false,
+      isMainRunning: true,
+      isRunning: true,
+      mainActivity: extractLiveActivity(tailSteps, true, conv.lastModifiedMs),
+      subagents: [],
+    };
+  });
+}
+
+/**
+ * 幂等启动 Smart Awake 后台托管器（同时供 Sidecar/Daemon 和 Standalone 服务端复用）。
+ */
+export function ensureSmartAwakeMonitorStarted() {
+  if (lsRuntimeEndpoint.addr === 'test.invalid') return null;
+  if (typeof startSmartAwakeMonitor !== 'function') return null;
+  return startSmartAwakeMonitor({
+    probeActivity: probeLocalRunningConversationsForSmartAwake,
+  });
+}
+
 /**
  * 启动进程级双栖窗口桥接器（兼容 Sidecar 环境与独立后台守护进程环境）。
  *
@@ -432,6 +720,7 @@ export function bootWindowBridgeRuntime({
   }, 1500).unref?.();
 
   const bootSettings = loadSettings();
+  ensureSmartAwakeMonitorStarted();
   ensureCliStatusLineConfigured({ enabled: bootSettings.enableCliStatusLine !== false });
   ensureCliUsageHookConfigured({ enabled: bootSettings.enableCliUsageHook === true });
   if (allowDynamicLs && isAccountSwitchFeatureActive(bootSettings)) {

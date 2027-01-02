@@ -60,6 +60,7 @@ export async function startBridgeDaemon() {
     { flushQuotaReservationStateNow },
     { flushSafetyMonitorStateNow },
     { isPluginUpdateBusy },
+    { stopSmartAwake },
   ] = await Promise.all([
     import('./backend/api/telemetry.mjs'),
     import('./backend/api/router.mjs'),
@@ -73,6 +74,7 @@ export async function startBridgeDaemon() {
     import('./backend/quota/reservation-tracker.mjs'),
     import('./backend/safety/scanner.mjs'),
     import('./backend/updater/staged-apply.mjs'),
+    import('./backend/host/smart-awake.mjs'),
   ]);
 
   let shuttingDown = false;
@@ -182,6 +184,7 @@ export async function startBridgeDaemon() {
     const forceTimer = setTimeout(flushAndExit, 1500);
     forceTimer.unref?.();
     try {
+      await stopSmartAwake().catch(() => {});
       await stopLocalBackgroundCacheRebuild().catch(() => {});
       await Promise.allSettled([
         controller?.stop?.({ disposeWindows }),
