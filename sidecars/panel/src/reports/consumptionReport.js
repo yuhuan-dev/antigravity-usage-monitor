@@ -23,6 +23,13 @@ const UNPRICED_AUDIT_LABELS = Object.freeze({
     coverage: '定價覆蓋率',
     knownCostUsd: '已知費用 (USD)',
   }),
+  'th-TH': Object.freeze({
+    sheet: 'ตรวจสอบราคา',
+    modelKeys: 'รหัสโมเดล',
+    unpricedCalls: 'ครั้งที่ไม่มีราคา',
+    coverage: 'ความครอบคลุมราคา',
+    knownCostUsd: 'ค่าใช้จ่ายที่คำนวณได้ (USD)',
+  }),
   default: Object.freeze({
     sheet: 'Pricing Audit',
     modelKeys: 'Model Keys',

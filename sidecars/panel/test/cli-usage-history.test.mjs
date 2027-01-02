@@ -125,6 +125,7 @@ test('cli-usage-triggers: strict command grammar (9 locales) and strict CLI orig
   assert.equal(parseCliUsageHookTrigger('#models ru')?.language, 'ru-RU');
   assert.equal(parseCliUsageHookTrigger('#models vi')?.language, 'vi-VN');
   assert.equal(parseCliUsageHookTrigger('#models it')?.language, 'it-IT');
+  assert.equal(parseCliUsageHookTrigger('#models th')?.language, 'th-TH');
   assert.equal(parseCliUsageHookTrigger('#steps')?.view, 'steps');
   assert.equal(parseCliUsageHookTrigger('#明细 20')?.limit, 20);
   assert.equal(parseCliUsageHookTrigger('#额度')?.view, 'quota');
@@ -706,6 +707,7 @@ test('cli-usage-report & render: true all-model shares, archived accounting vs h
     'vi-VN',
     'ru-RU',
     'it-IT',
+    'th-TH',
   ]) {
     const out = renderCliUsageReport(report, { language: locale, color: false, ascii: false });
     assert.ok(out.includes('Usage Monitor'), `${locale} should include header`);
@@ -723,6 +725,9 @@ test('cli-usage-report & render: true all-model shares, archived accounting vs h
   const itOut = renderCliUsageReport(report, { language: 'it-IT', color: false, ascii: false });
   assert.match(itOut, /Utilizzo & Cronologia/);
   assert.match(itOut, /Sessione attuale/);
+  const thOut = renderCliUsageReport(report, { language: 'th-TH', color: false, ascii: false });
+  assert.match(thOut, /การใช้งานและประวัติ/);
+  assert.match(thOut, /เซสชันปัจจุบัน/);
 
   const asciiOut = renderCliUsageReport(report, { language: 'en-US', color: false, ascii: true });
   assert.doesNotMatch(asciiOut, /[█░▁-▇·─↻≈↑↓→…]/);

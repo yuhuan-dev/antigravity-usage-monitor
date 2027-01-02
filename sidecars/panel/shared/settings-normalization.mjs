@@ -68,6 +68,11 @@ export const SUPPORTED_LOCALE_ENTRIES = Object.freeze([
     nativeName: 'Português (Brasil)',
     prefixes: Object.freeze(['pt']),
   }),
+  Object.freeze({
+    locale: 'th-TH',
+    nativeName: 'ไทย',
+    prefixes: Object.freeze(['th']),
+  }),
 ]);
 
 export const SUPPORTED_LOCALES = Object.freeze(

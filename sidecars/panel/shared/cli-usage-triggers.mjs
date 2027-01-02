@@ -118,6 +118,8 @@ const CLI_USAGE_LANG_ALIAS_MAP = Object.freeze({
   'it-it': 'it-IT',
   pt: 'pt-BR',
   'pt-br': 'pt-BR',
+  th: 'th-TH',
+  'th-th': 'th-TH',
 });
 
 const CLI_USAGE_MAX_TRIGGER_INPUT_LENGTH = 80;

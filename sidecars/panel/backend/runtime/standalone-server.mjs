@@ -204,6 +204,15 @@ export const STANDALONE_LOCALE_COPY = Object.freeze({
     placeholder: 'Insira a chave de acesso --token',
     submit: 'Verificar e abrir o monitor',
   },
+  'th-TH': {
+    htmlLang: 'th-TH',
+    title: 'Usage & Speed Monitor',
+    authTitle: 'Usage & Speed Monitor · ยืนยันสิทธิ์เข้าถึง',
+    desc: 'หน้าจอมอนิเตอร์แบบสแตนด์อโลนนี้เปิดการป้องกันด้วยโทเค็นไว้ กรอกโทเค็นของคุณเพื่อดำเนินการต่อ',
+    err: 'โทเค็นไม่ถูกต้อง โปรดตรวจสอบแล้วลองอีกครั้ง',
+    placeholder: 'กรอกรหัสผ่าน --token',
+    submit: 'ยืนยันและเปิดหน้ามอนิเตอร์',
+  },
 });
 
 export function resolveStandaloneRequestLocale(req, settingsLanguage = 'auto') {

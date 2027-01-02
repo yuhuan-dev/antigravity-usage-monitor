@@ -278,7 +278,7 @@ export function formatCliUsageHelp() {
     '  --include-deleted         Include archived/deleted ledger sessions in history view',
     '  --watch, -w [seconds]     Auto-refresh every N seconds (default: 2, Ctrl+C to stop)',
     '  --json                    Print structured JSON output',
-    '  --lang <locale>           Override language (zh-CN|zh-TW|en-US|ja-JP|ko-KR|de-DE|fr-FR|vi-VN|ru-RU|auto)',
+    '  --lang <locale>           Override language (zh-CN|zh-TW|en-US|ja-JP|ko-KR|de-DE|fr-FR|vi-VN|ru-RU|it-IT|pt-BR|th-TH|auto)',
     '  --currency <code>         Override secondary currency (auto|USD|CNY|TWD|JPY|KRW|EUR|...)',
     '  --width <40..240>         Override layout width in columns',
     '  --no-color                Disable ANSI colors (also honors NO_COLOR and TERM=dumb)',
@@ -338,6 +338,14 @@ const CLI_SEARCH_COPY = Object.freeze({
     steps: 'steps',
     untitled: '(untitled)',
     matchedIn: { title: 'Title', prompt: 'Prompt', artifact: 'Artifact', workspace: 'Workspace' },
+    srcLabels: { cli: 'CLI', app: 'App', ide: 'IDE', ssh: 'SSH' },
+  },
+  'th-TH': {
+    heading: 'ค้นหาประวัติแชตในเครื่อง',
+    noMatches: 'ไม่พบแชต ข้อความ หรืออาร์ติแฟกต์ที่ตรงกัน',
+    steps: 'ขั้น',
+    untitled: '(แชตไม่มีชื่อ)',
+    matchedIn: { title: 'ชื่อแชต', prompt: 'ข้อความ', artifact: 'อาร์ติแฟกต์', workspace: 'พื้นที่งาน' },
     srcLabels: { cli: 'CLI', app: 'App', ide: 'IDE', ssh: 'SSH' },
   },
 });

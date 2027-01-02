@@ -1688,6 +1688,8 @@ const { buildStepsCsv, buildStepsMarkdownReport, buildStepsXlsx } = await import
   assert.equal(formatShortWeekdayName(1, 'ru-RU'), 'Пн');
   assert.equal(formatShortMonthName(0, 'it-IT'), 'gen');
   assert.equal(formatShortWeekdayName(1, 'it-IT'), 'lun');
+  assert.equal(formatShortMonthName(0, 'th-TH'), 'ม.ค.');
+  assert.equal(formatShortWeekdayName(1, 'th-TH'), 'จ.');
   assert.ok(formatShortMonthName(0, 'es-ES').length > 0);
   assert.ok(formatShortWeekdayName(1, 'es-ES').length > 0);
 
@@ -1703,6 +1705,8 @@ const { buildStepsCsv, buildStepsMarkdownReport, buildStepsXlsx } = await import
   assert.equal(resolveLocaleFromLanguageTag('ru'), 'ru-RU');
   assert.equal(resolveLocaleFromLanguageTag('it'), 'it-IT');
   assert.equal(resolveLocaleFromLanguageTag('it-CH'), 'it-IT');
+  assert.equal(resolveLocaleFromLanguageTag('th'), 'th-TH');
+  assert.equal(resolveLocaleFromLanguageTag('th-TH'), 'th-TH');
 
   const missingKeys = [];
   for (const filePath of walkJs(srcRoot)) {
