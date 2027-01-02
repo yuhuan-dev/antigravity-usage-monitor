@@ -252,7 +252,8 @@ export function ConsumptionSettingsSection({
     });
   }
 
-  const previewHost = createConsumptionCanvasHost({
+  let previewHost = null;
+  const previewOptions = {
     preview: true,
     previewEditable: true,
     getRootEl: () => consumptionSection.el,
@@ -304,7 +305,7 @@ export function ConsumptionSettingsSection({
       onLayoutChange?.();
     },
     onLayoutChange,
-  });
+  };
 
   const moduleAddSlot = createCanvasAddSlot({
     dataTarget: 'consumption-module',
@@ -328,9 +329,16 @@ export function ConsumptionSettingsSection({
   });
 
   const previewCanvas = h('div', { className: 'structure-preview-canvas cons-structure-canvas' }, [
-    previewHost.el,
     moduleAddSlot.el,
   ]);
+
+  function ensurePreviewHost() {
+    if (!previewHost) {
+      previewHost = createConsumptionCanvasHost(previewOptions);
+      previewCanvas.insertBefore(previewHost.el, moduleAddSlot.el);
+    }
+    return previewHost;
+  }
 
   // --- Bottom quick preference rows ---
   const defaultRangeLabelEl = h('span', {
@@ -453,6 +461,8 @@ export function ConsumptionSettingsSection({
   function refreshPreview() {
     if (!isStructureVisible() || !visible) return;
     const hasModules = draftModules.length > 0;
+    if (!hasModules && !previewHost) return;
+    ensurePreviewHost();
     patchAttr(previewHost.el, 'hidden', !hasModules);
     if (!hasModules) return;
     const activePreviewRange =
@@ -579,7 +589,7 @@ export function ConsumptionSettingsSection({
     patchText(rankLimitLabelEl, t('settings.str.consModelsLimitLabel'));
     patchText(radarLimitLabelEl, t('settings.str.consRadarLimitLabel'));
     patchText(trendModeLabelEl, t('settings.str.consTrendModeLabel'));
-    previewHost.refreshLocale();
+    previewHost?.refreshLocale();
   }
 
   function setVisible(next) {
@@ -588,7 +598,7 @@ export function ConsumptionSettingsSection({
   }
 
   function destroy() {
-    previewHost.destroy();
+    previewHost?.destroy();
     defaultRangeSelect.destroy();
     rankLimitSwitch.destroy();
     radarLimitSwitch.destroy();
@@ -607,7 +617,7 @@ export function ConsumptionSettingsSection({
     sync: syncSectionMeta,
     destroy,
     refs: {
-      previewHost,
+      get previewHost() { return ensurePreviewHost(); },
       moduleAddSlot,
       defaultRangeSelect,
       rankLimitSwitch,

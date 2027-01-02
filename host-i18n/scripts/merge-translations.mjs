@@ -30,7 +30,7 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildAllHostI18nPacks } from './build-packs.mjs';
-import { DEFAULT_IGNORE_PATH, HOST_I18N_ROOT } from './audit-host-i18n.mjs';
+import { HOST_I18N_ROOT } from './audit-host-i18n.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
@@ -74,7 +74,7 @@ export function mergeHostI18nTranslations({
   locale,
   patch,
   rootDir = HOST_I18N_ROOT,
-  ignorePath = DEFAULT_IGNORE_PATH,
+  ignorePath = join(rootDir, 'sources', 'ignore.json'),
   bump = '',
   rebuild = true,
 } = {}) {

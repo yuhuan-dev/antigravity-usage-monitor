@@ -107,10 +107,7 @@ export const SettingsView = defineComponent({
     const structureTab = SettingsStructureTab({ onLayoutChange: refreshScroll });
     const sessionsTab = SettingsSessionsTab({ onLayoutChange: refreshScroll });
     const accountTab = SettingsAccountTab({ onLayoutChange: refreshScroll });
-    const developerTab = SettingsDeveloperTab({ onLayoutChange: refreshScroll });
-    if (initTelemetry?.settings) {
-      developerTab.refs.renderSettings(initTelemetry.settings);
-    }
+    const developerTab = SettingsDeveloperTab({ onLayoutChange: refreshScroll, visible: false });
     const otherTab = SettingsOtherTab({ onLayoutChange: refreshScroll });
 
     let showingGeneral = false;
@@ -143,9 +140,7 @@ export const SettingsView = defineComponent({
         const showDev = Boolean(developerTabVisible && target === 'developer');
         patchAttr(developerTab.el, 'hidden', !showDev);
         patchAttr(developerTab.refs.thirdNavBar, 'hidden', !showDev);
-        if (showDev && activeView === 'settings') {
-          void developerTab.refs.ensureLoaded();
-        }
+        developerTab.refs.setVisible(showDev && activeView === 'settings');
       }
       if (accountTab) {
         patchAttr(accountTab.el, 'hidden', !accountTabVisible || target !== 'account');
@@ -235,7 +230,7 @@ export const SettingsView = defineComponent({
       className: 'view-pane',
     });
 
-    applyActiveSubTab(initialSubTab, uiStore.getState().activeView);
+    applyActiveSubTab(initialSubTab, getVisibleMonitorView());
 
     const rootEl = h('div', { className: 'settings-view-root' }, [
       subNavBar,
@@ -247,12 +242,13 @@ export const SettingsView = defineComponent({
 
     let lastEndpointEpoch = telemetryStore.getState().endpointEpoch;
     let lastEndpointId = telemetryStore.getState().telemetry?.endpoint?.id || '';
-    function syncActiveTab() {
+    function syncActiveTab(slice, previous) {
       const ui = uiStore.getState();
       const telemetry = telemetryStore.getState().telemetry;
       const endpointEpoch = telemetryStore.getState().endpointEpoch;
       const endpointId = telemetry?.endpoint?.id || '';
-      if (endpointEpoch !== lastEndpointEpoch || (endpointId && lastEndpointId && endpointId !== lastEndpointId)) {
+      const endpointChanged = endpointEpoch !== lastEndpointEpoch || (endpointId && lastEndpointId && endpointId !== lastEndpointId);
+      if (endpointChanged) {
         lastEndpointEpoch = endpointEpoch;
         lastEndpointId = endpointId;
         sessionsTab.refs.markStale?.();
@@ -262,13 +258,15 @@ export const SettingsView = defineComponent({
       }
       if (endpointId) lastEndpointId = endpointId;
       const settings = telemetry?.settings;
-      if (settings) {
+      const settingsChanged = !previous || endpointChanged || settings !== previous.settings ||
+        settings?.structurePresets !== previous.structurePresets;
+      if (slice && settings && settingsChanged) {
         developerTab.refs.renderSettings(settings);
       }
       syncAccountTabVisibility(settings);
       if (getVisibleMonitorView(ui) !== 'settings') return;
       const settingsSubTab = uiStore.getState().settingsSubTab;
-      if (accountTab) {
+      if (accountTab && (settingsChanged || slice.account !== previous.account || slice.quotas !== previous.quotas)) {
         accountTab.refs.renderAccount(telemetry?.account, telemetry?.quotas, settings);
       }
       if (settingsSubTab === 'structure') {
@@ -305,7 +303,8 @@ export const SettingsView = defineComponent({
           );
         }
       } else if (settingsSubTab !== 'account') {
-        if (settings) {
+        if (settings && (settingsChanged || slice.windowBridge !== previous.windowBridge ||
+            slice.hostPlatform !== previous.hostPlatform)) {
           generalTab.refs.renderSettings(
             settings,
             telemetry?.windowBridge,
@@ -313,8 +312,12 @@ export const SettingsView = defineComponent({
           );
         }
         void generalTab.refs.loadHostI18n?.(false);
-        if (telemetry?.fxStatus) generalTab.refs.renderFxStatus?.(telemetry.fxStatus);
-        if (telemetry?.cloudStatus) generalTab.refs.renderCloudStatus(telemetry.cloudStatus);
+        if (telemetry?.fxStatus && (settingsChanged || slice.fxStatus !== previous.fxStatus)) {
+          generalTab.refs.renderFxStatus(telemetry.fxStatus);
+        }
+        if (telemetry?.cloudStatus && (settingsChanged || slice.cloudStatus !== previous.cloudStatus)) {
+          generalTab.refs.renderCloudStatus(telemetry.cloudStatus);
+        }
       }
       refreshScroll();
     }
@@ -324,6 +327,7 @@ export const SettingsView = defineComponent({
         endpointEpoch: st.endpointEpoch,
         endpointId: st.telemetry?.endpoint?.id,
         settings: st.telemetry?.settings,
+        structurePresets: st.telemetry?.settings?.structurePresets,
         windowBridge: st.telemetry?.windowBridge,
         cloudCodeProxy: st.telemetry?.cloudCodeProxy,
         developerRadar: st.telemetry?.developerRadar,
@@ -472,8 +476,8 @@ export const SettingsView = defineComponent({
         otherTab,
         viewScrollbar,
         // Convenience aliases for external callers / tests
-        windowMountSelect: structureTab.refs.windowMountSelect,
-        capsuleHoverModeToggle: structureTab.refs.capsuleHoverModeToggle,
+        get windowMountSelect() { return structureTab.refs.windowMountSelect; },
+        get capsuleHoverModeToggle() { return structureTab.refs.capsuleHoverModeToggle; },
         canvasMenu: structureTab.refs.canvasMenu,
         sessionMigrationCard: sessionsTab.refs.sessionMigrationCard,
         stepModelSelect: otherTab.refs.stepModelSelect,

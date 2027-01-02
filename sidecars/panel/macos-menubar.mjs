@@ -8,8 +8,7 @@
  * - `node sidecars/panel/macos-menubar.mjs uninstall`
  */
 
-import { resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { isDirectEntryScript } from './backend/core/paths.mjs';
 import {
   formatMacosMenubarHelpText,
   getMacosMenubarStatus,
@@ -91,7 +90,6 @@ export async function runMacosMenubarCli(argv = process.argv.slice(2), options =
   }
 }
 
-const invokedPath = process.argv[1] ? resolve(process.argv[1]) : '';
-if (invokedPath && invokedPath === fileURLToPath(import.meta.url)) {
+if (isDirectEntryScript(import.meta.url)) {
   void runMacosMenubarCli();
 }

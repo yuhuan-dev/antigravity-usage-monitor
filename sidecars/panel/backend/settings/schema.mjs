@@ -43,10 +43,8 @@ import {
   SUPPORTED_LANGUAGES, THEME_ACCENT_KEYS, TOKEN_UNIT_MODES, TOPBAR_MULTI_SESSION_MODES, TOPBAR_SLOT_KEYS,
   VSCODE_MOUNT_MODES, buildModelDisplaySettingsSig, cloneDefaultHoverModuleConfigs,
   deriveMetricCardStyleFromLayout, deriveMountSettingsFromItemZones, getDefaultCapsuleSlotConfig,
-  getDefaultCliSlotConfig, getDefaultMetricStageRule, countDeveloperExperimentOverrides,
-  getActiveDeveloperExperimentOverrides, getActiveDeveloperProxyOptions, groupCapsuleItemsByZone,
-  hasActiveComposerZoneItems, hasActiveDeveloperExperimentOverrides, hasActiveTopbarZoneItems,
-  hasDeveloperExperimentOverrides, isAccountSwitchFeatureActive, isComposerMountZone,
+  getDefaultCliSlotConfig, getDefaultMetricStageRule, groupCapsuleItemsByZone,
+  hasActiveComposerZoneItems, hasActiveTopbarZoneItems, isAccountSwitchFeatureActive, isComposerMountZone,
   isContextWindowFeatureActive, isDefaultMetricStageRule, isDeveloperExperimentFeatureActive, isUploadProgressFeatureActive,
   isNetworkProxyFeatureActive, isNetworkProxyGateOpen, isRiskyAccountEntryOpen,
   isRiskyAutoCompactEntryOpen, isRiskyContextWindowEntryOpen, isRiskyFeaturesGateOpen,
@@ -132,10 +130,8 @@ export {
   SUPPORTED_DISPLAY_CURRENCIES, SUPPORTED_LANGUAGES, THEME_ACCENT_KEYS, TOKEN_UNIT_MODES, TOPBAR_MULTI_SESSION_MODES,
   TOPBAR_SLOT_KEYS, VSCODE_MOUNT_MODES, buildModelDisplaySettingsSig, cloneDefaultHoverModuleConfigs,
   deriveMetricCardStyleFromLayout, deriveMountSettingsFromItemZones, getDefaultCapsuleSlotConfig,
-  getDefaultCliSlotConfig, getDefaultMetricStageRule, countDeveloperExperimentOverrides,
-  getActiveDeveloperExperimentOverrides, getActiveDeveloperProxyOptions, groupCapsuleItemsByZone,
-  hasActiveComposerZoneItems, hasActiveDeveloperExperimentOverrides, hasActiveTopbarZoneItems,
-  hasDeveloperExperimentOverrides, isAccountSwitchFeatureActive, isComposerMountZone,
+  getDefaultCliSlotConfig, getDefaultMetricStageRule, groupCapsuleItemsByZone,
+  hasActiveComposerZoneItems, hasActiveTopbarZoneItems, isAccountSwitchFeatureActive, isComposerMountZone,
   isContextWindowFeatureActive, isDefaultMetricStageRule, isDeveloperExperimentFeatureActive, isUploadProgressFeatureActive,
   isNetworkProxyFeatureActive, isNetworkProxyGateOpen, isRiskyAccountEntryOpen,
   isRiskyAutoCompactEntryOpen, isRiskyContextWindowEntryOpen, isRiskyFeaturesGateOpen,
@@ -183,6 +179,46 @@ export {
   resolveEffectiveConsumptionModuleConfigs, resolveMetricStageFamilyForKey, resolveMetricStageRule,
   validateScanRootPattern,
 };
+
+export function countDeveloperExperimentOverrides(overrides) {
+  const norm = normalizeDeveloperExperimentOverrides(overrides);
+  let total = 0;
+  for (const entry of Object.values(norm)) {
+    total += entry.unignore.length + Object.keys(entry.experiments).length;
+  }
+  return total;
+}
+
+export function hasDeveloperExperimentOverrides(overrides) {
+  return countDeveloperExperimentOverrides(overrides) > 0;
+}
+
+export function getActiveDeveloperExperimentOverrides(settings) {
+  if (!isDeveloperExperimentFeatureActive(settings)) return {};
+  return normalizeDeveloperExperimentOverrides(settings.developerExperimentOverrides);
+}
+
+export function getActiveDeveloperProxyOptions(settings) {
+  if (!isDeveloperExperimentFeatureActive(settings)) {
+    return {
+      observeEnabled: false,
+      blockTelemetry: false,
+    };
+  }
+  return {
+    observeEnabled: settings.developerProxyObserveEnabled === true,
+    blockTelemetry: settings.developerProxyBlockTelemetry === true,
+  };
+}
+
+export function hasActiveDeveloperExperimentOverrides(settings) {
+  if (!isDeveloperExperimentFeatureActive(settings)) return false;
+  return Boolean(
+    settings.developerProxyObserveEnabled === true ||
+      settings.developerProxyBlockTelemetry === true ||
+      hasDeveloperExperimentOverrides(settings.developerExperimentOverrides)
+  );
+}
 
 function isSchemaPlainObject(v) {
   return Boolean(v) && typeof v === 'object' && !Array.isArray(v);

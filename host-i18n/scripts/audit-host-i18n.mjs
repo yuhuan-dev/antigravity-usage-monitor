@@ -393,7 +393,8 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   const cli = parseCliArgs(process.argv.slice(2));
   let catalog;
 
-  const shouldExtract = cli.extract || (!cli.noExtract && !existsSync(cli.catalogPath));
+  const hasSources = cli.lsPaths.length > 0 || cli.jsPaths.length > 0;
+  const shouldExtract = cli.extract || (!cli.noExtract && (hasSources || !existsSync(cli.catalogPath)));
   if (shouldExtract) {
     const lsPaths = [...cli.lsPaths];
     const jsPaths = [...cli.jsPaths];
@@ -406,9 +407,18 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       console.error('[audit-host-i18n] No local Antigravity installation found. Pass --ls/--js or --no-extract.');
       process.exit(1);
     }
-    catalog = runHostStringExtraction({ lsPaths, jsPaths, outPath: cli.catalogPath });
+    try {
+      catalog = runHostStringExtraction({ lsPaths, jsPaths, outPath: cli.catalogPath });
+    } catch (error) {
+      console.error(`[audit-host-i18n] ${error.message}`);
+      process.exit(1);
+    }
   } else {
     catalog = JSON.parse(readFileSync(cli.catalogPath, 'utf8'));
+    if (cli.strict && !catalog.exact?.length && !catalog.templates?.length) {
+      console.error('[audit-host-i18n] Empty catalog: no exact strings or templates to audit.');
+      process.exit(2);
+    }
   }
 
   const packPath = join(HOST_I18N_ROOT, 'dist', 'packs', `${cli.locale}.json`);

@@ -82,7 +82,8 @@ import {
 } from '../../shared/settings-normalization.mjs';
 
 const SETTINGS_BACKUP_SCHEMA = 'antigravity-usage-monitor.settings';
-const MAX_SETTINGS_IMPORT_BYTES = 128 * 1024;
+const MAX_SETTINGS_IMPORT_CHARS = 128 * 1024;
+export const MAX_SETTINGS_IMPORT_BYTES = MAX_SETTINGS_IMPORT_CHARS * 3;
 
 function sanitizePositiveBudgetNum(val) {
   const num = Number(val);
@@ -440,7 +441,7 @@ export function buildExportableSettingsJson(settings = {}) {
  * @returns {{ ok: true, patch: object, appliedCount: number } | { ok: false, errorCode: string }}
  */
 export function parseImportedSettingsJson(rawText) {
-  if (typeof rawText !== 'string' || !rawText.trim() || rawText.length > MAX_SETTINGS_IMPORT_BYTES) {
+  if (typeof rawText !== 'string' || rawText.length > MAX_SETTINGS_IMPORT_CHARS || !rawText.trim()) {
     return { ok: false, errorCode: 'invalid_json' };
   }
   let parsed;

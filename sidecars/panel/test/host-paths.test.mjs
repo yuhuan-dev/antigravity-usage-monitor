@@ -340,6 +340,21 @@ test('isDirectEntryScript resolves Windows junctions, symlinks, casing, extended
   assert.equal(isDirectEntryScript('file://[invalid', '/real/plugin/mcp-entry.mjs'), false);
 });
 
+test('macOS menu bar CLI recognizes a linked panel directory as its entry point', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'ag-um-menu-entry-'));
+  const link = join(dir, 'panel');
+  const argv = process.argv;
+  t.after(() => {
+    process.argv = argv;
+    rmSync(dir, { recursive: true, force: true });
+  });
+  symlinkSync(fileURLToPath(new URL('../', import.meta.url)), link, process.platform === 'win32' ? 'junction' : 'dir');
+  const log = t.mock.method(console, 'log', () => {});
+  process.argv = [process.execPath, join(link, 'macos-menubar.mjs'), '--help'];
+  await import('../macos-menubar.mjs?linked-entry');
+  assert.match(log.mock.calls[0].arguments[0], /macos-menubar\.mjs/);
+});
+
 test('runtime entrypoints execute reliably when launched through a directory junction / symlink (#112)', async (t) => {
   const panelDir = resolve(dirname(fileURLToPath(import.meta.url)), '..');
   const repoRoot = resolve(panelDir, '..', '..');

@@ -15,6 +15,7 @@ import {
   loadIgnoreLists,
 } from '../../../host-i18n/scripts/audit-host-i18n.mjs';
 import { mergeHostI18nTranslations } from '../../../host-i18n/scripts/merge-translations.mjs';
+import { runHostStringExtraction } from '../../../host-i18n/scripts/extract-host-strings.mjs';
 import {
   HOST_I18N_GLOBAL_KEY,
   HOST_I18N_OFF_LOCALE,
@@ -82,6 +83,34 @@ test('host-i18n protocol normalizers handle edge cases cleanly', () => {
   assert.equal(normalizeHostI18nDepth('deep'), 'deep');
   assert.equal(normalizeHostI18nDepth('full'), 'deep');
   assert.equal(normalizeHostI18nDepth('unknown'), 'light');
+});
+
+test('host string extraction rejects empty JS and LS results before replacing a catalog', (t) => {
+  const dir = createTempDir(t);
+  const source = join(dir, 'main.js');
+  const outPath = join(dir, 'catalog.json');
+  writeFileSync(source, "React.createElement('span', null, 'Open Settings')");
+  const catalog = runHostStringExtraction({ jsPaths: [source], outPath });
+  assert.deepEqual(catalog.exact, ['Open Settings']);
+  writeFileSync(source, 'const answer = 42;');
+  for (const paths of [{ jsPaths: [source] }, { lsPaths: [source] }]) {
+    assert.throws(() => runHostStringExtraction({ ...paths, outPath }), /extraction failed/i);
+    assert.deepEqual(JSON.parse(readFileSync(outPath, 'utf8')), catalog);
+  }
+});
+
+test('translation merge keeps default and explicit ignore paths isolated', (t) => {
+  const rootDir = createTempDir(t);
+  const dir = join(rootDir, 'sources', 'ja-JP');
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, 'meta.json'), '{"version":"1.0.0"}');
+  const opts = { rootDir, locale: 'ja-JP', rebuild: false };
+  const defaultPath = join(rootDir, 'sources', 'ignore.json');
+  const ignorePath = join(rootDir, 'custom.json');
+  mergeHostI18nTranslations({ ...opts, patch: { ignore: { exact: ['Local only'] } } });
+  mergeHostI18nTranslations({ ...opts, ignorePath, patch: { ignore: { exact: ['Custom only'] } } });
+  assert.deepEqual([...loadIgnoreLists(defaultPath).exact], ['Local only']);
+  assert.deepEqual([...loadIgnoreLists(ignorePath).exact], ['Custom only']);
 });
 
 test('host-i18n build-packs --check verifies real repository dist artifacts and rejects unsafe patterns', (t) => {

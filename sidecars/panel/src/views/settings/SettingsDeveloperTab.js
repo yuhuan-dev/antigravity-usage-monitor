@@ -106,6 +106,7 @@ export const SettingsDeveloperTab = defineComponent({
 
     let activeMode = 'changes'; // 'changes' | 'internals' | 'experiments'
     let latestSettings = telemetryStore.getState().telemetry?.settings || null;
+    let visible = getProps().visible !== false;
     let draftExpRiskAccepted = Boolean(latestSettings?.developerExperimentRiskAccepted);
     let acceptingExpRisk = false;
     let selectedModelScope = '*';
@@ -1605,6 +1606,7 @@ export const SettingsDeveloperTab = defineComponent({
     }
 
     function renderAll() {
+      if (!visible) return;
       for (const entry of thirdNavBtnMap.values()) {
         patchText(entry.labelEl, t(entry.labelKey));
       }
@@ -1618,6 +1620,12 @@ export const SettingsDeveloperTab = defineComponent({
       getProps().onLayoutChange?.();
     }
 
+    function setVisible(next) {
+      if (visible === next) return;
+      visible = next;
+      if (visible) renderAll();
+    }
+
     function renderSettings(nextSettings) {
       if (!nextSettings || typeof nextSettings !== 'object') return;
       latestSettings = nextSettings;
@@ -1627,11 +1635,12 @@ export const SettingsDeveloperTab = defineComponent({
             nextSettings.developerExperimentRiskAccepted === true
         );
       }
-      syncThirdNavLayout();
-      syncPaneVisibility();
-      renderExpRiskStage();
-      syncCommonQuickControls();
-      renderProxyStatusText();
+      if (visible) {
+        syncThirdNavLayout();
+        syncPaneVisibility();
+        renderExpRiskStage();
+        syncCommonQuickControls();
+      }
     }
 
     function loadRadarData({ refresh = false, deep = false } = {}) {
@@ -1639,14 +1648,14 @@ export const SettingsDeveloperTab = defineComponent({
       if (inFlightLoadPromise && !refresh) {
         return inFlightLoadPromise;
       }
+      const context = captureEndpointContext(() => !disposed);
       const run = (async () => {
         if (inFlightLoadPromise && refresh) {
           await inFlightLoadPromise.catch(() => {});
-          if (disposed) return;
+          if (!context.isValid()) return;
         }
-        const context = captureEndpointContext(() => !disposed);
         loading = true;
-        renderChangesPane();
+        if (visible) renderChangesPane();
         try {
           const res = await requestDeveloperRadarStatus({ refresh, deep }, context);
           if (!context.isValid()) return;
@@ -1661,7 +1670,7 @@ export const SettingsDeveloperTab = defineComponent({
             console.error('Failed loading developer radar status', err);
           }
         } finally {
-          if (!disposed) {
+          if (context.isValid()) {
             loading = false;
             renderAll();
           }
@@ -1735,6 +1744,9 @@ export const SettingsDeveloperTab = defineComponent({
 
     function markStale() {
       loadedOnce = false;
+      loading = false;
+      radarData = null;
+      inFlightLoadPromise = null;
     }
 
     function refreshLabels() {
@@ -1774,6 +1786,7 @@ export const SettingsDeveloperTab = defineComponent({
         expRiskAcceptBtn,
         expControlsBodyEl,
         renderSettings,
+        setVisible,
         ensureLoaded,
         loadRadarData,
         triggerScanNow,

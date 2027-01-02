@@ -1754,49 +1754,9 @@ export function normalizeDeveloperExperimentOverrides(raw) {
   return out;
 }
 
-export function countDeveloperExperimentOverrides(overrides) {
-  const norm = normalizeDeveloperExperimentOverrides(overrides);
-  let total = 0;
-  for (const entry of Object.values(norm)) {
-    total += entry.unignore.length + Object.keys(entry.experiments).length;
-  }
-  return total;
-}
-
-export function hasDeveloperExperimentOverrides(overrides) {
-  return countDeveloperExperimentOverrides(overrides) > 0;
-}
-
 export function isDeveloperExperimentFeatureActive(settings) {
   return Boolean(
     isRiskyFeaturesGateOpen(settings) && settings.developerExperimentRiskAccepted === true
-  );
-}
-
-export function getActiveDeveloperExperimentOverrides(settings) {
-  if (!isDeveloperExperimentFeatureActive(settings)) return {};
-  return normalizeDeveloperExperimentOverrides(settings.developerExperimentOverrides);
-}
-
-export function getActiveDeveloperProxyOptions(settings) {
-  if (!isDeveloperExperimentFeatureActive(settings)) {
-    return {
-      observeEnabled: false,
-      blockTelemetry: false,
-    };
-  }
-  return {
-    observeEnabled: settings.developerProxyObserveEnabled === true,
-    blockTelemetry: settings.developerProxyBlockTelemetry === true,
-  };
-}
-
-export function hasActiveDeveloperExperimentOverrides(settings) {
-  if (!isDeveloperExperimentFeatureActive(settings)) return false;
-  return Boolean(
-    settings.developerProxyObserveEnabled === true ||
-      settings.developerProxyBlockTelemetry === true ||
-      hasDeveloperExperimentOverrides(settings.developerExperimentOverrides)
   );
 }
 

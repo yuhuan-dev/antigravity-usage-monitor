@@ -18,6 +18,7 @@ import { CustomNumberInput } from '../src/components/ui/CustomNumberInput.js';
 import { sortStepsByColumn } from '../src/registries/stepColumnRegistry.js';
 import {
   buildExportableSettingsJson,
+  MAX_SETTINGS_IMPORT_BYTES,
   parseImportedSettingsJson,
 } from '../src/core/settingsBackup.js';
 import { StepsDetailView } from '../src/views/StepsDetailView.js';
@@ -896,6 +897,29 @@ test('Feature 6: model ranking multi-metric sort with efficiency footer & valida
   // SettingsOtherTab wires import end-to-end
   otherTab = SettingsOtherTab();
   otherTab.refs.renderSettings({ language: 'zh-CN', themeAccent: 'host' }, []);
+  const { importFileInput, importJsonBtn } = otherTab.refs;
+  const selectFile = file => {
+    importFileInput.files = [file];
+    importFileInput.dispatchEvent({ type: 'change' });
+  };
+  let reads = 0;
+  const oversized = { size: MAX_SETTINGS_IMPORT_BYTES + 1, text() { reads++; return exportedJson; } };
+  selectFile(oversized);
+  assert.equal(reads, 0);
+  assert.equal(importJsonBtn.hasAttribute('disabled'), false);
+
+  let finishRead;
+  const multibyte = JSON.stringify({ themeAccent: 'violet', note: '文'.repeat(50000) });
+  selectFile({ size: Buffer.byteLength(multibyte), text: () => new Promise(resolve => { finishRead = resolve; }) });
+  assert.equal(importJsonBtn.hasAttribute('disabled'), true);
+  selectFile({ size: 10, text: oversized.text });
+  assert.equal(reads, 0);
+  finishRead(multibyte);
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.equal(importJsonBtn.hasAttribute('disabled'), false);
+  assert.deepEqual(savedPatches.splice(0), [{ themeAccent: 'violet' }]);
+  assert.equal(parseImportedSettingsJson(exportedJson + ' '.repeat(128 * 1024)).ok, false);
+
   const applied = await otherTab.refs.applyImportedSettingsText(exportedJson);
   assert.equal(applied, true);
   assert.equal(savedPatches.length, 1);

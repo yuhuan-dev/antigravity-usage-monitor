@@ -3700,7 +3700,7 @@ test('Bento metric grid (Option A): 2-tier height, 4-col sm/wide/tall packing, e
   assert.equal(readonlyHover.el.querySelectorAll('.matrix-cell-resize-handle').length, 0, 'Read-only hover matrix mounts zero resize handles');
   assert.equal(readonlyHover.el.querySelectorAll('.matrix-ghost-cell').length, 0, 'Read-only hover matrix mounts zero ghost cells');
 
-  uiStore.setState({ activeView: 'overview' }, { sync: true });
+  uiStore.setState({ activeView: 'overview', monitorVisible: true }, { sync: true });
   liveView = LiveOverviewView({});
   document.body.appendChild(liveView.el);
   telemetryStore.setState(
