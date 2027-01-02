@@ -36,7 +36,7 @@ function fixture(t) {
 
 test('backend Wave 13 exact graph, original VM injection and native-only boundaries pass', () => {
   const result = checkBackend();
-  assert.deepEqual(result, { wave: 13, modules: 171, vmModules: 126, nativeModules: 39, remainingLegacyFiles: 0, expectedLegacyImports: 0 });
+  assert.deepEqual(result, { wave: 13, modules: 172, vmModules: 127, nativeModules: 39, remainingLegacyFiles: 0, expectedLegacyImports: 0 });
   const harness = readFileSync(new URL('./backend-harness.mjs', import.meta.url), 'utf8');
   const files = readHarnessModuleFiles(harness);
   assert.ok(files.includes('backend/core/paths.mjs'));

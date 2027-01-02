@@ -64,6 +64,15 @@ export function resolveLocalizedRangeLabel(range, exportLocale) {
   return `${base}${poolSuffix}`;
 }
 
+export function resolveLocalizedAccountFilterLabel(range, exportLocale) {
+  const acct = String(range?.account || '').trim();
+  if (!acct || acct.toLowerCase() === 'all') return '';
+  if (acct.toLowerCase() === '__unattributed__') {
+    return tForLocale(exportLocale, 'cons.accountUnattributed');
+  }
+  return acct;
+}
+
 export function resolveRangeSpanNote(range) {
   const startMs = Number(range?.startMs || 0);
   const endMs = Number(range?.endMs || 0);

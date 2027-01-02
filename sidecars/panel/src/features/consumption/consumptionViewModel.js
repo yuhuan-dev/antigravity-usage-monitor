@@ -35,6 +35,68 @@ function formatCyclePoolShortLabel(poolKey, poolLabel) {
   return poolLabel || poolKey;
 }
 
+export const UNATTRIBUTED_CONSUMPTION_ACCOUNT = '__unattributed__';
+
+export function buildAccountSelectOptions(
+  availableAccounts = [],
+  { hasUnattributedAccounts = false, currentAccountEmail = '' } = {}
+) {
+  const list = Array.isArray(availableAccounts) ? availableAccounts : [];
+  const currentLower = String(currentAccountEmail || '').trim().toLowerCase();
+  const normalizedItems = [];
+  const seen = new Set();
+  const prefixCounts = new Map();
+
+  for (let i = 0; i < list.length; i += 1) {
+    const raw = String(list[i] || '').trim();
+    const lower = raw.toLowerCase();
+    if (!lower || seen.has(lower)) continue;
+    seen.add(lower);
+    const prefix = raw.includes('@') ? raw.split('@')[0] || raw : raw;
+    const prefixKey = prefix.toLowerCase();
+    prefixCounts.set(prefixKey, (prefixCounts.get(prefixKey) || 0) + 1);
+    normalizedItems.push({ raw, lower, prefix, prefixKey });
+  }
+
+  const allLabel = t('cons.accountAll');
+  const opts = [
+    {
+      value: 'all',
+      label: allLabel,
+      shortLabel: t('cons.accountAllShort'),
+      title: allLabel,
+      dividerAfter: normalizedItems.length > 0 || Boolean(hasUnattributedAccounts),
+    },
+  ];
+
+  const currentTag = t('cons.accountCurrent');
+  for (let i = 0; i < normalizedItems.length; i += 1) {
+    const item = normalizedItems[i];
+    const isCurrent = Boolean(currentLower && item.lower === currentLower);
+    const shortLabel =
+      (prefixCounts.get(item.prefixKey) || 0) > 1 ? item.raw : item.prefix;
+    opts.push({
+      value: item.lower,
+      label: item.raw,
+      shortLabel,
+      meta: isCurrent ? currentTag : '',
+      title: isCurrent ? `${item.raw} (${currentTag})` : item.raw,
+    });
+  }
+
+  if (hasUnattributedAccounts) {
+    const unattrLabel = t('cons.accountUnattributed');
+    opts.push({
+      value: UNATTRIBUTED_CONSUMPTION_ACCOUNT,
+      label: unattrLabel,
+      shortLabel: t('cons.accountUnattributedShort'),
+      title: unattrLabel,
+    });
+  }
+
+  return opts;
+}
+
 export function buildCyclePoolSelectOptions(pools, isCustomWeeklyMode = false) {
   const list = Array.isArray(pools) ? pools : [];
   let sumCycleCost = 0;

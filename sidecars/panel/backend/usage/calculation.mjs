@@ -1025,6 +1025,7 @@ export function computeFamilySessionBuckets({
   isCustomWeeklyMode = false,
   poolCycleBuckets = new Map(),
   normalizedQuotaAccount = '',
+  accountFilter = 'all',
   nowMs = Date.now(),
   resolveStepModel,
   weekStartMs = 0,
@@ -1067,6 +1068,12 @@ export function computeFamilySessionBuckets({
       }
     : null;
 
+  const normalizedAcctFilter =
+    typeof accountFilter === 'string' && accountFilter.trim()
+      ? accountFilter.trim().toLowerCase()
+      : 'all';
+  const isAccountFiltered = normalizedAcctFilter !== 'all';
+
   for (const entry of entries || []) {
     const cidLower = String(entry?.cascadeId || '').toLowerCase();
     if (!cidLower || !familySet.has(cidLower)) continue;
@@ -1080,6 +1087,11 @@ export function computeFamilySessionBuckets({
       if (!st || typeof st !== 'object' || st.isFailedAttemptStep) continue;
       const nextSt = entrySteps[sIdx + 1] || null;
       const stepOwner = normalizeUsageOwnerAccount(st.accountName) || entryOwner;
+      if (isAccountFiltered) {
+        if (normalizedAcctFilter === '__unattributed__' ? stepOwner !== '' : stepOwner !== normalizedAcctFilter) {
+          continue;
+        }
+      }
       const includeInQuotaPools =
         normalizedQuotaAccount === null
           ? false

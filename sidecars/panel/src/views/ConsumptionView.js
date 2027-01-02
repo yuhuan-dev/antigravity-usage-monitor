@@ -37,6 +37,7 @@ import { ShareRecapModal } from '../components/modals/ShareRecapModal.js';
 import { getDefaultCtxInspectorAgentId } from '../domain/telemetrySelectors.js';
 import {
   prefetchConsumptionPresets,
+  selectConsumptionAccount,
   selectConsumptionCyclePool,
   selectConsumptionTimeRange,
   selectConversation,
@@ -69,65 +70,107 @@ export const ConsumptionView = defineComponent({
       getHomeContainer: () => rootEl,
     });
 
+    let lastActionMenuSig = '';
+    const exportActionItems = () => [
+      {
+        key: 'share_card',
+        icon: 'share-card',
+        label: t('cons.exportShareCard'),
+        title: t('cons.exportShareCardTip'),
+        onSelect: () => {
+          const cons = latestSlice?.consumption;
+          if (!cons) return;
+          const telSettings = telemetryStore.getState().telemetry?.settings;
+          shareRecapModal.refs.open({
+            mode: 'period_recap',
+            accentKey: telSettings?.themeAccent || 'host',
+            input: {
+              consumption: cons,
+              modelBreakdown: latestSlice?.modelBreakdown || [],
+              rangeKey: latestSlice?.range || 'all',
+              displaySettings: resolveEffectiveModelDisplaySettings(latestSlice),
+              displayCurrency: latestSlice?.displayCurrency || 'auto',
+              fxStatus: latestSlice?.fxStatus || null,
+            },
+          });
+        },
+      },
+      {
+        key: 'xlsx',
+        icon: 'download',
+        label: t('cons.exportXlsx'),
+        title: t('cons.exportXlsxTip'),
+        onSelect: () => {
+          const cons = latestSlice?.consumption;
+          if (!cons) return;
+          const bytes = buildConsumptionXlsx(cons, latestSlice?.modelBreakdown || [], {
+            displaySettings: resolveEffectiveModelDisplaySettings(latestSlice),
+          });
+          const baseName = buildConsumptionExportBaseName(cons, latestSlice?.range || 'all');
+          void exportBinaryFileWithFeedback(sanitizeExportFilename(baseName, 'xlsx'), bytes);
+        },
+      },
+      {
+        key: 'md',
+        icon: 'copy',
+        label: t('cons.exportMd'),
+        title: t('cons.exportMdTip'),
+        onSelect: () => {
+          const cons = latestSlice?.consumption;
+          if (!cons) return;
+          const md = buildConsumptionMarkdownReport(cons, latestSlice?.modelBreakdown || [], {
+            displaySettings: resolveEffectiveModelDisplaySettings(latestSlice),
+          });
+          void copyTextWithFeedback(md, t('cons.exportMdDone'));
+        },
+      },
+    ];
+
     const consExportMenu = ActionMenu({
       ariaLabel: t('cons.exportMenuAria'),
       className: 'cons-export-menu',
-      items: [
-        {
-          key: 'share_card',
-          icon: 'share-card',
-          label: t('cons.exportShareCard'),
-          title: t('cons.exportShareCardTip'),
-          onSelect: () => {
-            const cons = latestSlice?.consumption;
-            if (!cons) return;
-            const telSettings = telemetryStore.getState().telemetry?.settings;
-            shareRecapModal.refs.open({
-              mode: 'period_recap',
-              accentKey: telSettings?.themeAccent || 'host',
-              input: {
-                consumption: cons,
-                modelBreakdown: latestSlice?.modelBreakdown || [],
-                rangeKey: latestSlice?.range || 'all',
-                displaySettings: resolveEffectiveModelDisplaySettings(latestSlice),
-                displayCurrency: latestSlice?.displayCurrency || 'auto',
-                fxStatus: latestSlice?.fxStatus || null,
-              },
-            });
-          },
-        },
-        {
-          key: 'xlsx',
-          icon: 'download',
-          label: t('cons.exportXlsx'),
-          title: t('cons.exportXlsxTip'),
-          onSelect: () => {
-            const cons = latestSlice?.consumption;
-            if (!cons) return;
-            const bytes = buildConsumptionXlsx(cons, latestSlice?.modelBreakdown || [], {
-              displaySettings: resolveEffectiveModelDisplaySettings(latestSlice),
-            });
-            const baseName = buildConsumptionExportBaseName(cons, latestSlice?.range || 'all');
-            void exportBinaryFileWithFeedback(sanitizeExportFilename(baseName, 'xlsx'), bytes);
-          },
-        },
-        {
-          key: 'md',
-          icon: 'copy',
-          label: t('cons.exportMd'),
-          title: t('cons.exportMdTip'),
-          onSelect: () => {
-            const cons = latestSlice?.consumption;
-            if (!cons) return;
-            const md = buildConsumptionMarkdownReport(cons, latestSlice?.modelBreakdown || [], {
-              displaySettings: resolveEffectiveModelDisplaySettings(latestSlice),
-            });
-            void copyTextWithFeedback(md, t('cons.exportMdDone'));
-          },
-        },
-      ],
+      items: exportActionItems(),
     });
     consExportMenu.refs.setHidden(true);
+
+    function syncExportAndAccountMenu({
+      hasExportData,
+      showAccountSelect,
+      accountOptions,
+      activeAccountFilter,
+    }) {
+      const locale = i18nStore.getState().locale;
+      const acctSig = showAccountSelect
+        ? accountOptions.map((o) => `${o.value}:${o.label}:${o.meta || ''}`).join('|')
+        : '';
+      const nextSig = `${locale}|${hasExportData ? 1 : 0}|${showAccountSelect ? 1 : 0}|${activeAccountFilter}|${acctSig}`;
+      if (nextSig === lastActionMenuSig) return;
+      lastActionMenuSig = nextSig;
+
+      const items = [];
+      if (hasExportData) {
+        items.push(...exportActionItems());
+      }
+      if (showAccountSelect && Array.isArray(accountOptions) && accountOptions.length > 0) {
+        if (items.length > 0) {
+          items.push({ type: 'divider' });
+        }
+        items.push({ type: 'section', label: t('cons.accountAria') });
+        for (const opt of accountOptions) {
+          items.push({
+            key: `acct:${opt.value}`,
+            label: opt.label,
+            title: opt.title || opt.label,
+            meta: opt.meta || '',
+            checked: opt.value === activeAccountFilter,
+            onSelect: () => {
+              selectConsumptionAccount(opt.value || 'all');
+            },
+          });
+        }
+      }
+      consExportMenu.refs.setItems(items);
+    }
 
     const initSt = telemetryStore.getState();
     let viewScrollbar = null;
@@ -139,6 +182,7 @@ export const ConsumptionView = defineComponent({
       exportMenuEl: consExportMenu.el,
       initialRange: initSt.selectedTimeRange,
       initialCyclePool: initSt.selectedCyclePool || 'all',
+      initialAccount: initSt.selectedConsumptionAccount || 'all',
       initialCustomStartMs: initSt.customStartMs,
       initialCustomEndMs: initSt.customEndMs,
       onSelectTimeRange: (nextRange, opts) => {
@@ -146,6 +190,16 @@ export const ConsumptionView = defineComponent({
       },
       onSelectCyclePool: (nextPool) => {
         selectConsumptionCyclePool(nextPool || 'all');
+      },
+      onSelectAccount: (nextAcct) => {
+        selectConsumptionAccount(nextAcct || 'all');
+      },
+      onOpenAccountMenu: () => {
+        if (consExportMenu.refs.isOpen()) {
+          consExportMenu.refs.close();
+        } else {
+          consExportMenu.refs.open();
+        }
       },
       onSelectConversation: (cascadeId) => {
         selectConversation(cascadeId);
@@ -261,30 +315,51 @@ export const ConsumptionView = defineComponent({
       const cons = slice.consumption || {};
       const rangeInfo = cons.selectedRange || {};
       const toolbarInfo = host.syncToolbarImmediate(slice) || {
+        accountOptions: [],
+        activeAccountFilter: 'all',
+        showAccountSelect: false,
         cyclePoolOptions: [],
         activePoolFilter: 'all',
         showCyclePoolSelect: false,
       };
-      const { cyclePoolOptions, activePoolFilter, showCyclePoolSelect } = toolbarInfo;
+      const {
+        accountOptions,
+        activeAccountFilter,
+        showAccountSelect,
+        cyclePoolOptions,
+        activePoolFilter,
+        showCyclePoolSelect,
+      } = toolbarInfo;
 
       const payloadPool = rangeInfo.key === 'cycle' ? rangeInfo.pool || 'all' : 'all';
+      const payloadAccount = String(rangeInfo.account || 'all').trim().toLowerCase() || 'all';
       if (
         (rangeInfo.key && slice.range && rangeInfo.key !== slice.range) ||
-        (slice.range === 'cycle' && rangeInfo.pool && payloadPool !== activePoolFilter)
+        (slice.range === 'cycle' && rangeInfo.pool && payloadPool !== activePoolFilter) ||
+        (rangeInfo.account && payloadAccount !== activeAccountFilter)
       ) {
         return;
       }
 
       const dateSpan = formatDateSpanBadge(rangeInfo.startMs, rangeInfo.endMs);
       const preset =
+        activeAccountFilter === 'all' &&
         slice.range !== 'custom' &&
         !(slice.range === 'cycle' && activePoolFilter !== 'all') &&
         cons.presets?.[slice.range]
           ? cons.presets[slice.range]
           : null;
       const acct = cons.account || preset?.account || {};
+      const accountOptionsSig = showAccountSelect
+        ? accountOptions.map((o) => `${o.value}:${o.label}:${o.meta || ''}`).join('|')
+        : '';
       const cycleOptionsSig = showCyclePoolSelect
         ? cyclePoolOptions.map((o) => `${o.value}:${o.label}:${o.meta || ''}`).join('|')
+        : '';
+      const scopedPoolsSig = Array.isArray(cons.scopedQuotaPools)
+        ? cons.scopedQuotaPools
+            .map((p) => `${p?.poolKey || ''}:${p?.resetTime || ''}:${p?.weeklyResetTime || ''}`)
+            .join('|')
         : '';
       const now = new Date();
       const currentMonthIdx = now.getMonth();
@@ -308,6 +383,9 @@ export const ConsumptionView = defineComponent({
         fxStatusSig,
         customLayoutSig,
         slice.range,
+        activeAccountFilter,
+        accountOptionsSig,
+        scopedPoolsSig,
         activePoolFilter,
         cycleOptionsSig,
         Boolean(rangeInfo.isFallbackWeek),
@@ -339,7 +417,14 @@ export const ConsumptionView = defineComponent({
       const totalTokens = Number(acct.totalTokens || 0);
       const callsCount = Number(acct.calls || 0);
       const hasExportData = totalTokens > 0 || callsCount > 0;
-      consExportMenu.refs.setHidden(!hasExportData);
+      const showActionMenu = hasExportData || showAccountSelect;
+      syncExportAndAccountMenu({
+        hasExportData,
+        showAccountSelect,
+        accountOptions,
+        activeAccountFilter,
+      });
+      consExportMenu.refs.setHidden(!showActionMenu);
 
       host.render({
         slice,
@@ -352,7 +437,7 @@ export const ConsumptionView = defineComponent({
         currentMonthIdx,
         monthlyYear,
         settings: slice.settings,
-        exportVisible: hasExportData,
+        exportVisible: showActionMenu,
       });
       viewScrollbar.refresh();
       lastRenderedTuple = renderTuple;
@@ -374,6 +459,8 @@ export const ConsumptionView = defineComponent({
         return {
           range: st.selectedTimeRange,
           cyclePool: st.selectedCyclePool || 'all',
+          accountFilter: st.selectedConsumptionAccount || 'all',
+          currentAccountEmail: st.telemetry?.account?.email || st.telemetry?.account?.name || '',
           customStartMs: st.customStartMs,
           customEndMs: st.customEndMs,
           quotaPools: st.telemetry?.quotas?.pools,
@@ -435,6 +522,7 @@ export const ConsumptionView = defineComponent({
 
     function syncStaticLocaleLabels() {
       consExportMenu.refs.setAriaLabel(t('cons.exportMenuAria'));
+      lastActionMenuSig = '';
       consExportMenu.refs.updateItemLabels({
         share_card: { label: t('cons.exportShareCard'), title: t('cons.exportShareCardTip') },
         xlsx: { label: t('cons.exportXlsx'), title: t('cons.exportXlsxTip') },
@@ -479,6 +567,7 @@ export const ConsumptionView = defineComponent({
       el: rootEl,
       refs: {
         timeFilterSwitch: host.refs.timeFilterSwitch,
+        accountSelect: host.refs.accountSelect,
         cyclePoolSelect: host.refs.cyclePoolSelect,
         heatmapModeSwitch: host.refs.heatmapModeSwitch,
         trendChart: host.refs.trendChart,

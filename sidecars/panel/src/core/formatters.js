@@ -281,15 +281,32 @@ function formatLocalizedDayDate(dateObj, locale, includeYear) {
   return includeYear ? `${mon} ${d}, ${y}` : `${mon} ${d}`;
 }
 
-export function formatDateSpanBadge(startMs, endMs, { locale } = {}) {
+export function formatDateSpanBadge(startMs, endMs, { locale, nowMs, forceYear = false } = {}) {
   const s = startMs && Number.isFinite(startMs) ? new Date(startMs) : new Date();
   const e = endMs && Number.isFinite(endMs) ? new Date(endMs) : new Date();
   const loc = resolveFormatterLocale(locale);
-  const sameYear = s.getFullYear() === e.getFullYear();
-  const sameMonth = sameYear && s.getMonth() === e.getMonth();
-  const sameDay = sameMonth && s.getDate() === e.getDate();
+  const sYear = s.getFullYear();
+  const eYear = e.getFullYear();
+  const sMonth = s.getMonth();
+  const eMonth = e.getMonth();
+  const sDay = s.getDate();
+  const eDay = e.getDate();
+  const sameYear = sYear === eYear;
+  const sameMonth = sameYear && sMonth === eMonth;
+  const sameDay = sameMonth && sDay === eDay;
 
-  if (!sameYear) {
+  if (forceYear) {
+    if (sameDay) return formatLocalizedDayDate(s, loc, true);
+    return `${formatLocalizedDayDate(s, loc, true)} ~ ${formatLocalizedDayDate(e, loc, true)}`;
+  }
+
+  const refYear = new Date(Number.isFinite(nowMs) ? nowMs : Date.now()).getFullYear();
+  const compactCrossYear =
+    eYear === sYear + 1 &&
+    eYear === refYear &&
+    (eMonth < sMonth || (eMonth === sMonth && eDay < sDay));
+
+  if (!sameYear && !compactCrossYear) {
     return `${formatLocalizedDayDate(s, loc, true)} ~ ${formatLocalizedDayDate(e, loc, true)}`;
   }
   if (sameDay) {
@@ -297,14 +314,14 @@ export function formatDateSpanBadge(startMs, endMs, { locale } = {}) {
   }
   if (sameMonth) {
     if (loc === 'zh-CN' || loc === 'zh-TW' || loc === 'ja-JP') {
-      return `${s.getMonth() + 1}月${s.getDate()}日 ~ ${e.getDate()}日`;
+      return `${sMonth + 1}月${sDay}日 ~ ${eDay}日`;
     }
     if (loc === 'ko-KR') {
-      return `${s.getMonth() + 1}월 ${s.getDate()}일 ~ ${e.getDate()}일`;
+      return `${sMonth + 1}월 ${sDay}일 ~ ${eDay}일`;
     }
     if (loc === 'en-US') {
-      const sMon = LOCALE_MONTH_SHORT['en-US'][s.getMonth()] || '';
-      return `${sMon} ${s.getDate()} ~ ${e.getDate()}`;
+      const sMon = LOCALE_MONTH_SHORT['en-US'][sMonth] || '';
+      return `${sMon} ${sDay} ~ ${eDay}`;
     }
   }
   return `${formatLocalizedDayDate(s, loc, false)} ~ ${formatLocalizedDayDate(e, loc, false)}`;

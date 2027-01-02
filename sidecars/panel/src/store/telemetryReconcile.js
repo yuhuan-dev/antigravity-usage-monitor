@@ -989,10 +989,44 @@ export function isEquivalentTelemetry(prev, next) {
   const nRange = next.consumption?.selectedRange;
   if (pRange?.key !== nRange?.key) return false;
   if ((pRange?.pool || 'all') !== (nRange?.pool || 'all')) return false;
+  if ((pRange?.account || 'all') !== (nRange?.account || 'all')) return false;
   if ((pRange?.label || '') !== (nRange?.label || '')) return false;
   if (Boolean(pRange?.isFallbackWeek) !== Boolean(nRange?.isFallbackWeek)) return false;
   if (nRange?.key === 'custom' || nRange?.key === 'cycle') {
     if (pRange?.startMs !== nRange?.startMs || pRange?.endMs !== nRange?.endMs) return false;
+  }
+  if (!sameArr(prev.consumption?.availableAccounts || [], next.consumption?.availableAccounts || [])) {
+    return false;
+  }
+  if (
+    Boolean(prev.consumption?.hasUnattributedAccounts) !==
+    Boolean(next.consumption?.hasUnattributedAccounts)
+  ) {
+    return false;
+  }
+  const pScopedPools = Array.isArray(prev.consumption?.scopedQuotaPools)
+    ? prev.consumption.scopedQuotaPools
+    : null;
+  const nScopedPools = Array.isArray(next.consumption?.scopedQuotaPools)
+    ? next.consumption.scopedQuotaPools
+    : null;
+  if (Boolean(pScopedPools) !== Boolean(nScopedPools)) return false;
+  if (pScopedPools && nScopedPools) {
+    if (pScopedPools.length !== nScopedPools.length) return false;
+    for (let i = 0; i < pScopedPools.length; i += 1) {
+      const a = pScopedPools[i];
+      const b = nScopedPools[i];
+      if (
+        a?.poolKey !== b?.poolKey ||
+        a?.poolLabel !== b?.poolLabel ||
+        a?.resetTime !== b?.resetTime ||
+        a?.weeklyResetTime !== b?.weeklyResetTime ||
+        a?.remainingPct !== b?.remainingPct ||
+        a?.weeklyRemainingPct !== b?.weeklyRemainingPct
+      ) {
+        return false;
+      }
+    }
   }
 
   const pCons = prev.consumption?.session;
@@ -1428,9 +1462,15 @@ export function applyCachedConsumptionSlice(baseTelemetry, cachedEntry, targetRe
   const prevCons = baseTelemetry.consumption || {};
   const sameConversation = (baseTelemetry.activeConversation?.cascadeId || '').toLowerCase() === cachedEntry.conversationId;
   const presetKey = cachedEntry.cacheKey || cachedEntry.selectedRange?.key;
+  const isAllAccount = (cachedEntry.selectedRange?.account || cachedEntry.accountFilter || 'all') === 'all';
   const session = sameConversation
     ? cachedEntry.session
-    : prevCons.sessionPresets?.[presetKey] ?? prevCons.presets?.[presetKey]?.session;
+    : isAllAccount
+      ? prevCons.sessionPresets?.[presetKey] ?? prevCons.presets?.[presetKey]?.session
+      : cachedEntry.session;
+  const prevRev = Number(prevCons.revision || 0);
+  const cachedRev = Number(cachedEntry.revision || 0);
+  const keepPrevCatalog = Array.isArray(prevCons.availableAccounts) && prevRev >= cachedRev;
   return {
     ...baseTelemetry,
     consumption: {
@@ -1448,6 +1488,17 @@ export function applyCachedConsumptionSlice(baseTelemetry, cachedEntry, targetRe
       modelCongestion: Array.isArray(cachedEntry.modelCongestion)
         ? cachedEntry.modelCongestion
         : [],
+      ...(cachedEntry.monthlyYear !== undefined ? { monthlyYear: cachedEntry.monthlyYear } : {}),
+      ...(Array.isArray(cachedEntry.monthlySeries) ? { monthlySeries: cachedEntry.monthlySeries } : {}),
+      ...(!keepPrevCatalog && Array.isArray(cachedEntry.availableAccounts)
+        ? { availableAccounts: cachedEntry.availableAccounts }
+        : {}),
+      ...(!keepPrevCatalog && cachedEntry.hasUnattributedAccounts !== undefined
+        ? { hasUnattributedAccounts: Boolean(cachedEntry.hasUnattributedAccounts) }
+        : {}),
+      scopedQuotaPools: Array.isArray(cachedEntry.scopedQuotaPools)
+        ? cachedEntry.scopedQuotaPools
+        : undefined,
       ...(cachedEntry.safetyRange !== undefined
         ? { safetyRange: cachedEntry.safetyRange }
         : prevCons.safetyRange !== undefined

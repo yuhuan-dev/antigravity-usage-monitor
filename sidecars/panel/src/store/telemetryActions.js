@@ -38,6 +38,7 @@ import {
 import {
   makeConsumptionRangeCacheKey,
   selectedRangeCacheKey,
+  normalizeConsumptionAccountCacheKey,
   getConsumptionCacheEpoch,
   advanceConsumptionCacheEpoch,
   invalidateConsumptionCache,
@@ -182,30 +183,69 @@ let activeForceCount = 0;
 let consecutivePollFailures = 0;
 let inFlightTelemetryPoll = null;
 let inFlightPresetsPrefetch = null;
-let lastPrefetchedUsageRevision = 0;
+let inFlightPresetsPrefetchAccount = '';
+const lastPrefetchedRevByAccount = new Map();
 let lastReceivedSteps = null;
 let lastReceivedConversationList = null;
 let lastReceivedUsageDisplay = null;
 let lastReceivedAgentSummaries = null;
 let lastReceivedRankings = null;
 
+function reconcileSelectedConsumptionAccount(payload) {
+  const curAcct = normalizeConsumptionAccountCacheKey(
+    telemetryStore.getState().selectedConsumptionAccount
+  );
+  if (curAcct === 'all') return false;
+  const available = payload?.consumption?.availableAccounts;
+  if (!Array.isArray(available)) return false;
+  if (curAcct === '__unattributed__') {
+    if (!payload?.consumption?.hasUnattributedAccounts) {
+      telemetryStore.setState({ selectedConsumptionAccount: 'all', selectedCyclePool: 'all' });
+      return true;
+    }
+    return false;
+  }
+  const exists = available.some((addr) => String(addr || '').trim().toLowerCase() === curAcct);
+  if (!exists) {
+    telemetryStore.setState({ selectedConsumptionAccount: 'all', selectedCyclePool: 'all' });
+    return true;
+  }
+  return false;
+}
+
 function reconcileSelectedCyclePool(payload) {
-  const curPool = telemetryStore.getState().selectedCyclePool || 'all';
-  if (curPool === 'all') return;
-  const pools = payload?.quotas?.pools;
-  if (!Array.isArray(pools) || pools.length === 0) return;
+  const st = telemetryStore.getState();
+  const curPool = st.selectedCyclePool || 'all';
+  if (curPool === 'all') return false;
+  const curAcct = normalizeConsumptionAccountCacheKey(st.selectedConsumptionAccount);
+  const payloadAcct = normalizeConsumptionAccountCacheKey(
+    payload?.consumption?.selectedRange?.account
+  );
+  if (curAcct !== 'all' && payloadAcct !== curAcct) return false;
+  const pools =
+    curAcct !== 'all' && Array.isArray(payload?.consumption?.scopedQuotaPools)
+      ? payload.consumption.scopedQuotaPools
+      : payload?.quotas?.pools;
+  if (!Array.isArray(pools)) return false;
+  if (pools.length === 0 && curAcct === 'all') return false;
   const exists = pools.some((p) => String(p?.poolKey || p?.family || '') === curPool);
   if (!exists) {
     telemetryStore.setState({ selectedCyclePool: 'all' });
+    return true;
   }
+  return false;
 }
 
 function syncConsumptionCacheScope(payload) {
+  let cacheCleared = false;
   if (trackConsumptionCacheScope(payload)) {
     clearConsumptionRangeCache();
     clearConversationViewCache();
+    cacheCleared = true;
   }
-  reconcileSelectedCyclePool(payload);
+  const accountReconciled = reconcileSelectedConsumptionAccount(payload);
+  const poolReconciled = reconcileSelectedCyclePool(payload);
+  return { cacheCleared, accountReconciled, poolReconciled };
 }
 
 function resetConversationStepMemos() {
@@ -215,7 +255,11 @@ function resetConversationStepMemos() {
 
 function currentRangeKey(state) {
   return makeConsumptionRangeCacheKey(
-    state.selectedTimeRange, state.customStartMs, state.customEndMs, state.selectedCyclePool
+    state.selectedTimeRange,
+    state.customStartMs,
+    state.customEndMs,
+    state.selectedCyclePool,
+    state.selectedConsumptionAccount
   );
 }
 
@@ -271,6 +315,8 @@ export function resetTelemetryForEndpointSwitch() {
   telemetryStore.setState({
     endpointEpoch: endpointSwitchEpoch,
     selectedConversationId: '',
+    selectedCyclePool: 'all',
+    selectedConsumptionAccount: 'all',
     telemetry: null,
     syncState: 'idle',
   }, { sync: true });
@@ -304,6 +350,10 @@ export async function fetchTelemetry({ force = false, silent = false, _omittedRe
     current.selectedCyclePool !== 'all'
   ) {
     params.set('pool', current.selectedCyclePool);
+  }
+  const activeConsAccount = normalizeConsumptionAccountCacheKey(current.selectedConsumptionAccount);
+  if (activeConsAccount !== 'all') {
+    params.set('account', activeConsAccount);
   }
   if (current.selectedTimeRange === 'custom') {
     if (current.customStartMs > 0) params.set('startMs', String(current.customStartMs));
@@ -369,7 +419,9 @@ function clearCachesIfRebuildFinished(prevTelemetry, nextPayload) {
   if (Boolean(prevTelemetry?.cacheRebuild?.active) && !nextPayload?.cacheRebuild?.active) {
     clearConsumptionRangeCache();
     clearConversationViewCache();
+    return true;
   }
+  return false;
 }
 
 async function requestTelemetry(params, force, omittedRetryCount = 0) {
@@ -379,6 +431,7 @@ async function requestTelemetry(params, force, omittedRetryCount = 0) {
   const reqSettingsRev = getSettingsRevision();
   const reqRange = String(params.get('range') || '');
   const reqPool = String(params.get('pool') || 'all');
+  const reqAccount = normalizeConsumptionAccountCacheKey(params.get('account'));
   const reqStartMs = Number(params.get('startMs') || 0);
   const reqEndMs = Number(params.get('endMs') || 0);
   const startMs = Date.now();
@@ -584,9 +637,12 @@ async function requestTelemetry(params, force, omittedRetryCount = 0) {
     consecutivePollFailures = 0;
 
     let resolvedPayload = reconcileIncomingTelemetrySettings(payload, reqSettingsRev);
-    clearCachesIfRebuildFinished(telemetryStore.getState().telemetry, resolvedPayload);
-    syncConsumptionCacheScope(resolvedPayload);
-    const requestKey = makeConsumptionRangeCacheKey(reqRange, reqStartMs, reqEndMs, reqPool);
+    const rebuildCleared = clearCachesIfRebuildFinished(
+      telemetryStore.getState().telemetry,
+      resolvedPayload
+    );
+    const syncInfo = syncConsumptionCacheScope(resolvedPayload);
+    const requestKey = makeConsumptionRangeCacheKey(reqRange, reqStartMs, reqEndMs, reqPool, reqAccount);
     recordConversationViewToCache(
       resolvedPayload, selectedRangeCacheKey(resolvedPayload.consumption?.selectedRange) || requestKey
     );
@@ -595,6 +651,7 @@ async function requestTelemetry(params, force, omittedRetryCount = 0) {
         customStartMs: reqStartMs,
         customEndMs: reqEndMs,
         cyclePool: reqPool,
+        accountFilter: reqAccount,
         conversationId: resolvedPayload.activeConversation?.cascadeId || '',
       });
     }
@@ -604,10 +661,13 @@ async function requestTelemetry(params, force, omittedRetryCount = 0) {
     if (latestSt.telemetry?.activeConversation?.cascadeId !== resolvedPayload?.activeConversation?.cascadeId) {
       resetConversationStepMemos();
     }
+    const activeAccountPref = normalizeConsumptionAccountCacheKey(latestSt.selectedConsumptionAccount);
     const activeKey = currentRangeKey(latestSt);
-    const matchesCurrentRange = !reqRange || requestKey === activeKey;
+    const matchesCurrentRange = reqRange
+      ? requestKey === activeKey
+      : reqAccount === activeAccountPref;
 
-    // 请求在途期间若用户已通过前端缓存瞬切到其他时间段，保留用户当前选中的范围不回跳，
+    // 请求在途期间若用户已通过前端缓存瞬切到其他时间段或账号，保留用户当前选中的范围不回跳，
     // 若后端 usageRevision 已推进则静默补发一次轻量范围校准。
     let needsSilentRangeRevalidate = false;
     if (!matchesCurrentRange && resolvedPayload?.consumption) {
@@ -618,24 +678,38 @@ async function requestTelemetry(params, force, omittedRetryCount = 0) {
           needsSilentRangeRevalidate = true;
         }
       } else if (selectedRangeCacheKey(latestSt.telemetry?.consumption?.selectedRange) === activeKey) {
+        const prevCons = latestSt.telemetry.consumption;
         resolvedPayload = {
           ...resolvedPayload,
           consumption: {
             ...resolvedPayload.consumption,
-            selectedRange: latestSt.telemetry.consumption.selectedRange,
-            session: latestSt.telemetry.consumption.session,
-            account: latestSt.telemetry.consumption.account,
-            trendSeries: latestSt.telemetry.consumption.trendSeries,
-            sourcesBreakdown: latestSt.telemetry.consumption.sourcesBreakdown,
-            topConversations: latestSt.telemetry.consumption.topConversations,
-            topWorkspaces: latestSt.telemetry.consumption.topWorkspaces,
-            modelCongestion: latestSt.telemetry.consumption.modelCongestion,
-            ...(latestSt.telemetry.consumption.safetyRange !== undefined
-              ? { safetyRange: latestSt.telemetry.consumption.safetyRange }
-              : {}),
+            selectedRange: prevCons.selectedRange,
+            session: prevCons.session,
+            account: prevCons.account,
+            trendSeries: prevCons.trendSeries,
+            sourcesBreakdown: prevCons.sourcesBreakdown,
+            topConversations: prevCons.topConversations,
+            topWorkspaces: prevCons.topWorkspaces,
+            modelCongestion: prevCons.modelCongestion,
+            ...(prevCons.monthlyYear !== undefined ? { monthlyYear: prevCons.monthlyYear } : {}),
+            ...(Array.isArray(prevCons.monthlySeries) ? { monthlySeries: prevCons.monthlySeries } : {}),
+            scopedQuotaPools: Array.isArray(prevCons.scopedQuotaPools)
+              ? prevCons.scopedQuotaPools
+              : undefined,
+            ...(prevCons.safetyRange !== undefined ? { safetyRange: prevCons.safetyRange } : {}),
           },
           modelBreakdown: latestSt.telemetry.modelBreakdown,
         };
+        if (incomingRev > 0 && Number(prevCons.revision || 0) !== incomingRev) {
+          needsSilentRangeRevalidate = true;
+        }
+      } else if (
+        rebuildCleared ||
+        syncInfo.cacheCleared ||
+        syncInfo.accountReconciled ||
+        syncInfo.poolReconciled
+      ) {
+        needsSilentRangeRevalidate = true;
       }
     }
 
@@ -669,6 +743,7 @@ async function requestTelemetry(params, force, omittedRetryCount = 0) {
         customStartMs: latestSt.customStartMs,
         customEndMs: latestSt.customEndMs,
         cyclePool: latestSt.selectedCyclePool || 'all',
+        accountFilter: activeAccountPref,
       });
     }
     return resolvedPayload;
@@ -694,6 +769,7 @@ async function fetchConsumptionRangeSlice({
   customStartMs = 0,
   customEndMs = 0,
   cyclePool = 'all',
+  accountFilter = undefined,
 } = {}) {
   const reqEpoch = endpointSwitchEpoch;
   const cacheEpoch = getConsumptionCacheEpoch();
@@ -703,12 +779,18 @@ async function fetchConsumptionRangeSlice({
   const targetRange = String(range || 'today');
   const targetPool = targetRange === 'cycle' ? String(cyclePool || 'all') : 'all';
   const current = telemetryStore.getState();
+  const targetAccount = normalizeConsumptionAccountCacheKey(
+    accountFilter !== undefined ? accountFilter : current.selectedConsumptionAccount
+  );
   const effectiveConvId = current.selectedConversationId || current.hostRouteConversationId || '';
   const params = new URLSearchParams();
   if (effectiveConvId) params.set('conversationId', effectiveConvId);
   params.set('range', targetRange);
   if (targetRange === 'cycle' && targetPool !== 'all') {
     params.set('pool', targetPool);
+  }
+  if (targetAccount !== 'all') {
+    params.set('account', targetAccount);
   }
   if (targetRange === 'custom') {
     if (customStartMs > 0) params.set('startMs', String(customStartMs));
@@ -727,6 +809,7 @@ async function fetchConsumptionRangeSlice({
         customStartMs,
         customEndMs,
         cyclePool: targetPool,
+        accountFilter: targetAccount,
         usageRevision: usageRev,
         conversationId: rangeConversationId(current, effectiveConvId),
       });
@@ -734,7 +817,7 @@ async function fetchConsumptionRangeSlice({
 
       const latestSt = telemetryStore.getState();
       const stillMatches = currentRangeKey(latestSt) ===
-        makeConsumptionRangeCacheKey(targetRange, customStartMs, customEndMs, targetPool);
+        makeConsumptionRangeCacheKey(targetRange, customStartMs, customEndMs, targetPool, targetAccount);
       if (!stillMatches) return payload;
 
       const prevTelemetry = latestSt.telemetry;
@@ -744,6 +827,9 @@ async function fetchConsumptionRangeSlice({
           consumption: {
             ...(prevTelemetry.consumption || {}),
             ...payload.consumption,
+            scopedQuotaPools: Array.isArray(payload.consumption.scopedQuotaPools)
+              ? payload.consumption.scopedQuotaPools
+              : undefined,
             ...(usageRev > 0 ? { revision: usageRev } : {}),
           },
           modelBreakdown: Array.isArray(payload.modelBreakdown)
@@ -761,15 +847,31 @@ async function fetchConsumptionRangeSlice({
     if (payload.consumption) {
       if (reqSeq !== latestConsumptionReqSeq) return payload;
       clearCachesIfRebuildFinished(telemetryStore.getState().telemetry, payload);
-      syncConsumptionCacheScope(payload);
+      const coldSyncInfo = syncConsumptionCacheScope(payload);
       recordConsumptionSliceToCache(payload.consumption, payload.modelBreakdown, {
         customStartMs,
         customEndMs,
+        cyclePool: targetPool,
+        accountFilter: targetAccount,
         conversationId: payload.activeConversation?.cascadeId || '',
       });
       const latestSt = telemetryStore.getState();
       if (!isEquivalentTelemetry(latestSt.telemetry, payload)) {
         telemetryStore.setState({ telemetry: payload });
+      }
+      const nextAcct = normalizeConsumptionAccountCacheKey(latestSt.selectedConsumptionAccount);
+      const nextPool = latestSt.selectedCyclePool || 'all';
+      if (
+        (coldSyncInfo.accountReconciled || coldSyncInfo.poolReconciled) &&
+        (nextAcct !== targetAccount || nextPool !== targetPool)
+      ) {
+        void fetchConsumptionRangeSlice(
+          latestSt.selectedTimeRange,
+          latestSt.customStartMs,
+          latestSt.customEndMs,
+          nextPool,
+          nextAcct
+        );
       }
     }
     return payload;
@@ -855,6 +957,10 @@ export async function selectConversation(
     current.selectedCyclePool !== 'all'
   ) {
     params.set('pool', current.selectedCyclePool);
+  }
+  const activeConsAccount = normalizeConsumptionAccountCacheKey(current.selectedConsumptionAccount);
+  if (activeConsAccount !== 'all') {
+    params.set('account', activeConsAccount);
   }
   if (current.selectedTimeRange === 'custom') {
     if (current.customStartMs > 0) params.set('startMs', String(current.customStartMs));
@@ -983,6 +1089,7 @@ export async function selectConversation(
             customStartMs: latestSt.customStartMs,
             customEndMs: latestSt.customEndMs,
             cyclePool: latestSt.selectedCyclePool,
+            accountFilter: latestSt.selectedConsumptionAccount,
           });
         }
       } else {
@@ -1002,25 +1109,44 @@ export async function selectConversation(
     // 冷启动或全新未入缓存会话回退至完整载荷
     const resolvedPayload = reconcileIncomingTelemetrySettings(payload, reqSettingsRev);
     clearCachesIfRebuildFinished(telemetryStore.getState().telemetry, resolvedPayload);
-    syncConsumptionCacheScope(resolvedPayload);
+    const convSyncInfo = syncConsumptionCacheScope(resolvedPayload);
     lastReceivedSteps = resolvedPayload?.stepsOmitted
       ? null
       : readDisplaySteps(resolvedPayload) || lastReceivedSteps;
     lastReceivedAgentSummaries = readDisplayAgentSummaries(resolvedPayload);
     lastReceivedRankings = readDisplayRankings(resolvedPayload);
     recordConversationViewToCache(resolvedPayload, sessionRangeKey);
+    const reqConvAccount = normalizeConsumptionAccountCacheKey(current.selectedConsumptionAccount);
+    const reqConvPool = current.selectedCyclePool || 'all';
     if (resolvedPayload?.consumption) {
       recordConsumptionSliceToCache(resolvedPayload.consumption, resolvedPayload.modelBreakdown, {
         customStartMs: Number(current.customStartMs || 0),
         customEndMs: Number(current.customEndMs || 0),
+        cyclePool: reqConvPool,
+        accountFilter: reqConvAccount,
         conversationId: resolvedPayload.activeConversation?.cascadeId || '',
       });
     }
-    if (!isEquivalentTelemetry(latestSt.telemetry, resolvedPayload)) {
+    const postConvSt = telemetryStore.getState();
+    if (!isEquivalentTelemetry(postConvSt.telemetry, resolvedPayload)) {
       telemetryStore.setState({
         telemetry: resolvedPayload,
         minuteTick: Math.floor(Date.now() / 30000),
-        syncState: latestSt.syncState === 'synced' ? 'synced' : 'idle',
+        syncState: postConvSt.syncState === 'synced' ? 'synced' : 'idle',
+      });
+    }
+    const nextConvAcct = normalizeConsumptionAccountCacheKey(postConvSt.selectedConsumptionAccount);
+    const nextConvPool = postConvSt.selectedCyclePool || 'all';
+    if (
+      (convSyncInfo.accountReconciled || convSyncInfo.poolReconciled) &&
+      (nextConvAcct !== reqConvAccount || nextConvPool !== reqConvPool)
+    ) {
+      void fetchConsumptionRangeSlice({
+        range: postConvSt.selectedTimeRange,
+        customStartMs: postConvSt.customStartMs,
+        customEndMs: postConvSt.customEndMs,
+        cyclePool: nextConvPool,
+        accountFilter: nextConvAcct,
       });
     }
     return resolvedPayload;
@@ -1046,7 +1172,12 @@ export async function selectConversation(
  */
 export function selectConsumptionTimeRange(
   nextRange,
-  { customStartMs = undefined, customEndMs = undefined, cyclePool = undefined } = {}
+  {
+    customStartMs = undefined,
+    customEndMs = undefined,
+    cyclePool = undefined,
+    accountFilter = undefined,
+  } = {}
 ) {
   const targetRange = String(nextRange || 'today');
   const prevSt = telemetryStore.getState();
@@ -1061,7 +1192,12 @@ export function selectConsumptionTimeRange(
   const nextCyclePool =
     targetRange === 'cycle'
       ? String(cyclePool !== undefined ? cyclePool || 'all' : prevSt.selectedCyclePool || 'all')
-      : prevSt.selectedCyclePool || 'all';
+      : cyclePool !== undefined
+        ? String(cyclePool || 'all')
+        : prevSt.selectedCyclePool || 'all';
+  const nextAccount = normalizeConsumptionAccountCacheKey(
+    accountFilter !== undefined ? accountFilter : prevSt.selectedConsumptionAccount
+  );
 
   const statePatch = { selectedTimeRange: targetRange };
   if (targetRange !== 'custom') {
@@ -1074,6 +1210,9 @@ export function selectConsumptionTimeRange(
   if (cyclePool !== undefined) {
     statePatch.selectedCyclePool = nextCyclePool;
   }
+  if (accountFilter !== undefined) {
+    statePatch.selectedConsumptionAccount = nextAccount;
+  }
   if (targetRange === 'custom') {
     statePatch.customStartMs = nextStartMs;
     statePatch.customEndMs = nextEndMs;
@@ -1083,7 +1222,8 @@ export function selectConsumptionTimeRange(
     targetRange,
     nextStartMs,
     nextEndMs,
-    targetRange === 'cycle' ? nextCyclePool : 'all'
+    targetRange === 'cycle' ? nextCyclePool : 'all',
+    nextAccount
   );
   const cached = getConsumptionRangeCacheEntry(cacheKey);
   const prevTelemetry = prevSt.telemetry;
@@ -1104,6 +1244,7 @@ export function selectConsumptionTimeRange(
       customStartMs: nextStartMs,
       customEndMs: nextEndMs,
       cyclePool: nextCyclePool,
+      accountFilter: nextAccount,
     });
   }
 
@@ -1113,6 +1254,7 @@ export function selectConsumptionTimeRange(
     customStartMs: nextStartMs,
     customEndMs: nextEndMs,
     cyclePool: nextCyclePool,
+    accountFilter: nextAccount,
   });
 }
 
@@ -1120,11 +1262,34 @@ export function selectConsumptionCyclePool(nextPool = 'all') {
   return selectConsumptionTimeRange('cycle', { cyclePool: String(nextPool || 'all') });
 }
 
+export function selectConsumptionAccount(nextAccount = 'all') {
+  const prevSt = telemetryStore.getState();
+  const normalized = normalizeConsumptionAccountCacheKey(nextAccount);
+  const prevAcct = normalizeConsumptionAccountCacheKey(prevSt.selectedConsumptionAccount);
+  if (normalized === prevAcct) {
+    return Promise.resolve(prevSt.telemetry);
+  }
+  const req = selectConsumptionTimeRange(prevSt.selectedTimeRange || 'today', {
+    cyclePool: 'all',
+    accountFilter: normalized,
+  });
+  void req.then(() => {
+    if (
+      normalizeConsumptionAccountCacheKey(telemetryStore.getState().selectedConsumptionAccount) ===
+      normalized
+    ) {
+      void prefetchConsumptionPresets();
+    }
+  });
+  return req;
+}
+
 /**
- * 仅在进入「用量统计」视图时触发一次静默后台预取，拉齐全部 7 个预设区间到前端缓存以实现 0ms 瞬切。
+ * 仅在进入「用量统计」视图或切换账号时触发一次静默后台预取，拉齐全部预设区间到前端缓存以实现 0ms 瞬切。
  */
 export function prefetchConsumptionPresets() {
-  const prevTelemetry = telemetryStore.getState().telemetry;
+  const current = telemetryStore.getState();
+  const prevTelemetry = current.telemetry;
   if (
     prevTelemetry?.settings &&
     normalizeConsumptionModules(prevTelemetry.settings.consumptionModules).length === 0
@@ -1137,22 +1302,23 @@ export function prefetchConsumptionPresets() {
   if (Array.isArray(expectedPresetKeys) && expectedPresetKeys.length === 0) {
     return Promise.resolve(false);
   }
+  const activeAccount = normalizeConsumptionAccountCacheKey(current.selectedConsumptionAccount);
   const currentRev = Number(prevTelemetry?.consumption?.revision || 0);
   if (
     currentRev > 0 &&
-    lastPrefetchedUsageRevision === currentRev &&
-    hasAllPresetRangesCached(currentRev, expectedPresetKeys)
+    lastPrefetchedRevByAccount.get(activeAccount) === currentRev &&
+    hasAllPresetRangesCached(currentRev, expectedPresetKeys, activeAccount)
   ) {
     return Promise.resolve(true);
   }
-  if (inFlightPresetsPrefetch) {
+  if (inFlightPresetsPrefetch && inFlightPresetsPrefetchAccount === activeAccount) {
     return inFlightPresetsPrefetch;
   }
 
-  const current = telemetryStore.getState();
   const effectiveConvId = current.selectedConversationId || current.hostRouteConversationId || '';
   const params = new URLSearchParams();
   if (effectiveConvId) params.set('conversationId', effectiveConvId);
+  if (activeAccount !== 'all') params.set('account', activeAccount);
   params.set('scope', 'consumption-presets');
 
   const reqEpoch = endpointSwitchEpoch;
@@ -1163,16 +1329,37 @@ export function prefetchConsumptionPresets() {
       if (payload?.scope === 'consumption-presets' && payload.ranges && typeof payload.ranges === 'object') {
         const rev = Number(payload.usageRevision || currentRev || 0);
         const conversationId = rangeConversationId(current, effectiveConvId);
-        for (const [rangeKey, entry] of Object.entries(payload.ranges)) {
+        const payloadAccount = normalizeConsumptionAccountCacheKey(payload.account ?? activeAccount);
+        const sharedMeta = {
+          ...(payload.monthlyYear !== undefined ? { monthlyYear: payload.monthlyYear } : {}),
+          ...(Array.isArray(payload.monthlySeries) ? { monthlySeries: payload.monthlySeries } : {}),
+          ...(Array.isArray(payload.availableAccounts)
+            ? { availableAccounts: payload.availableAccounts }
+            : {}),
+          ...(payload.hasUnattributedAccounts !== undefined
+            ? { hasUnattributedAccounts: Boolean(payload.hasUnattributedAccounts) }
+            : {}),
+          ...(payload.scopedQuotaPools !== undefined
+            ? { scopedQuotaPools: payload.scopedQuotaPools }
+            : {}),
+        };
+        for (const [, entry] of Object.entries(payload.ranges)) {
           if (!entry || typeof entry !== 'object') continue;
           recordConsumptionSliceToCache(
-            { ...entry, revision: rev },
+            { ...sharedMeta, ...entry, revision: rev },
             entry.modelBreakdown,
-            { usageRevision: rev, conversationId }
+            {
+              accountFilter: payloadAccount,
+              usageRevision: rev,
+              conversationId,
+            }
           );
         }
         if (rev > 0) {
-          lastPrefetchedUsageRevision = rev;
+          if (lastPrefetchedRevByAccount.size >= 16 && !lastPrefetchedRevByAccount.has(payloadAccount)) {
+            lastPrefetchedRevByAccount.clear();
+          }
+          lastPrefetchedRevByAccount.set(payloadAccount, rev);
         }
         return true;
       }
@@ -1185,10 +1372,12 @@ export function prefetchConsumptionPresets() {
     .finally(() => {
       if (inFlightPresetsPrefetch === task) {
         inFlightPresetsPrefetch = null;
+        inFlightPresetsPrefetchAccount = '';
       }
     });
 
   inFlightPresetsPrefetch = task;
+  inFlightPresetsPrefetchAccount = activeAccount;
   return task;
 }
 
@@ -1198,8 +1387,9 @@ export function clearConsumptionRangeCache() {
   abortSidecarApiKey('consumption-range');
   abortSidecarApiKey('consumption-presets');
   invalidateConsumptionCache();
-  lastPrefetchedUsageRevision = 0;
+  lastPrefetchedRevByAccount.clear();
   inFlightPresetsPrefetch = null;
+  inFlightPresetsPrefetchAccount = '';
 }
 export function clearConversationViewCache() {
   invalidateConversationCache();
@@ -1219,6 +1409,7 @@ const polling = createTelemetryPolling({
     for (const key of ['telemetry-poll', 'telemetry-force', 'conversation-switch', 'consumption-range', 'consumption-presets']) abortSidecarApiKey(key);
     advanceConsumptionCacheEpoch();
     inFlightPresetsPrefetch = null;
+    inFlightPresetsPrefetchAccount = '';
     for (const [timer, resolve] of forceDelays) { clearTimeout(timer); resolve(); }
     forceDelays.clear();
     if (feedbackTimer) clearTimeout(feedbackTimer);

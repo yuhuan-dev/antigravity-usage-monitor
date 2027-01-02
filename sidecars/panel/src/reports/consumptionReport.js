@@ -6,7 +6,7 @@ import { tForLocale } from '../i18n/index.js';
 import { formatPctNumber, formatSpeedMetric, formatTokensPrecise, formatTrendSlotFullLabel, formatUsd } from '../core/formatters.js';
 import { mergeModelsByDisplayName } from '../domain/modelPresentation.js';
 import { buildXlsxWorkbookBytes } from '../core/xlsxBuilder.js';
-import { resolveExportLocale, formatExportDateTime, formatExportDate, resolveLocalizedRangeLabel, resolveRangeSpanNote, computeCacheHitRatio, csvRow, escapeMdCell } from './exportCommon.js';
+import { resolveExportLocale, formatExportDateTime, formatExportDate, resolveLocalizedAccountFilterLabel, resolveLocalizedRangeLabel, resolveRangeSpanNote, computeCacheHitRatio, csvRow, escapeMdCell } from './exportCommon.js';
 
 const UNPRICED_AUDIT_LABELS = Object.freeze({
   'zh-CN': Object.freeze({
@@ -126,11 +126,19 @@ export function buildConsumptionExportBaseName(
   const exportLocale = resolveExportLocale(locale);
   const range = consumption?.selectedRange || { key: fallbackRange };
   const rKey = range.key || fallbackRange || 'all';
+  const rawAcct = String(range.account || '').trim().toLowerCase();
+  const acctSlug =
+    rawAcct && rawAcct !== 'all'
+      ? rawAcct === '__unattributed__'
+        ? 'unattributed'
+        : rawAcct.split('@')[0] || rawAcct
+      : '';
+  const suffix = acctSlug ? `-${acctSlug}` : '';
   if (exportLocale === 'en-US') {
-    return `usage-${rKey}`;
+    return `usage-${rKey}${suffix}`;
   }
   const rangeLabel = resolveLocalizedRangeLabel(range, exportLocale);
-  return tForLocale(exportLocale, 'report.fileUsage', { range: rangeLabel });
+  return `${tForLocale(exportLocale, 'report.fileUsage', { range: rangeLabel })}${suffix}`;
 }
 
 /**
@@ -158,6 +166,7 @@ export function buildConsumptionCsv(
   const sessions = Array.isArray(cons.topConversations) ? cons.topConversations : [];
   const trend = Array.isArray(cons.trendSeries) ? cons.trendSeries : [];
 
+  const accountLabel = resolveLocalizedAccountFilterLabel(range, exportLocale);
   const rows = [
     csvRow([
       'section',
@@ -181,7 +190,9 @@ export function buildConsumptionCsv(
       Number(acc.totalTokens || 0),
       formatPctNumber(acc.cacheHitPct || 0),
       Number(acc.costUsd || 0).toFixed(4),
-      `saved_usd=${Number(acc.savedCostUsd || 0).toFixed(4)}`,
+      accountLabel
+        ? `saved_usd=${Number(acc.savedCostUsd || 0).toFixed(4)};account=${accountLabel}`
+        : `saved_usd=${Number(acc.savedCostUsd || 0).toFixed(4)}`,
     ]),
   ];
 
@@ -292,6 +303,7 @@ export function buildConsumptionXlsx(
   );
 
   const rangeLabel = resolveLocalizedRangeLabel(range, exportLocale);
+  const accountLabel = resolveLocalizedAccountFilterLabel(range, exportLocale);
   const spanNote = resolveRangeSpanNote(range);
   const accIn = Math.max(0, Number(acc.inputTokens || 0));
   const accCache = Math.max(0, Number(acc.cacheReadTokens || 0));
@@ -309,6 +321,9 @@ export function buildConsumptionXlsx(
 
   const overviewRows = [
     [tr('report.ovTimeRange'), { value: rangeLabel, type: 'text_right' }, spanNote],
+    ...(accountLabel
+      ? [[tr('report.ovAccountScope'), { value: accountLabel, type: 'text_right' }, '']]
+      : []),
     [tr('report.ovExportedAt'), { value: formatExportDateTime(nowMs, true), type: 'text_right' }, ''],
     [tr('report.ovTotalCalls'), { value: accCalls, type: 'int' }, tr('report.ovTotalCallsNote')],
     [tr('report.colTotalTokens'), { value: accTotal, type: 'int' }, tr('report.ovTotalTokensNote')],
@@ -796,9 +811,11 @@ export function buildConsumptionMarkdownReport(
   const sessions = Array.isArray(cons.topConversations) ? cons.topConversations : [];
 
   const rangeLabel = resolveLocalizedRangeLabel(range, exportLocale);
+  const accountLabel = resolveLocalizedAccountFilterLabel(range, exportLocale);
   const lines = [
     tr('report.mdUsageTitle', { range: rangeLabel }),
     '',
+    ...(accountLabel ? [tr('report.mdUsageAccountLine', { account: accountLabel })] : []),
     tr('report.mdUsageTokensLine', {
       total: formatTokensPrecise(acc.totalTokens || 0),
       calls: Number(acc.calls || 0),
