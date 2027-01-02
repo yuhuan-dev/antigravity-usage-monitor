@@ -16,6 +16,8 @@ import {
 import { queryTelemetry } from '../api/telemetryApi.js';
 import { telemetryStore } from './telemetryState.js';
 import { extractHostRouteCascadeId } from '../core/hostRoute.js';
+import { resetStepFilterMemo } from '../core/stepInspector.js';
+import { resetMergedMultiAgentSteps } from '../domain/telemetrySelectors.js';
 import { getSettingsRevision, reconcileIncomingTelemetrySettings } from './settingsTransactions.js';
 import { createTelemetryPolling } from './telemetryPolling.js';
 import {
@@ -35,6 +37,7 @@ import {
 } from './telemetryReconcile.js';
 import {
   makeConsumptionRangeCacheKey,
+  selectedRangeCacheKey,
   getConsumptionCacheEpoch,
   advanceConsumptionCacheEpoch,
   invalidateConsumptionCache,
@@ -204,7 +207,33 @@ function syncConsumptionCacheScope(payload) {
   }
   reconcileSelectedCyclePool(payload);
 }
+
+function resetConversationStepMemos() {
+  resetMergedMultiAgentSteps();
+  resetStepFilterMemo();
+}
+
+function currentRangeKey(state) {
+  return makeConsumptionRangeCacheKey(
+    state.selectedTimeRange, state.customStartMs, state.customEndMs, state.selectedCyclePool
+  );
+}
+
+function rangeConversationId(state, effectiveConvId) {
+  return resolveCachedConversationRootId(state.telemetry, effectiveConvId) ||
+    state.telemetry?.activeConversation?.cascadeId || '';
+}
+
+function mergeConversationView(state, slice) {
+  const key = currentRangeKey(state);
+  const displayed = selectedRangeCacheKey(state.telemetry.consumption?.selectedRange);
+  // 统计请求尚未发布时，不能把新范围的会话用量拼到旧范围的账号数据上。
+  const rangeKey = displayed && displayed !== key ? null : key;
+  return applyConversationSliceToTelemetry(state.telemetry, slice, rangeKey, getConsumptionRangeCacheEntry(rangeKey));
+}
+
 export function resetTelemetryForEndpointSwitch() {
+  resetConversationStepMemos();
   endpointSwitchEpoch += 1;
   telemetryReadEpoch += 1;
   latestRequestSeq += 1;
@@ -557,7 +586,10 @@ async function requestTelemetry(params, force, omittedRetryCount = 0) {
     let resolvedPayload = reconcileIncomingTelemetrySettings(payload, reqSettingsRev);
     clearCachesIfRebuildFinished(telemetryStore.getState().telemetry, resolvedPayload);
     syncConsumptionCacheScope(resolvedPayload);
-    recordConversationViewToCache(resolvedPayload);
+    const requestKey = makeConsumptionRangeCacheKey(reqRange, reqStartMs, reqEndMs, reqPool);
+    recordConversationViewToCache(
+      resolvedPayload, selectedRangeCacheKey(resolvedPayload.consumption?.selectedRange) || requestKey
+    );
     if (resolvedPayload?.consumption) {
       recordConsumptionSliceToCache(resolvedPayload.consumption, resolvedPayload.modelBreakdown, {
         customStartMs: reqStartMs,
@@ -569,36 +601,23 @@ async function requestTelemetry(params, force, omittedRetryCount = 0) {
 
     const latestSt = telemetryStore.getState();
     const incomingRev = Number(resolvedPayload?.consumption?.revision || 0);
-    const activePoolPref = latestSt.selectedCyclePool || 'all';
-    const matchesCurrentRange =
-      !reqRange ||
-      (reqRange === latestSt.selectedTimeRange &&
-        (reqRange !== 'cycle' || reqPool === activePoolPref) &&
-        (reqRange !== 'custom' ||
-          (reqStartMs === Number(latestSt.customStartMs || 0) &&
-            reqEndMs === Number(latestSt.customEndMs || 0))));
+    if (latestSt.telemetry?.activeConversation?.cascadeId !== resolvedPayload?.activeConversation?.cascadeId) {
+      resetConversationStepMemos();
+    }
+    const activeKey = currentRangeKey(latestSt);
+    const matchesCurrentRange = !reqRange || requestKey === activeKey;
 
     // 请求在途期间若用户已通过前端缓存瞬切到其他时间段，保留用户当前选中的范围不回跳，
     // 若后端 usageRevision 已推进则静默补发一次轻量范围校准。
     let needsSilentRangeRevalidate = false;
     if (!matchesCurrentRange && resolvedPayload?.consumption) {
-      const activeKey = makeConsumptionRangeCacheKey(
-        latestSt.selectedTimeRange,
-        latestSt.customStartMs,
-        latestSt.customEndMs,
-        activePoolPref
-      );
       const cachedActive = getConsumptionRangeCacheEntry(activeKey);
       if (cachedActive) {
         resolvedPayload = applyCachedConsumptionSlice(resolvedPayload, cachedActive, incomingRev);
         if (incomingRev > 0 && cachedActive.revision !== incomingRev) {
           needsSilentRangeRevalidate = true;
         }
-      } else if (
-        latestSt.telemetry?.consumption?.selectedRange?.key === latestSt.selectedTimeRange &&
-        (latestSt.selectedTimeRange !== 'cycle' ||
-          (latestSt.telemetry?.consumption?.selectedRange?.pool || 'all') === activePoolPref)
-      ) {
+      } else if (selectedRangeCacheKey(latestSt.telemetry?.consumption?.selectedRange) === activeKey) {
         resolvedPayload = {
           ...resolvedPayload,
           consumption: {
@@ -709,17 +728,13 @@ async function fetchConsumptionRangeSlice({
         customEndMs,
         cyclePool: targetPool,
         usageRevision: usageRev,
-        conversationId: current.telemetry?.activeConversation?.cascadeId || '',
+        conversationId: rangeConversationId(current, effectiveConvId),
       });
       if (reqSeq !== latestConsumptionReqSeq) return payload;
 
       const latestSt = telemetryStore.getState();
-      const stillMatches =
-        latestSt.selectedTimeRange === targetRange &&
-        (targetRange !== 'cycle' || (latestSt.selectedCyclePool || 'all') === targetPool) &&
-        (targetRange !== 'custom' ||
-          (Number(latestSt.customStartMs || 0) === Number(customStartMs || 0) &&
-            Number(latestSt.customEndMs || 0) === Number(customEndMs || 0)));
+      const stillMatches = currentRangeKey(latestSt) ===
+        makeConsumptionRangeCacheKey(targetRange, customStartMs, customEndMs, targetPool);
       if (!stillMatches) return payload;
 
       const prevTelemetry = latestSt.telemetry;
@@ -776,6 +791,7 @@ export async function selectConversation(
   { hostRouteConversationId = undefined } = {}
 ) {
   const switchSeq = ++latestConversationSwitchSeq;
+  resetConversationStepMemos();
   latestRequestSeq += 1;
   inFlightTelemetryPoll = null;
   abortSidecarApiKey('telemetry-poll');
@@ -808,7 +824,7 @@ export async function selectConversation(
       : null;
 
   if (cachedEntry && prevTelemetry) {
-    const optimisticTelemetry = applyConversationSliceToTelemetry(prevTelemetry, {
+    const optimisticTelemetry = mergeConversationView(prevSt, {
       ...cachedEntry,
       stepsOmitted: false,
     });
@@ -854,6 +870,8 @@ export async function selectConversation(
   }
   params.set('scope', 'conversation');
 
+  const requestKey = currentRangeKey(current);
+  const rangeSeqAtSwitch = latestConsumptionReqSeq;
   const reqEpoch = endpointSwitchEpoch;
   const switchStartPubSeq = acceptedPublicationSeq;
   const reqSettingsRev = getSettingsRevision();
@@ -863,7 +881,7 @@ export async function selectConversation(
     if (!payload || typeof payload !== 'object' || reqEpoch !== endpointSwitchEpoch) return null;
     if (switchSeq !== latestConversationSwitchSeq) return payload;
 
-    const latestSt = telemetryStore.getState();
+    let latestSt = telemetryStore.getState();
     const latestEffectiveId =
       String(latestSt.selectedConversationId || latestSt.hostRouteConversationId || '').trim();
     if (latestEffectiveId !== effectiveConvId) return payload;
@@ -890,8 +908,8 @@ export async function selectConversation(
         payload = await queryTelemetry(retryParams, 'conversation-switch', switchContext);
         if (!payload || typeof payload !== 'object' || reqEpoch !== endpointSwitchEpoch) return null;
         if (switchSeq !== latestConversationSwitchSeq) return payload;
-        const postRetrySt = telemetryStore.getState();
-        const postRetryEffectiveId = String(postRetrySt.selectedConversationId || postRetrySt.hostRouteConversationId || '').trim();
+        latestSt = telemetryStore.getState();
+        const postRetryEffectiveId = String(latestSt.selectedConversationId || latestSt.hostRouteConversationId || '').trim();
         if (postRetryEffectiveId !== effectiveConvId) return payload;
         const postRetryCid = String(payload.activeConversation?.cascadeId || effectiveConvId || '').trim();
         if (
@@ -926,7 +944,10 @@ export async function selectConversation(
       }
     }
 
-    if (payload.scope === 'conversation' && active) {
+    const rangeKey = currentRangeKey(latestSt);
+    const sessionRangeKey = selectedRangeCacheKey(payload.consumption?.selectedRange) || requestKey;
+    const staleRange = sessionRangeKey !== rangeKey;
+    if ((payload.scope === 'conversation' || staleRange) && active) {
       if (payload.stepsOmitted && !shouldOmitOverlaySteps()) {
         return fetchTelemetry({ force: false, _omittedRetryCount: MAX_OMITTED_STEPS_RETRIES });
       }
@@ -934,13 +955,14 @@ export async function selectConversation(
         ? null
         : readDisplaySteps(payload) || lastReceivedSteps;
       lastReceivedAgentSummaries = null;
-      recordConversationViewToCache(payload);
+      recordConversationViewToCache(payload, sessionRangeKey);
       const baseTelemetry = latestSt.telemetry;
       if (baseTelemetry) {
-        const mergedTelemetry = applyConversationSliceToTelemetry(baseTelemetry, {
+        const mergedTelemetry = mergeConversationView(latestSt, {
           activeConversation: active,
           activePool: payload.quotas?.activePool || null,
           weekly: payload.quotas?.weekly || null,
+          sessionRangeKey,
           sessionConsumption: payload.consumption?.session || null,
           sessionPresets: payload.consumption?.sessionPresets || null,
           stepRevision: payload.stepRevision || '',
@@ -950,6 +972,17 @@ export async function selectConversation(
           telemetryStore.setState({
             telemetry: mergedTelemetry,
             minuteTick: Math.floor(Date.now() / 30000),
+          });
+        }
+        const displayed = selectedRangeCacheKey(baseTelemetry.consumption?.selectedRange);
+        const needsRange = (displayed && displayed !== rangeKey) ||
+          (staleRange && !mergedTelemetry.consumption.session);
+        if (needsRange && rangeSeqAtSwitch === latestConsumptionReqSeq) {
+          void fetchConsumptionRangeSlice({
+            range: latestSt.selectedTimeRange,
+            customStartMs: latestSt.customStartMs,
+            customEndMs: latestSt.customEndMs,
+            cyclePool: latestSt.selectedCyclePool,
           });
         }
       } else {
@@ -975,7 +1008,7 @@ export async function selectConversation(
       : readDisplaySteps(resolvedPayload) || lastReceivedSteps;
     lastReceivedAgentSummaries = readDisplayAgentSummaries(resolvedPayload);
     lastReceivedRankings = readDisplayRankings(resolvedPayload);
-    recordConversationViewToCache(resolvedPayload);
+    recordConversationViewToCache(resolvedPayload, sessionRangeKey);
     if (resolvedPayload?.consumption) {
       recordConsumptionSliceToCache(resolvedPayload.consumption, resolvedPayload.modelBreakdown, {
         customStartMs: Number(current.customStartMs || 0),
@@ -1063,7 +1096,7 @@ export function selectConsumptionTimeRange(
       currentRev > 0 ? currentRev : cached.revision
     );
     telemetryStore.setState({ ...statePatch, telemetry: nextTelemetry });
-    if (currentRev > 0 && cached.revision === currentRev) {
+    if (currentRev > 0 && cached.revision === currentRev && (!cached.session || nextTelemetry.consumption.session)) {
       return Promise.resolve(nextTelemetry);
     }
     return fetchConsumptionRangeSlice({
@@ -1129,12 +1162,13 @@ export function prefetchConsumptionPresets() {
       if (reqEpoch !== endpointSwitchEpoch || cacheEpoch !== getConsumptionCacheEpoch()) return false;
       if (payload?.scope === 'consumption-presets' && payload.ranges && typeof payload.ranges === 'object') {
         const rev = Number(payload.usageRevision || currentRev || 0);
+        const conversationId = rangeConversationId(current, effectiveConvId);
         for (const [rangeKey, entry] of Object.entries(payload.ranges)) {
           if (!entry || typeof entry !== 'object') continue;
           recordConsumptionSliceToCache(
             { ...entry, revision: rev },
             entry.modelBreakdown,
-            { usageRevision: rev, conversationId: current.telemetry?.activeConversation?.cascadeId || '' }
+            { usageRevision: rev, conversationId }
           );
         }
         if (rev > 0) {

@@ -12,7 +12,7 @@ import { backendHarness } from './backend-harness.mjs';
 import { createMockDom } from './mock-dom.mjs';
 import { i18nStore, setI18nLanguage } from '../src/i18n/index.js';
 import { buildModelAnomalyDiagnostic, buildStepAnomalyDiagnostic, buildStepCompactionDiagnostic, buildStepTimingDiagnostic, formatAnomalyTagText, hasStepTimingData } from '../src/domain/stepDiagnostics.js';
-import { formatMetric, formatSpeedMetric } from '../src/core/formatters.js';
+import { formatMetric, formatSafetyBlockedDuration, formatSpeedMetric } from '../src/core/formatters.js';
 import { ContextSegmentMeter } from '../src/components/widgets/ContextSegmentMeter.js';
 import { STEP_COLUMN_REGISTRY } from '../src/registries/stepColumnRegistry.js';
 import { StepTableWidget } from '../src/components/widgets/StepTableWidget.js';
@@ -387,6 +387,11 @@ test('SQLite protobuf decoder + trajectory-metrics + usage-aggregator decode cha
   assert.equal(pro.anomalyCount, 1);
   assert.equal(pro.anomalyDangerCount, 1);
   assert.equal(pro.anomalyByKind.timeout, 1);
+});
+
+test('safety review durations round seconds before carrying into minutes', () => {
+  assert.deepEqual([0, 321, 1250, 60000, 119400, 119600, 121000].map(formatSafetyBlockedDuration),
+    ['0s', '321ms', '1.3s', '1m', '1m 59s', '2m', '2m 1s']);
 });
 
 test('formatSpeedMetric drops decimals at >= 100 tok/s and STEP_COLUMN_REGISTRY.tps renders integer speeds and error reasons', () => {

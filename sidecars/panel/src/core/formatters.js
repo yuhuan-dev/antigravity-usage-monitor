@@ -451,6 +451,18 @@ export function formatElapsedSec(seconds) {
   return `${h}h ${remM}m`;
 }
 
+export function formatSafetyBlockedDuration(rawMs) {
+  const ms = Math.max(0, Number(rawMs) || 0);
+  if (ms === 0) return '0s';
+  if (ms < 1000) return `${Math.round(ms)}ms`;
+  const totalSec = ms / 1000;
+  if (totalSec < 60) return `${Number(totalSec.toFixed(1))}s`;
+  const roundedSec = Math.round(totalSec);
+  const mins = Math.floor(roundedSec / 60);
+  const remSec = roundedSec % 60;
+  return remSec > 0 ? `${mins}m ${remSec}s` : `${mins}m`;
+}
+
 /**
  * 将毫秒时长格式化为紧凑的跨语言可读间隔（如 `<1m`、`28m`、`3h 15m`、`2d 10h`），
  * 供配额速率预测与提前耗尽时长提示复用。

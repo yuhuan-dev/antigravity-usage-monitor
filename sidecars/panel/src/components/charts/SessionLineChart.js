@@ -438,12 +438,16 @@ export function createSessionLineChart() {
       return;
     }
     const relX = ((e.clientX - rect.left) / rect.width) * viewW;
-    const { leftX, spanX } = resolvePlotBounds(viewW);
-    const ratio = (relX - leftX) / Math.max(1, spanX);
-    const idx = Math.max(
-      0,
-      Math.min(currentPoints.length - 1, Math.round(ratio * (currentPoints.length - 1)))
-    );
+    let lo = 0;
+    let hi = currentPoints.length - 1;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (currentPoints[mid].x < relX) lo = mid + 1;
+      else hi = mid;
+    }
+    const idx = lo > 0 && Math.abs(currentPoints[lo - 1].x - relX) <= Math.abs(currentPoints[lo].x - relX)
+      ? lo - 1
+      : lo;
     const pointer =
       Number.isFinite(Number(e?.clientX)) && Number.isFinite(Number(e?.clientY))
         ? { clientX: Number(e.clientX), clientY: Number(e.clientY) }

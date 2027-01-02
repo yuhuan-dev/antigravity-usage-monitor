@@ -15,7 +15,7 @@ import {
 } from '../domain/stepDiagnostics.js';
 import { formatCompactDateTime, formatMetric, formatPctNumber, formatSpeedMetric, formatTokensPrecise, formatUsd } from './formatters.js';
 import { resolveModelDisplayInfo } from '../domain/modelPresentation.js';
-import { findStepInsertion } from '../domain/telemetrySelectors.js';
+import { findStepInsertion, resetMergedMultiAgentSteps } from '../domain/telemetrySelectors.js';
 import { buildModelDisplaySettingsSig } from '../../shared/settings-normalization.mjs';
 import { getEffectiveLocale } from '../i18n/index.js';
 
@@ -80,6 +80,11 @@ export function isCacheAnomalyStep(st) {
 const chipCountsMemo = new WeakMap();
 const stepSearchHaystackCache = new WeakMap();
 let lastFilterMemo = null;
+
+export function resetStepFilterMemo() {
+  if (lastFilterMemo) resetMergedMultiAgentSteps();
+  lastFilterMemo = null;
+}
 
 function getStepSearchHaystack(st, displaySettings, settingsSig) {
   const cached = stepSearchHaystackCache.get(st);
@@ -179,7 +184,10 @@ export function filterStepsBySearchAndChip(
   steps,
   { query = '', quickChip = '', anomalyKindFilter = '', displaySettings = {} } = {}
 ) {
-  if (!Array.isArray(steps) || steps.length === 0) return [];
+  if (!Array.isArray(steps) || steps.length === 0) {
+    resetStepFilterMemo();
+    return [];
+  }
   const rawTerms = String(query || '')
     .trim()
     .toLowerCase()
@@ -189,6 +197,7 @@ export function filterStepsBySearchAndChip(
   const kind = String(anomalyKindFilter || '').trim();
 
   if (!chip && !kind && rawTerms.length === 0) {
+    resetStepFilterMemo();
     return steps;
   }
 

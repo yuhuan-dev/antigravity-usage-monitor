@@ -905,6 +905,141 @@ test('frontend:R05: completed account range caches use the current conversation 
   assert.equal(cons.account.totalTokens, 1000);
 });
 
+test('conversation switches keep the newer range session across presets, cycle pools and custom bounds', async (t) => {
+  restoreTelemetry(t);
+  let pending, selectedRange, retry;
+  const requests = [];
+  installWindow(t, { sidecar: { fetch: async path => {
+    const params = new URL(path, 'http://local').searchParams;
+    requests.push(params);
+    if (params.get('scope') === 'consumption') {
+      return response({ scope: 'consumption', consumption: {
+        selectedRange, session: { totalTokens: 72 }, account: { totalTokens: 700 },
+      } });
+    }
+    if (retry) {
+      retry = false;
+      return response({ scope: 'conversation', stepPatch: { baseRevision: 'missing' } });
+    }
+    return pending.promise;
+  } } });
+  for (const [initial, next, key] of [
+    [{ key: 'today' }, { key: '7d' }, 'today'],
+    [{ key: 'cycle', pool: 'a' }, { key: 'cycle', pool: 'b' }, 'cycle:a'],
+    [{ key: 'custom', startMs: 10, endMs: 20 }, { key: 'custom', startMs: 11, endMs: 21 }, 'custom:10:20'],
+  ]) {
+    resetTelemetryForEndpointSwitch();
+    pending = deferredResponse();
+    selectedRange = next;
+    retry = initial.key === 'custom';
+    telemetryStore.setState({
+      selectedTimeRange: initial.key, selectedCyclePool: initial.pool || 'all',
+      customStartMs: initial.startMs || 0, customEndMs: initial.endMs || 0,
+      telemetry: { activeConversation: { cascadeId: 'A' }, consumption: { selectedRange: initial } },
+    });
+    const switching = selectConversation('B');
+    await setImmediate();
+    await selectConsumptionTimeRange(next.key, {
+      customStartMs: next.startMs, customEndMs: next.endMs, cyclePool: next.pool,
+    });
+    pending.resolve(response({
+      ...(initial.key === 'cycle' ? {} : { scope: 'conversation' }),
+      activeConversation: { cascadeId: 'B', recentSteps: [{ stepIndex: 2 }] },
+      consumption: { session: { totalTokens: 11 }, sessionPresets: { cycle: { totalTokens: 99 } } },
+    }));
+    await switching;
+    const { telemetry } = telemetryStore.getState();
+    assert.equal(telemetry.activeConversation.recentSteps[0].stepIndex, 2);
+    assert.deepEqual(telemetry.consumption.selectedRange, next);
+    assert.equal(telemetry.consumption.session.totalTokens, 72);
+    assert.equal(telemetry.consumption.account.totalTokens, 700);
+    assert.equal(getConversationViewCacheEntry('b').sessionRangeKey, key);
+  }
+  assert.equal(requests.length, 7);
+});
+
+test('a cached conversation uses the exact range preset and revalidates a missing scoped session', async t => {
+  restoreTelemetry(t);
+  const activeConversation = { cascadeId: 'B', recentSteps: [] };
+  const selectedRange = { key: '7d' };
+  const scoped = { key: 'cycle', pool: 'b' };
+  telemetryStore.setState({ selectedTimeRange: '7d', telemetry: {
+    activeConversation: { cascadeId: 'A' }, consumption: {
+      selectedRange, revision: 42, presets: { '24h': { session: { totalTokens: 1 } } },
+    },
+  } });
+  const consumption = { selectedRange: { key: 'today' }, session: { totalTokens: 11 },
+    sessionPresets: { '7d': { totalTokens: 72 }, cycle: { totalTokens: 99 } } };
+  recordConversationViewToCache({ activeConversation, consumption });
+  recordConsumptionSliceToCache({ selectedRange: scoped, revision: 42, session: { totalTokens: 1 } },
+    [], { conversationId: 'A' });
+  const switching = deferredResponse();
+  let reads = 0;
+  installWindow(t, { sidecar: { fetch: async path => {
+    const params = new URL(path, 'http://local').searchParams;
+    if (params.get('scope') === 'conversation') return switching.promise;
+    reads++;
+    assert.equal(params.get('pool'), 'b');
+    return response({ scope: 'consumption', consumption: { selectedRange: scoped, session: { totalTokens: 42 } } });
+  } } });
+  const task = selectConversation('B');
+  assert.equal(telemetryStore.getState().telemetry.consumption.session.totalTokens, 72);
+  assert.equal(telemetryStore.getState().telemetry.consumption.presets['24h'].session, null);
+  await selectConsumptionTimeRange('cycle', { cyclePool: 'b' });
+  switching.resolve(response({ scope: 'conversation', activeConversation, consumption }));
+  await task;
+  await setImmediate();
+  assert.equal(reads, 1);
+  assert.equal(telemetryStore.getState().telemetry.consumption.session.totalTokens, 42);
+});
+
+test('a range read started before a conversation switch is replaced for the new conversation', async t => {
+  restoreTelemetry(t);
+  const old = deferredResponse();
+  const fresh = deferredResponse();
+  const calls = [];
+  telemetryStore.setState({ selectedConversationId: 'A', selectedTimeRange: 'today', telemetry: {
+    activeConversation: { cascadeId: 'A' },
+    consumption: { selectedRange: { key: 'today' }, session: { totalTokens: 10 } },
+  } });
+  installWindow(t, { sidecar: { fetch: async path => {
+    const params = new URL(path, 'http://local').searchParams;
+    if (params.get('scope') === 'conversation') return response({
+      scope: 'conversation', activeConversation: { cascadeId: 'B', recentSteps: [] },
+      consumption: { session: { totalTokens: 72 } },
+    });
+    calls.push([params.get('conversationId'), params.get('range')]);
+    return calls.length === 1 ? old.promise : fresh.promise;
+  } } });
+  const selecting = selectConsumptionTimeRange('7d');
+  await selectConversation('B');
+  assert.deepEqual(calls, [['A', '7d'], ['B', '7d']]);
+  assert.equal(telemetryStore.getState().telemetry.consumption.session, null);
+  const range = totalTokens => response({ scope: 'consumption', consumption: {
+    selectedRange: { key: '7d' }, session: { totalTokens },
+  } });
+  fresh.resolve(range(72));
+  await setImmediate();
+  old.resolve(range(71));
+  await selecting;
+  assert.equal(telemetryStore.getState().telemetry.consumption.session.totalTokens, 72);
+});
+
+test('telemetry equality detects independent quota safety and conversation routing changes', async () => {
+  const { isEquivalentTelemetry } = await import('../src/store/telemetryReconcile.js');
+  const base = { quotas: { pools: [{ safetyReviewUsedPct: 1, weeklySafetyReviewUsedPct: 2 }] },
+    conversations: [{ cascadeId: 'a', memberCascadeIds: ['b'], workspacePath: '/one' }] };
+  assert.equal(isEquivalentTelemetry(base, structuredClone(base)), true);
+  for (const [field, value] of Object.entries({
+    safetyReviewUsedPct: 3, weeklySafetyReviewUsedPct: 4, memberCascadeIds: ['c'], workspacePath: '/two',
+  })) {
+    const next = structuredClone(base);
+    const target = field in next.quotas.pools[0] ? next.quotas.pools[0] : next.conversations[0];
+    target[field] = value;
+    assert.equal(isEquivalentTelemetry(base, next), false, field);
+  }
+});
+
 test('frontend:R09: force refresh projects the current range after its minimum display delay', async (t) => {
   restoreTelemetry(t);
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1000 });

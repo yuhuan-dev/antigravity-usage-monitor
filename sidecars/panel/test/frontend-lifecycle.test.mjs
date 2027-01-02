@@ -489,6 +489,52 @@ test('frontend:F04: syncHostLayout skips redundant table reflows when host bound
   assert.equal(tableMeasurements, baselineMeasurements * 2, 'actual browser pane appearance triggers one relayout');
 });
 
+test('pointer popovers coalesce moves, reuse measurements and release frames on hide and destroy', async t => {
+  const { document, restore } = installDom(t);
+  const { createHoverPopover } = await import('../src/components/ui/HoverPopover.js');
+  const frames = new Map();
+  let frameId = 0, measurements = 0, resize;
+  window.requestAnimationFrame = fn => { frames.set(++frameId, fn); return frameId; };
+  window.cancelAnimationFrame = id => frames.delete(id);
+  window.addEventListener = (type, fn) => { if (type === 'resize') resize = fn; };
+  window.removeEventListener = (type, fn) => { if (fn === resize) resize = null; };
+  const flush = () => {
+    for (const [id, fn] of [...frames]) { frames.delete(id); fn(); }
+  };
+  const host = document.createElement('div');
+  const anchorEl = document.createElement('div');
+  host.getBoundingClientRect = () => ({ left: 10, right: 410, top: 0, bottom: 300, width: 400, height: 300 });
+  anchorEl.getBoundingClientRect = () => ({ left: 20, right: 400, top: 140, bottom: 160, width: 380, height: 20 });
+  const tip = createHoverPopover({ getHostEl: () => host });
+  t.after(() => { tip.destroy(); restore(); });
+  tip.el.getBoundingClientRect = () => { measurements++; return { width: 100, height: 50 }; };
+  tip.show({ anchorEl, pointerX: 100 });
+  assert.equal(tip.el.style.left, '40px');
+  for (let x = 101; x <= 200; x++) tip.reposition(x);
+  assert.equal(frames.size, 1);
+  assert.equal(tip.el.style.left, '40px');
+  flush();
+  assert.equal(tip.el.style.left, '140px');
+  tip.reposition(400);
+  flush();
+  assert.equal(tip.el.style.left, '294px');
+  assert.equal(measurements, 1);
+  resize();
+  tip.reposition(250);
+  flush();
+  assert.equal(measurements, 2);
+  tip.reposition(260);
+  tip.hide();
+  assert.equal(frames.size, 0);
+  assert.equal(resize, null);
+  tip.show({ anchorEl, contentNodes: [document.createElement('span')], pointerX: 280 });
+  assert.equal(measurements, 3);
+  tip.reposition(300);
+  tip.destroy();
+  assert.equal(frames.size, 0);
+  assert.equal(resize, null);
+});
+
 test('frontend:F04: consumption detail tracking releases its frame on hide and destroy', async (t) => {
   const { document, restore } = installDom(t);
   const frames = new Map();
@@ -552,6 +598,103 @@ function installDom(t) {
   globalThis.window = { document };
   return { document, restore() { globalThis.document = before.document; globalThis.window = before.window; } };
 }
+
+test('line chart hover follows the actual x positions of raw, sampled and merged points', async t => {
+  const { restore } = installDom(t);
+  const { createSessionLineChart } = await import('../src/components/charts/SessionLineChart.js');
+  const chart = createSessionLineChart();
+  t.after(() => { chart.destroy(); restore(); });
+  const svg = chart.el.querySelector('svg');
+  const stage = svg.parentNode;
+  stage.clientWidth = 400;
+  svg.getBoundingClientRect = () => ({ left: 10, width: 400, height: 140 });
+  const check = (steps, index, modelGroupKeys = null) => {
+    chart.update({ steps, modelGroupKeys, metric: 'tps', _skipMorph: true });
+    const x = steps.length === 1 ? 200 : 1 + 398 * index / (steps.length - 1);
+    stage.dispatchEvent({ type: 'mousemove', clientX: 10 + x, clientY: 50 });
+    assert.equal(chart.el.querySelector('.trend-hover-dot').getAttribute('cx'), x.toFixed(1));
+    stage.dispatchEvent({ type: 'mouseleave' });
+  };
+  const steps = Array.from({ length: 1200 }, (_, i) => ({
+    stepIndex: i + 1, modelShort: i < 1100 ? 'alpha' : 'beta', tokPerSec: i === 1 ? 300 : 45,
+  }));
+  check(steps.slice(0, 1), 0);
+  check(steps.slice(0, 4), 2);
+  check(steps, 1);
+  check(steps, 1100, ['alpha', 'beta']);
+});
+
+test('virtual subagent scrolling keeps reused timers and releases listeners and frames on every removal path', async t => {
+  const { restore } = installDom(t);
+  const { LiveActivityWidget } = await import('../src/components/widgets/LiveActivityWidget.js');
+  const saved = [globalThis.requestAnimationFrame, globalThis.cancelAnimationFrame];
+  const frames = new Map();
+  let id = 0;
+  globalThis.requestAnimationFrame = fn => { frames.set(++id, fn); return id; };
+  globalThis.cancelAnimationFrame = key => frames.delete(key);
+  const flush = () => {
+    for (const [key, fn] of [...frames]) { frames.delete(key); fn(); }
+  };
+  t.mock.timers.enable({ apis: ['Date', 'setInterval'], now: 10000 });
+  const widget = LiveActivityWidget({ defaultExpandRunningSubs: true });
+  t.after(() => {
+    widget.destroy();
+    [globalThis.requestAnimationFrame, globalThis.cancelAnimationFrame] = saved;
+    restore();
+  });
+  const subagents = Array.from({ length: 50 }, (_, i) => ({
+    cascadeId: 'sub-' + i, index: i, isRunning: true, lastModifiedMs: 1000,
+  }));
+  const item = { cascadeId: 'root', isMainRunning: true, runningSubagentCount: 50, subagents };
+  for (const path of ['remove', 'clear', 'destroy']) {
+    widget.refs.update({ items: [item] });
+    const list = widget.el.querySelector('.live-sub-list');
+    const scroll = top => { list.scrollTop = top; list.dispatchEvent({ type: 'scroll' }); };
+    const timer = list.querySelectorAll('.live-sub-elapsed')[5];
+    scroll(30);
+    flush();
+    scroll(60);
+    flush();
+    assert.ok(list.contains(timer));
+    const before = timer.textContent;
+    t.mock.timers.tick(1000);
+    assert.notEqual(timer.textContent, before, path);
+    scroll(90);
+    assert.ok(frames.size > 0);
+    if (path === 'destroy') widget.destroy();
+    else widget.refs.update({ items: path === 'remove' ? [{ cascadeId: 'other' }] : [] });
+    assert.equal(frames.size, 0, path);
+    scroll(120);
+    assert.equal(frames.size, 0, path);
+  }
+});
+
+test('step projections release prior arrays on search clear, conversation changes and endpoint reset', async t => {
+  const { restore } = installDom(t);
+  const { selectConversation } = await import('../src/store/telemetryActions.js');
+  const { resolveScopedConversation } = await import('../src/domain/telemetrySelectors.js');
+  const { filterStepsBySearchAndChip } = await import('../src/core/stepInspector.js');
+  const previous = telemetryStore.getState();
+  t.after(() => { resetTelemetryForEndpointSwitch(); telemetryStore.setState(previous, { sync: true }); restore(); });
+  telemetryStore.setState({ telemetry: { activeConversation: { cascadeId: 'A' } } });
+  window.sidecar = { fetch: async () => ({ ok: true, status: 200, json: async () => ({
+    scope: 'conversation', activeConversation: { cascadeId: 'B', recentSteps: [] },
+  }) }) };
+  const steps = [{ modelShort: 'alpha', isCompactionStep: true }];
+  const agents = [{ isMain: true, recentSteps: steps }, { agentId: 'child', recentSteps: [] }];
+  const combined = () => resolveScopedConversation({
+    activeConversation: { agents, hasSubagents: true, aggregated: {} },
+  }, 'all', 'auto', true).aggregated.recentSteps;
+  const filtered = () => filterStepsBySearchAndChip(steps, { quickChip: 'compaction' });
+  for (const clear of [() => filterStepsBySearchAndChip(steps), () => selectConversation('B'), resetTelemetryForEndpointSwitch]) {
+    const merged = combined(), result = filtered();
+    assert.equal(combined(), merged);
+    assert.equal(filtered(), result);
+    await clear();
+    assert.notEqual(combined(), merged);
+    assert.notEqual(filtered(), result);
+  }
+});
 
 function migrationCatalog() {
   return {
