@@ -98,6 +98,7 @@ import { getEndpointCacheStore, isTrueRemoteEndpoint } from '../upstream/endpoin
 import { getLocalCloudSummariesSnapshot, peekLocalCloudSummariesSnapshot } from '../upstream/cloud-summaries-stream.mjs';
 import { mergeCloudSummaries, mergeLocalAndHubSummaries, recordMissingLocalHubSummaryProbe, resolveMissingLocalHubSummaryId } from '../scanner/local-sources.mjs';
 import { getFxStatus } from '../pricing/fx-rates.mjs';
+import { getPublicReset } from '../quota/public-reset.mjs';
 import {
   getLocalCacheRebuildStatus,
   getLocalRebuildGeneration,
@@ -925,6 +926,7 @@ export async function buildTelemetryPayloadInternal(
     }),
     cloudStatus: getCloudStatus({ updateChannel: settings?.pluginUpdateChannel }),
     fxStatus: getFxStatus(),
+    publicReset: getPublicReset(settings),
     account: {
       status: accountStatus,
       email: userStatus?.email || '',

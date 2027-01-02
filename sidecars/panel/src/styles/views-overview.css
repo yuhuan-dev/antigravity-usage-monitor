@@ -20,6 +20,21 @@
   border-top: 1px solid var(--border-hairline);
 }
 
+/* Gemini 池底部的公开重置时间链接 */
+.quota-public-reset {
+  align-self: flex-start;
+  font-size: var(--fs-xs);
+  line-height: 1.2;
+  color: var(--text-muted);
+  text-decoration: none;
+}
+
+.quota-public-reset:hover,
+.quota-public-reset:focus-visible {
+  color: var(--text-secondary);
+  text-decoration: underline;
+}
+
 /* 配额池窗口行头：标题 + 周期用量内联（窄栏自适应截断，零额外纵向行高） */
 .quota-win-head {
   gap: 8px;

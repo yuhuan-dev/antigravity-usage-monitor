@@ -405,6 +405,12 @@ export function isEquivalentTelemetry(prev, next) {
   if (Boolean(pSet?.detectExternalQuotaUsage) !== Boolean(nSet?.detectExternalQuotaUsage)) {
     return false;
   }
+  if ((pSet?.showPublicReset !== false) !== (nSet?.showPublicReset !== false)) {
+    return false;
+  }
+  if (prev.publicReset?.announcedAtMs !== next.publicReset?.announcedAtMs) {
+    return false;
+  }
   if (Boolean(pSet?.trackUploadProgress) !== Boolean(nSet?.trackUploadProgress)) {
     return false;
   }

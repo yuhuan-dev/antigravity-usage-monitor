@@ -66,6 +66,7 @@ export const SettingsOtherTab = defineComponent({
     let draftEnableVsCodeIntegration = true;
     let draftEnableRemoteSshTelemetry = true;
     let draftDetectExternalQuotaUsage = false;
+    let draftShowPublicReset = true;
     let draftTrackUploadProgress = false;
     let draftEnableCliUsageHook = false;
     let draftExperimentalQuotaReservation = true;
@@ -244,6 +245,26 @@ export const SettingsOtherTab = defineComponent({
       },
     });
 
+    const publicResetLabelEl = h('span', {
+      className: 'settings-action-title',
+      text: t('settings.oth.publicResetLabel'),
+    });
+    const publicResetDescEl = h('span', {
+      className: 'settings-action-desc',
+      text: t('settings.oth.publicResetDesc'),
+    });
+    const publicResetToggle = ToggleSwitch({
+      modelValue: 'on',
+      ariaLabelKey: 'settings.oth.publicResetLabel',
+      preset: 'enable',
+      onUpdateModelValue: async (val) => {
+        const nextEnabled = val === 'on';
+        draftShowPublicReset = nextEnabled;
+        publicResetToggle.setProps({ modelValue: nextEnabled ? 'on' : 'off' });
+        await savePreferencePatch({ showPublicReset: nextEnabled }, showHostFeedback);
+      },
+    });
+
     const promptCacheConfig = PromptCacheAlertConfig({
       onLayoutChange: () => getProps().onLayoutChange?.(),
       onSavePatch: (patch) => savePreferencePatch(patch, showHostFeedback),
@@ -397,6 +418,10 @@ export const SettingsOtherTab = defineComponent({
             detectExternalQuotaDescEl,
           ]),
           detectExternalQuotaToggle.el,
+        ]),
+        h('div', { className: 'settings-action-block' }, [
+          h('div', { className: 'settings-action-info' }, [publicResetLabelEl, publicResetDescEl]),
+          publicResetToggle.el,
         ]),
         promptCacheConfig.el,
         scanRootsConfig.el,
@@ -1669,6 +1694,7 @@ export const SettingsOtherTab = defineComponent({
         settings.enableRemoteSshTelemetry
       );
       draftDetectExternalQuotaUsage = settings.detectExternalQuotaUsage === true;
+      draftShowPublicReset = settings.showPublicReset !== false;
       draftEnableCliUsageHook = settings.enableCliUsageHook === true;
       draftExperimentalQuotaReservation = normalizeClientExperimentalQuotaReservation(
         settings.experimentalQuotaReservation
@@ -1712,6 +1738,9 @@ export const SettingsOtherTab = defineComponent({
       detectExternalQuotaToggle.setProps({
         modelValue: draftDetectExternalQuotaUsage ? 'on' : 'off',
       });
+      publicResetToggle.setProps({
+        modelValue: draftShowPublicReset ? 'on' : 'off',
+      });
       cliUsageHookToggle.setProps({
         modelValue: draftEnableCliUsageHook ? 'on' : 'off',
       });
@@ -1750,6 +1779,8 @@ export const SettingsOtherTab = defineComponent({
       patchText(remoteSshDescEl, t('settings.oth.remoteSshDesc'));
       patchText(detectExternalQuotaLabelEl, t('settings.oth.detectExternalQuotaLabel'));
       patchText(detectExternalQuotaDescEl, t('settings.oth.detectExternalQuotaDesc'));
+      patchText(publicResetLabelEl, t('settings.oth.publicResetLabel'));
+      patchText(publicResetDescEl, t('settings.oth.publicResetDesc'));
       patchText(trackUploadProgressLabelEl, t('settings.oth.trackUploadProgressLabel'));
       patchText(trackUploadProgressDescEl, t('settings.oth.trackUploadProgressDesc'));
       patchText(cliUsageHookLabelEl, t('settings.str.cliUsageHookToggle'));
@@ -1767,6 +1798,9 @@ export const SettingsOtherTab = defineComponent({
       });
       detectExternalQuotaToggle.setProps({
         modelValue: draftDetectExternalQuotaUsage ? 'on' : 'off',
+      });
+      publicResetToggle.setProps({
+        modelValue: draftShowPublicReset ? 'on' : 'off',
       });
       cliUsageHookToggle.setProps({
         modelValue: draftEnableCliUsageHook ? 'on' : 'off',
@@ -1825,6 +1859,7 @@ export const SettingsOtherTab = defineComponent({
       vsCodeIntegrationToggle.destroy();
       remoteSshToggle.destroy();
       detectExternalQuotaToggle.destroy();
+      publicResetToggle.destroy();
       trackUploadProgressToggle.destroy();
       promptCacheConfig.destroy();
       scanRootsConfig.destroy();
@@ -1852,6 +1887,7 @@ export const SettingsOtherTab = defineComponent({
         vsCodeIntegrationToggle,
         remoteSshToggle,
         detectExternalQuotaToggle,
+        publicResetToggle,
         trackUploadProgressToggle,
         promptCacheConfig,
         scanRootsConfig,

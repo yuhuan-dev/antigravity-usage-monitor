@@ -506,6 +506,7 @@ export const CACHE_FILE = join(DATA_DIR, 'trajectory_usage_cache.json');
 export const TRAJECTORY_DB_FILE = join(DATA_DIR, 'trajectory_store.sqlite');
 export const REMOTE_CATALOG_CACHE_FILE = join(DATA_DIR, 'remote_pricing_cache.json');
 export const FX_RATES_CACHE_FILE = join(DATA_DIR, 'fx_rates_cache.json');
+export const PUBLIC_RESET_CACHE_FILE = join(DATA_DIR, 'public_reset_cache.json');
 export const CLI_STATUS_SNAPSHOT_FILE = join(DATA_DIR, 'cli-status-snapshot.json');
 export const CLI_QUOTA_FALLBACK_CACHE_FILE = join(DATA_DIR, 'cli_quota_fallback_cache.json');
 export const QUOTA_RESERVATION_STATE_FILE = join(DATA_DIR, 'quota_reservation_state.json');

@@ -113,6 +113,7 @@ const TELEMETRY_RECOMPUTE_SETTING_KEYS = new Set([
   'enableRemoteSshTelemetry',
   'extraScanRoots',
   'detectExternalQuotaUsage',
+  'showPublicReset',
   'trackUploadProgress',
   'showStepSafetyReview',
   'networkProxyMode',
@@ -779,6 +780,9 @@ export async function saveSettingsPatch(patch, { debounceMs = 0, immediate = fal
   }
   if (Object.prototype.hasOwnProperty.call(safePatch, 'detectExternalQuotaUsage')) {
     safePatch.detectExternalQuotaUsage = Boolean(safePatch.detectExternalQuotaUsage);
+  }
+  if (Object.prototype.hasOwnProperty.call(safePatch, 'showPublicReset')) {
+    safePatch.showPublicReset = safePatch.showPublicReset !== false;
   }
   if (Object.prototype.hasOwnProperty.call(safePatch, 'trackUploadProgress')) {
     safePatch.trackUploadProgress = Boolean(effectiveRiskyGate && safePatch.trackUploadProgress);

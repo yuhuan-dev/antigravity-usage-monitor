@@ -171,6 +171,7 @@ export const BACKEND_MODULE_FILES = [
   '../backend/upstream/rpc.mjs',
   '../backend/quota/account-history.mjs',
   '../backend/pricing/fx-rates.mjs',
+  '../backend/quota/public-reset.mjs',
   '../backend/upstream/proxy-transport.mjs',
   '../backend/host-i18n/http-fetch.mjs',
   '../backend/host-i18n/rules.mjs',
