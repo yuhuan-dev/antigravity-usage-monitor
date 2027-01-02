@@ -195,6 +195,234 @@ export function formatCatalogSnippet(manifest) {
   );
 }
 
+export function parseLsRemoteHeads(rawOutput) {
+  const branches = [];
+  for (const line of String(rawOutput || '').split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (!trimmed) continue;
+    const parts = trimmed.split(/\s+/);
+    const ref = parts[1] || '';
+    if (ref.startsWith('refs/heads/')) {
+      branches.push(ref.slice('refs/heads/'.length));
+    }
+  }
+  return branches;
+}
+
+function tryRunCmd(bin, args, opts = {}) {
+  try {
+    return runCmd(bin, args, opts);
+  } catch {
+    return null;
+  }
+}
+
+function resolveCommitRef(repoRoot, ref) {
+  const clean = String(ref || '').trim();
+  if (!clean) return '';
+  return tryRunCmd('git', ['-C', repoRoot, 'rev-parse', '--verify', '--quiet', `${clean}^{commit}`]) || '';
+}
+
+function hasMergeBase(repoRoot, refA, refB) {
+  if (!refA || !refB) return false;
+  return Boolean(tryRunCmd('git', ['-C', repoRoot, 'merge-base', refA, refB]));
+}
+
+function isAncestorCommit(repoRoot, ancestorRef, descendantRef) {
+  if (!ancestorRef || !descendantRef) return false;
+  return tryRunCmd('git', ['-C', repoRoot, 'merge-base', '--is-ancestor', ancestorRef, descendantRef]) !== null;
+}
+
+export function ensureIncrementalHistory(
+  repoRoot,
+  { branch, stableVersion = '', previousPreviewSha = '', maxDeepenRounds = 3 } = {}
+) {
+  const mainRef = 'origin/main';
+  const branchRef = `origin/${branch}`;
+
+  if (!resolveCommitRef(repoRoot, mainRef)) {
+    tryRunCmd('git', [
+      '-C',
+      repoRoot,
+      'fetch',
+      '--no-tags',
+      'origin',
+      '--depth=50',
+      '+refs/heads/main:refs/remotes/origin/main',
+    ]);
+  }
+
+  if (branch) {
+    runCmd('git', [
+      '-C',
+      repoRoot,
+      'fetch',
+      '--no-tags',
+      'origin',
+      '--depth=100',
+      `+refs/heads/${branch}:refs/remotes/origin/${branch}`,
+    ]);
+  }
+
+  const cleanStable = String(stableVersion || '').trim().replace(/^v/i, '');
+  if (cleanStable && SEMVER_RE.test(cleanStable)) {
+    const tagName = `v${cleanStable}`;
+    tryRunCmd('git', [
+      '-C',
+      repoRoot,
+      'fetch',
+      '--no-tags',
+      'origin',
+      '--depth=1',
+      `+refs/tags/${tagName}:refs/tags/${tagName}`,
+    ]);
+  }
+
+  if (branch) {
+    for (let round = 0; round < maxDeepenRounds; round += 1) {
+      if (hasMergeBase(repoRoot, mainRef, branchRef)) break;
+      const deepened = tryRunCmd('git', [
+        '-C',
+        repoRoot,
+        'fetch',
+        '--no-tags',
+        'origin',
+        '--deepen=100',
+        '+refs/heads/main:refs/remotes/origin/main',
+        `+refs/heads/${branch}:refs/remotes/origin/${branch}`,
+      ]);
+      if (deepened === null) break;
+    }
+  }
+
+  const cleanPrevSha = String(previousPreviewSha || '').trim();
+  if (cleanPrevSha && /^[0-9a-f]{7,40}$/i.test(cleanPrevSha) && branch) {
+    if (!resolveCommitRef(repoRoot, cleanPrevSha)) {
+      tryRunCmd('git', ['-C', repoRoot, 'fetch', '--no-tags', 'origin', '--depth=1', cleanPrevSha]);
+    }
+  }
+}
+
+export function collectIncrementalCommits(
+  repoRoot,
+  { headRef = 'HEAD', excludeRefs = [], maxCount = 40 } = {}
+) {
+  const headCommit = resolveCommitRef(repoRoot, headRef);
+  if (!headCommit) {
+    return { commits: [], totalCount: 0, truncated: false, hasReliableBase: false };
+  }
+
+  const reachableExcludes = [];
+  const seen = new Set();
+  for (const rawRef of Array.isArray(excludeRefs) ? excludeRefs : []) {
+    const commit = resolveCommitRef(repoRoot, rawRef);
+    if (!commit || seen.has(commit)) continue;
+    if (!hasMergeBase(repoRoot, commit, headCommit)) continue;
+    seen.add(commit);
+    reachableExcludes.push(commit);
+  }
+
+  if (reachableExcludes.length === 0) {
+    return { commits: [], totalCount: 0, truncated: false, hasReliableBase: false };
+  }
+
+  const revArgs = [headCommit, ...reachableExcludes.map((sha) => `^${sha}`)];
+  const countRaw = tryRunCmd('git', ['-C', repoRoot, 'rev-list', '--no-merges', '--count', ...revArgs]);
+  const totalCount = Number(countRaw || 0);
+  if (!Number.isFinite(totalCount) || totalCount <= 0) {
+    return { commits: [], totalCount: 0, truncated: false, hasReliableBase: true };
+  }
+
+  const logRaw =
+    tryRunCmd('git', [
+      '-C',
+      repoRoot,
+      'log',
+      '--no-merges',
+      '--pretty=format:- `%h` %s',
+      '-n',
+      String(maxCount),
+      ...revArgs,
+    ]) || '';
+  const commits = logRaw ? logRaw.split(/\r?\n/).filter(Boolean) : [];
+  return {
+    commits,
+    totalCount,
+    truncated: totalCount > commits.length,
+    hasReliableBase: true,
+  };
+}
+
+function formatCommitBlock(commits, totalCount) {
+  const lines = [...commits];
+  const omitted = Math.max(0, Number(totalCount || 0) - commits.length);
+  if (omitted > 0) {
+    lines.push(`- ... and ${omitted} more commit${omitted === 1 ? '' : 's'}`);
+  }
+  return lines.join('\n');
+}
+
+export function buildPreviewReleaseNotes({
+  branch,
+  shortSha,
+  previewVersion,
+  stableVersion,
+  assetName,
+  zipBytes,
+  sha256,
+  commitsSinceStable = [],
+  totalCommitsSinceStable = commitsSinceStable.length,
+  previousPreviewVersion = '',
+  commitsSincePrevious = [],
+  totalCommitsSincePrevious = commitsSincePrevious.length,
+}) {
+  const lines = [
+    `Rolling preview build for \`${branch}\` (\`${shortSha}\`).`,
+    '',
+    `- **Version**: \`v${previewVersion}\``,
+    `- **Base stable**: \`v${stableVersion}\``,
+  ];
+
+  const hasDeltaSincePrev = Boolean(
+    previousPreviewVersion && Array.isArray(commitsSincePrevious) && commitsSincePrevious.length > 0
+  );
+  if (hasDeltaSincePrev) {
+    lines.push(`- **Previous preview**: \`v${previousPreviewVersion}\``);
+  }
+  lines.push(`- **Asset**: \`${assetName}\` (${(Number(zipBytes || 0) / 1024).toFixed(1)} KB)`);
+  lines.push(`- **SHA-256**: \`${sha256}\``);
+
+  const hasDeltaSinceStable = Array.isArray(commitsSinceStable) && commitsSinceStable.length > 0;
+  if (hasDeltaSincePrev) {
+    const prevCount = Math.max(commitsSincePrevious.length, Number(totalCommitsSincePrevious || 0));
+    lines.push(
+      '',
+      `### New since v${previousPreviewVersion} (${prevCount} commit${prevCount === 1 ? '' : 's'})`,
+      formatCommitBlock(commitsSincePrevious, prevCount)
+    );
+    if (hasDeltaSinceStable) {
+      const stableCount = Math.max(commitsSinceStable.length, Number(totalCommitsSinceStable || 0));
+      lines.push(
+        '',
+        `<details><summary>All changes since v${stableVersion} (${stableCount} commit${stableCount === 1 ? '' : 's'})</summary>`,
+        '',
+        formatCommitBlock(commitsSinceStable, stableCount),
+        '',
+        '</details>'
+      );
+    }
+  } else if (hasDeltaSinceStable) {
+    const stableCount = Math.max(commitsSinceStable.length, Number(totalCommitsSinceStable || 0));
+    lines.push(
+      '',
+      `### Changes since v${stableVersion} (${stableCount} commit${stableCount === 1 ? '' : 's'})`,
+      formatCommitBlock(commitsSinceStable, stableCount)
+    );
+  }
+
+  return lines.join('\n');
+}
+
 function runCmd(bin, args, opts = {}) {
   return execFileSync(bin, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], ...opts }).trim();
 }
@@ -256,28 +484,33 @@ async function cmdResolve(repoRoot) {
   if (requestedBranch && !isSafeBranchName(requestedBranch)) {
     throw new Error(`Invalid branch input: ${requestedBranch}`);
   }
-  if (requestedBranch) {
+
+  if (!resolveCommitRef(repoRoot, 'origin/main')) {
     runCmd('git', [
       '-C',
       repoRoot,
       'fetch',
+      '--no-tags',
       'origin',
       '--depth=50',
-      `+refs/heads/${requestedBranch}:refs/remotes/origin/${requestedBranch}`,
+      '+refs/heads/main:refs/remotes/origin/main',
     ]);
   }
 
   const mainManifest = JSON.parse(runCmd('git', ['-C', repoRoot, 'show', 'origin/main:plugin.json']));
   const stableVersion = String(mainManifest?.version || '').trim().replace(/^v/i, '');
-  const refsRaw = runCmd('git', [
-    '-C',
-    repoRoot,
-    'for-each-ref',
-    '--format=%(refname:short)',
-    'refs/remotes/origin',
-  ]);
-  const remoteBranches = refsRaw ? refsRaw.split(/\r?\n/) : [];
+  const lsRemoteRaw = runCmd('git', ['-C', repoRoot, 'ls-remote', '--heads', 'origin']);
+  const remoteBranches = parseLsRemoteHeads(lsRemoteRaw);
   const { branch } = selectPreviewTargetBranch({ requestedBranch, remoteBranches, stableVersion });
+
+  const existingRelease = repo ? fetchExistingPreviewRelease(repo) : null;
+  const previousManifest = await fetchExistingPreviewManifest(existingRelease);
+
+  ensureIncrementalHistory(repoRoot, {
+    branch,
+    stableVersion,
+    previousPreviewSha: previousManifest?.commitSha || '',
+  });
 
   const commitSha = runCmd('git', ['-C', repoRoot, 'rev-parse', `origin/${branch}^{commit}`]);
   const shortSha = commitSha.slice(0, 7);
@@ -296,13 +529,13 @@ async function cmdResolve(repoRoot) {
     manifestVersion: branchManifestVer,
     stableVersion,
   });
-  const existingRelease = repo ? fetchExistingPreviewRelease(repo) : null;
-  const previousManifest = await fetchExistingPreviewManifest(existingRelease);
-  const sameCommitAlreadyPublished = Boolean(
+  const sameLinePrevious = Boolean(
     previousManifest &&
-      previousManifest.commitSha === commitSha &&
       typeof previousManifest.latestPrereleaseVersion === 'string' &&
       previousManifest.latestPrereleaseVersion.startsWith(`${baseVersion}-preview.`)
+  );
+  const sameCommitAlreadyPublished = Boolean(
+    sameLinePrevious && previousManifest.commitSha === commitSha
   );
 
   if (sameCommitAlreadyPublished && !force) {
@@ -314,6 +547,8 @@ async function cmdResolve(repoRoot) {
       stable_version: stableVersion,
       preview_version: previousManifest.latestPrereleaseVersion,
       asset_name: '',
+      previous_preview_version: '',
+      previous_preview_sha: '',
     });
     appendStepSummary(
       [
@@ -329,6 +564,12 @@ async function cmdResolve(repoRoot) {
 
   const previewVersion = computeNextPreviewVersion({ baseVersion, previousManifest });
   const assetName = `usage-monitor-${previewVersion}.zip`;
+  const previousPreviewVersion =
+    sameLinePrevious && previousManifest.commitSha && previousManifest.commitSha !== commitSha
+      ? previousManifest.latestPrereleaseVersion.replace(/^v/i, '')
+      : '';
+  const previousPreviewSha = previousPreviewVersion ? String(previousManifest.commitSha).trim() : '';
+
   writeGithubOutput({
     should_publish: 'true',
     branch,
@@ -337,6 +578,8 @@ async function cmdResolve(repoRoot) {
     stable_version: stableVersion,
     preview_version: previewVersion,
     asset_name: assetName,
+    previous_preview_version: previousPreviewVersion,
+    previous_preview_sha: previousPreviewSha,
   });
   console.log(`Resolved preview target: ${branch} @ ${shortSha} -> v${previewVersion}`);
 }
@@ -348,6 +591,8 @@ async function cmdPackAndPublish(repoRoot) {
   const previewVersion = String(process.env.PREVIEW_VERSION || '').trim();
   const stableVersion = String(process.env.STABLE_VERSION || '').trim();
   const assetName = String(process.env.ASSET_NAME || `usage-monitor-${previewVersion}.zip`).trim();
+  const previousPreviewVersion = String(process.env.PREVIOUS_PREVIEW_VERSION || '').trim().replace(/^v/i, '');
+  const previousPreviewSha = String(process.env.PREVIOUS_PREVIEW_SHA || '').trim();
   const shortSha = commitSha.slice(0, 7);
 
   if (!repo || !branch || !commitSha || !previewVersion) {
@@ -392,31 +637,40 @@ async function cmdPackAndPublish(repoRoot) {
   });
   writeFileSync(previewManifestPath, `${JSON.stringify(manifest, null, 2)}\n`, 'utf8');
 
-  let recentCommits = '';
-  try {
-    recentCommits = runCmd('git', [
-      '-C',
-      repoRoot,
-      'log',
-      '--no-merges',
-      '--pretty=format:- `%h` %s',
-      '-n',
-      '25',
-      'origin/main..HEAD',
-    ]);
-  } catch {
-    recentCommits = '';
+  const stableExcludeRefs = ['origin/main'];
+  const cleanStable = stableVersion.replace(/^v/i, '');
+  if (cleanStable && SEMVER_RE.test(cleanStable)) {
+    stableExcludeRefs.push(`refs/tags/v${cleanStable}`);
+  }
+  const sinceStable = collectIncrementalCommits(repoRoot, {
+    headRef: 'HEAD',
+    excludeRefs: stableExcludeRefs,
+    maxCount: 40,
+  });
+
+  let sincePrevious = { commits: [], totalCount: 0, truncated: false, hasReliableBase: false };
+  if (previousPreviewVersion && previousPreviewSha && isAncestorCommit(repoRoot, previousPreviewSha, 'HEAD')) {
+    sincePrevious = collectIncrementalCommits(repoRoot, {
+      headRef: 'HEAD',
+      excludeRefs: [previousPreviewSha, ...stableExcludeRefs],
+      maxCount: 40,
+    });
   }
 
-  const releaseNotes = [
-    `Rolling preview build for \`${branch}\` (\`${shortSha}\`).`,
-    '',
-    `- **Version**: \`v${previewVersion}\``,
-    `- **Base stable**: \`v${stableVersion}\``,
-    `- **Asset**: \`${assetName}\` (${(packSummary.zipBytes / 1024).toFixed(1)} KB)`,
-    `- **SHA-256**: \`${sha256}\``,
-    ...(recentCommits ? ['', '### Recent Changes', recentCommits] : []),
-  ].join('\n');
+  const releaseNotes = buildPreviewReleaseNotes({
+    branch,
+    shortSha,
+    previewVersion,
+    stableVersion,
+    assetName,
+    zipBytes: packSummary.zipBytes,
+    sha256,
+    commitsSinceStable: sinceStable.commits,
+    totalCommitsSinceStable: sinceStable.totalCount,
+    previousPreviewVersion,
+    commitsSincePrevious: sincePrevious.commits,
+    totalCommitsSincePrevious: sincePrevious.totalCount,
+  });
   writeFileSync(notesPath, `${releaseNotes}\n`, 'utf8');
 
   // Ensure rolling `preview` tag points to TARGET_SHA
