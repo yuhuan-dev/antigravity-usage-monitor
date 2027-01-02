@@ -22,6 +22,7 @@ import { flushSafetyMonitorStateNow } from '../safety/scanner.mjs';
 import { flushAllEndpointCachesNow } from '../upstream/endpoints.mjs';
 import { shutdownSessionPages } from '../sessions/pages.mjs';
 import { stopLocalBackgroundCacheRebuild } from '../scanner/background-drain.mjs';
+import { stopSmartAwake } from '../host/smart-awake.mjs';
 import { setActiveSamePidWorkerThreads } from '../pricing/catalog.mjs';
 import { isPluginUpdateBusy } from '../updater/staged-apply.mjs';
 
@@ -61,6 +62,11 @@ async function gracefulStop() {
   if (shuttingDown) return;
   shuttingDown = true;
   clearInterval(driftWatchTimer);
+  try {
+    await stopSmartAwake();
+  } catch {
+    // Ignore smart awake release errors during shutdown
+  }
   try {
     await stopLocalBackgroundCacheRebuild();
   } catch {

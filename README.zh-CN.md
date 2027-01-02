@@ -55,6 +55,7 @@ Google Antigravity 2.0、Antigravity IDE、VS Code（官方扩展）与 Antigrav
 
 - **多语言、外观主题、应用代理与云端更新**：支持 11 种面板语言、6 套 Antigravity 宿主 UI 翻译包（含 Swarm 面板）和 20 种显示货币；采用跟随宿主主题变量的无边框 Modern UI，提供 `sm / md / lg / xl` 字号、跟随宿主和 6 种强调色；内置应用代理（关闭 / 系统代理 / 手动 HTTP·HTTPS·SOCKS5），支持 GitHub [`pricing-catalog.json`](pricing-catalog.json) 同步和面板内一键更新。
 - **不修改 `app.asar` 与启动参数自动补齐**：桌面端与 IDE 的胶囊挂载及上下文改写均通过本地 CDP 内存注入完成；自动补齐 Desktop `2.33.0+` 用户快捷方式/启动项（支持面板内一键重拉）与 `~/.antigravity-ide/argv.json`，绝不触碰宿主安装包与 `app.asar`。
+- **macOS 智能唤醒（`caffeinate -i`）**：在「控制中心 → 其他 → 运行设置」中按需开启；仅在本机 Antigravity 桌面端、IDE 或 CLI（`agy`）存在活跃代理任务（含子代理与原生 `/swarm` Worker）时阻止 macOS 空闲系统睡眠，不影响显示器休眠与锁屏，支持空闲宽限期、仅交流电生效、低电量截止阈值（带 5% 恢复滞回）以及等待用户输入或授权时自动暂停。
 - **按模型设置上下文窗口（主代理 + 子代理/Swarm）**：在「控制中心 → 其他」开启高风险功能并确认提示后，可按模型系列指定上下文上限或跟随宿主默认，主代理（CDP 请求钩子）与子代理/Swarm Worker（本机回环 CloudCode 透明反代）独立开关，CLI 端通过 `AGY_CLI_AUTO_COMPACT_OVERRIDE` 控制。
 - **多账号登录、切号与阈值自动切换**：支持 Windows / macOS / Linux 加密凭据库，在「控制中心 → 其他」开启高风险功能后，可在「控制中心 → 账号」通过 Google 浏览器授权或导入刷新令牌 / OAuth JSON 添加账号，自动同步本地宿主额度，支持一键切换并重启 App 与共享登录的新版 IDE（切换前请保存工作），以及可选的风险确认后配额阈值自动切号（`95%` / `98%`）。
 

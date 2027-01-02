@@ -19,7 +19,7 @@ import {
   getPromptCacheAutoCompactSnapshot,
 } from './telemetry.mjs';
 import { getCompletedTelemetrySnapshot, tryBuildFastConversationPayload } from '../telemetry/fast-scopes.mjs';
-import { clearTelemetryBuilderMemo } from '../telemetry/service.mjs';
+import { buildTelemetryPayload, clearTelemetryBuilderMemo } from '../telemetry/service.mjs';
 import { findTrajectoryCacheEntry } from '../telemetry/steps.mjs';
 import { ensureCliStatusLineConfigured } from '../cli/install.mjs';
 import { ensureCliUsageHookConfigured } from '../cli/usage-hook-config.mjs';
@@ -55,6 +55,7 @@ import {
 } from './sessions.mjs';
 import { getCloudStatus, pluginUpdateState, readInstalledPluginVersion, rebuildActiveCatalog } from '../pricing/catalog.mjs';
 import { getEffectiveHostTheme, recordPreloadHostTheme } from '../host/theme-store.mjs';
+import { startSmartAwakeMonitor, waitForSmartAwakeSettled } from '../host/smart-awake.mjs';
 import { isAccountSwitchFeatureActive } from '../settings/schema.mjs';
 import { isPlainObject, readLocalAsync } from '../core/http-helpers.mjs';
 import { loadSettings } from '../settings/store.mjs';
@@ -326,15 +327,31 @@ export async function dispatchBridgeApiRequest(pathname, method, data, opts = un
           }),
         };
       }
-      return executeSettingsAction(data);
+      {
+        const res = executeSettingsAction(data);
+        if (
+          res?.ok &&
+          isPlainObject(data) &&
+          Object.keys(data).some((k) => k.startsWith('smartAwake')) &&
+          typeof waitForSmartAwakeSettled === 'function'
+        ) {
+          await waitForSmartAwakeSettled(500);
+        }
+        return res;
+      }
     case 'accounts_get':
       return executeAccountCredentialAction(undefined, opts);
     case 'accounts_update':
       return executeAccountCredentialAction(data, opts);
     case 'context_window':
       return executeModelContextWindowAction(data, opts);
-    case 'settings_reset':
-      return executeResetSettingsAction();
+    case 'settings_reset': {
+      const res = executeResetSettingsAction();
+      if (res?.ok && typeof waitForSmartAwakeSettled === 'function') {
+        await waitForSmartAwakeSettled(500);
+      }
+      return res;
+    }
     case 'cache_rebuild':
       return executeRebuildCacheAction(data, opts);
     case 'cloud_sync':
@@ -396,6 +413,25 @@ export async function dispatchBridgeApiRequest(pathname, method, data, opts = un
 }
 
 /**
+ * 幂等启动 Smart Awake 后台托管器（同时供 Sidecar/Daemon 与 Standalone 服务端复用）。
+ */
+export function ensureSmartAwakeMonitorStarted() {
+  if (lsRuntimeEndpoint.addr === 'test.invalid') return null;
+  if (typeof startSmartAwakeMonitor !== 'function') return null;
+  return startSmartAwakeMonitor({
+    probeActivity: async () => {
+      const snapshot = getCompletedTelemetrySnapshot(LOCAL_ENDPOINT_ID);
+      const snapshotAgeMs = Date.now() - Number(snapshot?.completedAtMs || 0);
+      if (snapshot && snapshotAgeMs >= 0 && snapshotAgeMs < 12000) {
+        return Array.isArray(snapshot.runningConversations) ? snapshot.runningConversations : [];
+      }
+      const payload = await buildTelemetryPayload('', false, { omitSteps: true });
+      return Array.isArray(payload?.runningConversations) ? payload.runningConversations : [];
+    },
+  });
+}
+
+/**
  * 启动进程级双栖窗口桥接器（兼容 Sidecar 环境与独立后台守护进程环境）。
  *
  * @param {{ allowDynamicLs?: boolean, onRestart?: () => void, isInitialBoot?: boolean }} [options]
@@ -432,6 +468,7 @@ export function bootWindowBridgeRuntime({
   }, 1500).unref?.();
 
   const bootSettings = loadSettings();
+  ensureSmartAwakeMonitorStarted();
   ensureCliStatusLineConfigured({ enabled: bootSettings.enableCliStatusLine !== false });
   ensureCliUsageHookConfigured({ enabled: bootSettings.enableCliUsageHook === true });
   if (allowDynamicLs && isAccountSwitchFeatureActive(bootSettings)) {

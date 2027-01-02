@@ -53,6 +53,31 @@ function buildPromptCacheAutoCompactSig(pc) {
   ].join('|');
 }
 
+function buildSmartAwakeSig(sa) {
+  if (!sa || typeof sa !== 'object') return '';
+  return [
+    sa.supported ? 1 : 0,
+    sa.platform || '',
+    sa.enabled ? 1 : 0,
+    sa.holding ? 1 : 0,
+    sa.state || '',
+    sa.reason || '',
+    sa.acOnly ? 1 : 0,
+    Number(sa.lowBatteryCutoffPct || 0),
+    Number(sa.graceSec || 0),
+    Number(sa.graceRemainingSec || 0),
+    sa.pauseOnWaitingUser ? 1 : 0,
+    Number(sa.runningCount || 0),
+    Number(sa.activeWorkCount || 0),
+    Number(sa.waitingHumanCount || 0),
+    sa.powerSource || '',
+    sa.batteryPercent ?? '',
+    sa.batteryCutoffActive ? 1 : 0,
+    sa.hostPreventSleepActive ? 1 : 0,
+    sa.caffeinatePid ?? '',
+  ].join('|');
+}
+
 function isDeveloperTabVisible(settings, uiState = uiStore.getState()) {
   return Boolean(
     settings &&
@@ -301,7 +326,8 @@ export const SettingsView = defineComponent({
             telemetry?.cliUsageHook,
             telemetry?.activeConversation?.promptCache || null,
             telemetry?.endpoint || null,
-            telemetry?.extraScanRootsStatus || null
+            telemetry?.extraScanRootsStatus || null,
+            telemetry?.smartAwake || null
           );
         }
       } else if (settingsSubTab !== 'account') {
@@ -333,6 +359,7 @@ export const SettingsView = defineComponent({
         promptCacheAutoCompactSig: buildPromptCacheAutoCompactSig(
           st.telemetry?.activeConversation?.promptCache
         ),
+        smartAwakeSig: buildSmartAwakeSig(st.telemetry?.smartAwake),
         hostPlatform: st.telemetry?.hostPlatform,
         cloudStatus: st.telemetry?.cloudStatus,
         fxStatus: st.telemetry?.fxStatus,

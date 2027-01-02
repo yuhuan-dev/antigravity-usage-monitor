@@ -17,6 +17,7 @@ import {
 } from '../core/environment.mjs';
 import { loadJson } from '../storage/cache/json-files.mjs';
 import { loadSettings } from '../settings/store.mjs';
+import { stopSmartAwake } from '../host/smart-awake.mjs';
 import { isLocalHostRequest, readLocalAsync } from '../core/http-helpers.mjs';
 import { ensureLsEndpointDiscovered } from '../upstream/discovery.mjs';
 import { ensureCliStatusLineConfigured } from '../cli/install.mjs';
@@ -939,6 +940,11 @@ export function createStandaloneWebServer(options = {}) {
       const startupSettings = loadSettings();
       ensureCliStatusLineConfigured({ enabled: startupSettings.enableCliStatusLine !== false });
       ensureCliUsageHookConfigured({ enabled: startupSettings.enableCliUsageHook === true });
+      import('../api/router.mjs')
+        .then(({ ensureSmartAwakeMonitorStarted }) => {
+          ensureSmartAwakeMonitorStarted?.();
+        })
+        .catch(() => {});
       const endpointReady = lsRuntimeEndpoint.baseUrl
         ? Promise.resolve(true)
         : ensureLsEndpointDiscovered({ force: false });
@@ -994,6 +1000,11 @@ export function createStandaloneWebServer(options = {}) {
       import('../upstream/endpoints.mjs'),
       import('../sessions/pages.mjs'),
     ]);
+    try {
+      await stopSmartAwake();
+    } catch {
+      // Ignore smart awake release errors during shutdown
+    }
     try {
       await stopLocalBackgroundCacheRebuild();
     } catch {

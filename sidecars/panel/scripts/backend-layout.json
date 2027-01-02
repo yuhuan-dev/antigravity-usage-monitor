@@ -237,6 +237,10 @@
       "wave": 4,
       "loader": "native"
     },
+    "backend/host/smart-awake.mjs": {
+      "wave": 13,
+      "loader": "native"
+    },
     "backend/host-i18n/http-fetch.mjs": {
       "wave": 5,
       "loader": "vm"
@@ -1011,7 +1015,8 @@
     "backend/sessions/storage/artifacts.mjs",
     "backend/sessions/storage/layout.mjs",
     "backend/sessions/storage/processes.mjs",
-    "backend/api/session-commands.mjs"
+    "backend/api/session-commands.mjs",
+    "backend/host/smart-awake.mjs"
   ],
   "harnessContextKeys": [
     "Response",

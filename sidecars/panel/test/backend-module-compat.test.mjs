@@ -36,7 +36,7 @@ function fixture(t) {
 
 test('backend Wave 13 exact graph, original VM injection and native-only boundaries pass', () => {
   const result = checkBackend();
-  assert.deepEqual(result, { wave: 13, modules: 168, vmModules: 123, nativeModules: 39, remainingLegacyFiles: 0, expectedLegacyImports: 0 });
+  assert.deepEqual(result, { wave: 13, modules: 169, vmModules: 123, nativeModules: 40, remainingLegacyFiles: 0, expectedLegacyImports: 0 });
   const harness = readFileSync(new URL('./backend-harness.mjs', import.meta.url), 'utf8');
   const files = readHarnessModuleFiles(harness);
   assert.ok(files.includes('backend/core/paths.mjs'));
@@ -79,7 +79,7 @@ test('backend Wave 13 exact graph, original VM injection and native-only boundar
   }
   assert.ok(!files.some(file => file.startsWith('backend/metrics/')));
   for (const file of ['backend/accounts/oauth/http.mjs', 'backend/runtime/sidecar-worker.mjs', 'backend/storage/cache/file-writer.mjs']) assert.ok(!files.includes(file));
-  for (const file of ['cli/local-session', 'cli/statusline', 'host/vscode-support']) assert.ok(!files.includes('backend/' + file + '.mjs'), file);
+  for (const file of ['cli/local-session', 'cli/statusline', 'host/vscode-support', 'host/smart-awake']) assert.ok(!files.includes('backend/' + file + '.mjs'), file);
   for (const file of [
     'backend/sessions/artifact-index.mjs',
     'backend/sessions/cleanup/artifacts.mjs',

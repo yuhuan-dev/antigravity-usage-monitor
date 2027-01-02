@@ -39,6 +39,7 @@ import { BridgeStatusNotice } from '../../components/settings/BridgeStatusNotice
 import { ModelDisplayCard } from '../../components/settings/ModelDisplayCard.js';
 import { NetworkProxyCard } from '../../components/settings/NetworkProxyCard.js';
 import { PromptCacheAlertConfig } from '../../components/settings/PromptCacheAlertConfig.js';
+import { SmartAwakeConfig } from '../../components/settings/SmartAwakeConfig.js';
 import { ScanRootsConfig } from '../../components/settings/ScanRootsConfig.js';
 import { lockDeepDeveloperMode } from '../../store/uiStore.js';
 
@@ -85,6 +86,7 @@ export const SettingsOtherTab = defineComponent({
     let latestCloudCodeProxy = null;
     let latestCacheRebuild = null;
     let latestNetworkProxy = null;
+    let latestSmartAwake = null;
     let latestCliStatusLine = null;
     let latestCliUsageHook = null;
     let latestHostPlatform = 'win32';
@@ -244,6 +246,11 @@ export const SettingsOtherTab = defineComponent({
       },
     });
 
+    const smartAwakeConfig = SmartAwakeConfig({
+      onLayoutChange: () => getProps().onLayoutChange?.(),
+      onSavePatch: (patch) => savePreferencePatch(patch, showHostFeedback),
+    });
+
     const promptCacheConfig = PromptCacheAlertConfig({
       onLayoutChange: () => getProps().onLayoutChange?.(),
       onSavePatch: (patch) => savePreferencePatch(patch, showHostFeedback),
@@ -398,6 +405,7 @@ export const SettingsOtherTab = defineComponent({
           ]),
           detectExternalQuotaToggle.el,
         ]),
+        smartAwakeConfig.el,
         promptCacheConfig.el,
         scanRootsConfig.el,
         cliUsageHookRow,
@@ -1647,7 +1655,8 @@ export const SettingsOtherTab = defineComponent({
       cliUsageHook = latestCliUsageHook,
       activePromptCache = undefined,
       endpoint = undefined,
-      extraScanRootsStatus = undefined
+      extraScanRootsStatus = undefined,
+      smartAwake = undefined
     ) {
       if (!settings) return;
       latestSettings = settings;
@@ -1659,6 +1668,7 @@ export const SettingsOtherTab = defineComponent({
       if (networkProxy !== undefined) latestNetworkProxy = networkProxy;
       if (cliStatusLine !== undefined) latestCliStatusLine = cliStatusLine;
       if (cliUsageHook !== undefined) latestCliUsageHook = cliUsageHook;
+      if (smartAwake !== undefined) latestSmartAwake = smartAwake;
       syncRebuildButtonState();
       modelDisplayCard.refs.renderSettings(settings);
       draftAutoConfigureLaunch = normalizeClientAutoConfigureLaunch(settings.autoConfigureLaunch);
@@ -1714,6 +1724,11 @@ export const SettingsOtherTab = defineComponent({
       });
       cliUsageHookToggle.setProps({
         modelValue: draftEnableCliUsageHook ? 'on' : 'off',
+      });
+      smartAwakeConfig.refs.update({
+        settings,
+        smartAwake: latestSmartAwake,
+        hostPlatform: latestHostPlatform,
       });
       promptCacheConfig.refs.update({
         settings,
@@ -1771,6 +1786,7 @@ export const SettingsOtherTab = defineComponent({
       cliUsageHookToggle.setProps({
         modelValue: draftEnableCliUsageHook ? 'on' : 'off',
       });
+      smartAwakeConfig.refs.refreshLabels();
       promptCacheConfig.refs.refreshLabels();
       scanRootsConfig.refs.refreshLabels();
       syncHostIntegrationRows();
@@ -1826,6 +1842,7 @@ export const SettingsOtherTab = defineComponent({
       remoteSshToggle.destroy();
       detectExternalQuotaToggle.destroy();
       trackUploadProgressToggle.destroy();
+      smartAwakeConfig.destroy();
       promptCacheConfig.destroy();
       scanRootsConfig.destroy();
       cliUsageHookToggle.destroy();
@@ -1853,6 +1870,7 @@ export const SettingsOtherTab = defineComponent({
         remoteSshToggle,
         detectExternalQuotaToggle,
         trackUploadProgressToggle,
+        smartAwakeConfig,
         promptCacheConfig,
         scanRootsConfig,
         promptCacheAutoCompactCard: promptCacheConfig.refs.autoCompactSection,

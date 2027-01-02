@@ -9,6 +9,12 @@ import {
   } from '../../shared/currency-catalog.mjs';
 import {
   ACCOUNT_AUTO_SWITCH_THRESHOLDS,
+  DEFAULT_SMART_AWAKE_AC_ONLY, DEFAULT_SMART_AWAKE_ENABLED, DEFAULT_SMART_AWAKE_GRACE_SEC,
+  DEFAULT_SMART_AWAKE_LOW_BATTERY_CUTOFF_PCT, DEFAULT_SMART_AWAKE_PAUSE_ON_WAITING_USER,
+  SMART_AWAKE_BATTERY_RESUME_HYSTERESIS_PCT, SMART_AWAKE_GRACE_SEC_OPTIONS,
+  SMART_AWAKE_LOW_BATTERY_CUTOFF_OPTIONS,
+  normalizeSmartAwakeAcOnly, normalizeSmartAwakeEnabled, normalizeSmartAwakeGraceSec,
+  normalizeSmartAwakeLowBatteryCutoffPct, normalizeSmartAwakePauseOnWaitingUser,
   ACCOUNT_QUOTA_REFRESH_MINUTES, BUILT_IN_STRUCTURE_PRESETS, CAPSULE_CLICK_ACTIONS,
   CAPSULE_GRAPHIC_MODES, CAPSULE_HOVER_MODES, CAPSULE_MOUNT_ZONES, CAPSULE_PCT_SLOT_KEYS,
   CAPSULE_ZONE_ITEM_KEYS, CLI_GRAPHIC_MODES, CLI_STATUSLINE_PRESETS, COMPOSER_MOUNT_ZONES,
@@ -97,7 +103,13 @@ import {
 } from "../../shared/settings-normalization.mjs";
 
 export {
-  ACCOUNT_AUTO_SWITCH_THRESHOLDS, ACCOUNT_QUOTA_REFRESH_MINUTES, BUILT_IN_STRUCTURE_PRESETS,
+  ACCOUNT_AUTO_SWITCH_THRESHOLDS,
+  DEFAULT_SMART_AWAKE_AC_ONLY, DEFAULT_SMART_AWAKE_ENABLED, DEFAULT_SMART_AWAKE_GRACE_SEC,
+  DEFAULT_SMART_AWAKE_LOW_BATTERY_CUTOFF_PCT, DEFAULT_SMART_AWAKE_PAUSE_ON_WAITING_USER,
+  SMART_AWAKE_BATTERY_RESUME_HYSTERESIS_PCT, SMART_AWAKE_GRACE_SEC_OPTIONS,
+  SMART_AWAKE_LOW_BATTERY_CUTOFF_OPTIONS,
+  normalizeSmartAwakeAcOnly, normalizeSmartAwakeEnabled, normalizeSmartAwakeGraceSec,
+  normalizeSmartAwakeLowBatteryCutoffPct, normalizeSmartAwakePauseOnWaitingUser, ACCOUNT_QUOTA_REFRESH_MINUTES, BUILT_IN_STRUCTURE_PRESETS,
   CAPSULE_CLICK_ACTIONS, CAPSULE_GRAPHIC_MODES, CAPSULE_HOVER_MODES, CAPSULE_MOUNT_ZONES,
   CAPSULE_PCT_SLOT_KEYS, CAPSULE_ZONE_ITEM_KEYS, CLI_GRAPHIC_MODES, CLI_STATUSLINE_PRESETS,
   COMPOSER_MOUNT_ZONES, CONTEXT_AGENT_MODES, CONTEXT_UI_CHANNEL_KEYS,
@@ -233,6 +245,11 @@ export const DEFAULT_SETTINGS_SCHEMA = Object.freeze({
   autoConfigureLaunch: true,
   enableVsCodeIntegration: true,
   enableRemoteSshTelemetry: true,
+  smartAwakeEnabled: DEFAULT_SMART_AWAKE_ENABLED,
+  smartAwakeAcOnly: DEFAULT_SMART_AWAKE_AC_ONLY,
+  smartAwakeLowBatteryCutoffPct: DEFAULT_SMART_AWAKE_LOW_BATTERY_CUTOFF_PCT,
+  smartAwakeGraceSec: DEFAULT_SMART_AWAKE_GRACE_SEC,
+  smartAwakePauseOnWaitingUser: DEFAULT_SMART_AWAKE_PAUSE_ON_WAITING_USER,
   extraScanRoots: DEFAULT_EXTRA_SCAN_ROOTS,
   detectExternalQuotaUsage: false,
   trackUploadProgress: false,
@@ -483,6 +500,15 @@ export function normalizeFullSettings(rawInput) {
     autoConfigureLaunch: normalizeAutoConfigureLaunch(safeRaw.autoConfigureLaunch),
     enableVsCodeIntegration: normalizeEnableVsCodeIntegration(safeRaw.enableVsCodeIntegration),
     enableRemoteSshTelemetry: normalizeEnableRemoteSshTelemetry(safeRaw.enableRemoteSshTelemetry),
+    smartAwakeEnabled: normalizeSmartAwakeEnabled(safeRaw.smartAwakeEnabled),
+    smartAwakeAcOnly: normalizeSmartAwakeAcOnly(safeRaw.smartAwakeAcOnly),
+    smartAwakeLowBatteryCutoffPct: normalizeSmartAwakeLowBatteryCutoffPct(
+      safeRaw.smartAwakeLowBatteryCutoffPct
+    ),
+    smartAwakeGraceSec: normalizeSmartAwakeGraceSec(safeRaw.smartAwakeGraceSec),
+    smartAwakePauseOnWaitingUser: normalizeSmartAwakePauseOnWaitingUser(
+      safeRaw.smartAwakePauseOnWaitingUser
+    ),
     extraScanRoots: sanitizeExtraScanRoots(safeRaw.extraScanRoots),
     detectExternalQuotaUsage: safeRaw.detectExternalQuotaUsage === true,
     promptCacheAlertEnabled: normalizePromptCacheAlertEnabled(safeRaw.promptCacheAlertEnabled),
