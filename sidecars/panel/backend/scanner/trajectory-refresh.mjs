@@ -14,11 +14,19 @@ import {
 } from './trajectory-steps.mjs';
 import {
   fetchCloudTrajectoryViaStepsRpc,
-  paginateCloudStepsFromOffset,
   getCloudRawStepsLatestTimestampMs,
   inferCloudUnsummarizedRunningState,
   isCloudProxyGetTrajectoryUnsupportedError,
 } from './cloud-trajectory.mjs';
+import {
+  buildRemoteIncrementalTrajectoryResult,
+  clearRemoteTimeoutBackoff,
+  fetchRemoteIncrementalTailPaginated,
+  fetchRemoteTrajectoryViaProdUiSteps,
+  isRemoteTrajUnsupportedError,
+  recordRemoteTimeoutBackoff,
+  stripUnconfirmedBgTaskStepsForLiveActivity,
+} from './remote-trajectory.mjs';
 import {
   buildRemoteIncrementalCursor,
   buildSeedRemoteIncrementalCursorFromCachedEntry,
@@ -142,6 +150,7 @@ export function createTrajectoryBatchFetcher({
   isStaleLocalGeneration,
   localSummaryByLower,
   activeCooldownMap,
+  remoteBackgroundTasksByCid = null,
 }) {
   let lazyExternalByLower = null;
   /**
@@ -350,143 +359,93 @@ export function createTrajectoryBatchFetcher({
                   Number(conv.rawStepCount || 0) >= candCursor.stableRawStepOffset
               );
               if (canUseRemoteIncremental) {
-                const incTimeoutMs = Math.min(
-                  REMOTE_TRAJECTORY_RPC_TIMEOUT_MS,
-                  Math.max(REMOTE_MIN_REMAINING_BUDGET_MS, getRemoteRemainingBudgetMs())
-                );
+                const getIncTimeoutMs = () =>
+                  Math.min(
+                    REMOTE_TRAJECTORY_RPC_TIMEOUT_MS,
+                    Math.max(REMOTE_MIN_REMAINING_BUDGET_MS, getRemoteRemainingBudgetMs())
+                  );
                 try {
-                  const [stepsRes, gmRes] = await Promise.all([
-                    callLsRpc(
-                      'GetCascadeTrajectorySteps',
-                      { cascadeId: conv.cascadeId, stepOffset: candCursor.stableRawStepOffset },
-                      incTimeoutMs,
-                      endpoint
-                    ),
-                    callLsRpc(
-                      'GetCascadeTrajectoryGeneratorMetadata',
-                      { cascadeId: conv.cascadeId, generatorMetadataOffset: candCursor.stableGenMetaOffset },
-                      incTimeoutMs,
-                      endpoint
-                    ).catch(() => ({ generatorMetadata: [] })),
-                  ]);
-                  if (shouldAbort?.()) return;
-                  const rawTailSteps = Array.isArray(stepsRes?.steps) ? stepsRes.steps : null;
-                  const rawTailGm = Array.isArray(gmRes?.generatorMetadata) ? gmRes.generatorMetadata : [];
-                  if (rawTailSteps && rawTailSteps.length > 0) {
-                    const firstIdx = rawTailSteps[0]?.metadata?.sourceTrajectoryStepInfo?.stepIndex;
-                    const serverIgnoredOffset =
-                      (firstIdx !== undefined &&
-                        Number.isFinite(Number(firstIdx)) &&
-                        Number(firstIdx) < candCursor.stableRawStepOffset - 1) ||
-                      (Number(conv.rawStepCount || 0) > 0 &&
-                        rawTailSteps.length >= Number(conv.rawStepCount) &&
-                        candCursor.stableRawStepOffset >= 8);
-                    if (serverIgnoredOffset) {
-                      if (endpoint && !endpoint._remoteIncrementalUnsupported) {
-                        endpoint._remoteIncrementalUnsupported = true;
-                        console.warn(
-                          `[remote-inc] Server ignored stepOffset=${candCursor.stableRawStepOffset} (firstIdx=${firstIdx}, tailLen=${rawTailSteps.length}, rawCount=${conv.rawStepCount}) on ${endpoint.id || 'remote'}; falling back to full GetCascadeTrajectory`
-                        );
-                      }
-                    } else {
-                      const startOffset = candCursor.stableRawStepOffset;
-                      const tail = await paginateCloudStepsFromOffset({
-                        cascadeId: conv.cascadeId, startOffset, firstPageSteps: rawTailSteps,
-                        expectedTotalSteps: Math.max(Number(conv.rawStepCount) || 0, Number(stepsRes.numTotalSteps) || 0,
-                          stepsRes.truncated ? startOffset + rawTailSteps.length + 1 : 0),
-                        shouldAbort: () => shouldAbort?.() || isRemoteFetchHalted(),
-                        callRpc: (method, body) => callLsRpc(
-                          method, body, Math.min(incTimeoutMs, getRemoteRemainingBudgetMs()), endpoint
-                        ),
-                      });
-                      if (!tail) return;
-                      const normalizedTail = tail.steps;
-                      if (tail.truncated || normalizedTail.some((step, i) =>
-                        Number(step?.metadata?.sourceTrajectoryStepInfo?.stepIndex) !== startOffset + i
-                      )) throw new Error('Incomplete incremental trajectory');
-                      const filteredTail = filterClonedTrajectorySteps(normalizedTail, rawTailGm, cidLower);
-                      const tailSwarm = extractSwarmMetaFromSteps(filteredTail.steps);
-                      if (filteredTail.steps.length === normalizedTail.length && !tailSwarm) {
-                        const tailModelSteps = extractModelSteps(
-                          filteredTail.steps,
-                          filteredTail.generatorMeta,
-                          {
-                            turnCounter: candCursor.turnCounter,
-                            activeTurnIndex: candCursor.activeTurnIndex,
-                            hasHumanUserTurn: candCursor.hasHumanUserTurn,
-                            lastCompactionStepIdx: candCursor.lastCompactionStepIdx,
-                            lastKnownGmStepIdx: candCursor.lastKnownGmStepIdx,
-                            orchestratorExecModels: candCursor.orchestratorExecModels,
-                            lastExplicitDonorStep: candCursor.lastExplicitDonorStep,
-                          }
-                        );
-                        const canAcceptEmptyModelTail =
-                          tailModelSteps.length === 0 &&
-                          filteredTail.steps.length > 0 &&
-                          (prev.steps.length === candCursor.stableModelStepsCount ||
-                            (isRunning && Number(conv.rawStepCount || 0) >= Number(prev.rawStepCount || 0)));
-                        if (tailModelSteps.length > 0 || canAcceptEmptyModelTail) {
-                          trajRes = {
-                            incremental: true,
-                            cascadeId: conv.cascadeId,
-                            numTotalSteps: candCursor.stableRawStepOffset + filteredTail.steps.length,
-                            isSideQuestion: candCursor.isSideQuestion,
-                            trajectoryType: candCursor.trajectoryType,
-                            forkParentConversationId: candCursor.forkParentConversationId,
-                            firstOwnUserPrompt: candCursor.firstOwnUserPrompt,
-                            trajectory: {
-                              metadata: candCursor.trajectoryMetadata || {},
-                              steps: filteredTail.steps,
-                              generatorMetadata: filteredTail.generatorMeta,
-                            },
-                          };
-                          usedIncrementalSqlite = true;
-                          usedIncrementalRemote = true;
-                          prevCursorForInc = candCursor;
-                          incrementalTailModelSteps = tailModelSteps;
-                          incrementalKeepPrevSteps = canAcceptEmptyModelTail;
-                        }
-                      }
+                  const incOut = await fetchRemoteIncrementalTailPaginated({
+                    conv,
+                    candCursor,
+                    endpoint,
+                    isRunning,
+                    getTimeoutMs: getIncTimeoutMs,
+                    shouldAbort: () => Boolean(shouldAbort?.() || isRemoteFetchHalted()),
+                    callRpc: (method, payload, tMs) => callLsRpc(method, payload, tMs, endpoint),
+                  });
+                  if (incOut.aborted || shouldAbort?.()) return;
+                  const rawTailSteps = incOut.steps;
+                  const rawTailGm = incOut.generatorMetadata;
+                  if (incOut.serverIgnoredOffset) {
+                    console.warn(
+                      `[remote-inc] Server ignored stepOffset=${candCursor.stableRawStepOffset} on ${endpoint?.id || 'remote'}; falling back to full GetCascadeTrajectory`
+                    );
+                  } else if (incOut.truncated) {
+                    if (rawTailSteps && rawTailSteps.length > 0) {
+                      partialTailSteps = rawTailSteps;
+                      hasTailStepInfo = true;
                     }
-                  } else if (
-                    rawTailSteps &&
-                    rawTailSteps.length === 0 && !stepsRes.truncated &&
-                    !(Number(stepsRes.numTotalSteps) > candCursor.stableRawStepOffset) &&
-                    prev.steps.length === candCursor.stableModelStepsCount &&
-                    Number(conv.rawStepCount || 0) === candCursor.stableRawStepOffset
-                  ) {
-                    trajRes = {
-                      incremental: true,
-                      cascadeId: conv.cascadeId,
-                      numTotalSteps: candCursor.stableRawStepOffset,
-                      isSideQuestion: candCursor.isSideQuestion,
-                      trajectoryType: candCursor.trajectoryType,
-                      forkParentConversationId: candCursor.forkParentConversationId,
-                      firstOwnUserPrompt: candCursor.firstOwnUserPrompt,
-                      trajectory: {
-                        metadata: candCursor.trajectoryMetadata || {},
-                        steps: [],
-                        generatorMetadata: rawTailGm,
-                      },
-                    };
-                    usedIncrementalSqlite = true;
-                    usedIncrementalRemote = true;
-                    prevCursorForInc = candCursor;
-                    incrementalTailModelSteps = [];
-                    incrementalKeepPrevSteps = true;
+                    throw new Error('Incomplete trajectory; retaining cached usage');
+                  } else {
+                    const incBuilt = buildRemoteIncrementalTrajectoryResult({
+                      conv,
+                      cidLower,
+                      prev,
+                      candCursor,
+                      isRunning,
+                      rawTailSteps,
+                      rawTailGm,
+                      usedProdUiSteps: incOut.usedProdUiSteps,
+                    });
+                    if (incBuilt) {
+                      trajRes = incBuilt.trajRes;
+                      usedIncrementalSqlite = true;
+                      usedIncrementalRemote = true;
+                      prevCursorForInc = candCursor;
+                      incrementalTailModelSteps = incBuilt.tailModelSteps;
+                      incrementalKeepPrevSteps = incBuilt.keepPrevSteps;
+                    }
                   }
                 } catch (incErr) {
-                  const incMsg = String(incErr?.message || '');
-                  if (isRpcTimeoutError(incErr)) throw incErr;
-                  if (/\b(?:404|501)\b|unimplemented|not allowed|not found|unknown method/i.test(incMsg)) {
+                  if (
+                    isRpcTimeoutError(incErr) ||
+                    incErr?.code === 'ERR_REMOTE_RESPONSE_TOO_LARGE' ||
+                    /Incomplete trajectory/i.test(String(incErr?.message || ''))
+                  ) {
+                    throw incErr;
+                  }
+                  if (isRemoteTrajUnsupportedError(incErr)) {
                     if (endpoint && !endpoint._remoteIncrementalUnsupported) {
                       endpoint._remoteIncrementalUnsupported = true;
                       console.warn(
-                        `[remote-inc] GetCascadeTrajectorySteps unsupported on ${endpoint.id || 'remote'}: ${incMsg.slice(0, 160)}`
+                        `[remote-inc] GetCascadeTrajectorySteps unsupported on ${endpoint.id || 'remote'}: ${String(incErr?.message || '').slice(0, 160)}`
                       );
                     }
+                  } else {
+                    // Preserve Pitfall #21: transient GM/Steps failures retain cached usage instead of sealing partial state.
+                    throw incErr;
                   }
                 }
+              }
+            }
+            if (!trajRes && isRemote) {
+              const getRemoteRpcTimeoutMs = () =>
+                Math.min(
+                  REMOTE_TRAJECTORY_RPC_TIMEOUT_MS,
+                  Math.max(REMOTE_MIN_REMAINING_BUDGET_MS, getRemoteRemainingBudgetMs())
+                );
+              const prodUiOut = await fetchRemoteTrajectoryViaProdUiSteps({
+                conv,
+                endpoint,
+                isRunning,
+                getTimeoutMs: getRemoteRpcTimeoutMs,
+                shouldAbort,
+                callRpc: (method, payload, tMs) => callLsRpc(method, payload, tMs, endpoint),
+              });
+              if (prodUiOut?.aborted || shouldAbort?.()) return;
+              if (prodUiOut?.trajRes) {
+                trajRes = prodUiOut.trajRes;
               }
             }
             if (!trajRes) {
@@ -515,13 +474,10 @@ export function createTrajectoryBatchFetcher({
               }
               if (shouldAbort?.()) return;
             }
-            if (isRemote) {
-              remoteFetchBudget.remoteConsecutiveTimeouts = 0;
-            }
             if (!Array.isArray(trajRes?.trajectory?.steps)) {
               throw new Error('Trajectory steps unavailable');
             }
-            if (!loadedViaSqlite && !usedIncrementalRemote) {
+            if (!loadedViaSqlite && !usedIncrementalRemote && !trajRes?.usedProdUiSteps) {
               const cont = await continueTruncatedTrajectory({
                 trajRes,
                 cascadeId: conv.cascadeId,
@@ -554,6 +510,11 @@ export function createTrajectoryBatchFetcher({
                 hasTailStepInfo = Number.isFinite(Number(tailIdx));
               }
               throw new Error('Incomplete trajectory; retaining cached usage');
+            }
+            if (isRemote) {
+              remoteFetchBudget.remoteConsecutiveTimeouts = 0;
+              if (endpoint) endpoint.remoteConsecutiveTimeouts = 0;
+              clearRemoteTimeoutBackoff(endpoint, conv.cascadeId);
             }
             activeCooldownMap.delete(cooldownKey);
             const rawGenMeta = trajRes?.trajectory?.generatorMetadata || [];
@@ -720,11 +681,27 @@ export function createTrajectoryBatchFetcher({
             conv.lastModifiedMs = resolvedLastModMs;
             conv.stepCount = steps.length;
 
+            const hasAuthRemoteBgTasks = isRemote && remoteBackgroundTasksByCid instanceof Map;
+            const authRemoteBgTasks = hasAuthRemoteBgTasks
+              ? remoteBackgroundTasksByCid.get(cidLower) || []
+              : null;
+            const effectiveBgTasksForLive = hasAuthRemoteBgTasks
+              ? authRemoteBgTasks
+              : conv.activeBackgroundTasks;
+            const liveRawStepsBase = hasAuthRemoteBgTasks
+              ? stripUnconfirmedBgTaskStepsForLiveActivity(rawSteps)
+              : rawSteps;
             const liveStepsForActivity = mergeLiveStepsWithActiveBackgroundTasks(
-              rawSteps,
-              conv.activeBackgroundTasks
+              liveRawStepsBase,
+              effectiveBgTasksForLive
             );
-            let detectedBgTasks = extractActiveBackgroundTasks(liveStepsForActivity);
+            let detectedBgTasks =
+              hasAuthRemoteBgTasks && (authRemoteBgTasks.length > 0 || trajRes?.usedProdUiSteps)
+                ? authRemoteBgTasks.map((step) => ({ step }))
+                : extractActiveBackgroundTasks(liveStepsForActivity);
+            if (hasAuthRemoteBgTasks) {
+              conv.activeBackgroundTasks = authRemoteBgTasks;
+            }
             if (!isRunning && !conv.killed && detectedBgTasks.length > 0) {
               conv.status = 'CASCADE_RUN_STATUS_RUNNING';
               conv.isBackgroundTaskOnly = true;
@@ -1120,8 +1097,19 @@ export function createTrajectoryBatchFetcher({
             const errText = String(err?.message || '');
             const isNotFoundErr = /(?:\(404\)|\bnot_found\b)/i.test(errText);
             const isTimeoutErr = isRpcTimeoutError(err);
-            if (isRemote && isTimeoutErr) {
-              remoteFetchBudget.remoteConsecutiveTimeouts += 1;
+            const isIncompleteRemoteTraj = isRemote && /Incomplete trajectory/i.test(errText);
+            const isOversizedRemoteErr = isRemote && err?.code === 'ERR_REMOTE_RESPONSE_TOO_LARGE';
+            if (isRemote && (isTimeoutErr || isIncompleteRemoteTraj || isOversizedRemoteErr)) {
+              if (isTimeoutErr || isIncompleteRemoteTraj) {
+                remoteFetchBudget.remoteConsecutiveTimeouts += 1;
+                if (endpoint) {
+                  endpoint.remoteConsecutiveTimeouts = Math.max(
+                    Number(endpoint.remoteConsecutiveTimeouts || 0) + 1,
+                    remoteFetchBudget.remoteConsecutiveTimeouts
+                  );
+                }
+              }
+              recordRemoteTimeoutBackoff(endpoint, conv.cascadeId);
             }
             if (!(isRunning && (hasTailStepInfo || offlineRecovered))) {
               const cooldownMs = isNotFoundErr

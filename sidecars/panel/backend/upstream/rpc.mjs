@@ -14,7 +14,9 @@
 import { statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { gunzip } from 'node:zlib';
 import { CLI_QUOTA_FALLBACK_CACHE_FILE, lsRuntimeEndpoint } from '../core/environment.mjs';
+import { isRpcTimeoutError } from '../core/http-helpers.mjs';
 import { resolveSharedGeminiBaseDir } from '../core/paths.mjs';
 import { loadJson, saveJson } from '../storage/cache/json-files.mjs';
 import {
@@ -27,10 +29,12 @@ import {
 import { ensureLsEndpointDiscovered, probeCliUsageQuotaSummary } from './discovery.mjs';
 
 const QUOTA_CACHE_TTL_MS = 10_000;
+const REMOTE_USER_STATUS_CACHE_TTL_MS = 10_000;
 
 const QUOTA_RETRY_COOLDOWN_MS = 5_000;
 
 const REMOTE_HTTPS_MAX_RESPONSE_BYTES = 32 * 1024 * 1024;
+const REMOTE_HTTPS_MAX_DECOMPRESSED_BYTES = 128 * 1024 * 1024;
 
 const REMOTE_ALLOWED_LS_METHODS = new Set([
   'GetUserStatus',
@@ -39,12 +43,20 @@ const REMOTE_ALLOWED_LS_METHODS = new Set([
   'GetCascadeTrajectory',
   'GetCascadeTrajectorySteps',
   'GetCascadeTrajectoryGeneratorMetadata',
+  'ListBackgroundTasks',
   'RetrieveUserQuotaSummary',
+]);
+
+const REMOTE_OPTIONAL_404_METHODS = new Set([
+  'GetCascadeTrajectory',
+  'GetCascadeTrajectorySteps',
+  'GetCascadeTrajectoryGeneratorMetadata',
+  'ListBackgroundTasks',
 ]);
 
 let contextModelCatalog = null;
 
-let loopbackHttpsModulePromise = null;
+let loopbackHttpsClientPromise = null;
 
 let customLoopbackHttpsRequester = null;
 
@@ -63,17 +75,23 @@ export function isStrictLoopbackUrl(rawUrl) {
   }
 }
 
-async function getLoopbackHttpsRequestFn() {
-  if (customLoopbackHttpsRequester) return customLoopbackHttpsRequester;
+async function getLoopbackHttpsClient() {
+  if (customLoopbackHttpsRequester) return { request: customLoopbackHttpsRequester, agent: undefined };
   if (typeof globalThis !== 'undefined' && typeof globalThis.__agLoopbackHttpsRequest === 'function') {
-    return globalThis.__agLoopbackHttpsRequest;
+    return { request: globalThis.__agLoopbackHttpsRequest, agent: undefined };
   }
-  if (!loopbackHttpsModulePromise) {
-    loopbackHttpsModulePromise = import('node:https')
-      .then((mod) => (mod.default || mod)?.request || null)
-      .catch(() => null);
+  if (!loopbackHttpsClientPromise) {
+    loopbackHttpsClientPromise = import('node:https')
+      .then((mod) => {
+        const httpsMod = mod.default || mod;
+        const agent = typeof httpsMod?.Agent === 'function'
+          ? new httpsMod.Agent({ keepAlive: true, keepAliveMsecs: 15_000, maxSockets: 6, maxFreeSockets: 4, rejectUnauthorized: false })
+          : undefined;
+        return { request: httpsMod?.request || null, agent };
+      })
+      .catch(() => ({ request: null, agent: undefined }));
   }
-  return loopbackHttpsModulePromise;
+  return loopbackHttpsClientPromise;
 }
 
 export async function postLoopbackHttpsJson(
@@ -87,12 +105,17 @@ export async function postLoopbackHttpsJson(
   if (!isStrictLoopbackUrl(urlStr) || parsed.protocol !== 'https:') {
     throw new Error('Refusing non-loopback HTTPS request');
   }
+  const hasAcceptEncoding =
+    extraHeaders &&
+    typeof extraHeaders === 'object' &&
+    Object.keys(extraHeaders).some((k) => String(k).toLowerCase() === 'accept-encoding');
   const baseHeaders = {
     'Content-Type': 'application/json',
+    ...(!hasAcceptEncoding ? { 'Accept-Encoding': 'gzip' } : {}),
     ...(csrfToken ? { 'x-codeium-csrf-token': csrfToken } : {}),
     ...(extraHeaders && typeof extraHeaders === 'object' ? extraHeaders : {}),
   };
-  const requestFn = await getLoopbackHttpsRequestFn();
+  const { request: requestFn, agent: keepAliveAgent } = await getLoopbackHttpsClient();
   if (typeof requestFn !== 'function') {
     return fetch(urlStr, {
       method: 'POST',
@@ -124,7 +147,7 @@ export async function postLoopbackHttpsJson(
         port: Number(parsed.port || 443),
         path: `${parsed.pathname}${parsed.search}`,
         method: 'POST',
-        rejectUnauthorized: false,
+        ...(keepAliveAgent ? { agent: keepAliveAgent } : { rejectUnauthorized: false }),
         headers: {
           ...baseHeaders,
           'Content-Length': bodyBuf.length,
@@ -138,6 +161,7 @@ export async function postLoopbackHttpsJson(
           totalBytes += chunk.length;
           if (totalBytes > REMOTE_HTTPS_MAX_RESPONSE_BYTES) {
             const sizeErr = new Error('Remote LS response exceeded size limit');
+            sizeErr.code = 'ERR_REMOTE_RESPONSE_TOO_LARGE';
             finishErr(sizeErr);
             req.destroy(sizeErr);
             return;
@@ -149,16 +173,39 @@ export async function postLoopbackHttpsJson(
         });
         res.on('end', () => {
           if (settled) return;
-          settled = true;
-          clearWallTimer();
           const status = Number(res.statusCode || 0);
-          const rawText = Buffer.concat(chunks).toString('utf8');
-          resolve({
-            ok: status >= 200 && status < 300,
-            status,
-            json: async () => JSON.parse(rawText || '{}'),
-            text: async () => rawText,
-          });
+          const compressedBuf = Buffer.concat(chunks);
+          chunks.length = 0;
+          const contentEncoding = String(
+            res.headers?.['content-encoding'] || res.headers?.['Content-Encoding'] || ''
+          );
+          const resolvePayload = (payloadBuf) => {
+            if (settled) return;
+            settled = true;
+            clearWallTimer();
+            let bufRef = payloadBuf;
+            const consumeText = () => { const t = bufRef ? bufRef.toString('utf8') : ''; bufRef = null; return t; };
+            resolve({ ok: status >= 200 && status < 300, status, json: async () => JSON.parse(consumeText() || '{}'), text: async () => consumeText() });
+          };
+          if (/\bgzip\b/i.test(contentEncoding) && compressedBuf.length > 0) {
+            gunzip(
+              compressedBuf,
+              { maxOutputLength: REMOTE_HTTPS_MAX_DECOMPRESSED_BYTES },
+              (zipErr, outBuf) => {
+                if (settled) return;
+                if (zipErr) {
+                  if (zipErr.code === 'ERR_BUFFER_TOO_LARGE') {
+                    zipErr.code = 'ERR_REMOTE_RESPONSE_TOO_LARGE';
+                  }
+                  finishErr(zipErr);
+                  return;
+                }
+                resolvePayload(outBuf);
+              }
+            );
+            return;
+          }
+          resolvePayload(compressedBuf);
         });
         res.on('error', finishErr);
       }
@@ -180,6 +227,24 @@ export async function postLoopbackHttpsJson(
     req.write(bodyBuf);
     req.end();
   });
+}
+
+/** 远端端点 10s TTL 缓存 `GetUserStatus`，消除每 2s 轮询前置串行 RTT 和 95 KiB 重复解析（失败不缓存）。 */
+export async function getRemoteUserStatusCached(endpoint, { forceRefresh = false } = {}) {
+  if (!endpoint?.isRemote) {
+    return callLsRpc('GetUserStatus', {}, 5000, endpoint).then((d) => d?.userStatus || null).catch(() => null);
+  }
+  const baseUrl = String(endpoint.baseUrl || endpoint.origin || '');
+  const csrfToken = String(endpoint.csrfToken || '');
+  const cached = endpoint.userStatusCache;
+  if (!forceRefresh && cached?.userStatus && cached.baseUrl === baseUrl && cached.csrfToken === csrfToken && Date.now() < cached.expiresAt) {
+    return cached.userStatus;
+  }
+  const userStatus = await callLsRpc('GetUserStatus', {}, 5000, endpoint).then((d) => d?.userStatus || null).catch(() => null);
+  if (userStatus) {
+    endpoint.userStatusCache = { baseUrl, csrfToken, expiresAt: Date.now() + REMOTE_USER_STATUS_CACHE_TTL_MS, userStatus };
+  }
+  return userStatus;
 }
 
 export function getContextModelCatalog(endpoint = null) {
@@ -279,7 +344,7 @@ async function callRemoteEndpointLsRpc(endpoint, method, body, timeoutMs) {
         status === 0 ||
         status === 401 ||
         status === 403 ||
-        (status === 404 && method !== 'GetCascadeTrajectory');
+        (status === 404 && !REMOTE_OPTIONAL_404_METHODS.has(method));
       if (isTransportAuthOrRouteMiss && hasTier2Targets) {
         markRemoteEndpointPreferTier2(endpoint);
       } else {
@@ -287,7 +352,7 @@ async function callRemoteEndpointLsRpc(endpoint, method, body, timeoutMs) {
         throw tier1Err;
       }
     } catch (err) {
-      if (err === tier1Err) {
+      if (err === tier1Err || err?.code === 'ERR_REMOTE_RESPONSE_TOO_LARGE') {
         throw err;
       }
       tier1Err = err;
@@ -315,22 +380,7 @@ async function callRemoteEndpointLsRpc(endpoint, method, body, timeoutMs) {
   throw new Error(`Remote LS transport unavailable for endpoint ${endpoint.id}`);
 }
 
-export function isRpcTimeoutError(err) {
-  if (!err || typeof err !== 'object') return false;
-  const name = String(err.name || '');
-  const code = String(err.code || err.cause?.code || '');
-  const msg = String(err.message || '');
-  return (
-    name === 'TimeoutError' ||
-    name === 'AbortError' ||
-    code === 'ABORT_ERR' ||
-    code === 'ETIMEDOUT' ||
-    code === 'UND_ERR_CONNECT_TIMEOUT' ||
-    code === 'UND_ERR_HEADERS_TIMEOUT' ||
-    code === 'UND_ERR_BODY_TIMEOUT' ||
-    /\b(?:timed?\s*out|timeout|etimedout|aborted due to timeout)\b/i.test(msg)
-  );
-}
+export { isRpcTimeoutError };
 
 /**
  * 调用本地或远端 SSH `LanguageServerService` 的指定 RPC 方法（本地支持按需发现与宿主重启重连）。
@@ -415,6 +465,7 @@ export async function callLsRpc(method, body = {}, timeoutMs = 5000, endpoint = 
  * @param {boolean} [forceRefresh=false] 是否强制穿透本地缓存与失败冷却
  * @param {string} [accountName=''] 发起查询时宿主报告的账号，用于隔离配额缓存
  * @param {object|null} [endpoint=null] 可选远端端点对象
+ * @param {object|null} [knownUserStatus=null] 同轮已拉取的远端 `userStatus`（命中同账号时免重复打 `GetUserStatus`）
  * @returns {Promise<{data: object|null, fetchedAtMs: number, isStale: boolean, refreshFailed: boolean, error: string|null, fromCache: boolean}>}
  */
 const RPC_CLI_BILLING_CACHE = {
@@ -472,7 +523,12 @@ export function readCliBillingProviderMode(env = process.env) {
   return RPC_CLI_BILLING_CACHE.providerMode || '';
 }
 
-export async function getOfficialQuotaSummary(forceRefresh = false, accountName = '', endpoint = null) {
+export async function getOfficialQuotaSummary(
+  forceRefresh = false,
+  accountName = '',
+  endpoint = null,
+  knownUserStatus = null
+) {
   const qCache = getEndpointQuotaCache(endpoint);
   if (qCache.accountName !== accountName) {
     Object.assign(qCache, {
@@ -524,12 +580,21 @@ export async function getOfficialQuotaSummary(forceRefresh = false, accountName 
 
   qCache.lastAttemptTs = now;
   const isRemoteEp = Boolean(endpoint && endpoint.isRemote);
+  const canReuseKnownRemoteStatus = Boolean(
+    isRemoteEp &&
+      accountName &&
+      knownUserStatus &&
+      typeof knownUserStatus === 'object' &&
+      (knownUserStatus.email || knownUserStatus.name || '') === accountName
+  );
   const flight = { generation, promise: null };
   flight.promise = (async () => {
     try {
       const [res, statusWrap, keyRes] = await Promise.all([
         callLsRpc('RetrieveUserQuotaSummary', { forceRefresh: true }, isRemoteEp ? 15000 : 6000, endpoint),
-        callLsRpc('GetUserStatus', {}, isRemoteEp ? 8000 : 2500, endpoint),
+        canReuseKnownRemoteStatus
+          ? Promise.resolve({ userStatus: knownUserStatus })
+          : callLsRpc('GetUserStatus', {}, isRemoteEp ? 8000 : 2500, endpoint),
         isRemoteEp
           ? Promise.resolve(null)
           : callLsRpc('GetGeminiApiKeyStatus', {}, 1500, endpoint).catch(() => null),

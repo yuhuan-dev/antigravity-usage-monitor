@@ -68,7 +68,11 @@ export function getMaxMeaningfulStepIndex(rawSteps = []) {
  */
 export function isDaemonBackgroundTaskStep(step) {
   if (!step || typeof step !== 'object') return false;
-  if (step.runCommand?.isDaemon === true || step.schedule?.isDaemon === true) return true;
+  if (
+    step.runCommand?.isDaemon === true ||
+    step.schedule?.isDaemon === true ||
+    step.taskDetails?.isDaemon === true
+  ) return true;
   const rawArgs = String(step?.metadata?.toolCall?.argumentsJson || '').trim();
   if (!rawArgs || !/isdaemon/i.test(rawArgs)) return false;
   try {

@@ -251,6 +251,7 @@ export function buildWindowRemoteRpcExpression(method, body = {}, timeoutMs = 50
               const hasIncompleteTask = Boolean(
                 s.taskDetails &&
                 typeof s.taskDetails === 'object' &&
+                s.taskDetails.isDaemon !== true &&
                 !/DONE|COMPLETED|CLEARED|ERROR|CANCELED|CANCELLED|INTERRUPTED|FAILED/i.test(stStatus)
               );
               const isTail = i >= tailFloor || hasIncompleteTask;
@@ -266,7 +267,9 @@ export function buildWindowRemoteRpcExpression(method, body = {}, timeoutMs = 50
                 Boolean(s.userInput || s.systemMessage || s.errorMessage || s.error || s.checkpoint || s.invokeSubagent || s.updateSteps);
               const tcName = String(m?.toolCall?.name || m?.toolCall?.toolName || m?.toolCall?.function?.name || '').trim();
               const hasKeepTool = Boolean(tcName && KEEP_TOOL_RE.test(tcName));
-              if (!isTail && !hasUsage && !isBoundary && !hasKeepTool) {
+              const stepRenderInfo = s.generic?.result?.stepRenderInfo;
+              const hasSwarmRenderInfo = Boolean(stepRenderInfo && typeof stepRenderInfo === 'object');
+              if (!isTail && !hasUsage && !isBoundary && !hasKeepTool && !hasSwarmRenderInfo) {
                 return {};
               }
               const out = {};
@@ -279,6 +282,7 @@ export function buildWindowRemoteRpcExpression(method, body = {}, timeoutMs = 50
               if (s.invokeSubagent !== undefined) out.invokeSubagent = s.invokeSubagent;
               if (s.updateSteps !== undefined) out.updateSteps = s.updateSteps;
               if (s.checkpoint !== undefined) out.checkpoint = {};
+              if (hasSwarmRenderInfo) out.generic = { result: { stepRenderInfo } };
               if (isTail) {
                 if (s.taskDetails !== undefined) out.taskDetails = s.taskDetails;
                 if (s.viewFile && typeof s.viewFile === 'object') {

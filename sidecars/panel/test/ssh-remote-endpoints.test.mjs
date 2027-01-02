@@ -2796,11 +2796,13 @@ test('in-window GetCascadeTrajectory projection, >1MB chunked CDP transport, and
     return {};
   });
 
-  // Poll 1: full GetCascadeTrajectory populates remoteIncrementalCursorMap
+  // Poll 1: cold start uses lossless GetCascadeTrajectorySteps(trajectoryVerbosity: 2) + GM (skipping monolithic GetCascadeTrajectory) and populates remoteIncrementalCursorMap
   const p1Res = await h.executeTelemetryAction({ conversationId: cid, range: 'today' }, { endpointId: ep.id });
   const p1 = JSON.parse(p1Res.body);
   assert.equal(p1.activeConversation.recentSteps.length, 70);
-  assert.equal(rpcCalls.filter((c) => c.method === 'GetCascadeTrajectory').length, 1);
+  assert.equal(rpcCalls.filter((c) => c.method === 'GetCascadeTrajectory').length, 0);
+  const p1StepsCall = rpcCalls.find((c) => c.method === 'GetCascadeTrajectorySteps');
+  assert.ok(p1StepsCall && p1StepsCall.body.stepOffset === 0 && p1StepsCall.body.trajectoryVerbosity === 2);
 
   // Poll 2: append 2 new steps -> must use GetCascadeTrajectorySteps(stepOffset) without calling full GetCascadeTrajectory!
   allSteps.push(makeRemoteStep(70), makeRemoteStep(71));
@@ -3449,12 +3451,18 @@ test('Remote incremental sync survives cold-start/rehydration and running/comple
     return {};
   });
 
-  // Poll 1: initial full fetch builds cache + remoteIncMeta
+  // Poll 1: initial lossless fetch uses PROD_UI Steps + GM (0 monolithic GetCascadeTrajectory) and builds remoteIncMeta
   const p1 = JSON.parse(
     (await h.executeTelemetryAction({ conversationId: cid, range: 'all' }, { endpointId: ep.id })).body
   );
   assert.equal(p1.activeConversation.recentSteps.length, 69);
-  assert.equal(rpcCalls.filter((c) => c.method === 'GetCascadeTrajectory').length, 1);
+  assert.equal(rpcCalls.filter((c) => c.method === 'GetCascadeTrajectory').length, 0);
+  assert.ok(
+    rpcCalls.some(
+      (c) => c.method === 'GetCascadeTrajectorySteps' && c.body?.trajectoryVerbosity === 2
+    ),
+    'cold start should use GetCascadeTrajectorySteps(trajectoryVerbosity: 2)'
+  );
   const store = h.getEndpointCacheStore(ep.id);
   const cachedAfterP1 = store.getCachedTrajectory(cid);
   assert.ok(cachedAfterP1?.remoteIncMeta, 'remoteIncMeta should be persisted on cacheEntry');
@@ -4353,6 +4361,11 @@ test('truncated GetCascadeTrajectory paginates missing tail via GetCascadeTrajec
       };
     }
     if (method === 'GetCascadeTrajectorySteps') {
+      // Simulate older LS that does not support trajectoryVerbosity, forcing legacy GetCascadeTrajectory
+      // truncation path while still supporting stepOffset pagination for continueTruncatedTrajectory.
+      if (body?.trajectoryVerbosity) {
+        throw new Error('RPC GetCascadeTrajectorySteps failed (400): unknown field trajectoryVerbosity');
+      }
       const off = Number(body?.stepOffset || 0);
       return { steps: allSteps.slice(off, off + pageSize) };
     }
@@ -4371,7 +4384,10 @@ test('truncated GetCascadeTrajectory paginates missing tail via GetCascadeTrajec
   const p1 = JSON.parse(res1.body);
   assert.equal(p1.activeConversation.recentSteps.length, 100, 'all 100 steps assembled across truncated continuation pages');
   assert.equal(
-    rpcLog.filter((c) => c.method === 'GetCascadeTrajectorySteps').map((c) => c.body.stepOffset).join(','),
+    rpcLog
+      .filter((c) => c.method === 'GetCascadeTrajectorySteps' && !c.body?.trajectoryVerbosity)
+      .map((c) => c.body.stepOffset)
+      .join(','),
     '60,85',
     'paginates missing tail starting from truncated length'
   );

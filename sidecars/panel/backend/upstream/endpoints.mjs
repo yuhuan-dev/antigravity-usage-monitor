@@ -249,7 +249,11 @@ export function registerRemoteEndpoint(info = {}) {
       store: info.isLocalVsCode === true ? null : createRemoteEndpointStore(cacheFilePath, sqliteFilePath),
       quotaSummaryCache: createRemoteQuotaCache(),
       contextModelCatalog: null,
+      userStatusCache: null,
       failedFetchCooldownMap: new Map(),
+      remoteTimeoutBackoffMap: new Map(),
+      remoteDrainGeneration: 0,
+      remoteConsecutiveTimeouts: 0,
       liveActivityMemo: new Map(),
       lastKnownLiveCascadeIds: null,
     };
@@ -276,6 +280,7 @@ export function registerRemoteEndpoint(info = {}) {
       if (cleanBaseUrl) {
         if (baseUrlChanged && !isAlreadyKnownPair) {
           entry.preferTier2UntilMs = 0;
+          resetRemoteEndpointTransportState(entry, { resetCapabilityFlags: true });
           if (!cleanCsrf) {
             // 远端隧道换端口重连且 2.33.0+ 未暴露 csrfToken 时清除旧端口残留令牌
             entry.csrfToken = '';
@@ -475,6 +480,38 @@ export function getEndpointQuotaCache(endpointOrId = null) {
  * @param {{ liveCascadeIds?: Iterable<string> | null }} [options]
  * @returns {boolean}
  */
+/**
+ * 取消远端端点的在途后台历史排空并清理超时退避状态（重建缓存或重连换端口时调用）。
+ *
+ * @param {object|null} ep
+ * @param {{ resetCapabilityFlags?: boolean }} [options]
+ */
+export function resetRemoteEndpointTransportState(ep, { resetCapabilityFlags = false } = {}) {
+  if (!ep || typeof ep !== 'object') return;
+  ep.remoteDrainGeneration = Math.max(0, Number(ep.remoteDrainGeneration || 0)) + 1;
+  ep.remoteConsecutiveTimeouts = 0;
+  ep.remoteTimeoutBackoffMap?.clear?.();
+  ep._listBackgroundTasksCooldownUntilMs = 0;
+  ep.userStatusCache = null;
+  if (resetCapabilityFlags) {
+    ep._remoteProdUiUnsupported = false;
+    ep._remoteIncrementalUnsupported = false;
+    ep._listBackgroundTasksUnsupported = false;
+  }
+  const stopDrain =
+    ep.disposeCallbacks instanceof Map
+      ? ep.disposeCallbacks.get('remote-older-history-drain')
+      : null;
+  if (typeof stopDrain === 'function') {
+    ep.disposeCallbacks.delete('remote-older-history-drain');
+    try {
+      stopDrain();
+    } catch {
+      // ignore drain cancel errors
+    }
+  }
+}
+
 export function clearRemoteEndpointCaches(endpointId, options = {}) {
   const ep = getRegisteredRemoteEndpoint(endpointId);
   if (!ep) return false;
@@ -484,6 +521,7 @@ export function clearRemoteEndpointCaches(endpointId, options = {}) {
       : ep.lastKnownLiveCascadeIds;
   const ok = ep.store ? ep.store.clearCache({ liveCascadeIds }) : true;
   if (!ok) return false;
+  resetRemoteEndpointTransportState(ep);
   ep.failedFetchCooldownMap.clear();
   ep.liveActivityMemo.clear();
   ep.lastKnownLiveCascadeIds = null;
