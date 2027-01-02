@@ -14,6 +14,7 @@ import { isComposerMountZone, normalizePopoverWidth as normalizeClientPopoverWid
 import { isForceTopbarOverlay, resolveClientEffectiveOverlayMountMode } from '../../../../shared/window-bridge-protocol.mjs';
 import { isMacHostPlatform } from '../../../core/hostRoute.js';
 import { isConversationSwitchPending } from '../../../store/telemetryActions.js';
+import { measureStepTableWidths } from '../../../features/steps/stepColumnSizing.js';
 import { computeCapsuleLayoutState, findNativeTopRightAnchor, getLeftSidebarRightEdge, getRightSidebarLeftEdge, getRightSidebarLayoutElements, isIdeExtensionChatFrame, isImmediatelyBeforeNode, isOverlayHostNode, resolveActiveDockTarget, resolveComposerZoneTargets, resolveTopbarDockTarget } from '../overlayHostAnchors.js';
 
 const FLOATING_CARD_WIDTH = 522;
@@ -817,74 +818,23 @@ export function createOverlayPlacement({ capsuleHost, portalHost, capsuleBtn, mu
           }
           return false;
         };
-        const measureStepTablePopoverWidth = (pane, curPopW) => {
-          const tableEl = pane.querySelector?.('.steps-data-table') || pane.firstElementChild;
-          if (!tableEl) return 0;
-          const paneContentW = getElementContentWidth(pane);
-          let naturalTableW = 0;
-          if (tableEl.style) {
-            const wasLocked = Boolean(tableEl.classList?.contains?.('is-cols-locked'));
-            const isVirtualizedTable = Boolean(tableEl.classList?.contains?.('is-virtualized'));
-            const useVirtualBranchMeasure = Boolean(
-              isVirtualizedTable && tableEl.classList?.contains?.('has-branch-rail')
-            );
-            const useVirtualMeasureIsolation = Boolean(
-              isVirtualizedTable &&
-                (useVirtualBranchMeasure || Boolean(tableEl.querySelector?.('tr.step-vsizer')))
-            );
-            const railExtraPx = useVirtualBranchMeasure
-              ? Math.max(0, Number(tableEl.dataset?.railExtraPx || 0))
-              : 0;
-            const prevW = tableEl.style.width || '';
-            const prevMinW = tableEl.style.minWidth || '';
-            const theadEl = wasLocked ? tableEl.querySelector?.('thead') : null;
-            const lockedThs = theadEl?.querySelectorAll
-              ? Array.from(theadEl.querySelectorAll('th'))
-              : [];
-            const prevThWidths = lockedThs.map((th) => th?.style?.width || '');
-            try {
-              if (wasLocked) {
-                tableEl.classList.remove('is-cols-locked');
-                for (let i = 0; i < lockedThs.length; i++) {
-                  if (lockedThs[i]?.style) lockedThs[i].style.width = '';
-                }
-              }
-              if (useVirtualMeasureIsolation) {
-                // 屏蔽屏外 overscan 多轨行和超长模型名干扰，按当前可见视口精确测算弹窗目标宽
-                tableEl.classList.add('is-measuring-cols');
-              }
-              tableEl.style.minWidth = '';
-              tableEl.style.width = 'max-content';
-              const { scaleX: tableScaleX } = getVisualTransformScale(tableEl, popoverEl);
-              const rawTableRectW = Number(tableEl.getBoundingClientRect?.()?.width || 0);
-              const unscaledRectW = rawTableRectW > 0 ? rawTableRectW / tableScaleX : 0;
-              const layoutTableW = Math.max(
-                Number(tableEl.scrollWidth || 0),
-                Number(tableEl.offsetWidth || 0)
-              );
-              naturalTableW = Math.ceil(Math.max(unscaledRectW, layoutTableW) + railExtraPx);
-            } finally {
-              if (useVirtualMeasureIsolation) {
-                tableEl.classList.remove('is-measuring-cols');
-              }
-              tableEl.style.width = prevW;
-              tableEl.style.minWidth = prevMinW;
-              if (wasLocked) {
-                for (let i = 0; i < lockedThs.length; i++) {
-                  if (lockedThs[i]?.style) lockedThs[i].style.width = prevThWidths[i];
-                }
-                tableEl.classList.add('is-cols-locked');
-              }
-            }
-          } else {
-            naturalTableW = Math.ceil(Number(tableEl.scrollWidth || tableEl.offsetWidth || 0));
+        const measureStepTablePopoverWidth = (panes, curPopW) => {
+          const tables = [];
+          const chrome = [];
+          for (const pane of panes) {
+            const table = pane.querySelector?.('.steps-data-table') || pane.firstElementChild;
+            if (!table) continue;
+            const paneContentW = getElementContentWidth(pane);
+            tables.push(table);
+            chrome.push(paneContentW > 0 && curPopW >= paneContentW
+              ? Math.max(24, curPopW - paneContentW) : 52);
           }
-          if (naturalTableW <= 0) return 0;
-          const chromeW =
-            paneContentW > 0 && curPopW >= paneContentW
-              ? Math.max(24, curPopW - paneContentW)
-              : 52;
-          return Math.min(POPOVER_MAX_AUTO_WIDTH, maxPopCardW, naturalTableW + chromeW + 4);
+          const widths = measureStepTableWidths(tables, popoverEl, `${stepsWidthSig}|${maxPopCardW}`, opts.refreshStepWidth);
+          let widest = 0;
+          for (let i = 0; i < widths.length; i++) {
+            if (widths[i] > 0) widest = Math.max(widest, widths[i] + chrome[i] + 4);
+          }
+          return Math.min(POPOVER_MAX_AUTO_WIDTH, maxPopCardW, widest);
         };
 
         const panes = popoverEl.querySelectorAll('.table-viewport.is-step-table');
@@ -895,17 +845,8 @@ export function createOverlayPlacement({ capsuleHost, portalHost, capsuleBtn, mu
             (rawPopRectW > 0 ? rawPopRectW / popScaleX : 0) ||
             POPOVER_BASE_WIDTH
         );
-        let sawPrimaryStepPane = false;
-        let measuredStepAutoW = baseAutoPopW;
-        for (const pane of panes) {
-          if (isInHiddenTree(pane) || isInTurnRollupTree(pane)) continue;
-          sawPrimaryStepPane = true;
-          const candidateW = measureStepTablePopoverWidth(pane, curPopW);
-          if (candidateW > 0) {
-            measuredStepAutoW = Math.max(measuredStepAutoW, candidateW);
-          }
-        }
-        if (sawPrimaryStepPane) {
+        const primaryPanes = Array.from(panes).filter(pane => !isInHiddenTree(pane) && !isInTurnRollupTree(pane));
+        if (primaryPanes.length) {
           // 跨会话跳转未命中本地缓存时，暂保持当前弹窗宽度直到目标会话回包，避免先按旧会话再按新会话形变两次
           if (!isInitialPopoverOpen && isConversationSwitchPending() && popoverEl.style.width) {
             const heldW = Number.parseFloat(popoverEl.style.width);
@@ -913,7 +854,7 @@ export function createOverlayPlacement({ capsuleHost, portalHost, capsuleBtn, mu
               desiredPopW = Math.min(POPOVER_MAX_AUTO_WIDTH, maxPopCardW, Math.round(heldW));
             }
           } else {
-            desiredPopW = Math.max(desiredPopW, measuredStepAutoW);
+            desiredPopW = Math.max(desiredPopW, measureStepTablePopoverWidth(primaryPanes, curPopW));
             lastStepsAutoWidth = desiredPopW;
             lastStepsAutoWidthSig = stepsWidthSig;
           }
@@ -928,16 +869,12 @@ export function createOverlayPlacement({ capsuleHost, portalHost, capsuleBtn, mu
                 Math.min(POPOVER_MAX_AUTO_WIDTH, maxPopCardW, lastStepsAutoWidth)
               );
             } else {
-              let fallbackW = 0;
-              for (const pane of panes) {
-                if (!isInTurnRollupTree(pane) || isInHiddenTree(pane)) continue;
-                const candidateW = measureStepTablePopoverWidth(pane, curPopW);
-                if (candidateW > fallbackW) fallbackW = candidateW;
-              }
+              const turnPanes = Array.from(panes).filter(pane => isInTurnRollupTree(pane) && !isInHiddenTree(pane));
+              const fallbackW = measureStepTablePopoverWidth(turnPanes, curPopW);
               if (fallbackW > 0) {
                 desiredPopW = Math.max(desiredPopW, fallbackW);
                 lastStepsAutoWidth = desiredPopW;
-                lastStepsAutoWidthSig = stepsWidthSig;
+                lastStepsAutoWidthSig = '';
               } else if (lastStepsAutoWidth > 0) {
                 desiredPopW = Math.max(
                   desiredPopW,

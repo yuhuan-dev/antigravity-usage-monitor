@@ -535,6 +535,108 @@ test('pointer popovers coalesce moves, reuse measurements and release frames on 
   assert.equal(resize, null);
 });
 
+test('automatic step width reuses locked measurements until table content changes', async t => {
+  const f = await browserAvoidanceFixture(t);
+  const { StepTableWidget } = await import('../src/components/widgets/StepTableWidget.js');
+  const widget = StepTableWidget({});
+  t.after(() => widget.destroy());
+  const { stepsTablePane: pane, stepsTableEl: table, renderStepTable } = widget.refs;
+  const popover = f.elements.popoverEl;
+  popover.appendChild(pane);
+  Object.defineProperty(pane, 'clientWidth', { get: () => popover.offsetWidth - 52 });
+  const rows = [{ stepIndex: 1, modelShort: 'a' }];
+  const render = steps => renderStepTable(steps, 'a', ['step', 'model'], 'en-US');
+  render(rows);
+  let measured = 0, natural = 640;
+  table.getBoundingClientRect = () => {
+    if (table.style.width === 'max-content') measured++;
+    return { width: natural, height: 40 };
+  };
+  table.classList.add('is-cols-locked');
+  table.querySelector('th').style.width = '32px';
+  f.placement.positionFloatingElements();
+  const baseline = measured;
+  assert.ok(baseline > 0);
+  assert.equal(popover.style.width, '696px');
+  assert.equal(table.querySelector('th').style.width, '32px');
+  assert.ok(table.classList.contains('is-cols-locked'));
+  for (let i = 0; i < 8; i++) {
+    render([...rows]);
+    f.placement.positionFloatingElements();
+  }
+  assert.equal(measured, baseline);
+  const { selectConversation } = await import('../src/store/telemetryActions.js');
+  const original = telemetryStore.getState();
+  const response = deferred();
+  window.sidecar = { fetch: () => response.promise };
+  telemetryStore.setState({ telemetry: { activeConversation: { cascadeId: 'a' } } });
+  t.after(() => { resetTelemetryForEndpointSwitch(); telemetryStore.setState(original, { sync: true }); });
+  const switchTask = selectConversation('uncached-width-target');
+  natural = 720;
+  render([...rows, { stepIndex: 2, modelShort: 'longer' }]);
+  f.placement.positionFloatingElements();
+  assert.equal(popover.style.width, '696px');
+  assert.equal(measured, baseline);
+  response.resolve({ ok: true, status: 200, json: async () => ({
+    scope: 'conversation', activeConversation: { cascadeId: 'uncached-width-target', recentSteps: [] },
+  }) });
+  await switchTask;
+  f.placement.positionFloatingElements();
+  assert.equal(measured, baseline * 2);
+  assert.equal(popover.style.width, '776px');
+});
+
+test('turn tables unlock together before any natural width read and restore together', async t => {
+  const f = await browserAvoidanceFixture(t);
+  const turns = f.document.createElement('div');
+  turns.className = 'step-turns-viewport';
+  f.elements.popoverEl.appendChild(turns);
+  const tables = [610, 680].map(width => {
+    const pane = f.document.createElement('div');
+    pane.className = 'table-viewport is-step-table';
+    const table = f.document.createElement('table');
+    table.className = 'steps-data-table is-cols-locked';
+    table.style.minWidth = '470px';
+    table.getBoundingClientRect = () => {
+      for (const item of tables) {
+        assert.equal(item.style.width, 'max-content');
+        assert.equal(item.classList.contains('is-cols-locked'), false);
+      }
+      return { width, height: 50 };
+    };
+    pane.appendChild(table);
+    turns.appendChild(pane);
+    return table;
+  });
+  f.placement.positionFloatingElements();
+  assert.equal(f.elements.popoverEl.style.width, '736px');
+  for (const table of tables) {
+    assert.equal(table.style.width, '');
+    assert.equal(table.style.minWidth, '470px');
+    assert.ok(table.classList.contains('is-cols-locked'));
+  }
+  const { invalidateStepTableWidth } = await import('../src/features/steps/stepColumnSizing.js');
+  invalidateStepTableWidth(tables[1]);
+  tables[1].getBoundingClientRect = () => {
+    assert.ok(tables[0].classList.contains('is-cols-locked'));
+    return { width: 710, height: 50 };
+  };
+  f.placement.positionFloatingElements();
+  assert.equal(f.elements.popoverEl.style.width, '766px');
+});
+
+test('step view selector releases cached step projections on reset', async () => {
+  const { createStepViewSelector } = await import('../src/features/steps/stepsViewModel.js');
+  const steps = [{ modelShort: 'alpha', isCompactionStep: true }];
+  const agents = [{ isMain: true, recentSteps: steps }, { agentId: 'child', recentSteps: [] }];
+  const selector = createStepViewSelector();
+  const project = () => [selector.merge(agents).steps, selector.filter(steps, ['alpha']), selector.fallbackModels(steps)];
+  const cached = project();
+  project().forEach((value, i) => assert.equal(value, cached[i]));
+  selector.reset();
+  project().forEach((value, i) => assert.notEqual(value, cached[i]));
+});
+
 test('frontend:F04: consumption detail tracking releases its frame on hide and destroy', async (t) => {
   const { document, restore } = installDom(t);
   const frames = new Map();

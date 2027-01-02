@@ -9,6 +9,7 @@ import { normalizeClientFontScale } from '../../core/appearance.js';
 import {
   buildColumnSizerSpec,
   createStepColumnSizer,
+  invalidateStepTableWidth,
   selectVisibleModelProbe,
   withModelSizerOverride,
 } from '../../features/steps/stepColumnSizing.js';
@@ -462,8 +463,9 @@ export const StepTableWidget = defineComponent({
       lastAppliedRailExtraPx = targetExtra;
       const deferApply = Boolean(notifyLayout && onLayoutChange);
       const railChanged = setRailExtraWidth(targetExtra, { deferApply });
-      if ((modelChanged || railChanged) && deferApply) {
-        onLayoutChange({ sync: true });
+      if (modelChanged || railChanged) {
+        invalidateStepTableWidth(stepsTableEl);
+        if (deferApply) onLayoutChange({ sync: true });
       }
       if (modelChanged) {
         if (rerenderSizer && !findWidthMorphingPopover(stepsTablePane)) {
@@ -510,6 +512,7 @@ export const StepTableWidget = defineComponent({
       const nextScale = readUiFontScale(fallbackScaleKey);
       if (Math.abs(nextScale - lastFontScale) < 0.005) return false;
       lastFontScale = nextScale;
+      invalidateStepTableWidth(stepsTableEl);
       calibratedSingleRowH = 0;
       unlockColumnWidths();
       if (activeDataset?.isVirtualized) {
@@ -1001,6 +1004,7 @@ export const StepTableWidget = defineComponent({
         return;
       }
 
+      invalidateStepTableWidth(stepsTableEl);
       syncFontScaleIfChanged(normFontScale);
       const wantedSet = new Set(colKeys);
       syncTableHeaderColumns(colKeys, {

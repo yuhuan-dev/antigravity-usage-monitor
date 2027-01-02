@@ -453,7 +453,8 @@ export const MetricMatrixWidget = defineComponent({
       };
     }
 
-    function applyUpdatePayload({ data } = {}) {
+    function applyUpdatePayload({ data, singleMetricKey: key } = {}) {
+      if (key !== undefined) singleMetricKey = String(key || '');
       lastUpdatePayload = { data };
       patchAttr(matrixEl, 'aria-label', t('module.metrics'));
       const baseSettings = data?.settings || {};
@@ -822,7 +823,9 @@ export const MetricMatrixWidget = defineComponent({
     }
 
     function setSingleMetricKey(nextKey) {
-      singleMetricKey = nextKey ? String(nextKey) : '';
+      const key = String(nextKey || '');
+      if (key === singleMetricKey) return;
+      singleMetricKey = key;
       if (lastUpdatePayload) {
         applyUpdatePayload(lastUpdatePayload);
       }

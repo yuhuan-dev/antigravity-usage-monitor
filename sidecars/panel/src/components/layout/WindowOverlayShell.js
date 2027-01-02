@@ -787,7 +787,7 @@ export function mountWindowOverlay() {
         restoreMainUiScopeAfterSidePopover();
       },
       carryOverPointer,
-      isDisposed: () => disposed, positionFloatingElements: () => positionFloatingElements(),
+      isDisposed: () => disposed, positionFloatingElements: (opts) => positionFloatingElements(opts),
       renderCapsuleTelemetry, inspectSessionInMonitor,
     });
     scope.add(panels.destroy);
