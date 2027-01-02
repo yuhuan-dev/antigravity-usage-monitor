@@ -3,6 +3,13 @@
 import { ALL_CONSUMPTION_COMPUTE_FLAGS } from '../../shared/settings-normalization.mjs';
 import { preferCanonicalModelGroupLabel } from '../pricing/model-pricing.mjs';
 import {
+  UNATTRIBUTED_CONSUMPTION_ACCOUNT,
+  computeBoundedMonthlySeriesForAccount,
+  filterFamilyEntriesByAccount,
+  matchesConsumptionAccount,
+  normalizeConsumptionAccountFilter,
+} from './account-filter.mjs';
+import {
   COMPACTION_QUOTA_SETTLE_MAX_MS,
   CONSUMPTION_PRESET_RANGE_KEYS,
   MAX_TREND_TIMESTAMP_MS,
@@ -116,15 +123,34 @@ export function aggregateSelectedWindowUsage({
     selectedWindow.key === 'cycle'
       ? normalizeCyclePoolFilter(filterOpts.pool, poolCycleBuckets)
       : 'all';
-  const selectedRangeCacheKey =
+  const accountFilter = normalizeConsumptionAccountFilter(filterOpts.account);
+  const isAccountFiltered = accountFilter !== 'all';
+  const cycleAnchorSig = isAccountFiltered ? String(filterOpts.cycleAnchorSig || '') : '';
+  const baseRangeCacheKey =
     selectedWindow.key === 'cycle' && effectiveCyclePool !== 'all'
       ? `cycle:${effectiveCyclePool}`
       : selectedWindow.key;
+  const anchorTag =
+    isAccountFiltered &&
+    cycleAnchorSig &&
+    (selectedWindow.key === 'cycle' ||
+      selectedWindow.key === '5h' ||
+      selectedWindow.key === 'week')
+      ? `::${cycleAnchorSig}`
+      : '';
+  const selectedRangeCacheKey = isAccountFiltered
+    ? `${baseRangeCacheKey}::acct:${accountFilter}${anchorTag}`
+    : baseRangeCacheKey;
   const hasDedicatedCarbonPool = poolCycleBuckets.has('Carbon');
   const hasDedicatedArgonPool = poolCycleBuckets.has('Argon');
   const poolByModel = new Map();
   const normalizedQuotaAccount =
     currentAccountName === null ? null : normalizeUsageOwnerAccount(currentAccountName);
+  const effectiveCycleAccount = !isAccountFiltered
+    ? normalizedQuotaAccount
+    : accountFilter === UNATTRIBUTED_CONSUMPTION_ACCOUNT
+      ? ''
+      : accountFilter;
 
   const allEntriesToAggregate = Array.isArray(precollectedEntries)
     ? precollectedEntries
@@ -161,7 +187,7 @@ export function aggregateSelectedWindowUsage({
 
   if (sameSnapshot) {
     snapshot.selectedRanges ??= new Map();
-    const cachedFull = snapshot.ranges.get(selectedRangeCacheKey);
+    const cachedFull = !isAccountFiltered ? snapshot.ranges.get(selectedRangeCacheKey) : null;
     const cachedLite = snapshot.selectedRanges.get(selectedRangeCacheKey);
     const candidate = cachedFull || cachedLite;
     if (candidate) {
@@ -225,7 +251,9 @@ export function aggregateSelectedWindowUsage({
           candidate.familySig === familySig
             ? res.finalizedSelectedSession
             : computeFamilySessionBuckets({
-                entries: allEntriesToAggregate,
+                entries: isAccountFiltered
+                  ? filterFamilyEntriesByAccount(allEntriesToAggregate, familySet, accountFilter)
+                  : allEntriesToAggregate,
                 familySet,
                 presetKeys: [],
                 presetWindows: {},
@@ -233,14 +261,26 @@ export function aggregateSelectedWindowUsage({
                 effectiveCyclePool,
                 isCustomWeeklyMode,
                 poolCycleBuckets,
-                normalizedQuotaAccount,
+                normalizedQuotaAccount: effectiveCycleAccount,
                 nowMs,
                 resolveStepModel,
                 weekStartMs,
               }).finalizedSelectedSession
         );
+        const cachedMonthlySeries =
+          isAccountFiltered && cf.monthly
+            ? res.monthlySeries ??
+              computeBoundedMonthlySeriesForAccount({
+                entries: allEntriesToAggregate,
+                currentYear,
+                accountFilter,
+                resolveStepModel,
+                snapshot,
+              })
+            : null;
         return {
           usageRevision: snapshot.revision,
+          accountFilter,
           selectedWindow: effectivePrevWin,
           trendStartMs: trend.start,
           trendEndMs: trend.end,
@@ -252,11 +292,15 @@ export function aggregateSelectedWindowUsage({
           topConversations: res.topConversations || [],
           topWorkspaces: res.topWorkspaces || [],
           modelCongestion: res.modelCongestion || [],
+          ...(cachedMonthlySeries
+            ? { currentYear: res.currentYear ?? currentYear, monthlySeries: cachedMonthlySeries }
+            : {}),
         };
       }
       snapshot.revision = nextUsageSnapshotRevision();
       snapshot.ranges.clear();
       snapshot.selectedRanges.clear();
+      snapshot.monthlyByAccount?.clear?.();
     }
   }
 
@@ -365,9 +409,20 @@ export function aggregateSelectedWindowUsage({
   const { modelCongestion } = cf.congestion
     ? finalizeModelCongestion(congestionAcc)
     : { modelCongestion: [] };
+  const scopedMonthlySeries =
+    isAccountFiltered && cf.monthly
+      ? computeBoundedMonthlySeriesForAccount({
+          entries: allEntriesToAggregate,
+          currentYear,
+          accountFilter,
+          resolveStepModel,
+          snapshot: sameSnapshot ? snapshot : null,
+        })
+      : null;
 
   const sliceResult = {
     usageRevision: sameSnapshot ? snapshot.revision : usageSnapshotRevisionSeq,
+    accountFilter,
     selectedWindow: effectiveSelectedWindow,
     trendStartMs,
     trendEndMs,
@@ -379,6 +434,7 @@ export function aggregateSelectedWindowUsage({
     topConversations,
     topWorkspaces,
     modelCongestion,
+    ...(scopedMonthlySeries ? { currentYear, monthlySeries: scopedMonthlySeries } : {}),
   };
 
   if (sameSnapshot) {
@@ -396,7 +452,7 @@ export function aggregateSelectedWindowUsage({
       earliest: earliestSelectedStepMs,
       latest: latestSelectedStepMs,
     });
-    if (snapshot.selectedRanges.size > 16) {
+    if (snapshot.selectedRanges.size > 24) {
       snapshot.selectedRanges.delete(snapshot.selectedRanges.keys().next().value);
     }
   }
@@ -431,34 +487,37 @@ export function aggregateSelectedWindowUsage({
         if (!st || typeof st !== 'object') continue;
         if (st.isFailedAttemptStep) {
           if (cf.congestion) {
-            accumulateFailedAttemptIntoCongestionIfInWindow({
-              congestionAcc,
-              windowBounds: selectedWindowBounds,
-              st,
-              entryOwner,
-              selectedWindow,
-              weekStartMs,
-              cycleStartFallbackMs: selectedWindow.startMs,
-              effectiveCyclePool,
-              isCustomWeeklyMode,
-              normalizedQuotaAccount,
-              nowMs,
-              resolveStepModel,
-              poolCycleBuckets,
-              poolByModel,
-              hasDedicatedCarbonPool,
-              hasDedicatedArgonPool,
-              entryBillingCtx: modelInputs
-                ? {
-                    dynamicModelMap: modelInputs.dynamicModelMap || null,
-                    runtimeBillingMode: modelInputs.runtimeBillingMode || '',
-                    cliBillingMode: modelInputs.cliBillingMode || '',
-                    hasOfficialSubscriptionBuckets:
-                      modelInputs.hasOfficialSubscriptionBuckets !== false,
-                    entryAppSource: srcKey,
-                  }
-                : { entryAppSource: srcKey },
-            });
+            const failedOwner = normalizeUsageOwnerAccount(st.accountName) || entryOwner;
+            if (!isAccountFiltered || matchesConsumptionAccount(failedOwner, accountFilter)) {
+              accumulateFailedAttemptIntoCongestionIfInWindow({
+                congestionAcc,
+                windowBounds: selectedWindowBounds,
+                st,
+                entryOwner,
+                selectedWindow,
+                weekStartMs,
+                cycleStartFallbackMs: selectedWindow.startMs,
+                effectiveCyclePool,
+                isCustomWeeklyMode,
+                normalizedQuotaAccount: effectiveCycleAccount,
+                nowMs,
+                resolveStepModel,
+                poolCycleBuckets,
+                poolByModel,
+                hasDedicatedCarbonPool,
+                hasDedicatedArgonPool,
+                entryBillingCtx: modelInputs
+                  ? {
+                      dynamicModelMap: modelInputs.dynamicModelMap || null,
+                      runtimeBillingMode: modelInputs.runtimeBillingMode || '',
+                      cliBillingMode: modelInputs.cliBillingMode || '',
+                      hasOfficialSubscriptionBuckets:
+                        modelInputs.hasOfficialSubscriptionBuckets !== false,
+                      entryAppSource: srcKey,
+                    }
+                  : { entryAppSource: srcKey },
+              });
+            }
           }
           continue;
         }
@@ -471,6 +530,10 @@ export function aggregateSelectedWindowUsage({
           qMs,
           resolveClampedQuotaRawEndMs(st, nextSt, nowMs, tMs, qMs)
         );
+        const stepOwner = normalizeUsageOwnerAccount(st.accountName) || entryOwner;
+        if (isAccountFiltered && !matchesConsumptionAccount(stepOwner, accountFilter)) {
+          continue;
+        }
         const isQuotaWin =
           selectedWindow.key === 'cycle' ||
           selectedWindow.key === '5h' ||
@@ -489,13 +552,12 @@ export function aggregateSelectedWindowUsage({
         let poolBucketEntry = null;
         let mInfo = null;
         if (selectedWindow.key === 'cycle') {
-          const stepOwner = normalizeUsageOwnerAccount(st.accountName) || entryOwner;
           const includeInQuotaPools =
-            normalizedQuotaAccount === null
+            effectiveCycleAccount === null
               ? false
-              : normalizedQuotaAccount === '' || stepOwner === ''
+              : effectiveCycleAccount === '' || stepOwner === ''
                 ? true
-                : stepOwner === normalizedQuotaAccount;
+                : stepOwner === effectiveCycleAccount;
           mInfo = resolveStepModel(st);
           const stepPool = resolveStepPoolAssignment(
             st,
@@ -753,8 +815,17 @@ export function aggregateConsumptionPresetBundle(params) {
   const familySet = new Set(rawFamilyIds.map((id) => String(id || '').toLowerCase()));
   const precollectedEntries = collectUsageEntriesToAggregate(familySet, endpoint);
   const bundleNowMs = Number(params?.nowMs) > 0 ? Number(params.nowMs) : Date.now();
+  const accountFilter = normalizeConsumptionAccountFilter(params?.filterOpts?.account);
+  const cycleAnchorSig =
+    accountFilter !== 'all' ? String(params?.filterOpts?.cycleAnchorSig || '') : '';
+  const sharedAccountFilterOpts =
+    accountFilter !== 'all'
+      ? { account: accountFilter, ...(cycleAnchorSig ? { cycleAnchorSig } : {}) }
+      : {};
   const ranges = {};
   let usageRevision = usageSnapshotRevisionSeq;
+  let monthlyYear = null;
+  let monthlySeries = null;
 
   const packSlice = (agg) => ({
     selectedRange: {
@@ -762,6 +833,7 @@ export function aggregateConsumptionPresetBundle(params) {
       ...(agg.selectedWindow.pool ? { pool: agg.selectedWindow.pool } : {}),
       ...(agg.selectedWindow.poolLabel ? { poolLabel: agg.selectedWindow.poolLabel } : {}),
       ...(agg.selectedWindow.isFallbackWeek ? { isFallbackWeek: true } : {}),
+      account: accountFilter,
       label: agg.selectedWindow.label,
       startMs: agg.trendStartMs,
       endMs: agg.trendEndMs,
@@ -784,10 +856,14 @@ export function aggregateConsumptionPresetBundle(params) {
     const agg = aggregateSelectedWindowUsage({
       ...params,
       nowMs: bundleNowMs,
-      filterOpts: { range: rangeKey },
+      filterOpts: { range: rangeKey, ...sharedAccountFilterOpts },
       precollectedEntries,
     });
     usageRevision = agg.usageRevision;
+    if (monthlySeries === null && Array.isArray(agg.monthlySeries)) {
+      monthlyYear = agg.currentYear;
+      monthlySeries = agg.monthlySeries;
+    }
     ranges[rangeKey] = packSlice(agg);
   }
 
@@ -797,15 +873,24 @@ export function aggregateConsumptionPresetBundle(params) {
       const agg = aggregateSelectedWindowUsage({
         ...params,
         nowMs: bundleNowMs,
-        filterOpts: { range: 'cycle', pool: poolKey },
+        filterOpts: { range: 'cycle', pool: poolKey, ...sharedAccountFilterOpts },
         precollectedEntries,
       });
       usageRevision = agg.usageRevision;
+      if (monthlySeries === null && Array.isArray(agg.monthlySeries)) {
+        monthlyYear = agg.currentYear;
+        monthlySeries = agg.monthlySeries;
+      }
       ranges[`cycle:${poolKey}`] = packSlice(agg);
     }
   }
 
-  return { usageRevision, ranges };
+  return {
+    usageRevision,
+    accountFilter,
+    ranges,
+    ...(monthlySeries ? { monthlyYear, monthlySeries } : {}),
+  };
 }
 
 export function createTrendPreBucketAccumulator(mode = 'daily') {

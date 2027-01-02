@@ -28,6 +28,10 @@
   max-width: 112px;
 }
 
+.cons-account-select {
+  max-width: 148px;
+}
+
 .cons-cycle-pool-select .select-trigger {
   width: auto;
   min-height: calc(20px * var(--ui-font-scale, 1));

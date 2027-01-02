@@ -8,6 +8,7 @@
 
 import { ALL_CONSUMPTION_COMPUTE_FLAGS } from '../../shared/settings-normalization.mjs';
 import { getCanonicalModelGroupKey } from '../pricing/model-pricing.mjs';
+import { collectConsumptionAccountCatalog } from './account-filter.mjs';
 import {
   MAX_TREND_TIMESTAMP_MS,
   accumulateStepIntoBucket,
@@ -415,10 +416,17 @@ export function aggregateMultiWindowUsage({
         }
         return { finalizedSelectedSession, finalizedPresets };
       });
+      const accountCatalog =
+        (snapshot.accountCatalog ??= collectConsumptionAccountCatalog(
+          allEntriesToAggregate,
+          currentAccountName
+        ));
       return {
         ...previous.result, usageRevision: snapshot.revision, selectedWindow: effectivePrevWin,
         finalizedSelectedSession, finalizedPresets,
         trendStartMs: trend.start, trendEndMs: trend.end,
+        availableAccounts: accountCatalog.availableAccounts,
+        hasUnattributedAccounts: accountCatalog.hasUnattributedAccounts,
         ...(patchedPoolStats !== previous.result.poolCycleStats ? { poolCycleStats: patchedPoolStats } : {}),
       };
     }
@@ -927,8 +935,10 @@ export function aggregateMultiWindowUsage({
         // 聚合缓存只需判断步骤是否变化，避免把已从轨迹热缓存淘汰的详情留在内存中。
         entries: snapshotUsageEntries(allEntriesToAggregate),
         dates: null,
+        accountCatalog: null,
         ranges: new Map(),
         selectedRanges: new Map(),
+        monthlyByAccount: new Map(),
       };
       lastUsageSnapshotsByEndpoint.delete(endpointKey);
       if (lastUsageSnapshotsByEndpoint.size >= MAX_USAGE_SNAPSHOT_ENDPOINTS) {
@@ -941,6 +951,7 @@ export function aggregateMultiWindowUsage({
       activeSnap.revision = resolvedUsageRevision;
       activeSnap.ranges.clear();
       activeSnap.selectedRanges?.clear?.();
+      activeSnap.monthlyByAccount?.clear?.();
     } else {
       resolvedUsageRevision = activeSnap.revision;
     }
@@ -948,8 +959,17 @@ export function aggregateMultiWindowUsage({
     resolvedUsageRevision = nextUsageSnapshotRevision();
   }
 
+  const accountCatalog = activeSnap
+    ? (activeSnap.accountCatalog ??= collectConsumptionAccountCatalog(
+        allEntriesToAggregate,
+        currentAccountName
+      ))
+    : collectConsumptionAccountCatalog(allEntriesToAggregate, currentAccountName);
+
   const result = {
     usageRevision: resolvedUsageRevision,
+    availableAccounts: accountCatalog.availableAccounts,
+    hasUnattributedAccounts: accountCatalog.hasUnattributedAccounts,
     selectedWindow: mergedOut.effectiveSelectedWindow,
     trendStartMs: mergedOut.trendStartMs,
     trendEndMs: mergedOut.trendEndMs,

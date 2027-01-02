@@ -66,6 +66,7 @@ import { partitionModelSegments } from '../../components/widgets/ConsumptionBrea
 import { ModelCongestionCard } from '../../components/widgets/ModelCongestionCard.js';
 import { SafetyMonitorCard } from '../../components/widgets/SafetyMonitorCard.js';
 import {
+  buildAccountSelectOptions,
   buildCyclePoolSelectOptions,
   ceilToEndOfMinuteMs,
   createConsumptionViewModel,
@@ -114,10 +115,12 @@ export function createConsumptionCanvasHost({
   exportMenuEl = null,
   initialRange = 'today',
   initialCyclePool = 'all',
+  initialAccount = 'all',
   initialCustomStartMs = Date.now() - 24 * 3600 * 1000,
   initialCustomEndMs = Date.now(),
   onSelectTimeRange = null,
   onSelectCyclePool = null,
+  onSelectAccount = null,
   onSelectConversation = null,
   onRankingChange = null,
   onInitialDraw = null,
@@ -304,6 +307,19 @@ export function createConsumptionCanvasHost({
   ]);
 
   const dateSpanBadge = h('span', { className: 'cons-badge text-mono', text: '-- ~ --' });
+  const accountSelect = CustomSelect({
+    className: 'cons-cycle-pool-select cons-account-select',
+    modelValue: initialAccount,
+    options: buildAccountSelectOptions([]),
+    searchable: true,
+    searchThreshold: 6,
+    onUpdateModelValue: (nextAcct) => {
+      onSelectAccount?.(nextAcct || 'all');
+    },
+  });
+  patchAttr(accountSelect.el, 'hidden', true);
+  accountSelect.setProps({ ariaLabel: t('cons.accountAria') });
+
   const cyclePoolSelect = CustomSelect({
     className: 'cons-cycle-pool-select',
     modelValue: initialCyclePool,
@@ -346,6 +362,7 @@ export function createConsumptionCanvasHost({
 
   const toolbarTitleGroup = h('span', { className: 'panel-title cons-overview-title' }, [
     dateSpanBadge,
+    accountSelect.el,
     cyclePoolSelect.el,
   ]);
   const toolbarControlsGroup = h('div', { className: 'cons-overview-controls' }, [
@@ -1388,9 +1405,14 @@ export function createConsumptionCanvasHost({
       }
       const isCustomWeeklyMode =
         slice.weeklyLimitMode === 'custom_tokens' || slice.weeklyLimitMode === 'custom_cost';
+      const activeAccountFilter = slice.accountFilter || 'all';
+      const effectivePools =
+        activeAccountFilter !== 'all' && Array.isArray(cons?.scopedQuotaPools)
+          ? cons.scopedQuotaPools
+          : slice.quotaPools;
       const cyclePoolOptions =
         slice.range === 'cycle'
-          ? buildCyclePoolSelectOptions(slice.quotaPools, isCustomWeeklyMode)
+          ? buildCyclePoolSelectOptions(effectivePools, isCustomWeeklyMode)
           : [];
       const showCyclePoolSelect = slice.range === 'cycle' && cyclePoolOptions.length > 2;
       if (!showCyclePoolSelect) {
@@ -1403,6 +1425,8 @@ export function createConsumptionCanvasHost({
         });
         patchAttr(cyclePoolSelect.el, 'hidden', false);
       }
+      accountSelect.close?.();
+      patchAttr(accountSelect.el, 'hidden', true);
       renderPreviewTimeStrip(slice.range, effectiveCfgs);
     } else {
       const rangeOpts = getConsumptionTimeRangeOptions(timeRanges);
@@ -1420,23 +1444,7 @@ export function createConsumptionCanvasHost({
         draftEndMs = slice.customEndMs;
         syncRangePickers();
       }
-      const isCustomWeeklyMode =
-        slice.weeklyLimitMode === 'custom_tokens' || slice.weeklyLimitMode === 'custom_cost';
-      const cyclePoolOptions =
-        slice.range === 'cycle'
-          ? buildCyclePoolSelectOptions(slice.quotaPools, isCustomWeeklyMode)
-          : [];
-      const showCyclePoolSelect = slice.range === 'cycle' && cyclePoolOptions.length > 2;
-      if (!showCyclePoolSelect) {
-        cyclePoolSelect.close?.();
-        patchAttr(cyclePoolSelect.el, 'hidden', true);
-      } else {
-        cyclePoolSelect.setProps({
-          modelValue: activePoolFilter,
-          options: cyclePoolOptions,
-        });
-        patchAttr(cyclePoolSelect.el, 'hidden', false);
-      }
+      syncAccountAndPoolSelectors(slice, cons, activePoolFilter);
       if (exportMenuEl) {
         patchAttr(exportMenuEl, 'hidden', tbCfg.showExport === false || !exportVisible);
       }
@@ -1688,6 +1696,64 @@ export function createConsumptionCanvasHost({
     }
   }
 
+  function syncAccountAndPoolSelectors(slice, cons = slice?.consumption || {}, activePoolFilter = 'all') {
+    const activeAccountFilter = String(slice?.accountFilter || 'all').trim().toLowerCase() || 'all';
+    const availableAccounts = Array.isArray(cons?.availableAccounts) ? cons.availableAccounts : [];
+    const hasUnattributedAccounts = Boolean(cons?.hasUnattributedAccounts);
+    const showAccountSelect =
+      !isEditable &&
+      (availableAccounts.length >= 2 ||
+        (availableAccounts.length >= 1 && hasUnattributedAccounts));
+    const accountOptions = showAccountSelect
+      ? buildAccountSelectOptions(availableAccounts, {
+          hasUnattributedAccounts,
+          currentAccountEmail: slice?.currentAccountEmail || '',
+        })
+      : [];
+    if (!showAccountSelect) {
+      accountSelect.close?.();
+      patchAttr(accountSelect.el, 'hidden', true);
+    } else {
+      accountSelect.setProps({
+        ariaLabel: t('cons.accountAria'),
+        modelValue: activeAccountFilter,
+        options: accountOptions,
+      });
+      patchAttr(accountSelect.el, 'hidden', false);
+    }
+
+    const isCustomWeeklyMode =
+      slice?.weeklyLimitMode === 'custom_tokens' || slice?.weeklyLimitMode === 'custom_cost';
+    const effectivePools =
+      activeAccountFilter !== 'all' && Array.isArray(cons?.scopedQuotaPools)
+        ? cons.scopedQuotaPools
+        : slice?.quotaPools;
+    const cyclePoolOptions =
+      slice?.range === 'cycle'
+        ? buildCyclePoolSelectOptions(effectivePools, isCustomWeeklyMode)
+        : [];
+    const showCyclePoolSelect = slice?.range === 'cycle' && cyclePoolOptions.length > 2;
+    if (!showCyclePoolSelect) {
+      cyclePoolSelect.close?.();
+      patchAttr(cyclePoolSelect.el, 'hidden', true);
+    } else {
+      cyclePoolSelect.setProps({
+        modelValue: activePoolFilter,
+        options: cyclePoolOptions,
+      });
+      patchAttr(cyclePoolSelect.el, 'hidden', false);
+    }
+
+    return {
+      accountOptions,
+      activeAccountFilter,
+      showAccountSelect,
+      cyclePoolOptions,
+      activePoolFilter,
+      showCyclePoolSelect,
+    };
+  }
+
   function syncToolbarImmediate(slice) {
     if (!slice || isEditable) return;
     const safeSettings = slice.settings || {};
@@ -1706,25 +1772,8 @@ export function createConsumptionCanvasHost({
       draftEndMs = slice.customEndMs;
       syncRangePickers();
     }
-    const isCustomWeeklyMode =
-      slice.weeklyLimitMode === 'custom_tokens' || slice.weeklyLimitMode === 'custom_cost';
-    const cyclePoolOptions =
-      slice.range === 'cycle'
-        ? buildCyclePoolSelectOptions(slice.quotaPools, isCustomWeeklyMode)
-        : [];
     const activePoolFilter = slice.range === 'cycle' ? slice.cyclePool || 'all' : 'all';
-    const showCyclePoolSelect = slice.range === 'cycle' && cyclePoolOptions.length > 2;
-    if (!showCyclePoolSelect) {
-      cyclePoolSelect.close?.();
-      patchAttr(cyclePoolSelect.el, 'hidden', true);
-    } else {
-      cyclePoolSelect.setProps({
-        modelValue: activePoolFilter,
-        options: cyclePoolOptions,
-      });
-      patchAttr(cyclePoolSelect.el, 'hidden', false);
-    }
-    return { cyclePoolOptions, activePoolFilter, showCyclePoolSelect };
+    return syncAccountAndPoolSelectors(slice, slice.consumption || {}, activePoolFilter);
   }
 
   function refreshLocale() {
@@ -1748,6 +1797,7 @@ export function createConsumptionCanvasHost({
         patchAttr(standaloneToolbarMenuBtn, 'title', menuAria);
       }
     }
+    accountSelect.setProps({ ariaLabel: t('cons.accountAria') });
     cyclePoolSelect.setProps({ ariaLabel: t('cons.cyclePoolAria') });
     patchText(applyCustomBtnLabel, t('cons.applyFilter'));
     patchText(rangeToSpan, t('cons.rangeTo'));
@@ -1782,6 +1832,7 @@ export function createConsumptionCanvasHost({
     overviewMatrix.destroy();
     breakdown.destroy();
     ranking.destroy();
+    accountSelect.destroy();
     cyclePoolSelect.destroy();
     heatmapModeSwitch.destroy();
     trendChart.destroy?.();
@@ -1807,6 +1858,7 @@ export function createConsumptionCanvasHost({
     destroy,
     refs: {
       timeFilterSwitch,
+      accountSelect,
       cyclePoolSelect,
       heatmapModeSwitch,
       trendChart,

@@ -142,6 +142,7 @@ test('pack-release-zip ships only runtime-essential files, excludes dev bloat, a
     'sidecars/panel/backend/scanner/trajectory-refresh.mjs',
     'sidecars/panel/backend/scanner/trajectory-steps.mjs',
     'sidecars/panel/backend/scanner/transcript-recovery.mjs',
+    'sidecars/panel/backend/usage/account-filter.mjs',
     'sidecars/panel/backend/usage/calculation.mjs',
     'sidecars/panel/backend/usage/full.mjs',
     'sidecars/panel/backend/usage/selected.mjs',

@@ -31,6 +31,7 @@ import {
   summarizeSafetyMonitorForRange,
 } from '../safety/log-format.mjs';
 import { aggregateMultiWindowUsage } from '../usage/full.mjs';
+import { normalizeConsumptionAccountFilter } from '../usage/account-filter.mjs';
 import {
   appendSafetyModelsToBreakdown,
   attachSafetyReviewsToActiveConversation,
@@ -63,6 +64,7 @@ import {
   readCliBillingProviderMode,
 } from '../upstream/rpc.mjs';
 import {
+  buildAccountScopedConsumptionOverride,
   clearCompletedTelemetrySnapshots,
   deleteCompletedTelemetrySnapshot,
   getCompletedTelemetrySnapshot,
@@ -599,23 +601,18 @@ export async function buildTelemetryPayloadInternal(
   const isCustomWeeklyMode =
     settings.weeklyLimitMode === 'custom_tokens' || settings.weeklyLimitMode === 'custom_cost';
 
-  // 5. 多时间窗口聚合（预设窗口 + 当前选定窗口 + 趋势 + 月序列 + 来源与模型拆解 + 各配额池独立周期统计）
+  // 5. 多时间窗口聚合（全局全量基线保持 account='all'，确保配额池/冻结基线不被单账号筛选击穿）
+  const requestedConsumptionAccount = normalizeConsumptionAccountFilter(filterOpts?.account);
   const {
     usageRevision, selectedWindow, trendStartMs, trendEndMs, finalizedSelectedSession,
     finalizedSelectedAccount, finalizedPresets, trendSeries, sourcesBreakdown, currentYear,
     monthlySeries, weekBucket, quotaWeekBucket, modelBreakdown, topConversations,
     topWorkspaces, modelCongestion, poolCycleStats, poolsWeeklySummary, externalChannelStats,
+    availableAccounts, hasUnattributedAccounts,
   } = aggregateMultiWindowUsage({
-    filterOpts,
-    cycleAnchors,
-    isCustomWeeklyMode,
-    currentAccountName: accountScope,
-    activeCascadeId,
-    activeFamilyCascadeIds,
-    resolveStepModel,
-    quotaPoolsMap,
-    modelInputs,
-    endpoint,
+    filterOpts: requestedConsumptionAccount !== 'all' ? { ...filterOpts, account: 'all' } : filterOpts,
+    cycleAnchors, isCustomWeeklyMode, currentAccountName: accountScope,
+    activeCascadeId, activeFamilyCascadeIds, resolveStepModel, quotaPoolsMap, modelInputs, endpoint,
   });
 
   for (const [pk, poolObj] of quotaPoolsMap.entries()) {
@@ -936,10 +933,13 @@ export async function buildTelemetryPayloadInternal(
         ...(selectedWindow.pool ? { pool: selectedWindow.pool } : {}),
         ...(selectedWindow.poolLabel ? { poolLabel: selectedWindow.poolLabel } : {}),
         ...(selectedWindow.isFallbackWeek ? { isFallbackWeek: true } : {}),
+        account: 'all',
         label: selectedWindow.label,
         startMs: trendStartMs,
         endMs: trendEndMs,
       },
+      availableAccounts,
+      hasUnattributedAccounts,
       session: finalizedSelectedSession,
       account: finalizedSelectedAccount,
       presets: finalizedPresets,
@@ -974,54 +974,29 @@ export async function buildTelemetryPayloadInternal(
       : [],
   };
 
+  const snapAggCtx = {
+    cycleAnchors, isCustomWeeklyMode, currentAccountName: accountScope,
+    activeCascadeId, activeFamilyCascadeIds, resolveStepModel, quotaPoolsMap, modelInputs,
+  };
   if (isTrueRemote || buildGeneration === getLocalRebuildGeneration()) {
     prepareCompletedTelemetrySnapshot(endpointId);
     rememberCompletedTelemetrySnapshot(endpointId, {
-      conversationRows: finalPayload.conversations,
-      quickRefs,
-      quickCosts,
-      endpointId,
-      isRemote,
-      endpointSig,
-      weeklyLimitMode: settings.weeklyLimitMode,
-      weeklyTokenBudget: settings.weeklyTokenBudget,
-      weeklyCostBudget: settings.weeklyCostBudget,
-      catalogRevision: modelInputs.catalogRevision,
-      phaseEpoch: modelInputs.phaseEpoch,
-      promptCacheTtlSig,
-      consumptionFlagsSig: consumptionFlags.sig,
+      conversationRows: finalPayload.conversations, quickRefs, quickCosts,
+      endpointId, isRemote, endpointSig,
+      weeklyLimitMode: settings.weeklyLimitMode, weeklyTokenBudget: settings.weeklyTokenBudget, weeklyCostBudget: settings.weeklyCostBudget,
+      catalogRevision: modelInputs.catalogRevision, phaseEpoch: modelInputs.phaseEpoch,
+      promptCacheTtlSig, consumptionFlagsSig: consumptionFlags.sig,
+      accountCatalog: { availableAccounts, hasUnattributedAccounts },
+      allMonthlySeries: { year: currentYear, series: monthlySeries },
       basePayload: {
-        endpoint: finalPayload.endpoint,
-        uiBundleVersion: finalPayload.uiBundleVersion,
-        account: finalPayload.account,
-        quotas: {
-          weeklyCapacityEstimate: finalPayload.quotas?.weeklyCapacityEstimate || null,
-          externalChannels: finalPayload.quotas?.externalChannels || [],
-        },
+        endpoint: finalPayload.endpoint, uiBundleVersion: finalPayload.uiBundleVersion, account: finalPayload.account,
+        quotas: { weeklyCapacityEstimate: finalPayload.quotas?.weeklyCapacityEstimate || null, externalChannels: finalPayload.quotas?.externalChannels || [] },
       },
       deferredCascadeIds: deferredCascadeIds instanceof Set ? deferredCascadeIds : null,
-      sessions: {
-        conversations,
-      },
-      knownUpstreamByModelKey,
-      quotaContext: {
-        quotaPoolsMap,
-        isCustomWeeklyMode,
-        weekBucket,
-        quotaWeekBucket,
-        poolsWeeklySummary,
-      },
+      sessions: { conversations }, knownUpstreamByModelKey,
+      quotaContext: { quotaPoolsMap, isCustomWeeklyMode, weekBucket, quotaWeekBucket, poolsWeeklySummary },
       safetyMonitorSnapshot: hasSafetyMonitorData ? safetyMonitorSnapshot : null,
-      aggContext: {
-        cycleAnchors,
-        isCustomWeeklyMode,
-        currentAccountName: accountScope,
-        activeCascadeId,
-        activeFamilyCascadeIds,
-        resolveStepModel,
-        quotaPoolsMap,
-        modelInputs,
-      },
+      aggContext: snapAggCtx,
     });
 
     if (!isRemote && lsRuntimeEndpoint.addr !== 'test.invalid') {
@@ -1034,6 +1009,17 @@ export async function buildTelemetryPayloadInternal(
         // 快照落盘属于旁路辅助能力，任何异常绝不阻断主遥测响应
       }
     }
+  }
+
+  if (requestedConsumptionAccount !== 'all' && consumptionFlags.any) {
+    const scoped = buildAccountScopedConsumptionOverride({
+      requestedAccount: requestedConsumptionAccount, filterOpts, aggCtx: snapAggCtx, conversations,
+      safetyMonitorSnapshot: hasSafetyMonitorData ? safetyMonitorSnapshot : null,
+      endpoint, nowMs, allMonthlyYear: currentYear, allMonthlySeries: monthlySeries,
+      availableAccounts, hasUnattributedAccounts,
+    });
+    finalPayload.consumption = { ...finalPayload.consumption, ...scoped.consumption };
+    finalPayload.modelBreakdown = scoped.modelBreakdown;
   }
 
   return finalPayload;
@@ -1150,7 +1136,8 @@ export function buildTelemetryPayload(
     if (filterOpts?.scope === 'consumption-presets') {
       const presetsPayload = tryBuildConsumptionPresetsPayload(filterOpts, requestedConvId);
       if (presetsPayload) return Promise.resolve(presetsPayload);
-      const key = `${endpointKey}::${requestedConvId || '__auto__'}::presets-cold`;
+      const acctKey = normalizeConsumptionAccountFilter(filterOpts?.account);
+      const key = `${endpointKey}::${requestedConvId || '__auto__'}::presets-cold::${acctKey}`;
       if (inFlightRequests.has(key)) return inFlightRequests.get(key);
       const coldFilterOpts = filterOpts?.endpoint
         ? { range: 'today', endpoint: filterOpts.endpoint }
@@ -1166,7 +1153,7 @@ export function buildTelemetryPayload(
       if (litePayload) return Promise.resolve(litePayload);
     }
   }
-  const rangeSig = `${filterOpts.range || 'all'}:${filterOpts.pool || 'all'}:${filterOpts.startMs || 0}:${filterOpts.endMs || 0}:${filterOpts.omitSteps ? 'slim' : 'full'}`;
+  const rangeSig = `${filterOpts.range || 'all'}:${filterOpts.pool || 'all'}:${normalizeConsumptionAccountFilter(filterOpts?.account)}:${filterOpts.startMs || 0}:${filterOpts.endMs || 0}:${filterOpts.omitSteps ? 'slim' : 'full'}`;
   const key = `${endpointKey}::${requestedConvId || '__auto__'}::${forceQuotaRefresh ? 'force' : 'normal'}::${rangeSig}`;
   if (inFlightRequests.has(key)) return inFlightRequests.get(key);
   const p = buildTelemetryPayloadInternal(requestedConvId, forceQuotaRefresh, filterOpts).finally(

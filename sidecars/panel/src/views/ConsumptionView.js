@@ -37,6 +37,7 @@ import { ShareRecapModal } from '../components/modals/ShareRecapModal.js';
 import { getDefaultCtxInspectorAgentId } from '../domain/telemetrySelectors.js';
 import {
   prefetchConsumptionPresets,
+  selectConsumptionAccount,
   selectConsumptionCyclePool,
   selectConsumptionTimeRange,
   selectConversation,
@@ -139,6 +140,7 @@ export const ConsumptionView = defineComponent({
       exportMenuEl: consExportMenu.el,
       initialRange: initSt.selectedTimeRange,
       initialCyclePool: initSt.selectedCyclePool || 'all',
+      initialAccount: initSt.selectedConsumptionAccount || 'all',
       initialCustomStartMs: initSt.customStartMs,
       initialCustomEndMs: initSt.customEndMs,
       onSelectTimeRange: (nextRange, opts) => {
@@ -146,6 +148,9 @@ export const ConsumptionView = defineComponent({
       },
       onSelectCyclePool: (nextPool) => {
         selectConsumptionCyclePool(nextPool || 'all');
+      },
+      onSelectAccount: (nextAcct) => {
+        selectConsumptionAccount(nextAcct || 'all');
       },
       onSelectConversation: (cascadeId) => {
         selectConversation(cascadeId);
@@ -261,30 +266,51 @@ export const ConsumptionView = defineComponent({
       const cons = slice.consumption || {};
       const rangeInfo = cons.selectedRange || {};
       const toolbarInfo = host.syncToolbarImmediate(slice) || {
+        accountOptions: [],
+        activeAccountFilter: 'all',
+        showAccountSelect: false,
         cyclePoolOptions: [],
         activePoolFilter: 'all',
         showCyclePoolSelect: false,
       };
-      const { cyclePoolOptions, activePoolFilter, showCyclePoolSelect } = toolbarInfo;
+      const {
+        accountOptions,
+        activeAccountFilter,
+        showAccountSelect,
+        cyclePoolOptions,
+        activePoolFilter,
+        showCyclePoolSelect,
+      } = toolbarInfo;
 
       const payloadPool = rangeInfo.key === 'cycle' ? rangeInfo.pool || 'all' : 'all';
+      const payloadAccount = String(rangeInfo.account || 'all').trim().toLowerCase() || 'all';
       if (
         (rangeInfo.key && slice.range && rangeInfo.key !== slice.range) ||
-        (slice.range === 'cycle' && rangeInfo.pool && payloadPool !== activePoolFilter)
+        (slice.range === 'cycle' && rangeInfo.pool && payloadPool !== activePoolFilter) ||
+        (rangeInfo.account && payloadAccount !== activeAccountFilter)
       ) {
         return;
       }
 
       const dateSpan = formatDateSpanBadge(rangeInfo.startMs, rangeInfo.endMs);
       const preset =
+        activeAccountFilter === 'all' &&
         slice.range !== 'custom' &&
         !(slice.range === 'cycle' && activePoolFilter !== 'all') &&
         cons.presets?.[slice.range]
           ? cons.presets[slice.range]
           : null;
       const acct = cons.account || preset?.account || {};
+      const accountOptionsSig = showAccountSelect
+        ? accountOptions.map((o) => `${o.value}:${o.label}:${o.meta || ''}`).join('|')
+        : '';
       const cycleOptionsSig = showCyclePoolSelect
         ? cyclePoolOptions.map((o) => `${o.value}:${o.label}:${o.meta || ''}`).join('|')
+        : '';
+      const scopedPoolsSig = Array.isArray(cons.scopedQuotaPools)
+        ? cons.scopedQuotaPools
+            .map((p) => `${p?.poolKey || ''}:${p?.resetTime || ''}:${p?.weeklyResetTime || ''}`)
+            .join('|')
         : '';
       const now = new Date();
       const currentMonthIdx = now.getMonth();
@@ -308,6 +334,9 @@ export const ConsumptionView = defineComponent({
         fxStatusSig,
         customLayoutSig,
         slice.range,
+        activeAccountFilter,
+        accountOptionsSig,
+        scopedPoolsSig,
         activePoolFilter,
         cycleOptionsSig,
         Boolean(rangeInfo.isFallbackWeek),
@@ -374,6 +403,8 @@ export const ConsumptionView = defineComponent({
         return {
           range: st.selectedTimeRange,
           cyclePool: st.selectedCyclePool || 'all',
+          accountFilter: st.selectedConsumptionAccount || 'all',
+          currentAccountEmail: st.telemetry?.account?.email || '',
           customStartMs: st.customStartMs,
           customEndMs: st.customEndMs,
           quotaPools: st.telemetry?.quotas?.pools,
@@ -479,6 +510,7 @@ export const ConsumptionView = defineComponent({
       el: rootEl,
       refs: {
         timeFilterSwitch: host.refs.timeFilterSwitch,
+        accountSelect: host.refs.accountSelect,
         cyclePoolSelect: host.refs.cyclePoolSelect,
         heatmapModeSwitch: host.refs.heatmapModeSwitch,
         trendChart: host.refs.trendChart,

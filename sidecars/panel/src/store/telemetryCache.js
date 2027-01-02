@@ -12,25 +12,33 @@ const MAX_CONVERSATION_VIEW_CACHE_STEPS = 10000;
 const CONSUMPTION_PRESET_KEYS = ['cycle', 'today', '24h', '7d', '14d', '30d', 'all'];
 const consumptionRangeCache = new Map();
 const conversationViewCache = new Map();
+
+export function normalizeConsumptionAccountCacheKey(accountFilter = 'all') {
+  const raw = typeof accountFilter === 'string' ? accountFilter.trim().toLowerCase() : '';
+  return raw || 'all';
+}
+
 export function makeConsumptionRangeCacheKey(
   range,
   customStartMs = 0,
   customEndMs = 0,
-  cyclePool = 'all'
+  cyclePool = 'all',
+  accountFilter = 'all'
 ) {
   const key = String(range || 'all');
+  let baseKey = key;
   if (key === 'custom') {
-    return `custom:${Number(customStartMs || 0)}:${Number(customEndMs || 0)}`;
+    baseKey = `custom:${Number(customStartMs || 0)}:${Number(customEndMs || 0)}`;
+  } else if (key === 'cycle' && cyclePool && cyclePool !== 'all') {
+    baseKey = `cycle:${String(cyclePool)}`;
   }
-  if (key === 'cycle' && cyclePool && cyclePool !== 'all') {
-    return `cycle:${String(cyclePool)}`;
-  }
-  return key;
+  const acct = normalizeConsumptionAccountCacheKey(accountFilter);
+  return acct !== 'all' ? `${baseKey}|acct:${acct}` : baseKey;
 }
 
 export function selectedRangeCacheKey(range) {
   return range?.key
-    ? makeConsumptionRangeCacheKey(range.key, range.startMs, range.endMs, range.pool)
+    ? makeConsumptionRangeCacheKey(range.key, range.startMs, range.endMs, range.pool, range.account)
     : '';
 }
 
@@ -140,7 +148,14 @@ function putConsumptionRangeCacheEntry(cacheKey, entry) {
 export function recordConsumptionSliceToCache(
   cons,
   modelBreakdown,
-  { customStartMs = 0, customEndMs = 0, cyclePool = 'all', usageRevision = 0, conversationId = '' } = {}
+  {
+    customStartMs = 0,
+    customEndMs = 0,
+    cyclePool = 'all',
+    accountFilter = undefined,
+    usageRevision = 0,
+    conversationId = '',
+  } = {}
 ) {
   const rangeKey = String(cons?.selectedRange?.key || '');
   if (!rangeKey) return;
@@ -148,15 +163,20 @@ export function recordConsumptionSliceToCache(
     rangeKey === 'cycle'
       ? String(cons?.selectedRange?.pool || cyclePool || 'all')
       : 'all';
+  const resolvedAccount = normalizeConsumptionAccountCacheKey(
+    cons?.selectedRange?.account ?? accountFilter ?? 'all'
+  );
   const cacheKey = makeConsumptionRangeCacheKey(
     rangeKey,
     rangeKey === 'custom' ? customStartMs || cons.selectedRange?.startMs || 0 : 0,
     rangeKey === 'custom' ? customEndMs || cons.selectedRange?.endMs || 0 : 0,
-    resolvedPool
+    resolvedPool,
+    resolvedAccount
   );
   putConsumptionRangeCacheEntry(cacheKey, {
     cacheKey,
     revision: Number(cons.revision ?? usageRevision ?? 0),
+    accountFilter: resolvedAccount,
     selectedRange: cons.selectedRange,
     session: cons.session,
     conversationId: conversationId.toLowerCase(),
@@ -167,14 +187,26 @@ export function recordConsumptionSliceToCache(
     topWorkspaces: Array.isArray(cons.topWorkspaces) ? cons.topWorkspaces : [],
     modelCongestion: Array.isArray(cons.modelCongestion) ? cons.modelCongestion : [],
     safetyRange: cons.safetyRange ?? null,
+    ...(cons.monthlyYear !== undefined ? { monthlyYear: cons.monthlyYear } : {}),
+    ...(Array.isArray(cons.monthlySeries) ? { monthlySeries: cons.monthlySeries } : {}),
+    ...(Array.isArray(cons.availableAccounts) ? { availableAccounts: cons.availableAccounts } : {}),
+    ...(cons.hasUnattributedAccounts !== undefined
+      ? { hasUnattributedAccounts: Boolean(cons.hasUnattributedAccounts) }
+      : {}),
+    ...(cons.scopedQuotaPools !== undefined ? { scopedQuotaPools: cons.scopedQuotaPools } : {}),
     modelBreakdown: Array.isArray(modelBreakdown) ? modelBreakdown : [],
   });
 }
-export function hasAllPresetRangesCached(expectedRevision, expectedKeys = CONSUMPTION_PRESET_KEYS) {
+export function hasAllPresetRangesCached(
+  expectedRevision,
+  expectedKeys = CONSUMPTION_PRESET_KEYS,
+  accountFilter = 'all'
+) {
   const keys = Array.isArray(expectedKeys) ? expectedKeys : CONSUMPTION_PRESET_KEYS;
   if (keys.length === 0) return true;
+  const acct = normalizeConsumptionAccountCacheKey(accountFilter);
   for (const key of keys) {
-    const entry = consumptionRangeCache.get(key);
+    const entry = consumptionRangeCache.get(makeConsumptionRangeCacheKey(key, 0, 0, 'all', acct));
     if (!entry) return false;
     if (expectedRevision > 0 && entry.revision !== expectedRevision) return false;
   }

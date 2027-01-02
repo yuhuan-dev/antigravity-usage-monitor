@@ -11,6 +11,11 @@ import {
   aggregateSessionUsageForFamily,
 } from '../usage/selected.mjs';
 import {
+  normalizeConsumptionAccountFilter,
+  resolveAccountCycleContext,
+} from '../usage/account-filter.mjs';
+import { getAccountLatestQuotaSnapshots } from '../quota/account-history.mjs';
+import {
   appendSafetyModelsToBreakdown,
   attachSafetyReviewsToActiveConversation,
   buildActivePoolAndWeeklyQuotas,
@@ -299,57 +304,79 @@ function resolveFastScopeAggContext(snap, requestedConvId) {
   };
 }
 
-export function tryBuildFastConsumptionPayload(filterOpts = {}, requestedConvId = null) {
-  const endpoint = filterOpts?.endpoint && filterOpts.endpoint.isRemote ? filterOpts.endpoint : null;
-  const snap = resolveValidFastSnapshot(endpoint);
-  if (!snap) return null;
-  const cf = snap.aggContext?.modelInputs?.consumptionFlags || ALL_CONSUMPTION_COMPUTE_FLAGS;
-  const nowMs = Date.now();
-  if (!cf.any) {
+function resolveScopedConsumptionContext({ accountFilter, filterOpts, aggCtx, endpoint, nowMs }) {
+  const normalizedAccount = normalizeConsumptionAccountFilter(accountFilter);
+  if (normalizedAccount === 'all') {
     return {
-      scope: 'consumption',
-      timestamp: new Date(nowMs).toISOString(),
-      endpoint: snap.basePayload.endpoint,
-      uiBundleVersion: snap.basePayload.uiBundleVersion || computeRuntimeCodeVersion(),
-      usageRevision: 0,
-      consumption: {
-        revision: 0,
-        selectedRange: { key: filterOpts.range || 'all', label: '', startMs: 0, endMs: 0 },
-        session: {},
-        account: {},
-        trendSeries: [],
-        sourcesBreakdown: [],
-        topConversations: [],
-        topWorkspaces: [],
-        modelCongestion: [],
-      },
-      modelBreakdown: [],
+      accountFilter: 'all',
+      scopedQuotaPools: null,
+      effectiveAggCtx: aggCtx,
+      effectiveFilterOpts: { ...filterOpts, account: 'all' },
     };
   }
-  const aggCtx = resolveFastScopeAggContext(snap, requestedConvId);
-  const agg = aggregateSelectedWindowUsage({
+  const cycleCtx = resolveAccountCycleContext({
+    accountFilter: normalizedAccount,
+    currentAccountName: aggCtx.currentAccountName,
+    liveQuotaPoolsMap: aggCtx.quotaPoolsMap,
+    liveCycleAnchors: aggCtx.cycleAnchors,
+    savedAccountSnapshots: endpoint?.isRemote ? null : getAccountLatestQuotaSnapshots(),
+    nowMs,
+  });
+  return {
+    accountFilter: normalizedAccount,
+    scopedQuotaPools: cycleCtx.scopedQuotaPools,
+    effectiveAggCtx: {
+      ...aggCtx,
+      cycleAnchors: cycleCtx.cycleAnchors,
+      quotaPoolsMap: cycleCtx.quotaPoolsMap,
+    },
+    effectiveFilterOpts: {
+      ...filterOpts,
+      account: normalizedAccount,
+      ...(cycleCtx.cycleAnchorSig ? { cycleAnchorSig: cycleCtx.cycleAnchorSig } : {}),
+    },
+  };
+}
+
+export function buildAccountScopedConsumptionOverride({
+  requestedAccount,
+  filterOpts = {},
+  aggCtx,
+  conversations,
+  safetyMonitorSnapshot = null,
+  endpoint = null,
+  nowMs = Date.now(),
+  allMonthlyYear = new Date(nowMs).getFullYear(),
+  allMonthlySeries = [],
+  availableAccounts = [],
+  hasUnattributedAccounts = false,
+}) {
+  const cf = aggCtx?.modelInputs?.consumptionFlags || ALL_CONSUMPTION_COMPUTE_FLAGS;
+  const scoped = resolveScopedConsumptionContext({
+    accountFilter: requestedAccount,
     filterOpts,
-    ...aggCtx,
+    aggCtx,
     endpoint,
+    nowMs,
+  });
+  const agg = aggregateSelectedWindowUsage({
+    filterOpts: scoped.effectiveFilterOpts,
+    ...scoped.effectiveAggCtx,
+    endpoint,
+    nowMs,
   });
   const enrichCtx =
-    cf.topConversations || cf.topWorkspaces
-      ? buildTopRankingEnrichmentContext(snap.sessions?.conversations)
-      : null;
+    cf.topConversations || cf.topWorkspaces ? buildTopRankingEnrichmentContext(conversations) : null;
   const safetyRange =
-    snap.safetyMonitorSnapshot && (cf.safety || cf.ranking)
+    safetyMonitorSnapshot && (cf.safety || cf.ranking)
       ? summarizeSafetyMonitorForRange(
-          snap.safetyMonitorSnapshot,
+          safetyMonitorSnapshot,
           { key: agg.selectedWindow.key, startMs: agg.trendStartMs, endMs: agg.trendEndMs },
           nowMs
         )
       : null;
+  const isAccountFiltered = scoped.accountFilter !== 'all';
   return {
-    scope: 'consumption',
-    timestamp: new Date(nowMs).toISOString(),
-    endpoint: snap.basePayload.endpoint,
-    uiBundleVersion: snap.basePayload.uiBundleVersion || computeRuntimeCodeVersion(),
-    usageRevision: agg.usageRevision,
     consumption: {
       revision: agg.usageRevision,
       selectedRange: {
@@ -357,6 +384,7 @@ export function tryBuildFastConsumptionPayload(filterOpts = {}, requestedConvId 
         ...(agg.selectedWindow.pool ? { pool: agg.selectedWindow.pool } : {}),
         ...(agg.selectedWindow.poolLabel ? { poolLabel: agg.selectedWindow.poolLabel } : {}),
         ...(agg.selectedWindow.isFallbackWeek ? { isFallbackWeek: true } : {}),
+        account: scoped.accountFilter,
         label: agg.selectedWindow.label,
         startMs: agg.trendStartMs,
         endMs: agg.trendEndMs,
@@ -368,15 +396,89 @@ export function tryBuildFastConsumptionPayload(filterOpts = {}, requestedConvId 
       topConversations: cf.topConversations
         ? enrichTopConversationTitles(agg.topConversations, enrichCtx)
         : [],
-      topWorkspaces: cf.topWorkspaces
-        ? enrichTopWorkspaces(agg.topWorkspaces, enrichCtx)
-        : [],
+      topWorkspaces: cf.topWorkspaces ? enrichTopWorkspaces(agg.topWorkspaces, enrichCtx) : [],
       modelCongestion: agg.modelCongestion || [],
       ...(cf.safety && safetyRange ? { safetyRange } : {}),
+      ...(cf.monthly
+        ? {
+            monthlyYear: isAccountFiltered ? agg.currentYear ?? allMonthlyYear : allMonthlyYear,
+            monthlySeries: isAccountFiltered ? agg.monthlySeries || [] : allMonthlySeries || [],
+          }
+        : {}),
+      availableAccounts,
+      hasUnattributedAccounts: Boolean(hasUnattributedAccounts),
+      ...(Array.isArray(scoped.scopedQuotaPools) ? { scopedQuotaPools: scoped.scopedQuotaPools } : {}),
     },
     modelBreakdown: cf.modelBreakdown
-      ? appendSafetyModelsToBreakdown(agg.modelBreakdown, safetyRange, agg.selectedWindow.pool)
+      ? isAccountFiltered
+        ? agg.modelBreakdown
+        : appendSafetyModelsToBreakdown(agg.modelBreakdown, safetyRange, agg.selectedWindow.pool)
       : [],
+  };
+}
+
+export function tryBuildFastConsumptionPayload(filterOpts = {}, requestedConvId = null) {
+  const endpoint = filterOpts?.endpoint && filterOpts.endpoint.isRemote ? filterOpts.endpoint : null;
+  const snap = resolveValidFastSnapshot(endpoint);
+  if (!snap) return null;
+  const cf = snap.aggContext?.modelInputs?.consumptionFlags || ALL_CONSUMPTION_COMPUTE_FLAGS;
+  const nowMs = Date.now();
+  const requestedAccount = normalizeConsumptionAccountFilter(filterOpts?.account);
+  const availableAccounts = Array.isArray(snap.accountCatalog?.availableAccounts)
+    ? snap.accountCatalog.availableAccounts
+    : [];
+  const hasUnattributedAccounts = Boolean(snap.accountCatalog?.hasUnattributedAccounts);
+  if (!cf.any) {
+    return {
+      scope: 'consumption',
+      timestamp: new Date(nowMs).toISOString(),
+      endpoint: snap.basePayload.endpoint,
+      uiBundleVersion: snap.basePayload.uiBundleVersion || computeRuntimeCodeVersion(),
+      usageRevision: 0,
+      consumption: {
+        revision: 0,
+        selectedRange: {
+          key: filterOpts.range || 'all',
+          account: requestedAccount,
+          label: '',
+          startMs: 0,
+          endMs: 0,
+        },
+        session: {},
+        account: {},
+        trendSeries: [],
+        sourcesBreakdown: [],
+        topConversations: [],
+        topWorkspaces: [],
+        modelCongestion: [],
+        availableAccounts,
+        hasUnattributedAccounts,
+      },
+      modelBreakdown: [],
+    };
+  }
+  const aggCtx = resolveFastScopeAggContext(snap, requestedConvId);
+  const built = buildAccountScopedConsumptionOverride({
+    requestedAccount,
+    filterOpts,
+    aggCtx,
+    conversations: snap.sessions?.conversations,
+    safetyMonitorSnapshot: snap.safetyMonitorSnapshot,
+    endpoint,
+    nowMs,
+    allMonthlyYear: snap.allMonthlySeries?.year || new Date(nowMs).getFullYear(),
+    allMonthlySeries: snap.allMonthlySeries?.series || [],
+    availableAccounts,
+    hasUnattributedAccounts,
+  });
+  return {
+    scope: 'consumption',
+    timestamp: new Date(nowMs).toISOString(),
+    endpoint: snap.basePayload.endpoint,
+    uiBundleVersion: snap.basePayload.uiBundleVersion || computeRuntimeCodeVersion(),
+    usageRevision: built.consumption.revision,
+    consumption: built.consumption,
+    modelBreakdown: built.modelBreakdown,
   };
 }
 
@@ -386,6 +488,11 @@ export function tryBuildConsumptionPresetsPayload(filterOpts = {}, requestedConv
   if (!snap) return null;
   const cf = snap.aggContext?.modelInputs?.consumptionFlags || ALL_CONSUMPTION_COMPUTE_FLAGS;
   const nowMs = Date.now();
+  const requestedAccount = normalizeConsumptionAccountFilter(filterOpts?.account);
+  const availableAccounts = Array.isArray(snap.accountCatalog?.availableAccounts)
+    ? snap.accountCatalog.availableAccounts
+    : [];
+  const hasUnattributedAccounts = Boolean(snap.accountCatalog?.hasUnattributedAccounts);
   if (!cf.any) {
     return {
       scope: 'consumption-presets',
@@ -393,14 +500,27 @@ export function tryBuildConsumptionPresetsPayload(filterOpts = {}, requestedConv
       endpoint: snap.basePayload.endpoint,
       uiBundleVersion: snap.basePayload.uiBundleVersion || computeRuntimeCodeVersion(),
       usageRevision: 0,
+      account: requestedAccount,
+      availableAccounts,
+      hasUnattributedAccounts,
       ranges: {},
     };
   }
   const aggCtx = resolveFastScopeAggContext(snap, requestedConvId);
-  const bundle = aggregateConsumptionPresetBundle({
-    ...aggCtx,
+  const scoped = resolveScopedConsumptionContext({
+    accountFilter: requestedAccount,
+    filterOpts,
+    aggCtx,
     endpoint,
+    nowMs,
   });
+  const bundle = aggregateConsumptionPresetBundle({
+    ...scoped.effectiveAggCtx,
+    filterOpts: scoped.effectiveFilterOpts,
+    endpoint,
+    nowMs,
+  });
+  const isAccountFiltered = scoped.accountFilter !== 'all';
   const enrichCtx =
     cf.topConversations || cf.topWorkspaces
       ? buildTopRankingEnrichmentContext(snap.sessions?.conversations)
@@ -428,11 +548,13 @@ export function tryBuildConsumptionPresetsPayload(filterOpts = {}, requestedConv
     enrichedRanges[rangeKey] = {
       ...entry,
       modelBreakdown: cf.modelBreakdown
-        ? appendSafetyModelsToBreakdown(
-            entry?.modelBreakdown,
-            safetyRange,
-            entry?.selectedRange?.pool
-          )
+        ? isAccountFiltered
+          ? entry?.modelBreakdown || []
+          : appendSafetyModelsToBreakdown(
+              entry?.modelBreakdown,
+              safetyRange,
+              entry?.selectedRange?.pool
+            )
         : [],
       topConversations: cf.topConversations
         ? enrichTopConversationTitles(entry?.topConversations, enrichCtx)
@@ -450,6 +572,20 @@ export function tryBuildConsumptionPresetsPayload(filterOpts = {}, requestedConv
     endpoint: snap.basePayload.endpoint,
     uiBundleVersion: snap.basePayload.uiBundleVersion || computeRuntimeCodeVersion(),
     usageRevision: bundle.usageRevision,
+    account: scoped.accountFilter,
+    availableAccounts,
+    hasUnattributedAccounts,
+    ...(Array.isArray(scoped.scopedQuotaPools) ? { scopedQuotaPools: scoped.scopedQuotaPools } : {}),
+    ...(cf.monthly
+      ? {
+          monthlyYear: isAccountFiltered
+            ? bundle.monthlyYear ?? snap.allMonthlySeries?.year ?? new Date(nowMs).getFullYear()
+            : snap.allMonthlySeries?.year ?? new Date(nowMs).getFullYear(),
+          monthlySeries: isAccountFiltered
+            ? bundle.monthlySeries || []
+            : snap.allMonthlySeries?.series || [],
+        }
+      : {}),
     ranges: enrichedRanges,
   };
 }

@@ -40,6 +40,7 @@ import { randomUUID } from 'node:crypto';
 import { scheduleSidecarRestart, syncCloudCatalog } from '../updater/plugin-updater.mjs';
 import { syncFxRates } from '../pricing/fx-rates.mjs';
 import { buildDisplayListPatch, pruneDisplayCacheBytes, requestedDisplayPatch, resolveDisplayAgentEntry, resolveDisplayListEntry } from './display-lists.mjs';
+import { normalizeConsumptionAccountFilter } from '../usage/account-filter.mjs';
 
 export const bootBundleVersion = computeRuntimeCodeVersion();
 
@@ -155,8 +156,9 @@ function resolveDisplayRankingsCache(endpointKey, payload, endpointGen = 0, allo
   const cons = payload?.consumption;
   if (!cons || typeof cons !== 'object') return null;
   const sel = cons.selectedRange || {};
+  const acctTag = String(sel.account || 'all');
   const customTag = sel.key === 'custom' ? `::${Number(sel.startMs) || 0}::${Number(sel.endMs) || 0}` : '';
-  const cacheKey = `${endpointKey}::${String(sel.key || 'all')}::${String(sel.pool || 'all')}${customTag}`;
+  const cacheKey = `${endpointKey}::${String(sel.key || 'all')}::${String(sel.pool || 'all')}::${acctTag}${customTag}`;
   const scope = [
     endpointKey,
     endpointGen,
@@ -164,6 +166,7 @@ function resolveDisplayRankingsCache(endpointKey, payload, endpointGen = 0, allo
     payload.account?.email || payload.account?.name || '',
     sel.key || '',
     sel.pool || '',
+    acctTag,
     customTag,
   ];
   const previous = displayRankings.get(cacheKey);
@@ -418,9 +421,10 @@ function serializeDisplayTelemetry(
 
   if (negotiateUsage) {
     const sel = payload.consumption?.selectedRange || {};
+    const acctTag = String(sel.account || 'all');
     const customTag = sel.key === 'custom' ? `::${Number(sel.startMs) || 0}::${Number(sel.endMs) || 0}` : '';
-    const usageHistKey = `${key}::${String(sel.key || 'all')}::${String(sel.pool || 'all')}${customTag}`;
-    const usageHistScope = JSON.stringify([endpointGen, payload.account?.status, payload.account?.email || payload.account?.name, sel.key || '', sel.pool || '', customTag]);
+    const usageHistKey = `${key}::${String(sel.key || 'all')}::${String(sel.pool || 'all')}::${acctTag}${customTag}`;
+    const usageHistScope = JSON.stringify([endpointGen, payload.account?.status, payload.account?.email || payload.account?.name, sel.key || '', sel.pool || '', acctTag, customTag]);
     const usageHist = resolveUsageDisplayHistoryCache(usageHistKey, payload.consumption, usageHistScope, patches, allowCacheWrite);
     if (usageHist) {
       const usageDisplayUnchanged = requestedUsageDisplayRevision === usageHist.revision;
@@ -999,12 +1003,14 @@ export async function executeTelemetryAction(data, opts = {}) {
       ? rawScope
       : '';
   const rawPool = typeof data?.pool === 'string' ? data.pool.trim().slice(0, 48) : '';
+  const rawAccount = normalizeConsumptionAccountFilter(data?.account);
   const isScopedConsumptionReq = scope === 'consumption' || scope === 'consumption-presets';
   const omitStepsReq =
     !isScopedConsumptionReq && (data?.includeSteps === '0' || data?.includeSteps === false);
   const filterOpts = {
     range: data?.range || 'all',
     ...(rawPool ? { pool: rawPool } : {}),
+    ...(rawAccount !== 'all' ? { account: rawAccount } : {}),
     startMs: sanitizePositiveFiniteMs(data?.startMs),
     endMs: sanitizePositiveFiniteMs(data?.endMs),
     ...(scope ? { scope } : {}),
