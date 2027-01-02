@@ -136,6 +136,10 @@ export function isCompactionStepItem(st) {
   return /·(?:压缩|compact)(?=\s|$)|\[自动压缩\]/iu.test(raw);
 }
 
+export function isInferredModelStep(st) {
+  return st?.modelSource === 'inferred_compaction';
+}
+
 export const STEP_COLUMN_REGISTRY = Object.freeze({
   step: {
     key: 'step',
@@ -184,7 +188,7 @@ export const STEP_COLUMN_REGISTRY = Object.freeze({
     defaultSortDir: 'asc',
     sigPart: (st, ctx) => {
       const disp = resolveModelDisplayInfo(st, ctx.displaySettings, { fallback: '—' });
-      return `${disp.baseText}:${disp.title}`;
+      return `${disp.baseText}:${disp.title}:${isInferredModelStep(st) ? 1 : 0}`;
     },
     sortValue: (st, ctx) => {
       const disp = resolveModelDisplayInfo(st, ctx?.displaySettings, { fallback: '' });
@@ -192,14 +196,23 @@ export const STEP_COLUMN_REGISTRY = Object.freeze({
     },
     createCell: () => {
       const nameEl = h('span', { className: 'step-model-name' });
-      const wrapEl = h('span', { className: 'step-model-cell' }, [nameEl]);
+      const inferredEl = h('span', { className: 'step-model-inferred', hidden: true });
+      const wrapEl = h('span', { className: 'step-model-cell' }, [nameEl, inferredEl]);
       const td = h('td', {}, [wrapEl]);
-      return { td, refs: { td, wrapEl, nameEl } };
+      return { td, refs: { td, wrapEl, nameEl, inferredEl } };
     },
     updateCell: (refs, st, ctx) => {
       const modelDisplay = resolveModelDisplayInfo(st, ctx.displaySettings, { fallback: '—' });
       patchText(refs.nameEl, modelDisplay.baseText);
       patchAttr(refs.td, 'title', modelDisplay.title);
+      const inferred = isInferredModelStep(st);
+      patchAttr(refs.inferredEl, 'hidden', !inferred);
+      if (inferred) {
+        patchText(refs.inferredEl, t('steps.modelInferred'));
+        patchAttr(refs.inferredEl, 'title', t('steps.modelInferredTip'));
+      } else {
+        patchAttr(refs.inferredEl, 'title', null);
+      }
     },
   },
 

@@ -159,13 +159,22 @@ export const OVERVIEW_MODULE_KEYS = Object.freeze([
   'context',
   'quotas',
   'live_tasks',
+  'usage_summary',
 ]);
 
-export const DEFAULT_OVERVIEW_MODULES = Object.freeze([
+export const HOVER_MODULE_KEYS = Object.freeze([
   'metrics',
   'context',
   'quotas',
   'live_tasks',
+]);
+
+export const DEFAULT_OVERVIEW_MODULES = Object.freeze([
+  'metrics',
+  'live_tasks',
+  'context',
+  'quotas',
+  'usage_summary',
 ]);
 
 export const DEFAULT_HOVER_MODULES = Object.freeze(['metrics', 'context', 'quotas']);
@@ -208,10 +217,15 @@ export const OVERVIEW_METRIC_KEYS = Object.freeze([
 export const DEFAULT_OVERVIEW_METRICS = Object.freeze([
   'tps',
   'ttft',
+  'step_cost',
+  'cache_hit',
+]);
+export const DEFAULT_HOVER_METRICS = Object.freeze([
+  'tps',
+  'ttft',
   'avg_tps',
   'step_cost',
 ]);
-export const DEFAULT_HOVER_METRICS = DEFAULT_OVERVIEW_METRICS;
 
 export const STEP_TABLE_COLUMN_KEYS = Object.freeze([
   'step',
@@ -738,7 +752,7 @@ export function normalizeOverviewMetrics(raw) {
 }
 
 /**
- * 归一化实时监控视图展示的模块及上下顺序（1~4 项，默认 4 项全开）。
+ * 归一化实时监控视图展示的模块及上下顺序（1~5 项，默认全开）。
  *
  * @param {unknown} raw
  * @returns {string[]}
@@ -760,7 +774,7 @@ export function normalizeOverviewModules(raw) {
 }
 
 /**
- * 归一化鼠标悬停速览窗展示的模块及上下顺序（0~4 项，默认 3 项；显式空数组 `[]` 表示禁用悬停弹窗）。
+ * 归一化鼠标悬停速览窗展示的模块及上下顺序（0~4 项，严格排除 `usage_summary`，默认 3 项；显式空数组 `[]` 表示禁用悬停弹窗）。
  *
  * @param {unknown} raw
  * @returns {string[]}
@@ -773,10 +787,10 @@ export function normalizeHoverModules(raw) {
   const out = [];
   for (const item of raw) {
     const val = String(item ?? '').trim();
-    if (!OVERVIEW_MODULE_KEYS.includes(val) || seen.has(val)) continue;
+    if (!HOVER_MODULE_KEYS.includes(val) || seen.has(val)) continue;
     seen.add(val);
     out.push(val);
-    if (out.length >= OVERVIEW_MODULE_KEYS.length) break;
+    if (out.length >= HOVER_MODULE_KEYS.length) break;
   }
   return out;
 }
@@ -866,7 +880,12 @@ export function normalizeMetricCardSize(raw) {
  * @param {unknown} [legacyStyle]
  * @returns {Record<string, 'third'|'wide'|'narrow'|'tall'>}
  */
-export function normalizeMetricCardSizes(raw, metricsList = null, legacyStyle = undefined) {
+export function normalizeMetricCardSizes(
+  raw,
+  metricsList = null,
+  legacyStyle = undefined,
+  fallbackMetrics = DEFAULT_OVERVIEW_METRICS
+) {
   if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
     const out = {};
     for (const [k, v] of Object.entries(raw)) {
@@ -884,7 +903,7 @@ export function normalizeMetricCardSizes(raw, metricsList = null, legacyStyle = 
     const style = normalizeMetricCardStyle(legacyStyle);
     const list = Array.isArray(metricsList) && metricsList.length > 0
       ? metricsList
-      : DEFAULT_OVERVIEW_METRICS;
+      : fallbackMetrics;
     if (style === 'large') {
       const out = {};
       for (const key of list) {
@@ -904,8 +923,13 @@ export function normalizeMetricCardSizes(raw, metricsList = null, legacyStyle = 
   return {};
 }
 
-export const normalizeOverviewMetricSizes = normalizeMetricCardSizes;
-export const normalizeHoverMetricSizes = normalizeMetricCardSizes;
+export function normalizeOverviewMetricSizes(raw, metricsList = null, legacyStyle = undefined) {
+  return normalizeMetricCardSizes(raw, metricsList, legacyStyle, DEFAULT_OVERVIEW_METRICS);
+}
+
+export function normalizeHoverMetricSizes(raw, metricsList = null, legacyStyle = undefined) {
+  return normalizeMetricCardSizes(raw, metricsList, legacyStyle, DEFAULT_HOVER_METRICS);
+}
 
 /**
  * 归一化实时指标卡片辅助文字显示模式（`'both'` 都有 / `'title'` 仅标题 / `'sub'` 仅副标 / `'none'` 仅数值）。
@@ -1260,6 +1284,9 @@ export function normalizeHoverSyncOverviewMetrics(raw) {
  * @returns {string[]}
  */
 export function normalizeHoverMetrics(raw) {
+  if (!Array.isArray(raw)) {
+    return [...DEFAULT_HOVER_METRICS];
+  }
   return normalizeOverviewMetrics(raw);
 }
 
@@ -1289,11 +1316,17 @@ export function resolveEffectiveMetricMatrixConfig(
   const rawTextMode = syncOverview ? s.overviewMetricTextMode : s.hoverMetricTextMode;
   const hasExplicitBento = rawRows !== undefined || rawSizes !== undefined;
   const rows = normalizeMetricGridRows(rawRows, hasExplicitBento ? undefined : rawStyle);
-  const sizes = normalizeMetricCardSizes(
-    rawSizes,
-    allMetrics,
-    hasExplicitBento ? undefined : rawStyle
-  );
+  const sizes = syncOverview
+    ? normalizeOverviewMetricSizes(
+        rawSizes,
+        allMetrics,
+        hasExplicitBento ? undefined : rawStyle
+      )
+    : normalizeHoverMetricSizes(
+        rawSizes,
+        allMetrics,
+        hasExplicitBento ? undefined : rawStyle
+      );
   const textMode = normalizeMetricTextMode(rawTextMode);
   const showTitle = textMode === 'both' || textMode === 'title';
   const showSub = textMode === 'both' || textMode === 'sub';
@@ -3287,7 +3320,8 @@ export function resolveConsumptionComputeFlags(settings) {
   const modSet = new Set(mods);
   const any = mods.length > 0;
   const overview = modSet.has('overview');
-  const trend = modSet.has('trend');
+  const hasOverviewUsageSummary = normalizeOverviewModules(settings.overviewModules).includes('usage_summary');
+  const trend = modSet.has('trend') || hasOverviewUsageSummary;
   const ranking = modSet.has('ranking');
   const congestion = modSet.has('congestion');
   const sources = modSet.has('sources');
@@ -3419,6 +3453,7 @@ export const BUILT_IN_STRUCTURE_PRESETS = Object.freeze({
       capsuleClickAction: 'toggle_panel',
       hoverModules: ['context', 'quotas'],
       hoverSyncOverviewMetrics: false,
+      overviewModules: ['metrics', 'live_tasks', 'context', 'quotas'],
       hoverModuleConfigs: {
         context: {
           showAgentBadge: false,

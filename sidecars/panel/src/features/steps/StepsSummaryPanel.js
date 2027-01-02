@@ -4,6 +4,11 @@
 
 import { h, patchAttr, patchClasses, patchKeyedList, patchText } from '../../core/domPatch.js';
 import { findWidthMorphingPopover } from '../../core/geometry.js';
+import {
+  hasStepCacheDiagnosis,
+  resolveModelAnomalySummary,
+  summarizeStepListCacheMisses,
+} from '../../domain/stepDiagnostics.js';
 import { formatMetric, formatPctNumber, formatSpeedMetric, formatTokens, formatTokensPrecise, formatUsd, getEffectiveTokenUnitSig } from '../../core/formatters.js';
 import { mergeModelsByDisplayName } from '../../domain/modelPresentation.js';
 import { t } from '../../i18n/index.js';
@@ -15,6 +20,14 @@ import { CustomScrollbar } from '../../components/ui/CustomScrollbar.js';
 import { CustomSelect } from '../../components/ui/CustomSelect.js';
 import { SegmentedControl } from '../../components/ui/SegmentedControl.js';
 import { resolveDefaultActiveModelKey, normalizeMultiModelSelection } from './stepsViewModel.js';
+import {
+  combineModelSpeeds,
+  combineModelTtft,
+  createSessionAnomalyCard,
+  createSessionSumsCard,
+  findLatestStepByAnomalyKind,
+  summarizeSessionSteps,
+} from './StepsSessionCards.js';
 
 function getChartModeOptions() {
   return [
@@ -42,7 +55,7 @@ function getFitMetricSwitchOptions() {
   ];
 }
 
-export function createStepsSummaryPanel({ onChange, onLayoutChange }) {
+export function createStepsSummaryPanel({ onChange, onFilterSteps, onLayoutChange }) {
   let selectedChartMode = 'line';
   let selectedLineModels = ['__all__'];
   let selectedLineMetric = 'totalTokens';
@@ -184,6 +197,7 @@ export function createStepsSummaryPanel({ onChange, onLayoutChange }) {
     isSummaryVisible = Boolean(visible);
     if (!isSummaryVisible) {
       finishModeTransition();
+      patchAttr(summaryAsideEl, 'hidden', true);
     } else {
       syncChartModeVisibility();
     }
@@ -339,10 +353,22 @@ export function createStepsSummaryPanel({ onChange, onLayoutChange }) {
   });
   modelsScroll.el.setAttribute('hidden', '');
 
+  // 独立窗口宽屏（≥1200px）总汇总右栏卡片，作为 `.steps-view-root` 的兄弟节点挂载，绝不破坏 `.models-analytics-pane` 契约
+  const sessionSumsCard = createSessionSumsCard();
+  const sessionAnomalyCard = createSessionAnomalyCard({
+    onPickKind: (kind) => onFilterSteps?.(['__all__'], kind),
+  });
+  const summaryAsideEl = h(
+    'aside',
+    { className: 'panel sstep-summary-aside', hidden: true },
+    [sessionSumsCard.el, sessionAnomalyCard.el]
+  );
+
   let cachedChronoSrc = null;
   let cachedChronoMerged = false;
   let cachedChronoOut = [];
   let fallbackTtftCache = null;
+  let fallbackMissSummary = null;
 
   function getMemoizedChronoSteps(steps, isMergedMultiAgents) {
     if (cachedChronoSrc === steps && cachedChronoOut.length === steps.length && cachedChronoMerged === isMergedMultiAgents) {
@@ -350,6 +376,7 @@ export function createStepsSummaryPanel({ onChange, onLayoutChange }) {
     }
     cachedChronoSrc = steps;
     fallbackTtftCache = null;
+    fallbackMissSummary = null;
     cachedChronoMerged = isMergedMultiAgents;
     cachedChronoOut = toChronologicalSteps(steps, isMergedMultiAgents);
     return cachedChronoOut;
@@ -371,7 +398,25 @@ export function createStepsSummaryPanel({ onChange, onLayoutChange }) {
     return map;
   }
 
-  function render({ steps, isMergedMultiAgents, models, activeModelSource, availableModelKeys, hasMultipleModels, modelSelectOptions, modelColorByGroup, showAgentPrefix, displaySettings, locale, skipChartMorph = false, syncLayoutBeforeCharts = false }) {
+  function render({
+    steps,
+    isMergedMultiAgents,
+    models,
+    activeModelSource,
+    availableModelKeys,
+    hasMultipleModels,
+    modelSelectOptions,
+    modelColorByGroup,
+    showAgentPrefix,
+    displaySettings,
+    locale,
+    showAside = false,
+    isPartialAgentSubset = false,
+    cacheMissSummary = null,
+    currencyOpts = null,
+    skipChartMorph = false,
+    syncLayoutBeforeCharts = false,
+  }) {
     const chronoSteps = getMemoizedChronoSteps(steps, isMergedMultiAgents);
     const displayModels = mergeModelsByDisplayName(models, displaySettings, { fallback: '—' });
     const needTtftFallback = models.some((m) => m && m.avgTtftSec == null);
@@ -471,6 +516,85 @@ export function createStepsSummaryPanel({ onChange, onLayoutChange }) {
     }
     patchAttr(modelsEmptyEl, 'hidden', displayModels.length > 0);
     patchAttr(modelsTableWrapEl, 'hidden', displayModels.length === 0);
+
+    // 宽屏总汇总右栏：仅在 isWideStandalone && showModels 下渲染
+    patchAttr(summaryAsideEl, 'hidden', !showAside);
+    if (showAside) {
+      const isAllUnpricedTotal = sumCalls > 0 && sumUnpriced >= sumCalls && !(sumCost > 0);
+      const scopeSpeedSource = isPartialAgentSubset ? null : activeModelSource;
+      const stepSummary = summarizeSessionSteps(chronoSteps);
+      sessionSumsCard.render(stepSummary, {
+        totalTokens: sumTokens,
+        costUsd: isAllUnpricedTotal ? null : sumCost,
+        avgTokPerSec: combineModelSpeeds(displayModels, scopeSpeedSource),
+        avgTtftSec: combineModelTtft(displayModels, scopeSpeedSource),
+        displaySettings,
+        currencyOpts,
+      });
+
+      let sumAnomalyCount = 0;
+      let sumAnomalySteps = 0;
+      const sumAnomalyByKind = {};
+      for (const m of displayModels) {
+        const anomSum = resolveModelAnomalySummary(m);
+        if (!anomSum) continue;
+        sumAnomalyCount += anomSum.count;
+        sumAnomalySteps += anomSum.steps;
+        for (const [k, v] of anomSum.entries) {
+          sumAnomalyByKind[k] = (sumAnomalyByKind[k] || 0) + v;
+        }
+      }
+      if (sumAnomalyCount === 0 && chronoSteps.length > 0) {
+        for (const st of chronoSteps) {
+          const a = st?.anomaly;
+          if (!a || !(Number(a.count) > 0)) continue;
+          sumAnomalySteps += 1;
+          sumAnomalyCount += Number(a.count) || 0;
+          const entries = Object.entries(a.kinds || {}).filter(([, n]) => Number(n) > 0);
+          if (entries.length > 0) {
+            for (const [k, cnt] of entries) {
+              sumAnomalyByKind[k] = (sumAnomalyByKind[k] || 0) + Number(cnt);
+            }
+          } else {
+            const pk = a.primaryKind || 'error';
+            sumAnomalyByKind[pk] = (sumAnomalyByKind[pk] || 0) + Number(a.count);
+          }
+        }
+      }
+      const effectiveCacheMissSummary =
+        cacheMissSummary && Number.isFinite(Number(cacheMissSummary.totalCount))
+          ? cacheMissSummary
+          : activeModelSource?.cacheMissSummary &&
+              Number.isFinite(Number(activeModelSource.cacheMissSummary.totalCount))
+            ? activeModelSource.cacheMissSummary
+            : (fallbackMissSummary ??= summarizeStepListCacheMisses(chronoSteps));
+      const cacheMissCount = Math.max(0, Number(effectiveCacheMissSummary?.totalCount || 0));
+
+      const sortedKinds = Object.entries(sumAnomalyByKind)
+        .filter(([, v]) => v > 0)
+        .sort((a, b) => b[1] - a[1]);
+      if (cacheMissCount > 0) {
+        sortedKinds.push(['cache_miss', cacheMissCount]);
+      }
+
+      let affectedStepCount = 0;
+      if (sortedKinds.length > 0 && chronoSteps.length > 0) {
+        for (const st of chronoSteps) {
+          if ((st?.anomaly && Number(st.anomaly.count) > 0) || hasStepCacheDiagnosis(st)) {
+            affectedStepCount += 1;
+          }
+        }
+      }
+      if (affectedStepCount === 0) {
+        affectedStepCount = sumAnomalySteps + cacheMissCount;
+      }
+      sessionAnomalyCard.render(sortedKinds, {
+        count: sumAnomalyCount + cacheMissCount,
+        steps: affectedStepCount,
+        latestByKind: sortedKinds.length > 0 ? findLatestStepByAnomalyKind(chronoSteps) : new Map(),
+        locale,
+      });
+    }
 
     const activeChartSelection = isFitMode ? effectiveFitModelKeys : selectedLineModels;
     const isActiveChartPooledAll = activeChartSelection.includes('__all__');
@@ -724,6 +848,7 @@ export function createStepsSummaryPanel({ onChange, onLayoutChange }) {
       cachedChronoSrc = null;
       cachedChronoOut = [];
       fallbackTtftCache = null;
+      fallbackMissSummary = null;
       sessionLineChart.resetCache?.();
       modelFitChart.resetCache?.();
     }
@@ -738,6 +863,8 @@ export function createStepsSummaryPanel({ onChange, onLayoutChange }) {
   function refreshLocale() {
     lineChartDirty = true;
     fitChartDirty = true;
+    sessionSumsCard.refreshLocale();
+    sessionAnomalyCard.refreshLocale();
     chartModeSwitch.setProps({
       ariaLabel: t('steps.tabModels'),
       modelValue: selectedChartMode,
@@ -793,6 +920,9 @@ export function createStepsSummaryPanel({ onChange, onLayoutChange }) {
       lineMetricSwitch,
       fitModelSelect,
       fitMetricSwitch,
+      summaryAsideEl,
+      sessionSumsCard,
+      sessionAnomalyCard,
     },
   };
 }

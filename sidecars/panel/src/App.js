@@ -29,6 +29,7 @@ import { telemetryStore } from './store/telemetryState.js';
 import { dismissUiToast, getViewTabs, showUiToast, uiStore } from './store/uiStore.js';
 import { BridgeStatusNotice } from './components/settings/BridgeStatusNotice.js';
 import { TopSessionHeader } from './components/layout/TopSessionHeader.js';
+import { OfflineBanner, isStandaloneOffline } from './components/layout/OfflineBanner.js';
 import { TopLongPillNav } from './components/ui/TopLongPillNav.js';
 import { LiveOverviewView } from './views/LiveOverviewView.js';
 import { ConsumptionView } from './views/ConsumptionView.js';
@@ -102,6 +103,7 @@ export const App = defineComponent({
     const bannerSlotEl = h('div', { className: 'app-bridge-banner-slot', hidden: true }, [
       globalBridgeNotice.el,
     ]);
+    const offlineBanner = OfflineBanner({ onRetry: () => fetchTelemetry({ force: true }) });
 
     function syncGlobalBridgeBanner() {
       const activeView = uiStore.getState().activeView;
@@ -183,9 +185,28 @@ export const App = defineComponent({
       [
         h('div', { className: 'top-deck' }, [sessionHeader.el, topPillNav.el]),
         bannerSlotEl,
+        offlineBanner.el,
         stageEl,
         toastEl,
       ]
+    );
+
+    const unsubOffline = telemetryStore.subscribe(
+      (st) => {
+        const offline = isStandaloneOffline(st);
+        return {
+          offline,
+          authExpired: Boolean(st.authExpired),
+          syncState: offline ? st.syncState : '',
+          syncFailures: offline ? st.syncFailures : 0,
+          lastSyncOkAt: offline ? st.lastSyncOkAt : 0,
+        };
+      },
+      () => {
+        const state = telemetryStore.getState();
+        offlineBanner.update(state);
+        shellEl.classList.toggle('is-offline', isStandaloneOffline(state));
+      }
     );
 
     let lastStepsBadgeSig = '';
@@ -432,6 +453,8 @@ export const App = defineComponent({
     onCleanup(() => {
       stopStandaloneCacheTicker();
       toastComponent.destroy();
+      unsubOffline();
+      offlineBanner.destroy();
       unsubViewDomVisibility();
       unsubUi();
       unsubStepCount();

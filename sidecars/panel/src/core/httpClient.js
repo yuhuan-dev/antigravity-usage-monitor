@@ -39,13 +39,48 @@ export function getWindowBridgeConfig() {
 }
 
 /**
+ * 判断当前脚本是否运行在 Antigravity MCP App 隔离 iframe 内（通过 `postMessage` 代理本机 API）。
+ *
+ * @returns {boolean}
+ */
+export function isMcpAppMode() {
+  if (typeof window === 'undefined') return false;
+  return typeof window.__AG_MCP_APP_BRIDGE__?.request === 'function';
+}
+
+/**
+ * 在 MCP App 隔离 iframe 或普通浏览器/侧栏中安全打开外部 http(s) 链接。
+ *
+ * @param {string} url
+ * @returns {Promise<boolean>}
+ */
+export function openExternalUrl(url) {
+  const target = String(url || '').trim();
+  if (!/^https?:\/\//i.test(target) || typeof window === 'undefined') {
+    return Promise.resolve(false);
+  }
+  if (isMcpAppMode() && typeof window.__AG_MCP_APP_BRIDGE__?.openLink === 'function') {
+    return Promise.resolve(window.__AG_MCP_APP_BRIDGE__.openLink(target)).then(
+      (ok) => Boolean(ok),
+      () => false
+    );
+  }
+  try {
+    window.open?.(target, '_blank', 'noopener,noreferrer');
+    return Promise.resolve(true);
+  } catch {
+    return Promise.resolve(false);
+  }
+}
+
+/**
  * 判断当前脚本是否以双栖悬浮模式运行在宿主主聊天窗口内（而非右侧辅助栏 Webview）。
  *
  * @returns {boolean}
  */
 export function isWindowOverlayMode() {
   if (typeof window === 'undefined') return false;
-  if (window.sidecar?.fetch) return false;
+  if (window.sidecar?.fetch || isMcpAppMode()) return false;
   return Boolean(getWindowBridgeConfig());
 }
 
@@ -59,7 +94,7 @@ export function isWindowOverlayMode() {
  * @returns {boolean}
  */
 export function canSafelyReloadSidecarWindow() {
-  if (isWindowOverlayMode() || typeof window === 'undefined') return false;
+  if (isWindowOverlayMode() || isMcpAppMode() || typeof window === 'undefined') return false;
   if (typeof window.location?.reload !== 'function') return false;
   const proto = String(window.location?.protocol || '').trim().toLowerCase();
   if (proto && proto !== 'http:' && proto !== 'https:') return false;
@@ -252,7 +287,7 @@ export function assertRequestContext(context) {
 }
 
 export async function callSidecarApi(path, {
-  method = 'GET', body, abortKey = '', cdpTimeoutMs = 10000, context,
+  method = 'GET', body, abortKey = '', cdpTimeoutMs = 10000, timeoutMs, context,
 } = {}) {
   assertRequestContext(context);
   const upperMethod = method.toUpperCase();
@@ -379,6 +414,18 @@ export async function callSidecarApi(path, {
   };
 
   const runRequest = async () => {
+    if (isMcpAppMode()) {
+      ensureActive();
+      const data = await window.__AG_MCP_APP_BRIDGE__.request(path, {
+        method: upperMethod,
+        body,
+        signal,
+        endpointId: activeEndpointId,
+        ...(timeoutMs !== undefined ? { timeoutMs } : {}),
+      });
+      ensureActive();
+      return data;
+    }
     const sidecar = typeof window !== 'undefined' ? window.sidecar : null;
     const bridge = !sidecar?.fetch ? getWindowBridgeConfig() : null;
     const mustUseCdp = Boolean(

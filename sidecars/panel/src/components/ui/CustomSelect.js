@@ -204,10 +204,16 @@ export const CustomSelect = defineComponent({
 
     function positionMenu() {
       if (!isOpen) return;
+      const customMaxHeight = Number(getProps().menuMaxHeight) || 0;
       positionAnchoredPopup(rootEl, triggerBtn, menuEl, {
         margin: 6,
         gap: 4,
-        maxHeight: isSearchActiveForOptions(getProps().options || []) ? 268 : 220,
+        maxHeight:
+          customMaxHeight > 0
+            ? customMaxHeight
+            : isSearchActiveForOptions(getProps().options || [])
+              ? 268
+              : 220,
         minFlipSpace: 140,
       });
       optionsScrollbar.refresh({ sync: true });

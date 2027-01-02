@@ -2728,7 +2728,20 @@
   overflow-y: auto;
 }
 
-.sessions-migrate-wrap .smig-panel > :not(.smig-scroll-host) {
+.smig-main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.sessions-migrate-wrap .smig-main {
+  flex: 1 1 auto;
+}
+
+.sessions-migrate-wrap .smig-panel > .smig-header,
+.sessions-migrate-wrap .smig-panel > .smig-result,
+.sessions-migrate-wrap .smig-main > :not(.smig-scroll-host) {
   flex-shrink: 0;
 }
 
@@ -2754,6 +2767,16 @@
 .smgr-panel {
   flex: 1;
   min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  overflow: hidden;
+}
+
+.smgr-main {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
@@ -5319,4 +5342,331 @@
 
 .cons-toolbar-restore-bar {
   margin-top: 0;
+}
+
+/* --- 账号页独立模式不支持凭证库提示 --- */
+.account-unsupported-notice {
+  flex-direction: row;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+.account-unsupported-notice > .settings-bridge-icon {
+  margin-top: 2px;
+}
+
+/* --- 宽屏控制中心（仅在独立窗口/MCP App ≥1200px 启用）：
+ *     1. 左侧可滚动无障碍纵向目录（CustomScrollbar + 焦点环零裁切 + 响应式缩放列宽）
+ *     2. 常规 / 其他页纯 CSS Grid 两栏（零 DOM 搬运、零失焦/IME 中断、零空行缝隙）
+ *     3. 结构页 800px 舒适阅读区 + 悬停预览宽度变量上限
+ *     4. 会话页管理/迁移确认与结果右侧抽屉（纯 CSS Grid 自然贴合内容高度，收起恢复全宽）
+ *     5. 账号页两栏（动态行轨道消除空行缝隙；独立模式 403 降级为 800px 单栏） --- */
+.settings-side-rail-host {
+  display: none;
+}
+
+@media (min-width: 1200px) {
+  /* 1. 左侧纵向目录 + 内容区双栏骨架 */
+  html[data-standalone="true"] .settings-view-root {
+    display: grid;
+    grid-template-columns: clamp(196px, calc(204px * var(--ui-panel-scale, 1)), 244px) minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+    column-gap: var(--space-5);
+    row-gap: 0;
+    align-items: stretch;
+  }
+
+  html[data-standalone="true"] .settings-view-root > .settings-subnav-bar,
+  html[data-standalone="true"] .settings-view-root > .settings-thirdnav-bar {
+    display: none;
+  }
+
+  html[data-standalone="true"] .settings-view-root > .settings-side-rail-host {
+    display: flex;
+    grid-column: 1;
+    grid-row: 1;
+    min-height: 0;
+    min-width: 0;
+    border-right: 1px solid var(--border-hairline);
+  }
+
+  html[data-standalone="true"] .settings-view-root > .settings-side-rail-host > .scrollbar-rail {
+    right: 2px;
+  }
+
+  html[data-standalone="true"] .settings-view-root > .settings-side-rail-host > .settings-side-rail {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 2px var(--space-3) var(--space-3) 2px;
+  }
+
+  html[data-standalone="true"] .settings-view-root > .view-pane {
+    grid-column: 2;
+    grid-row: 1;
+    min-width: 0;
+  }
+
+  html[data-standalone="true"] .settings-rail-group:not([hidden]) {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  html[data-standalone="true"] .settings-rail-item {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    width: 100%;
+    min-height: calc(32px * var(--ui-font-scale, 1));
+    padding: 5px 10px;
+    border: none;
+    border-radius: var(--radius-xs);
+    background: transparent;
+    color: var(--text-secondary);
+    font-size: var(--fs-base);
+    font-weight: 500;
+    text-align: left;
+    cursor: pointer;
+    transition:
+      background-color var(--dur-instant) var(--ease-fast),
+      color var(--dur-instant) var(--ease-fast);
+  }
+
+  html[data-standalone="true"] .settings-rail-item:hover {
+    background: var(--modern-surface-hover);
+    color: var(--text-primary);
+  }
+
+  html[data-standalone="true"] .settings-rail-item.is-active {
+    background: var(--accent-primary-soft);
+    color: var(--accent-primary);
+    font-weight: 600;
+  }
+
+  html[data-standalone="true"] .settings-rail-item:focus-visible,
+  html[data-standalone="true"] .settings-rail-subitem:focus-visible {
+    outline: none;
+    box-shadow: var(--focus-ring);
+  }
+
+  html[data-standalone="true"] .settings-rail-label,
+  html[data-standalone="true"] .settings-rail-sub-label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  html[data-standalone="true"] .settings-rail-sublist:not([hidden]) {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    margin: 2px 0 6px 16px;
+    padding-left: 10px;
+    border-left: 1px solid var(--border-hairline);
+  }
+
+  html[data-standalone="true"] .settings-rail-subitem:not([hidden]) {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    width: 100%;
+    min-height: calc(28px * var(--ui-font-scale, 1));
+    padding: 4px 9px;
+    border: none;
+    border-radius: var(--radius-xs);
+    background: transparent;
+    color: var(--text-muted);
+    font-size: var(--fs-base-sm);
+    font-weight: 500;
+    text-align: left;
+    cursor: pointer;
+    transition:
+      background-color var(--dur-instant) var(--ease-fast),
+      color var(--dur-instant) var(--ease-fast);
+  }
+
+  html[data-standalone="true"] .settings-rail-subitem:hover {
+    background: var(--modern-surface-hover);
+    color: var(--text-primary);
+  }
+
+  html[data-standalone="true"] .settings-rail-subitem.is-active {
+    background: var(--modern-surface-subtle);
+    color: var(--text-primary);
+    font-weight: 600;
+  }
+
+  /* 2. 常规页 & 其他页：纯 CSS Grid 两栏布局（保持扁平 DOM 零搬运） */
+  html[data-standalone="true"] .settings-general-stack {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: auto minmax(0, 1fr);
+    align-items: start;
+    gap: var(--space-3);
+  }
+
+  html[data-standalone="true"] .settings-general-stack > * {
+    min-width: 0;
+  }
+
+  html[data-standalone="true"] .settings-general-stack > .settings-general-appearance {
+    grid-column: 1;
+    grid-row: 1 / -1;
+  }
+
+  html[data-standalone="true"] .settings-general-stack > .settings-general-cloud {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  html[data-standalone="true"] .settings-general-stack > .settings-general-host-i18n {
+    grid-column: 2;
+    grid-row: 2;
+  }
+
+  html[data-standalone="true"] .settings-other-stack {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: auto auto minmax(0, 1fr);
+    align-items: start;
+    gap: var(--space-3);
+  }
+
+  html[data-standalone="true"] .settings-other-stack:has(> .settings-other-baseline:not([hidden])) {
+    grid-template-rows: auto auto auto minmax(0, 1fr);
+  }
+
+  html[data-standalone="true"] .settings-other-stack > * {
+    min-width: 0;
+  }
+
+  html[data-standalone="true"] .settings-other-stack > .settings-other-host {
+    grid-column: 1;
+    grid-row: 1 / -1;
+  }
+
+  html[data-standalone="true"] .settings-other-stack > :not(.settings-other-host) {
+    grid-column: 2;
+  }
+
+  /* 3. 结构页：收敛在 800px 舒适阅读宽度，悬浮窗预览对齐宽度变量 */
+  html[data-standalone="true"] .settings-structure-stack {
+    max-width: 800px;
+  }
+
+  html[data-standalone="true"] .settings-structure-stack .wm-hover-tip.is-preview {
+    align-self: center;
+    width: 100%;
+    max-width: var(--hover-preview-max-w, 460px);
+  }
+
+  /* 4. 会话页：管理确认抽屉 & 迁移结果右侧抽屉（纯 CSS Grid 自然内容高度） */
+  html[data-standalone="true"] .smgr-panel {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    column-gap: var(--space-4);
+    row-gap: var(--space-2);
+  }
+
+  html[data-standalone="true"] .smgr-panel:has(> .smgr-confirm-box:not([hidden])) {
+    grid-template-columns: minmax(0, 1fr) clamp(300px, 32%, 384px);
+  }
+
+  html[data-standalone="true"] .smgr-panel > .smgr-header {
+    grid-column: 1 / -1;
+    grid-row: 1;
+  }
+
+  html[data-standalone="true"] .smgr-panel > .smgr-main {
+    grid-column: 1;
+    grid-row: 2;
+    min-height: 0;
+    min-width: 0;
+  }
+
+  html[data-standalone="true"] .smgr-panel > .smgr-confirm-box:not([hidden]) {
+    grid-column: 2;
+    grid-row: 2;
+    align-self: start;
+    max-height: min(70vh, 520px);
+    overflow-y: auto;
+  }
+
+  html[data-standalone="true"] .sessions-migrate-wrap .smig-panel {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    column-gap: var(--space-4);
+    row-gap: var(--space-3);
+    overflow: hidden;
+  }
+
+  html[data-standalone="true"] .sessions-migrate-wrap .smig-panel:has(> .smig-result:not([hidden])) {
+    grid-template-columns: minmax(0, 1fr) clamp(300px, 32%, 384px);
+  }
+
+  html[data-standalone="true"] .sessions-migrate-wrap .smig-panel > .smig-header {
+    grid-column: 1 / -1;
+    grid-row: 1;
+  }
+
+  html[data-standalone="true"] .sessions-migrate-wrap .smig-panel > .smig-main {
+    grid-column: 1;
+    grid-row: 2;
+    min-height: 0;
+    min-width: 0;
+    overflow-y: auto;
+  }
+
+  html[data-standalone="true"] .sessions-migrate-wrap .smig-panel > .smig-result:not([hidden]) {
+    grid-column: 2;
+    grid-row: 2;
+    align-self: start;
+    max-height: min(70vh, 520px);
+    overflow-y: auto;
+  }
+
+  /* 5. 账号页：支持多账号时双栏（动态行轨道消除空行缝隙），不支持凭证库时收束为单栏 */
+  html[data-standalone="true"] .settings-account-root:not(.is-vault-unsupported) {
+    display: grid;
+    grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+    align-items: start;
+    gap: var(--space-3);
+  }
+
+  html[data-standalone="true"] .settings-account-root:not(.is-vault-unsupported):has(> .account-cards-stack:not([hidden]), > .account-empty-panel:not([hidden])) {
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+
+  html[data-standalone="true"] .settings-account-root:not(.is-vault-unsupported) > * {
+    min-width: 0;
+  }
+
+  html[data-standalone="true"] .settings-account-root:not(.is-vault-unsupported) > .account-cards-stack,
+  html[data-standalone="true"] .settings-account-root:not(.is-vault-unsupported) > .account-empty-panel {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  html[data-standalone="true"] .settings-account-root:not(.is-vault-unsupported) > .account-quota-trend-panel {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  html[data-standalone="true"] .settings-account-root:not(.is-vault-unsupported):has(> .account-cards-stack:not([hidden]), > .account-empty-panel:not([hidden])) > .account-quota-trend-panel {
+    grid-row: 2;
+  }
+
+  html[data-standalone="true"] .settings-account-root:not(.is-vault-unsupported) > .ctx-risk-stage {
+    grid-column: 2;
+    grid-row: 1 / -1;
+  }
+
+  html[data-standalone="true"] .settings-account-root.is-vault-unsupported {
+    max-width: 800px;
+  }
 }

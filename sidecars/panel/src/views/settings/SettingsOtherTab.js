@@ -386,6 +386,7 @@ export const SettingsOtherTab = defineComponent({
     }
 
     const hostIntegrationPanel = Panel({
+      className: 'settings-other-host',
       headerClass: 'settings-panel-header',
       title: [createSvgIcon('bolt', { size: 13 }), hostPanelTitleEl],
       actions: hostStatusText,
@@ -1346,7 +1347,7 @@ export const SettingsOtherTab = defineComponent({
     }
 
     const baselinePanel = Panel({
-      className: 'settings-context-panel', headerClass: 'settings-panel-header', hidden: true,
+      className: 'settings-context-panel settings-other-baseline', headerClass: 'settings-panel-header', hidden: true,
       title: [createSvgIcon('layers', { size: 13 }), baselineTitleEl], actions: ctxStatus,
       content: [ctxRiskStage],
     }).el;
@@ -1649,7 +1650,7 @@ export const SettingsOtherTab = defineComponent({
       ],
     }).el;
 
-    const rootEl = h('div', { className: 'settings-tab-stack' }, [
+    const rootEl = h('div', { className: 'settings-tab-stack settings-other-stack' }, [
       modelPanel,
       networkProxyCard.el,
       hostIntegrationPanel,

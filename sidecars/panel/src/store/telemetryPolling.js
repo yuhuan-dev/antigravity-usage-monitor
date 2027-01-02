@@ -16,10 +16,16 @@ export function createTelemetryPolling({ runPoll, getContext, onStop }) {
 
   function resolveTelemetryPollDelay() {
     const { telemetry, consecutivePollFailures } = getContext();
+    const hidden = typeof document !== 'undefined' && document.hidden;
+    if (consecutivePollFailures >= 3) {
+      if (hidden) return 30000;
+      const step = Math.min(consecutivePollFailures - 2, 3);
+      const backoffDelays = [loopIntervalMs, 4000, 8000, 15000];
+      return Math.max(loopIntervalMs, backoffDelays[step] || 15000);
+    }
     if (telemetry?.cacheRebuild?.active) {
       return Math.min(loopIntervalMs, 800);
     }
-    const hidden = typeof document !== 'undefined' && document.hidden;
     const remote = isWindowOverlayMode() && readInjectedWindowBridge()?.isRemoteEndpoint;
     if (remote && hidden) {
       return Math.max(loopIntervalMs, 10000);
@@ -34,7 +40,8 @@ export function createTelemetryPolling({ runPoll, getContext, onStop }) {
   }
 
   function scheduleNextTelemetryPoll() {
-    if (!loopActive || !loopTickFn || getContext().activeForceCount > 0) return;
+    const ctx = getContext();
+    if (!loopActive || !loopTickFn || ctx.activeForceCount > 0 || ctx.authExpired) return;
     const delay = resolveTelemetryPollDelay();
     const dueAtMs = Date.now() + delay;
     if (pollTimer) {
@@ -63,17 +70,20 @@ export function createTelemetryPolling({ runPoll, getContext, onStop }) {
       const ownerDocument = document;
       const ownerWindow = typeof window !== 'undefined' ? window : null;
       const onVisibilityChange = () => {
-        if (loopTickFn !== tick || ownerDocument.hidden || !pollTimer || getContext().activeForceCount > 0) return;
+        const ctx = getContext();
+        if (loopTickFn !== tick || ownerDocument.hidden || !pollTimer || ctx.activeForceCount > 0 || ctx.authExpired) return;
         clearTimeout(pollTimer);
         pollTimer = null;
         void tick();
       };
       const onWindowFocus = () => {
+        const ctx = getContext();
         if (
           loopTickFn !== tick ||
           ownerDocument.hidden ||
           !pollTimer ||
-          getContext().activeForceCount > 0 ||
+          ctx.activeForceCount > 0 ||
+          ctx.authExpired ||
           Date.now() - lastPollCompletedAtMs < 1200
         ) {
           return;

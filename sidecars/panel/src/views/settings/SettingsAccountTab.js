@@ -335,6 +335,17 @@ export const SettingsAccountTab = defineComponent({
       target: '_blank',
       rel: 'noopener noreferrer',
       hidden: true,
+      onClick: (e) => {
+        const href = loginLink.getAttribute('href');
+        if (
+          href &&
+          typeof window !== 'undefined' &&
+          typeof window.__AG_MCP_APP_BRIDGE__?.openLink === 'function'
+        ) {
+          e?.preventDefault?.();
+          void window.__AG_MCP_APP_BRIDGE__.openLink(href);
+        }
+      },
     });
     const loginStrip = h(
       'div',
@@ -373,6 +384,23 @@ export const SettingsAccountTab = defineComponent({
       h('div', { className: 'settings-action-desc account-empty-text' }),
     ]);
     const emptyTextEl = emptyPanel.firstChild;
+
+    const unsupportedNoticeText = h('p', {
+      className: 'settings-bridge-desc settings-action-desc',
+      text: t('settings.acc.standaloneUnsupportedNotice'),
+    });
+    const unsupportedNotice = h(
+      'div',
+      {
+        className: 'settings-bridge-notice account-unsupported-notice',
+        role: 'status',
+        hidden: true,
+      },
+      [
+        createSvgIcon('warning', { size: 13, className: 'settings-bridge-icon' }),
+        unsupportedNoticeText,
+      ]
+    );
 
     // Risk Gate Stage (100% shared `.ctx-risk-stage` / `.ctx-risk-mask` with `SettingsOtherTab`)
     const riskTitleEl = h('strong', {
@@ -514,6 +542,12 @@ export const SettingsAccountTab = defineComponent({
         savedQuotas: state.savedQuotas,
         quotaHistory: state.quotaHistory,
       });
+
+      const vaultUnsupported = state.supported === false;
+      patchClasses(root, { 'is-vault-unsupported': vaultUnsupported });
+      patchText(unsupportedNoticeText, t('settings.acc.standaloneUnsupportedNotice'));
+      patchAttr(unsupportedNotice, 'hidden', !vaultUnsupported);
+      patchAttr(riskStage, 'hidden', vaultUnsupported);
 
       // 3. Risk Gate Stage & Multi-Account Controls
       patchClasses(managedControlsBody, { 'is-locked': !riskAccepted });
@@ -794,6 +828,7 @@ export const SettingsAccountTab = defineComponent({
       quotaTrendCard.el,
       activeCardHost,
       emptyPanel,
+      unsupportedNotice,
       riskStage,
     ]);
     render();
@@ -808,6 +843,8 @@ export const SettingsAccountTab = defineComponent({
     return {
       el: root,
       refs: {
+        unsupportedNotice,
+        loginLink,
         markStale: controller.markStale,
         renderAccount,
         refreshLabels: () => {

@@ -13,7 +13,7 @@ import {
 import { h, patchAttr, patchText } from '../../core/domPatch.js';
 import { t } from '../../i18n/index.js';
 import { getOverviewMetricOptions } from '../../registries/metricRegistry.js';
-import { createDynamicWidgetHost, getOverviewModuleOptions } from '../../registries/widgetRegistry.js';
+import { createDynamicWidgetHost, getHoverModuleOptions } from '../../registries/widgetRegistry.js';
 import {
   DEFAULT_HOVER_METRICS as DEFAULT_CLIENT_HOVER_METRICS,
   DEFAULT_HOVER_METRIC_ROWS as DEFAULT_CLIENT_HOVER_METRIC_ROWS,
@@ -22,6 +22,7 @@ import {
   DEFAULT_HOVER_MODULES as DEFAULT_CLIENT_HOVER_MODULES,
   DEFAULT_HOVER_MODULE_CONFIGS as DEFAULT_CLIENT_HOVER_MODULE_CONFIGS,
   DEFAULT_HOVER_SYNC_OVERVIEW_METRICS as DEFAULT_CLIENT_HOVER_SYNC_OVERVIEW_METRICS,
+  HOVER_MODULE_KEYS,
   MAX_OVERVIEW_METRICS as MAX_CLIENT_OVERVIEW_METRICS,
   cloneDefaultHoverModuleConfigs,
   deriveMetricCardStyleFromLayout as deriveClientMetricCardStyle,
@@ -343,7 +344,7 @@ export function HoverSettingsSection({
       anchorEl,
       modules: draftHoverModules,
       minModules: 0,
-      allModuleOptions: getOverviewModuleOptions(),
+      allModuleOptions: getHoverModuleOptions(),
       onSelectModule: (nextVal) => {
         const next = applyCanvasSlotSelection(draftHoverModules, moduleIdx, nextVal);
         if (next) commitHoverModules(next);
@@ -410,16 +411,21 @@ export function HoverSettingsSection({
   const hoverModuleAddSlot = createCanvasAddSlot({
     dataTarget: 'hover-module',
     onClick: (btnEl) => {
-      if (draftHoverModules.length >= 4) return;
+      if (draftHoverModules.length >= HOVER_MODULE_KEYS.length) return;
       canvasMenu.open({
         anchorEl: btnEl,
         mode: 'add',
         align: 'center',
         title: t('settings.str.canvasAddModuleTitle'),
         items: draftHoverModules,
-        options: getOverviewModuleOptions(),
+        options: getHoverModuleOptions(),
         onSelect: (nextVal) => {
-          if (draftHoverModules.length >= 4 || draftHoverModules.includes(nextVal)) return;
+          if (
+            draftHoverModules.length >= HOVER_MODULE_KEYS.length ||
+            draftHoverModules.includes(nextVal)
+          ) {
+            return;
+          }
           commitHoverModules([...draftHoverModules, nextVal]);
         },
       });
@@ -638,7 +644,7 @@ export function HoverSettingsSection({
     const effectiveRows = getEffectiveHoverMetricRows();
     const effectiveTextMode = getEffectiveHoverMetricTextMode();
     const metricsEnabled = draftHoverModules.includes('metrics');
-    const moduleOpts = getOverviewModuleOptions();
+    const moduleOpts = getHoverModuleOptions();
     const isEmptyHover = draftHoverModules.length === 0;
 
     hoverMetricRowsSwitch.setProps({
@@ -659,10 +665,11 @@ export function HoverSettingsSection({
     syncHoverOverflowStrip();
     hoverModuleAddSlot.setState({
       visible:
-        draftHoverModules.length < 4 && hasUnusedOption(draftHoverModules, moduleOpts),
+        draftHoverModules.length < HOVER_MODULE_KEYS.length &&
+        hasUnusedOption(draftHoverModules, moduleOpts),
       ariaLabel: t('settings.str.addHoverModule', {
         count: draftHoverModules.length,
-        max: 4,
+        max: HOVER_MODULE_KEYS.length,
       }),
       label: isEmptyHover ? t('settings.str.hoverEmptyHint') : '',
       emptyState: isEmptyHover,

@@ -13,6 +13,7 @@ import {
   patchStyleVar,
   patchText,
 } from '../../core/domPatch.js';
+import { FONT_SCALE_FACTORS } from '../../core/appearance.js';
 import { formatDateSpanBadge, formatShortMonthName, formatTokensPrecise, formatTrendSlotFullLabel, formatUsd, getEffectiveTokenUnitSig } from '../../core/formatters.js';
 import { SVG_NS } from '../../icons/SvgIcon.js';
 import { getEffectiveLocale, t } from '../../i18n/index.js';
@@ -51,20 +52,87 @@ function buildSmoothSplinePath(points) {
 }
 
 /**
- * 根据分桶总数及标签平均长度，计算底部 X 轴应当展示的均匀刻度下标列表。
+ * 估算单条 X 轴刻度标签像素宽度（支持 CJK 全角与 `--ui-font-scale` 字体缩放）。
+ *
+ * @param {string} label
+ * @param {number} [fontScale=1]
+ * @returns {number}
+ */
+function estimateTickLabelWidth(label, fontScale = 1) {
+  const scale =
+    Number.isFinite(Number(fontScale)) && Number(fontScale) > 0 ? Number(fontScale) : 1;
+  let w = 0;
+  for (const ch of String(label || '')) {
+    w += ch.codePointAt(0) >= 0x2e80 ? 11 : 6.6;
+  }
+  return w * scale;
+}
+
+/**
+ * 读取当前图表所在容器生效的字体缩放倍率 (`--ui-font-scale` / `data-font-scale`)。
+ *
+ * @param {Element|null|undefined} el
+ * @returns {number}
+ */
+function resolveChartFontScale(el) {
+  if (typeof window !== 'undefined' && typeof window.getComputedStyle === 'function' && el) {
+    const raw = window.getComputedStyle(el)?.getPropertyValue?.('--ui-font-scale');
+    const parsed = Number.parseFloat(raw);
+    if (Number.isFinite(parsed) && parsed > 0.5 && parsed < 3) {
+      return parsed;
+    }
+  }
+  const scaledHost =
+    el?.closest?.('[data-font-scale]') ||
+    (typeof document !== 'undefined' ? document.documentElement : null);
+  const scaleKey = String(scaledHost?.getAttribute?.('data-font-scale') || '')
+    .trim()
+    .toLowerCase();
+  if (scaleKey && Object.prototype.hasOwnProperty.call(FONT_SCALE_FACTORS, scaleKey)) {
+    return FONT_SCALE_FACTORS[scaleKey];
+  }
+  return 1;
+}
+
+/**
+ * 根据分桶总数、标签长度、容器宽度及字号缩放计算底部 X 轴应当展示的均匀刻度下标列表，
+ * 同时夹紧短日期（7d/30d）与长日期时间（today/24h）刻度数，避免窄屏与大字号下重叠。
  *
  * @param {Array<{ label?: string }>} slots
+ * @param {number} [viewWidth=0]
+ * @param {number} [fontScale=1]
  * @returns {number[]}
  */
-function computeTickIndices(slots) {
-  const n = slots.length;
-  if (n <= 1) return [0];
-  const sampleLabel = String(slots[Math.floor(n / 2)]?.label || slots[0]?.label || '');
-  const maxDirectTicks = sampleLabel.length > 6 ? 5 : 8;
+export function computeTickIndices(slots, viewWidth = 0, fontScale = 1) {
+  const n = Array.isArray(slots) ? slots.length : 0;
+  if (n === 0) return [];
+  if (n === 1) return [0];
+
+  const sampleLabels = [
+    String(slots[0]?.label || ''),
+    String(slots[Math.floor(n / 2)]?.label || ''),
+    String(slots[n - 1]?.label || ''),
+  ];
+  const maxLen = Math.max(...sampleLabels.map((s) => s.length));
+  const isLongLabel = maxLen > 6;
+  let maxDirectTicks = isLongLabel ? 5 : 8;
+  let maxTicks = isLongLabel ? 5 : 6;
+  const width = Number(viewWidth) || 0;
+  if (width > 0) {
+    let maxLabelW = 0;
+    for (let i = 0; i < sampleLabels.length; i += 1) {
+      const w = estimateTickLabelWidth(sampleLabels[i], fontScale);
+      if (w > maxLabelW) maxLabelW = w;
+    }
+    if (maxLabelW > 0) {
+      const fit = Math.max(2, Math.floor(width / (maxLabelW * 1.5 + 10)) + 1);
+      maxDirectTicks = Math.min(maxDirectTicks, fit);
+      maxTicks = Math.min(maxTicks, fit);
+    }
+  }
   if (n <= maxDirectTicks) {
     return Array.from({ length: n }, (_, i) => i);
   }
-  const maxTicks = sampleLabel.length > 6 ? 5 : 6;
   const set = new Set();
   for (let k = 0; k < maxTicks; k++) {
     const idx = Math.round((k / (maxTicks - 1)) * (n - 1));
@@ -528,12 +596,19 @@ function buildHeatmapBarView(slots, firstDow, totalWeeks, mode, buildSegmentsFn)
  */
 export function createTrendAreaChart({ onSelectSlot = null, previewEditable = false } = {}) {
   const DEFAULT_VIEW_W = 460;
-  const VIEW_H = 184;
+  const DEFAULT_VIEW_H = 184;
+  const MIN_VIEW_H = 140;
+  const MAX_VIEW_H = 320;
   const TOP_Y = 26;
-  const BOTTOM_Y = 164;
-  const SPAN_Y = BOTTOM_Y - TOP_Y;
+  const BOTTOM_PAD = 20;
 
   let viewW = DEFAULT_VIEW_W;
+  let viewH = DEFAULT_VIEW_H;
+
+  function getPlotMetrics() {
+    const bottomY = viewH - BOTTOM_PAD;
+    return { bottomY, spanY: Math.max(40, bottomY - TOP_Y) };
+  }
 
   function resolvePlotBounds(w) {
     const leftX = 1;
@@ -542,7 +617,7 @@ export function createTrendAreaChart({ onSelectSlot = null, previewEditable = fa
   }
 
   const svg = document.createElementNS(SVG_NS, 'svg');
-  svg.setAttribute('viewBox', `0 0 ${viewW} ${VIEW_H}`);
+  svg.setAttribute('viewBox', `0 0 ${viewW} ${viewH}`);
   svg.setAttribute('class', 'trend-svg');
   svg.setAttribute('aria-hidden', 'true');
 
@@ -575,11 +650,12 @@ export function createTrendAreaChart({ onSelectSlot = null, previewEditable = fa
   const hGridGroup = document.createElementNS(SVG_NS, 'g');
   hGridGroup.setAttribute('class', 'trend-grid');
   const hGridLines = [];
+  const initMetrics = getPlotMetrics();
   for (const y of [
     TOP_Y,
-    Math.round(TOP_Y + SPAN_Y / 3),
-    Math.round(TOP_Y + (SPAN_Y * 2) / 3),
-    BOTTOM_Y,
+    Math.round(TOP_Y + initMetrics.spanY / 3),
+    Math.round(TOP_Y + (initMetrics.spanY * 2) / 3),
+    initMetrics.bottomY,
   ]) {
     const line = document.createElementNS(SVG_NS, 'line');
     line.setAttribute('x1', '0');
@@ -608,7 +684,7 @@ export function createTrendAreaChart({ onSelectSlot = null, previewEditable = fa
   const hoverLine = document.createElementNS(SVG_NS, 'line');
   hoverLine.setAttribute('class', 'trend-hover-line');
   hoverLine.setAttribute('y1', '12');
-  hoverLine.setAttribute('y2', String(BOTTOM_Y));
+  hoverLine.setAttribute('y2', String(initMetrics.bottomY));
   hoverLine.setAttribute('hidden', 'true');
   svg.appendChild(hoverLine);
 
@@ -697,6 +773,8 @@ export function createTrendAreaChart({ onSelectSlot = null, previewEditable = fa
   let currentMaxTokens = 0;
   let currentIsHeatmap = false;
   let currentHmMode = 'day';
+  let lastForceLine = false;
+  let skipNextMorph = false;
   let lastBuildSegmentsFn = null;
   let currentHeatmapWeeks = 0;
   let currentHeatmapFirstDow = 0;
@@ -763,7 +841,7 @@ export function createTrendAreaChart({ onSelectSlot = null, previewEditable = fa
     defaultTipWidth: 216,
     defaultTipHeight: 104,
     defaultViewWidth: DEFAULT_VIEW_W,
-    defaultViewHeight: VIEW_H,
+    defaultViewHeight: DEFAULT_VIEW_H,
     useFloatingClass: false,
   });
 
@@ -844,7 +922,7 @@ export function createTrendAreaChart({ onSelectSlot = null, previewEditable = fa
       pointer: pointer || lastPointer,
       trackedDots: [hoverDot],
       viewWidth: viewW,
-      viewHeight: VIEW_H,
+      viewHeight: viewH,
     });
   }
 
@@ -942,7 +1020,7 @@ export function createTrendAreaChart({ onSelectSlot = null, previewEditable = fa
       pointer: effectivePtr,
       trackedDots: [],
       viewWidth: viewW,
-      viewHeight: VIEW_H,
+      viewHeight: viewH,
     });
   }
 
@@ -975,23 +1053,62 @@ export function createTrendAreaChart({ onSelectSlot = null, previewEditable = fa
     }
   }
 
-  function syncViewWidth() {
-    const measured = Math.round(
+  function syncSvgGeometry() {
+    const { bottomY, spanY } = getPlotMetrics();
+    svg.setAttribute('viewBox', `0 0 ${viewW} ${viewH}`);
+    const ys = [
+      TOP_Y,
+      Math.round(TOP_Y + spanY / 3),
+      Math.round(TOP_Y + (spanY * 2) / 3),
+      bottomY,
+    ];
+    for (let i = 0; i < hGridLines.length; i += 1) {
+      const line = hGridLines[i];
+      line.setAttribute('x1', '0');
+      line.setAttribute('x2', String(viewW));
+      line.setAttribute('y1', String(ys[i]));
+      line.setAttribute('y2', String(ys[i]));
+    }
+    hoverLine.setAttribute('y2', String(bottomY));
+    for (let i = 0; i < vGridLinePool.length; i += 1) {
+      vGridLinePool[i].setAttribute('y2', String(bottomY));
+    }
+  }
+
+  function syncViewSize() {
+    if (plotStage.clientWidth === 0 && svg.clientHeight === 0) {
+      return false;
+    }
+    const measuredW = Math.round(
       plotStage.clientWidth ||
         svg.clientWidth ||
         plotStage.getBoundingClientRect?.()?.width ||
         0
     );
-    if (measured >= 160 && measured !== viewW) {
-      viewW = measured;
-      svg.setAttribute('viewBox', `0 0 ${viewW} ${VIEW_H}`);
-      for (const line of hGridLines) {
-        line.setAttribute('x1', '0');
-        line.setAttribute('x2', String(viewW));
-      }
-      return true;
+    const ownClientH = Number(svg.clientHeight);
+    let rawH = 0;
+    if (Number.isFinite(ownClientH) && ownClientH > 0) {
+      rawH = Math.round(ownClientH);
+    } else if (ownClientH !== 0) {
+      const rectH = Math.round(Number(svg.getBoundingClientRect?.()?.height || 0));
+      if (rectH >= MIN_VIEW_H) rawH = rectH;
     }
-    return false;
+    let changed = false;
+    if (measuredW >= 160 && measuredW !== viewW) {
+      viewW = measuredW;
+      changed = true;
+    }
+    if (rawH > 0) {
+      const nextH = Math.max(MIN_VIEW_H, Math.min(MAX_VIEW_H, rawH));
+      if (nextH !== viewH) {
+        viewH = nextH;
+        changed = true;
+      }
+    }
+    if (changed) {
+      syncSvgGeometry();
+    }
+    return changed;
   }
 
   function handlePointerMove(e) {
@@ -1249,17 +1366,19 @@ export function createTrendAreaChart({ onSelectSlot = null, previewEditable = fa
   if (typeof ResizeObserver === 'function') {
     resizeObs = new ResizeObserver(() => {
       invalidateHoverRects();
-      if (!currentIsHeatmap && syncViewWidth() && currentSlots.length > 0) {
+      if (!currentIsHeatmap && syncViewSize() && currentSlots.length > 0) {
+        skipNextMorph = true;
         lastRenderSig = '';
-        update(currentSlots);
+        update(currentSlots, { forceLine: lastForceLine });
       }
     });
     resizeObs.observe(plotStage);
   } else if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
     onWinResize = () => {
-      if (!currentIsHeatmap && syncViewWidth() && currentSlots.length > 0) {
+      if (!currentIsHeatmap && syncViewSize() && currentSlots.length > 0) {
+        skipNextMorph = true;
         lastRenderSig = '';
-        update(currentSlots);
+        update(currentSlots, { forceLine: lastForceLine });
       }
     };
     window.addEventListener('resize', onWinResize);
@@ -1316,6 +1435,7 @@ export function createTrendAreaChart({ onSelectSlot = null, previewEditable = fa
       slots[0]?.granularity === 'minute' ||
       String(slots[0]?.label || '').includes(':');
     const forceLine = opts?.forceLine === true;
+    lastForceLine = forceLine;
     const useHeatmap = !forceLine && !isHourly && slots.length > HEATMAP_DAYS_THRESHOLD;
     const modeChanged = useHeatmap !== currentIsHeatmap;
     currentIsHeatmap = useHeatmap;
@@ -1330,10 +1450,13 @@ export function createTrendAreaChart({ onSelectSlot = null, previewEditable = fa
     patchAttr(heatmapStage, 'hidden', !useHeatmap);
 
     if (!useHeatmap) {
-      syncViewWidth();
+      syncViewSize();
+    } else {
+      skipNextMorph = false;
     }
 
     const locale = getEffectiveLocale();
+    const fontScale = resolveChartFontScale(chartWrap);
     patchText(wdayMonEl, t('chart.trend.wdayMon'));
     patchText(wdayWedEl, t('chart.trend.wdayWed'));
     patchText(wdayFriEl, t('chart.trend.wdayFri'));
@@ -1342,7 +1465,7 @@ export function createTrendAreaChart({ onSelectSlot = null, previewEditable = fa
     patchText(hmLessEl, t('chart.trend.hmLess'));
     patchText(hmMoreEl, t('chart.trend.hmMore'));
 
-    const key = `${locale}|${getEffectiveTokenUnitSig(locale)}|${useHeatmap ? `hm:${currentHmMode}` : `line:${viewW}`}|`;
+    const key = `${locale}|${getEffectiveTokenUnitSig(locale)}|${useHeatmap ? `hm:${currentHmMode}` : `line:${viewW}x${viewH}@${fontScale}`}|`;
     if (prepared?.slots !== slots || prepared.key !== key || prepared.count !== slots.length) {
       let maxTokens = 0;
       let peakIdx = 0;
@@ -1700,6 +1823,7 @@ export function createTrendAreaChart({ onSelectSlot = null, previewEditable = fa
     // --- <= 90 天（或整点/分钟级）：渲染平滑面积曲线图（1:1 贴边对齐 + 连续插值形变过渡） ---
     currentCellEls = [];
     const { leftX, rightX, spanX } = resolvePlotBounds(viewW);
+    const { bottomY, spanY } = getPlotMetrics();
     const denom = Math.max(1, maxTokens);
     const isSingle = slots.length === 1;
     const pts = sig === lastRenderSig ? currentPts : slots.map((s, idx) => {
@@ -1708,47 +1832,49 @@ export function createTrendAreaChart({ onSelectSlot = null, previewEditable = fa
         ? (leftX + rightX) / 2
         : leftX + (idx / Math.max(1, slots.length - 1)) * spanX;
       const ratio = maxTokens > 0 ? tok / denom : 0;
-      const y = BOTTOM_Y - ratio * SPAN_Y;
+      const y = bottomY - ratio * spanY;
       return { x, y, tokens: tok };
     });
     currentPts = pts;
 
     if (sig !== lastRenderSig) {
-      const nextSegs = pointsToNormalizedCubicSegs(pts, BOTTOM_Y);
+      const shouldSkipMorph = modeChanged || skipNextMorph;
+      skipNextMorph = false;
+      const nextSegs = pointsToNormalizedCubicSegs(pts, bottomY);
       lastRenderSig = sig;
       let lineD;
       let areaD;
       if (isSingle) {
         if (maxTokens > 0) {
           lineD = buildSmoothSplinePath([
-            { x: leftX, y: BOTTOM_Y },
+            { x: leftX, y: bottomY },
             pts[0],
-            { x: rightX, y: BOTTOM_Y },
+            { x: rightX, y: bottomY },
           ]);
         } else {
           const yStr = pts[0].y.toFixed(1);
           lineD = `M ${leftX.toFixed(1)} ${yStr} L ${rightX.toFixed(1)} ${yStr}`;
         }
-        areaD = `${lineD} L ${rightX.toFixed(1)} ${BOTTOM_Y} L ${leftX.toFixed(1)} ${BOTTOM_Y} Z`;
+        areaD = `${lineD} L ${rightX.toFixed(1)} ${bottomY} L ${leftX.toFixed(1)} ${bottomY} Z`;
       } else {
         lineD = buildSmoothSplinePath(pts);
-        areaD = `${lineD} L ${pts[pts.length - 1].x.toFixed(1)} ${BOTTOM_Y} L ${pts[0].x.toFixed(1)} ${BOTTOM_Y} Z`;
+        areaD = `${lineD} L ${pts[pts.length - 1].x.toFixed(1)} ${bottomY} L ${pts[0].x.toFixed(1)} ${bottomY} Z`;
       }
 
       curveMorphCtrl.morphTo({
         nextSegs,
         leftX,
         spanX,
-        bottomY: BOTTOM_Y,
+        bottomY,
         linePath,
         areaPath,
         finalLineD: lineD,
         finalAreaD: areaD,
-        skipMorph: modeChanged,
+        skipMorph: shouldSkipMorph,
       });
 
       // 就地增量补丁垂直参考网格线及底部 X 轴标签，保持文字常驻不重排不闪烁
-      const tickIndices = computeTickIndices(slots);
+      const tickIndices = computeTickIndices(slots, viewW, fontScale);
       tickElsByIdx = new Map();
       let vLineCount = 0;
       let tickCount = 0;
@@ -1764,12 +1890,13 @@ export function createTrendAreaChart({ onSelectSlot = null, previewEditable = fa
           if (!vLine) {
             vLine = document.createElementNS(SVG_NS, 'line');
             vLine.setAttribute('y1', '16');
-            vLine.setAttribute('y2', String(BOTTOM_Y));
+            vLine.setAttribute('y2', String(bottomY));
             vGridLinePool.push(vLine);
           }
           const xFixed = pt.x.toFixed(1);
           patchAttr(vLine, 'x1', xFixed);
           patchAttr(vLine, 'x2', xFixed);
+          patchAttr(vLine, 'y2', String(bottomY));
           if (vGridGroup.children[vLineCount] !== vLine) {
             vGridGroup.insertBefore(vLine, vGridGroup.children[vLineCount] || null);
           }
@@ -1812,10 +1939,12 @@ export function createTrendAreaChart({ onSelectSlot = null, previewEditable = fa
       while (xAxisEl.children.length > tickCount) {
         xAxisEl.removeChild(xAxisEl.lastChild);
       }
+    } else {
+      skipNextMorph = false;
     }
 
     if (maxTokens > 0) {
-      const peakPt = pts[peakIdx] || { x: viewW / 2, y: BOTTOM_Y };
+      const peakPt = pts[peakIdx] || { x: viewW / 2, y: bottomY };
       const peakSlot = slots[peakIdx];
       const peakText = peakSlot?.label
         ? t('chart.trend.peakPill', {
@@ -1847,7 +1976,7 @@ export function createTrendAreaChart({ onSelectSlot = null, previewEditable = fa
     clearHover();
     currentHmMode = norm;
     if (currentSlots.length > 0) {
-      update(currentSlots);
+      update(currentSlots, { forceLine: lastForceLine });
     }
   }
 

@@ -47,7 +47,7 @@ export function createConsumptionBreakdownPanel({
     bindSrc(sourcesTitleSpan, 'title');
     bindSrc(sourcesHoverHint, 'hint');
   }
-  const sourcesPanel = h('section', { className: 'panel' }, [
+  const sourcesPanel = h('section', { className: 'panel cons-sources-panel' }, [
     sourcesHeaderEl,
     sourcesListEl,
     ...(sourcesRestoreBarEl ? [sourcesRestoreBarEl] : []),
@@ -347,7 +347,7 @@ export function createConsumptionBreakdownPanel({
     monthlyCols.map((c) => c.el)
   );
 
-  const monthlyPanel = h('section', { className: 'panel' }, [
+  const monthlyPanel = h('section', { className: 'panel cons-monthly-panel' }, [
     monthlyHeaderEl,
     monthlyGridEl,
     ...(monthlyRestoreBarEl ? [monthlyRestoreBarEl] : []),

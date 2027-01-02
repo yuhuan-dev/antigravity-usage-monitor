@@ -1530,3 +1530,105 @@ test('frontend: multi-session subagent expand/collapse avoids double-morph twitc
   assert.equal(multiPanelEl.classList.contains('is-morphing'), true, 'is-above uses single synchronized outer top+height morph');
   assert.equal(multiPanelEl.style.height, '260px');
 });
+
+test('frontend: LiveOverviewView defers widget mount during skeleton loading, stops timers on endpoint switch, and syncs wide spans dynamically', async (t) => {
+  const { restore } = installDom(t);
+  const intervals = new Map();
+  let intervalSeq = 0;
+  t.mock.method(globalThis, 'setInterval', (fn, ms) => {
+    const id = ++intervalSeq;
+    intervals.set(id, { fn, ms });
+    return id;
+  });
+  t.mock.method(globalThis, 'clearInterval', (id) => {
+    intervals.delete(id);
+  });
+
+  const { uiStore } = await import('../src/store/uiStore.js');
+  const { LiveOverviewView } = await import('../src/views/LiveOverviewView.js');
+  const { buildStructurePreviewTelemetry } = await import('../src/components/settings/structurePreviewMock.js');
+  const prevTelemetry = telemetryStore.getState();
+  const prevUi = uiStore.getState();
+
+  telemetryStore.setState({ telemetry: null }, { sync: true });
+  uiStore.setState({ activeView: 'overview', monitorVisible: true }, { sync: true });
+
+  const view = LiveOverviewView();
+  t.after(() => {
+    view.destroy();
+    telemetryStore.setState(prevTelemetry, { sync: true });
+    uiStore.setState(prevUi, { sync: true });
+    restore();
+  });
+
+  const skeletonEl = view.el.querySelector('.overview-skeleton');
+  const hostEl = view.el.querySelector('.overview-modules-host');
+  assert.ok(skeletonEl && hostEl);
+  assert.equal(skeletonEl.hasAttribute('hidden'), false, 'skeleton visible before first telemetry');
+  assert.equal(hostEl.hasAttribute('hidden'), true, 'overview host hidden before first telemetry');
+  assert.deepEqual(view.refs.widgetHost.getActiveKeys(), [], 'no eager hidden widgets before telemetry');
+  assert.equal(intervals.size, 0, 'zero timers during initial skeleton loading');
+
+  // Switching views while still loading must not start timers or resume tickers
+  uiStore.setState({ activeView: 'steps' }, { sync: true });
+  uiStore.setState({ activeView: 'overview' }, { sync: true });
+  assert.equal(intervals.size, 0, 'tab switch while loading starts zero timers');
+
+  // Telemetry arrives with context + live_tasks (hidden) + quotas -> context & quotas pair as half
+  const sample = buildStructurePreviewTelemetry({
+    language: 'en-US',
+    overviewModules: ['metrics', 'context', 'live_tasks', 'quotas', 'usage_summary'],
+  });
+  const idleSample = {
+    ...sample,
+    runningConversations: [],
+    activeConversation: {
+      ...sample.activeConversation,
+      isRunning: false,
+      liveActivity: null,
+      aggregated: sample.activeConversation?.aggregated
+        ? { ...sample.activeConversation.aggregated, isRunning: false, liveActivity: null }
+        : null,
+      agents: Array.isArray(sample.activeConversation?.agents)
+        ? sample.activeConversation.agents.map((ag) => ({
+            ...ag,
+            isRunning: false,
+            liveActivity: null,
+          }))
+        : [],
+    },
+  };
+  telemetryStore.setState({ telemetry: idleSample }, { sync: true });
+  assert.equal(skeletonEl.hasAttribute('hidden'), true);
+  assert.equal(hostEl.hasAttribute('hidden'), false);
+  assert.equal(view.refs.widgetHost.getInstance('context').el.getAttribute('data-wide-span'), 'half');
+  assert.equal(view.refs.widgetHost.getInstance('quotas').el.getAttribute('data-wide-span'), 'half');
+  assert.equal(view.refs.widgetHost.getInstance('usage_summary').el.getAttribute('data-wide-span'), 'full');
+  assert.ok(intervals.size >= 1, 'countdown ticker active after telemetry arrives');
+
+  // Dynamic live_tasks becomes visible between context and quotas -> both fall back to full (zero orphan holes)
+  const runningSample = {
+    ...sample,
+    runningConversations: [
+      {
+        cascadeId: 'run-1',
+        title: 'Active Task',
+        isRunning: true,
+        isMainRunning: true,
+        mainActivity: { phase: 'thinking', actionKey: 'thinking', label: 'Thinking', startedAtMs: Date.now() - 1000, signature: 's1' },
+      },
+    ],
+  };
+  telemetryStore.setState({ telemetry: runningSample }, { sync: true });
+  assert.equal(view.refs.widgetHost.getInstance('live_tasks').el.hasAttribute('hidden'), false);
+  assert.equal(view.refs.widgetHost.getInstance('context').el.getAttribute('data-wide-span'), 'full');
+  assert.equal(view.refs.widgetHost.getInstance('quotas').el.getAttribute('data-wide-span'), 'full');
+  assert.ok(intervals.size >= 2, 'live 1s timer + 30s countdown active');
+
+  // Endpoint switch (telemetry -> null) restores skeleton and stops ALL 1s/30s timers cleanly
+  resetTelemetryForEndpointSwitch();
+  await setImmediate();
+  assert.equal(skeletonEl.hasAttribute('hidden'), false, 'skeleton shown on endpoint switch');
+  assert.equal(hostEl.hasAttribute('hidden'), true, 'overview host hidden on endpoint switch');
+  assert.equal(intervals.size, 0, 'all 1s/30s timers stopped cleanly on endpoint switch');
+});

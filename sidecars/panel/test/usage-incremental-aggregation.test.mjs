@@ -541,9 +541,21 @@ test('frozen baseline + zero-strong-ref partial freezing matches uncached full p
     assert.equal(lastFrozenUsageBaselinesByEndpoint.get('local')?.get('5h')?.trendPreBucketAcc?.mode, 'raw');
 
     // v1.6.5 consumptionFlags gating: disabling modules skips unused structures and switching flags rebuilds cleanly
+    // (overviewModules omits usage_summary here so trend computation can be fully disabled; default overviewModules keeps trend=true)
+    assert.equal(resolveConsumptionComputeFlags({ consumptionModules: ['overview'] }).trend, true);
+    assert.equal(
+      resolveConsumptionComputeFlags({
+        consumptionModules: ['overview'],
+        overviewModules: ['metrics', 'usage_summary'],
+      }).trend,
+      true
+    );
     clearUsageAggregatorMemo();
     fakeNow = baseNow;
-    const slimFlags = resolveConsumptionComputeFlags({ consumptionModules: ['overview'] });
+    const slimFlags = resolveConsumptionComputeFlags({
+      consumptionModules: ['overview'],
+      overviewModules: ['metrics'],
+    });
     const slimInputs = makeModelInputs({ consumptionFlags: slimFlags });
     const slimOpt = runAgg('all', { modelInputs: slimInputs });
     const slimRef = runAgg('all', { uncached: true, modelInputs: slimInputs });

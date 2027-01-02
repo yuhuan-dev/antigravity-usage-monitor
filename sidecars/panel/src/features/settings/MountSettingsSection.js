@@ -682,29 +682,35 @@ export function MountSettingsSection({
     const topOffset = Math.round(clampedTop - stageRect.top);
     const sideMaxH = Math.max(140, Math.min(440, Math.floor(safeBottom - clampedTop)));
     const minSideW = 196;
+    const maxSideW = 420;
     patchClasses(liveHoverHostEl, { 'is-beside-menu': true });
     if (availRight >= minSideW) {
+      const sideW = Math.min(availRight, maxSideW);
       const leftOffset = Math.round(menuRect.right - stageRect.left + gap);
       liveHoverHostEl.style.top = `${topOffset}px`;
       liveHoverHostEl.style.left = `${leftOffset}px`;
       liveHoverHostEl.style.right = 'auto';
-      liveHoverHostEl.style.width = `${availRight}px`;
-      liveHoverHostEl.style.maxWidth = `${availRight}px`;
+      liveHoverHostEl.style.width = `${sideW}px`;
+      liveHoverHostEl.style.maxWidth = `${sideW}px`;
       if (liveHoverCardEl?.style) {
         liveHoverCardEl.style.maxHeight = `${sideMaxH}px`;
       }
     } else if (availLeft >= minSideW) {
-      const leftOffset = Math.round(safeLeft - stageRect.left);
+      const sideW = Math.min(availLeft, maxSideW);
+      const leftOffset = Math.max(
+        Math.round(safeLeft - stageRect.left),
+        Math.round(menuRect.left - stageRect.left - gap - sideW)
+      );
       liveHoverHostEl.style.top = `${topOffset}px`;
       liveHoverHostEl.style.left = `${leftOffset}px`;
       liveHoverHostEl.style.right = 'auto';
-      liveHoverHostEl.style.width = `${availLeft}px`;
-      liveHoverHostEl.style.maxWidth = `${availLeft}px`;
+      liveHoverHostEl.style.width = `${sideW}px`;
+      liveHoverHostEl.style.maxWidth = `${sideW}px`;
       if (liveHoverCardEl?.style) {
         liveHoverCardEl.style.maxHeight = `${sideMaxH}px`;
       }
     } else {
-      const fullW = Math.max(160, Math.floor(safeRight - safeLeft));
+      const fullW = Math.max(160, Math.min(Math.floor(safeRight - safeLeft), maxSideW));
       const spaceBelowMenu = Math.max(0, Math.floor(safeBottom - menuRect.bottom - gap));
       const spaceAboveMenu = Math.max(0, Math.floor(menuRect.top - safeTop - gap));
       const placeAbove = spaceBelowMenu < 160 && spaceAboveMenu > spaceBelowMenu;

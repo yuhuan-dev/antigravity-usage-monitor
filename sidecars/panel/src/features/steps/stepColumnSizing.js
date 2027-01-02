@@ -14,7 +14,7 @@ import { hasStepSafetyReview } from '../../domain/stepDiagnostics.js';
 import { formatMetric, formatTokens, formatUsd, getEffectiveTokenUnitSig } from '../../core/formatters.js';
 import { getEffectiveLocale } from '../../i18n/index.js';
 import { resolveModelDisplayInfo } from '../../domain/modelPresentation.js';
-import { STEP_COLUMN_REGISTRY, isCompactionStepItem } from '../../registries/stepColumnRegistry.js';
+import { STEP_COLUMN_REGISTRY, isCompactionStepItem, isInferredModelStep } from '../../registries/stepColumnRegistry.js';
 import {
   formatAgentBadgeText,
   formatLiveUploadSpeed,
@@ -151,10 +151,13 @@ export function selectVisibleModelProbe(tableSteps, firstVis, lastVis, cellCtx) 
   const seenKeys = new Set();
   let bestWidth = -1;
   let bestObj = tableSteps[lo] || tableSteps[0] || null;
+  let anyInferred = false;
   for (let i = lo; i <= hi; i += 1) {
     const st = tableSteps[i];
     if (!st || typeof st !== 'object') continue;
-    const mKey = `${st.modelKey || ''}|${st.baseModelShort || st.modelShort || ''}|${st.baseModelLabel || st.modelLabel || ''}|${st.modelUpstream || ''}|${st.rawModel || ''}|${st.isCompactionStep ? 1 : 0}`;
+    const inferred = isInferredModelStep(st);
+    if (inferred) anyInferred = true;
+    const mKey = `${st.modelKey || ''}|${st.baseModelShort || st.modelShort || ''}|${st.baseModelLabel || st.modelLabel || ''}|${st.modelUpstream || ''}|${st.rawModel || ''}|${st.isCompactionStep ? 1 : 0}|${inferred ? 1 : 0}`;
     if (seenKeys.has(mKey)) continue;
     seenKeys.add(mKey);
     const disp = resolveModelDisplayInfo(st, cellCtx?.displaySettings, { fallback: '—' });
@@ -163,6 +166,9 @@ export function selectVisibleModelProbe(tableSteps, firstVis, lastVis, cellCtx) 
       bestWidth = w;
       bestObj = st;
     }
+  }
+  if (bestObj && anyInferred && !isInferredModelStep(bestObj)) {
+    return { ...bestObj, modelSource: 'inferred_compaction' };
   }
   return bestObj;
 }
@@ -175,15 +181,17 @@ export function withModelSizerOverride(baseSpec, modelStep, colKeys, cellCtx) {
   const prevBaseText = prevModelStep
     ? resolveModelDisplayInfo(prevModelStep, cellCtx?.displaySettings, { fallback: '—' }).baseText
     : null;
+  const prevInferred = prevModelStep ? isInferredModelStep(prevModelStep) : false;
   const nextBaseText = resolveModelDisplayInfo(modelStep, cellCtx?.displaySettings, { fallback: '—' }).baseText;
-  if (prevModelStep && prevBaseText === nextBaseText) {
+  const nextInferred = isInferredModelStep(modelStep);
+  if (prevModelStep && prevBaseText === nextBaseText && prevInferred === nextInferred) {
     return baseSpec;
   }
   const colSteps = { ...baseSpec.colSteps, model: modelStep };
   const sigParts = colKeys.map((colKey) => {
     const st = colSteps[colKey] || modelStep || {};
     if (colKey === 'model') {
-      return `model=${nextBaseText}`;
+      return `model=${nextBaseText}:${nextInferred ? 1 : 0}`;
     }
     return `${colKey}=${STEP_COLUMN_REGISTRY[colKey].sigPart(st, cellCtx)}`;
   });
@@ -302,7 +310,8 @@ function selectColumnProbes(tableSteps, wantedSet, cellCtx, { skipModelProbe = f
     }
 
     if (modelCandidates) {
-      const mKey = `${st.modelKey || ''}|${st.baseModelShort || st.modelShort || ''}|${st.baseModelLabel || st.modelLabel || ''}|${st.rawModel || ''}|${st.isCompactionStep ? 1 : 0}`;
+      const inferred = isInferredModelStep(st) ? 1 : 0;
+      const mKey = `${st.modelKey || ''}|${st.baseModelShort || st.modelShort || ''}|${st.baseModelLabel || st.modelLabel || ''}|${st.modelUpstream || ''}|${st.rawModel || ''}|${st.isCompactionStep ? 1 : 0}|${inferred}`;
       if (!modelCandidates.has(mKey)) {
         modelCandidates.set(mKey, st);
       }
@@ -475,7 +484,9 @@ function selectColumnProbes(tableSteps, wantedSet, cellCtx, { skipModelProbe = f
   if (needModel && modelCandidates) {
     let bestModelWidth = -1;
     let bestModelObj = firstStep;
+    let anyInferred = false;
     for (const cand of modelCandidates.values()) {
+      if (isInferredModelStep(cand)) anyInferred = true;
       const disp = resolveModelDisplayInfo(cand, cellCtx?.displaySettings, { fallback: '—' });
       const w = estProportionalTextWidth(disp.baseText || '');
       if (w > bestModelWidth) {
@@ -483,7 +494,10 @@ function selectColumnProbes(tableSteps, wantedSet, cellCtx, { skipModelProbe = f
         bestModelObj = cand;
       }
     }
-    colSteps.model = bestModelObj;
+    colSteps.model =
+      anyInferred && !isInferredModelStep(bestModelObj)
+        ? { ...bestModelObj, modelSource: 'inferred_compaction' }
+        : bestModelObj;
   }
   if (needTps) {
     colSteps.tps = {

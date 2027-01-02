@@ -1734,9 +1734,11 @@ test('P2-3, P3-1 & P3-3: syncAllWindows recovers after rejection, VS Code stable
     const p2 = flakyBridge.syncAllWindows();
     await assert.rejects(() => p1, /simulated transient/);
     const res2 = await p2;
-    assert.equal(res2.ok, false);
+    assert.equal(res2.ok, true);
+    assert.equal(res2.enabled, false);
     const res3 = await flakyBridge.syncAllWindows();
     assert.equal(typeof res3, 'object');
+    assert.equal(res3.ok, true);
   } finally {
     await flakyBridge.stop();
     rmSync(tmpFlakyHome, { recursive: true, force: true });

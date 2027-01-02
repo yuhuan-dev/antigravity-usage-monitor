@@ -256,6 +256,7 @@ export const SettingsDeveloperTab = defineComponent({
       activeMode = nextKey;
       syncThirdNavLayout();
       syncPaneVisibility();
+      getProps().onModeChange?.(activeMode);
       getProps().onLayoutChange?.();
     }
 
@@ -1772,6 +1773,8 @@ export const SettingsDeveloperTab = defineComponent({
       el: rootEl,
       refs: {
         thirdNavBar,
+        getActiveMode: () => activeMode,
+        getVisibleThirdTabs,
         setActiveMode,
         scanBtn,
         exportBtn,

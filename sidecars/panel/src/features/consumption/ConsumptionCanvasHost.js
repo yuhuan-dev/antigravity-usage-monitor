@@ -164,34 +164,47 @@ export function createConsumptionCanvasHost({
   const hasModuleMenu = isEditable && typeof onClickModule === 'function';
 
   // --- Shared Top Toolbar Elements (dynamically mounted in overview header OR standalone top bar) ---
+  const handleTimeRangeChange = (nextRange) => {
+    if (preview) return;
+    if (nextRange === 'custom') {
+      if (!hasCommittedCustomRange && latestRangeKey !== 'custom') {
+        const nowMs = Date.now();
+        draftStartMs = floorToStartOfMinuteMs(nowMs - 24 * 3600 * 1000);
+        draftEndMs = ceilToEndOfMinuteMs(nowMs);
+        hasUncommittedCustomDraft = false;
+        syncRangePickers();
+        onSelectTimeRange?.('custom', {
+          customStartMs: draftStartMs,
+          customEndMs: draftEndMs,
+        });
+        return;
+      }
+      hasUncommittedCustomDraft = false;
+      syncRangePickers();
+    } else {
+      hasUncommittedCustomDraft = false;
+    }
+    onSelectTimeRange?.(nextRange);
+  };
+
   const timeFilterSwitch = isEditable
     ? null
     : SegmentedControl({
         ariaLabel: t('cons.rangeAria'),
         modelValue: initialRange,
         options: getConsumptionTimeRangeOptions(currentTimeRanges),
-        onUpdateModelValue: (nextRange) => {
-          if (preview) return;
-          if (nextRange === 'custom') {
-            if (!hasCommittedCustomRange && latestRangeKey !== 'custom') {
-              const nowMs = Date.now();
-              draftStartMs = floorToStartOfMinuteMs(nowMs - 24 * 3600 * 1000);
-              draftEndMs = ceilToEndOfMinuteMs(nowMs);
-              hasUncommittedCustomDraft = false;
-              syncRangePickers();
-              onSelectTimeRange?.('custom', {
-                customStartMs: draftStartMs,
-                customEndMs: draftEndMs,
-              });
-              return;
-            }
-            hasUncommittedCustomDraft = false;
-            syncRangePickers();
-          } else {
-            hasUncommittedCustomDraft = false;
-          }
-          onSelectTimeRange?.(nextRange);
-        },
+        onUpdateModelValue: handleTimeRangeChange,
+      });
+
+  const timeRangeSelect = isEditable
+    ? null
+    : CustomSelect({
+        className: 'cons-range-select',
+        menuMaxHeight: 300,
+        ariaLabel: t('cons.rangeAria'),
+        modelValue: initialRange,
+        options: getConsumptionTimeRangeOptions(currentTimeRanges),
+        onUpdateModelValue: handleTimeRangeChange,
       });
 
   // Preview-editable horizontal draggable time preset bar with shared GPU glider
@@ -299,7 +312,7 @@ export function createConsumptionCanvasHost({
     [createSvgIcon('check', { size: 12 }), applyCustomBtnLabel]
   );
 
-  const rangeToSpan = h('span', { className: 'text-muted', text: t('cons.rangeTo') });
+  const rangeToSpan = h('span', { className: 'text-muted cons-range-to', text: t('cons.rangeTo') });
   const customRangeBar = h('div', { className: 'cons-custom-range-bar', hidden: true }, [
     startPicker.el,
     rangeToSpan,
@@ -380,6 +393,7 @@ export function createConsumptionCanvasHost({
   }
 
   const toolbarTitleGroup = h('span', { className: 'panel-title cons-overview-title' }, [
+    ...(timeRangeSelect ? [timeRangeSelect.el] : []),
     dateSpanBadge,
     accountChipEl,
     cyclePoolSelect.el,
@@ -552,7 +566,7 @@ export function createConsumptionCanvasHost({
     bindTrend(trendRangeBadge, 'rangeBadge');
     bindTrend(trendGranularityHint, 'hint');
   }
-  const trendPanel = h('section', { className: 'panel' }, [
+  const trendPanel = h('section', { className: 'panel cons-trend-panel' }, [
     trendHeaderEl,
     trendChart.el,
     ...(trendRestoreBarEl ? [trendRestoreBarEl] : []),
@@ -643,6 +657,41 @@ export function createConsumptionCanvasHost({
     monthly: monthlyPanel,
     safety: safetyMonitorCard.el,
   });
+
+  const LIVE_MAIN_COL_KEYS = new Set(['overview', 'trend', 'monthly', 'sources']);
+  const LIVE_SIDE_COL_KEYS = new Set(['ranking', 'congestion', 'safety']);
+  const liveMainColEl = !preview ? h('div', { className: 'cons-stack-col is-main' }) : null;
+  const liveSideColEl = !preview ? h('div', { className: 'cons-stack-col is-side' }) : null;
+  const widescreenMql =
+    !preview && typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia('(min-width: 1200px)')
+      : null;
+  const phoneMql =
+    !preview && typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia('(max-width: 640px)')
+      : null;
+
+  function isWidescreenTwoColActive() {
+    return (
+      !preview &&
+      typeof document !== 'undefined' &&
+      document.documentElement?.getAttribute?.('data-standalone') === 'true' &&
+      Boolean(widescreenMql?.matches)
+    );
+  }
+
+  function bindMediaQueryChange(mql, handler) {
+    if (!mql || typeof handler !== 'function') return () => {};
+    if (typeof mql.addEventListener === 'function') {
+      mql.addEventListener('change', handler);
+      return () => mql.removeEventListener?.('change', handler);
+    }
+    if (typeof mql.addListener === 'function') {
+      mql.addListener(handler);
+      return () => mql.removeListener?.(handler);
+    }
+    return () => {};
+  }
 
   const modulesHostEl = h('div', {
     className: isEditable
@@ -1317,17 +1366,94 @@ export function createConsumptionCanvasHost({
 
     // 2. Reconcile mounted panels in exact configured order; detach hidden ones so CSS spacing stays exact.
     const desiredSet = new Set(normalized);
-    for (const [key, panelEl] of Object.entries(panelByKey)) {
-      if (!desiredSet.has(key) && panelEl.parentNode === modulesHostEl) {
-        modulesHostEl.removeChild(panelEl);
+    if (normalized.length === 0) {
+      for (const panelEl of Object.values(panelByKey)) {
+        if (panelEl.parentNode) {
+          panelEl.parentNode.removeChild(panelEl);
+        }
       }
-    }
-    for (let i = 0; i < normalized.length; i += 1) {
-      const panelEl = panelByKey[normalized[i]];
-      if (!panelEl) continue;
-      if (modulesHostEl.children[i] !== panelEl) {
-        modulesHostEl.insertBefore(panelEl, modulesHostEl.children[i] || null);
+      if (liveMainColEl?.parentNode) liveMainColEl.parentNode.removeChild(liveMainColEl);
+      if (liveSideColEl?.parentNode) liveSideColEl.parentNode.removeChild(liveSideColEl);
+      patchClasses(modulesHostEl, { 'is-two-col': false });
+    } else if (isWidescreenTwoColActive() && liveMainColEl && liveSideColEl) {
+      for (const [key, panelEl] of Object.entries(panelByKey)) {
+        if (!desiredSet.has(key) && panelEl.parentNode) {
+          panelEl.parentNode.removeChild(panelEl);
+        }
       }
+      const mainPanels = [];
+      const sidePanels = [];
+      for (let i = 0; i < normalized.length; i += 1) {
+        const key = normalized[i];
+        const panelEl = panelByKey[key];
+        if (!panelEl) continue;
+        if (LIVE_MAIN_COL_KEYS.has(key)) {
+          mainPanels.push(panelEl);
+        } else if (LIVE_SIDE_COL_KEYS.has(key)) {
+          sidePanels.push(panelEl);
+        } else if (mainPanels.length <= sidePanels.length) {
+          mainPanels.push(panelEl);
+        } else {
+          sidePanels.push(panelEl);
+        }
+      }
+      for (let i = 0; i < mainPanels.length; i += 1) {
+        const panelEl = mainPanels[i];
+        if (liveMainColEl.children[i] !== panelEl) {
+          liveMainColEl.insertBefore(panelEl, liveMainColEl.children[i] || null);
+        }
+      }
+      while (liveMainColEl.children.length > mainPanels.length) {
+        liveMainColEl.removeChild(liveMainColEl.lastChild);
+      }
+      for (let i = 0; i < sidePanels.length; i += 1) {
+        const panelEl = sidePanels[i];
+        if (liveSideColEl.children[i] !== panelEl) {
+          liveSideColEl.insertBefore(panelEl, liveSideColEl.children[i] || null);
+        }
+      }
+      while (liveSideColEl.children.length > sidePanels.length) {
+        liveSideColEl.removeChild(liveSideColEl.lastChild);
+      }
+      const desiredCols = [];
+      if (mainPanels.length > 0) desiredCols.push(liveMainColEl);
+      if (sidePanels.length > 0) desiredCols.push(liveSideColEl);
+      const desiredColSet = new Set(desiredCols);
+      for (const child of Array.from(modulesHostEl.children)) {
+        if (!desiredColSet.has(child)) {
+          modulesHostEl.removeChild(child);
+        }
+      }
+      for (let i = 0; i < desiredCols.length; i += 1) {
+        const colEl = desiredCols[i];
+        if (modulesHostEl.children[i] !== colEl) {
+          modulesHostEl.insertBefore(colEl, modulesHostEl.children[i] || null);
+        }
+      }
+      patchClasses(modulesHostEl, { 'is-two-col': true });
+    } else {
+      if (liveMainColEl?.parentNode === modulesHostEl) {
+        modulesHostEl.removeChild(liveMainColEl);
+      }
+      if (liveSideColEl?.parentNode === modulesHostEl) {
+        modulesHostEl.removeChild(liveSideColEl);
+      }
+      for (const [key, panelEl] of Object.entries(panelByKey)) {
+        if (!desiredSet.has(key) && panelEl.parentNode) {
+          panelEl.parentNode.removeChild(panelEl);
+        }
+      }
+      for (let i = 0; i < normalized.length; i += 1) {
+        const panelEl = panelByKey[normalized[i]];
+        if (!panelEl) continue;
+        if (modulesHostEl.children[i] !== panelEl) {
+          modulesHostEl.insertBefore(panelEl, modulesHostEl.children[i] || null);
+        }
+      }
+      while (modulesHostEl.children.length > normalized.length) {
+        modulesHostEl.removeChild(modulesHostEl.lastChild);
+      }
+      patchClasses(modulesHostEl, { 'is-two-col': false });
     }
 
     // 3. Sync preview edit affordances
@@ -1390,8 +1516,7 @@ export function createConsumptionCanvasHost({
 
     mountModulesInOrder(moduleKeys);
     if (moduleKeys.length === 0) {
-      hideBreakdownPopover();
-      modelCongestionCard.refs.hideTooltip();
+      hideOverlays({ closeMenus: true });
       return;
     }
     const activeModuleSet = new Set(moduleKeys);
@@ -1459,6 +1584,15 @@ export function createConsumptionCanvasHost({
         modelValue: safeRangeVal,
         options: rangeOpts,
       });
+      timeRangeSelect?.setProps({
+        ariaLabel: t('cons.rangeAria'),
+        modelValue: safeRangeVal,
+        options: rangeOpts,
+      });
+      if (slice.range !== 'custom') {
+        startPicker?.close?.();
+        endPicker?.close?.();
+      }
       patchAttr(customRangeBar, 'hidden', slice.range !== 'custom');
       if (!hasUncommittedCustomDraft) {
         draftStartMs = slice.customStartMs;
@@ -1793,11 +1927,21 @@ export function createConsumptionCanvasHost({
     currentTimeRanges = timeRanges;
     latestRangeKey = slice.range || initialRange;
     const safeRangeVal = timeRanges.includes(slice.range) ? slice.range : timeRanges[0] || 'today';
+    const rangeOptions = getConsumptionTimeRangeOptions(timeRanges);
     timeFilterSwitch?.setProps({
       ariaLabel: t('cons.rangeAria'),
       modelValue: safeRangeVal,
-      options: getConsumptionTimeRangeOptions(timeRanges),
+      options: rangeOptions,
     });
+    timeRangeSelect?.setProps({
+      ariaLabel: t('cons.rangeAria'),
+      modelValue: safeRangeVal,
+      options: rangeOptions,
+    });
+    if (slice.range !== 'custom') {
+      startPicker?.close?.();
+      endPicker?.close?.();
+    }
     patchAttr(customRangeBar, 'hidden', slice.range !== 'custom');
     if (!hasUncommittedCustomDraft) {
       draftStartMs = slice.customStartMs;
@@ -1810,9 +1954,14 @@ export function createConsumptionCanvasHost({
 
   function refreshLocale() {
     if (!isEditable) {
+      const rangeOptions = getConsumptionTimeRangeOptions(currentTimeRanges);
       timeFilterSwitch?.setProps({
         ariaLabel: t('cons.rangeAria'),
-        options: getConsumptionTimeRangeOptions(currentTimeRanges),
+        options: rangeOptions,
+      });
+      timeRangeSelect?.setProps({
+        ariaLabel: t('cons.rangeAria'),
+        options: rangeOptions,
       });
     } else {
       renderPreviewTimeStrip(latestRangeKey, latestEffectiveCfgs);
@@ -1847,12 +1996,33 @@ export function createConsumptionCanvasHost({
     safetyMonitorCard.refs.refreshLabels();
   }
 
-  function hideOverlays() {
+  function hideOverlays({ closeMenus = false } = {}) {
     hideBreakdownPopover();
     modelCongestionCard.refs.hideTooltip();
+    if (closeMenus) {
+      timeRangeSelect?.close?.();
+      cyclePoolSelect?.close?.();
+      startPicker?.close?.();
+      endPicker?.close?.();
+    }
   }
 
+  const unsubWidescreenMql = bindMediaQueryChange(widescreenMql, () => {
+    hideOverlays({ closeMenus: true });
+    mountModulesInOrder(currentModules);
+    timeFilterSwitch?.refs?.refreshGlider?.();
+    onLayoutChange?.();
+  });
+
+  const unsubPhoneMql = bindMediaQueryChange(phoneMql, () => {
+    hideOverlays({ closeMenus: true });
+    timeFilterSwitch?.refs?.refreshGlider?.();
+    onLayoutChange?.();
+  });
+
   function destroy() {
+    unsubWidescreenMql();
+    unsubPhoneMql();
     teardownActiveModuleDrag({ revert: false, flushPending: false });
     teardownTimeDrag({ revert: false, flushPending: false });
     moduleSettle.clear();
@@ -1869,6 +2039,7 @@ export function createConsumptionCanvasHost({
     heatmapModeSwitch.destroy();
     trendChart.destroy?.();
     timeFilterSwitch?.destroy?.();
+    timeRangeSelect?.destroy?.();
     previewTimeGlider?.destroy?.();
     previewTimeChipMap.clear();
     previewTimeChipEls = [];
@@ -1890,6 +2061,7 @@ export function createConsumptionCanvasHost({
     destroy,
     refs: {
       timeFilterSwitch,
+      timeRangeSelect,
       accountChipEl,
       accountChipLabelBtn,
       accountChipClearBtn,

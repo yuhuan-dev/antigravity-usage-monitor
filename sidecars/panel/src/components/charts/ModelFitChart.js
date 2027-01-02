@@ -27,12 +27,14 @@ import { createFloatingChartTooltipController } from './chartTooltip.js';
  */
 export function createModelFitChart() {
   const DEFAULT_VIEW_W = 460;
-  const VIEW_H = 136;
+  const DEFAULT_VIEW_H = 136;
   const TOP_Y = 16;
-  const BOTTOM_Y = 116;
-  const SPAN_Y = BOTTOM_Y - TOP_Y;
+  const BOTTOM_PAD = 20;
 
   let viewW = DEFAULT_VIEW_W;
+  let viewH = DEFAULT_VIEW_H;
+  let bottomY = viewH - BOTTOM_PAD;
+  let spanY = bottomY - TOP_Y;
 
   function resolveFitBounds(w) {
     const plotLeft = 2;
@@ -41,7 +43,7 @@ export function createModelFitChart() {
   }
 
   const svg = document.createElementNS(SVG_NS, 'svg');
-  svg.setAttribute('viewBox', `0 0 ${viewW} ${VIEW_H}`);
+  svg.setAttribute('viewBox', `0 0 ${viewW} ${viewH}`);
   svg.setAttribute('class', 'sstep-svg sstep-fit-svg');
   svg.setAttribute('aria-hidden', 'true');
 
@@ -82,7 +84,7 @@ export function createModelFitChart() {
   const hoverLine = document.createElementNS(SVG_NS, 'line');
   hoverLine.setAttribute('class', 'trend-hover-line');
   hoverLine.setAttribute('y1', String(TOP_Y));
-  hoverLine.setAttribute('y2', String(BOTTOM_Y));
+  hoverLine.setAttribute('y2', String(bottomY));
   hoverLine.setAttribute('hidden', 'true');
   svg.appendChild(hoverLine);
 
@@ -154,6 +156,7 @@ export function createModelFitChart() {
   let lastLegendDataSig = '';
   let cachedPrepared = null;
   let lastRenderedViewW = 0;
+  let lastRenderedViewH = 0;
   let lastUpdateParams = null;
   let fitCacheMetric = '';
   let morphPopoverEl = null;
@@ -172,7 +175,7 @@ export function createModelFitChart() {
     defaultTipWidth: 216,
     defaultTipHeight: 82,
     defaultViewWidth: DEFAULT_VIEW_W,
-    defaultViewHeight: VIEW_H,
+    defaultViewHeight: DEFAULT_VIEW_H,
   });
 
   function reusePublicationFit(key, xs, ys, maxVal, isMultiCompare) {
@@ -257,26 +260,39 @@ export function createModelFitChart() {
     }
   }
 
-  function syncViewWidth({ preferTargetMorphWidth = false } = {}) {
+  function syncViewSize({ preferTargetMorphWidth = false } = {}) {
     const rawMeasured = Math.round(
       plotStage.clientWidth ||
         svg.clientWidth ||
         plotStage.getBoundingClientRect?.()?.width ||
         0
     );
-    let measured = rawMeasured;
+    let measuredW = rawMeasured;
     if (preferTargetMorphWidth && rawMeasured >= 160) {
       const delta = resolvePopoverMorphWidthDelta(plotStage);
       if (delta !== 0) {
-        measured = Math.max(160, Math.round(rawMeasured + delta));
+        measuredW = Math.max(160, Math.round(rawMeasured + delta));
       }
     }
-    if (measured >= 160 && measured !== viewW) {
-      viewW = measured;
-      svg.setAttribute('viewBox', `0 0 ${viewW} ${VIEW_H}`);
-      return true;
-    }
-    return false;
+    const measuredHeight = Math.round(
+      svg.clientHeight || svg.getBoundingClientRect?.()?.height || 0
+    );
+    const nextViewW = measuredW >= 160 ? measuredW : viewW;
+    const nextViewH =
+      measuredHeight <= 0
+        ? viewH
+        : measuredHeight >= DEFAULT_VIEW_H
+          ? measuredHeight
+          : DEFAULT_VIEW_H;
+    if (nextViewW === viewW && nextViewH === viewH) return false;
+
+    viewW = nextViewW;
+    viewH = nextViewH;
+    bottomY = viewH - BOTTOM_PAD;
+    spanY = bottomY - TOP_Y;
+    svg.setAttribute('viewBox', `0 0 ${viewW} ${viewH}`);
+    patchAttr(hoverLine, 'y2', String(bottomY));
+    return true;
   }
 
   function clearMorphStretch() {
@@ -295,10 +311,14 @@ export function createModelFitChart() {
     clearMorphStretch();
     cachedFitSvgRect = null;
     fitTooltipCtrl.invalidateRects();
-    const widthChanged = syncViewWidth();
-    if ((widthChanged || hadPending) && cachedPrepared && lastRenderedViewW !== viewW) {
+    const sizeChanged = syncViewSize();
+    if (
+      (sizeChanged || hadPending) &&
+      cachedPrepared &&
+      (lastRenderedViewW !== viewW || lastRenderedViewH !== viewH)
+    ) {
       renderProjectedFromPrepared(cachedPrepared, { skipMorph: true });
-    } else if (widthChanged && lastUpdateParams) {
+    } else if (sizeChanged && lastUpdateParams) {
       lastSig = '';
       lastInputKey = '';
       update({ ...lastUpdateParams, _skipMorph: true });
@@ -422,7 +442,7 @@ export function createModelFitChart() {
       pointer: pointer || lastFitPointer,
       trackedDots: [hoverFitDot, hoverRawDot],
       viewWidth: viewW,
-      viewHeight: VIEW_H,
+      viewHeight: viewH,
       sizeKey: sp.anomalySummary ? 'fit:a' : 'fit:0',
     });
   }
@@ -488,7 +508,7 @@ export function createModelFitChart() {
         morphPendingResize = true;
         return;
       }
-      if (syncViewWidth()) {
+      if (syncViewSize()) {
         if (cachedPrepared) {
           renderProjectedFromPrepared(cachedPrepared, { skipMorph: true });
         } else if (lastUpdateParams) {
@@ -499,6 +519,7 @@ export function createModelFitChart() {
       }
     });
     resizeObs.observe(plotStage);
+    resizeObs.observe(svg);
   } else if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
     onWinResize = () => {
       const morphPop = findWidthMorphingPopover(plotStage);
@@ -507,7 +528,7 @@ export function createModelFitChart() {
         morphPendingResize = true;
         return;
       }
-      if (syncViewWidth()) {
+      if (syncViewSize()) {
         if (cachedPrepared) {
           renderProjectedFromPrepared(cachedPrepared, { skipMorph: true });
         } else if (lastUpdateParams) {
@@ -571,15 +592,15 @@ export function createModelFitChart() {
 
     const xSpine = document.createElementNS(SVG_NS, 'line');
     xSpine.setAttribute('x1', '0');
-    xSpine.setAttribute('y1', String(BOTTOM_Y));
+    xSpine.setAttribute('y1', String(bottomY));
     xSpine.setAttribute('x2', String(viewW));
-    xSpine.setAttribute('y2', String(BOTTOM_Y));
+    xSpine.setAttribute('y2', String(bottomY));
     xSpine.setAttribute('class', 'sstep-axis-spine');
     axesGroup.appendChild(xSpine);
 
     for (const tv of yScale.ticks) {
       const ty = mapY(tv);
-      if (Math.abs(ty - BOTTOM_Y) > 1.5) {
+      if (Math.abs(ty - bottomY) > 1.5) {
         const gLine = document.createElementNS(SVG_NS, 'line');
         gLine.setAttribute('x1', '0');
         gLine.setAttribute('y1', ty.toFixed(1));
@@ -635,15 +656,15 @@ export function createModelFitChart() {
     for (const xt of xTickEntries) {
       const tickMark = document.createElementNS(SVG_NS, 'line');
       tickMark.setAttribute('x1', xt.tickX.toFixed(1));
-      tickMark.setAttribute('y1', String(BOTTOM_Y));
+      tickMark.setAttribute('y1', String(bottomY));
       tickMark.setAttribute('x2', xt.tickX.toFixed(1));
-      tickMark.setAttribute('y2', (BOTTOM_Y + 3.2).toFixed(1));
+      tickMark.setAttribute('y2', (bottomY + 3.2).toFixed(1));
       tickMark.setAttribute('class', 'sstep-axis-tick');
       axesGroup.appendChild(tickMark);
 
       const labelEl = document.createElementNS(SVG_NS, 'text');
       labelEl.setAttribute('x', xt.labelX.toFixed(1));
-      labelEl.setAttribute('y', (BOTTOM_Y + 13.5).toFixed(1));
+      labelEl.setAttribute('y', (bottomY + 13.5).toFixed(1));
       labelEl.setAttribute('text-anchor', xt.anchor);
       labelEl.setAttribute('class', 'sstep-axis-label');
       labelEl.textContent = showAgentPrefix ? `${xt.xv}` : `#${xt.xv}`;
@@ -690,7 +711,7 @@ export function createModelFitChart() {
     } else {
       clearMorphStretch();
     }
-    syncViewWidth({ preferTargetMorphWidth: Boolean(morphPop) });
+    syncViewSize({ preferTargetMorphWidth: Boolean(morphPop) });
 
     patchStyleVar(rootEl, '--sstep-fit-accent', 'var(--ctx-cached)');
 
@@ -716,7 +737,7 @@ export function createModelFitChart() {
     if (cachedPrepared && inputKey === lastInputKey &&
         (previousSteps === steps || (previousSteps?.length === steps.length &&
           steps.every((step, i) => step === previousSteps[i])))) {
-      if (lastRenderedViewW !== viewW) {
+      if (lastRenderedViewW !== viewW || lastRenderedViewH !== viewH) {
         renderProjectedFromPrepared(cachedPrepared, { skipMorph: _skipMorph });
       }
       return { sampleCount: cachedPrepared.sampleCount, summaryBadge: cachedPrepared.summaryBadge };
@@ -789,6 +810,7 @@ export function createModelFitChart() {
       lastInputKey = '';
       lastLegendDataSig = '';
       lastRenderedViewW = 0;
+      lastRenderedViewH = 0;
       lastFitMode = '';
       lastSingleFitKey = '';
       currentSamples = [];
@@ -862,7 +884,7 @@ export function createModelFitChart() {
       });
       const yRange = Math.max(1e-9, yScale.max - yScale.min);
       const mapY = (v) =>
-        BOTTOM_Y - ((clampValue(v, yScale.min, yScale.max) - yScale.min) / yRange) * SPAN_Y;
+        bottomY - ((clampValue(v, yScale.min, yScale.max) - yScale.min) / yRange) * spanY;
 
       const xMin = allXs[0];
       const xMax = allXs[allXs.length - 1];
@@ -974,7 +996,7 @@ export function createModelFitChart() {
     });
     const yRange = Math.max(1e-9, yScale.max - yScale.min);
     const mapY = (v) =>
-      BOTTOM_Y - ((clampValue(v, yScale.min, yScale.max) - yScale.min) / yRange) * SPAN_Y;
+      bottomY - ((clampValue(v, yScale.min, yScale.max) - yScale.min) / yRange) * spanY;
 
     const xMin = xs[0];
     const xMax = xs[xs.length - 1];
@@ -1070,7 +1092,7 @@ export function createModelFitChart() {
     } = prepared;
 
     const mapY = (v) =>
-      BOTTOM_Y - ((clampValue(v, yScale.min, yScale.max) - yScale.min) / yRange) * SPAN_Y;
+      bottomY - ((clampValue(v, yScale.min, yScale.max) - yScale.min) / yRange) * spanY;
     const { plotLeft, plotRight, plotSpanX } = resolveFitBounds(viewW);
     const xSpan = xMax - xMin;
     const mapX = (xv) =>
@@ -1090,13 +1112,15 @@ export function createModelFitChart() {
         for (let i = 0; i < sSamples.length; i += 1) {
           const sp = sSamples[i];
           sp.x = mapX(sp.xVal);
+          sp.rawY = mapY(sp.rawVal);
+          sp.fitY = mapY(sp.fitVal);
           combinedSamples.push(sp);
         }
       }
       combinedSamples.sort((a, b) => a.x - b.x || a.xVal - b.xVal);
       currentSamples = combinedSamples;
 
-      const sig = `${viewW}|${dataSig}`;
+      const sig = `${viewW}|${viewH}|${dataSig}`;
 
       if (sig !== lastSig) {
         lastSig = sig;
@@ -1241,7 +1265,7 @@ export function createModelFitChart() {
           items: fitMorphItems,
           skipMorph,
           allowBaselineEntry: true,
-          bottomY: BOTTOM_Y,
+          bottomY,
         });
         anomalyOverlayDots.sort((a, b) =>
           a.anomalySeverity === 'danger' ? 1 : b.anomalySeverity === 'danger' ? -1 : 0
@@ -1283,6 +1307,7 @@ export function createModelFitChart() {
         showHoverAt(hoveredIdx, lastFitPointer, { forceRefresh: true });
       }
       lastRenderedViewW = viewW;
+      lastRenderedViewH = viewH;
       return;
     }
 
@@ -1306,12 +1331,15 @@ export function createModelFitChart() {
     patchAttr(olsLegendWrapEl, 'hidden', hideOlsLegend);
 
     for (let i = 0; i < baseSamples.length; i += 1) {
-      baseSamples[i].x = mapX(baseSamples[i].xVal);
+      const sp = baseSamples[i];
+      sp.x = mapX(sp.xVal);
+      sp.rawY = mapY(sp.rawVal);
+      sp.fitY = mapY(sp.fitVal);
     }
     const samples = baseSamples;
     currentSamples = samples;
 
-    const sig = `${viewW}|${dataSig}`;
+    const sig = `${viewW}|${viewH}|${dataSig}`;
 
     if (sig !== lastSig) {
       lastSig = sig;
@@ -1455,6 +1483,7 @@ export function createModelFitChart() {
       showHoverAt(hoveredIdx, lastFitPointer, { forceRefresh: true });
     }
     lastRenderedViewW = viewW;
+    lastRenderedViewH = viewH;
   }
 
   function resetCache() {
@@ -1467,6 +1496,7 @@ export function createModelFitChart() {
     lastSig = '';
     lastLegendDataSig = '';
     lastRenderedViewW = 0;
+    lastRenderedViewH = 0;
     lastFitMode = '';
     lastSingleFitKey = '';
     clearHover();

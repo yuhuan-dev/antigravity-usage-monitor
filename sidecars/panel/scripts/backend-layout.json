@@ -629,6 +629,10 @@
       "wave": 0,
       "loader": "native"
     },
+    "backend/runtime/mcp-app-bridge.mjs": {
+      "wave": 13,
+      "loader": "native"
+    },
     "backend/runtime/standalone-server.mjs": {
       "wave": 13,
       "loader": "native"
@@ -1022,6 +1026,7 @@
     "backend/runtime/session-page-worker.mjs",
     "backend/runtime/sidecar-worker.mjs",
     "backend/sidecar-worker.mjs",
+    "backend/runtime/mcp-app-bridge.mjs",
     "backend/runtime/standalone-server.mjs",
     "backend/storage/cache/file-writer.mjs",
     "backend/sessions/artifact-index.mjs",

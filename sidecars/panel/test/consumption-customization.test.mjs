@@ -893,7 +893,10 @@ test('Zero-module consumption deletion hides Usage tab, allows restoring in Sett
   assert.deepEqual(normalizeConsumptionModules(undefined), [...DEFAULT_CONSUMPTION_MODULES]);
   assert.deepEqual(normalizeConsumptionModules(['invalid']), [...DEFAULT_CONSUMPTION_MODULES]);
 
-  const emptyFlags = resolveConsumptionComputeFlags({ consumptionModules: [] });
+  const emptyFlags = resolveConsumptionComputeFlags({
+    consumptionModules: [],
+    overviewModules: ['metrics'],
+  });
   assert.equal(emptyFlags.any, false);
   assert.equal(emptyFlags.trend, false);
   assert.equal(emptyFlags.monthly, false);
@@ -905,8 +908,14 @@ test('Zero-module consumption deletion hides Usage tab, allows restoring in Sett
   assert.equal(emptyFlags.safety, false);
   assert.deepEqual(emptyFlags.presetRanges, []);
 
+  // Omitting overviewModules (default includes usage_summary) keeps trend=true even with consumptionModules=[]
+  const emptyWithDefaultOverview = resolveConsumptionComputeFlags({ consumptionModules: [] });
+  assert.equal(emptyWithDefaultOverview.any, false);
+  assert.equal(emptyWithDefaultOverview.trend, true);
+
   const ovOnlyNoExport = resolveConsumptionComputeFlags({
     consumptionModules: ['overview'],
+    overviewModules: ['metrics'],
     consumptionOverviewMetrics: ['total_tokens', 'est_cost'],
     consumptionModuleConfigs: { toolbar: { showExport: false } },
   });
@@ -915,6 +924,14 @@ test('Zero-module consumption deletion hides Usage tab, allows restoring in Sett
   assert.equal(ovOnlyNoExport.modelBreakdown, false);
   assert.equal(ovOnlyNoExport.trend, false);
   assert.equal(ovOnlyNoExport.monthly, false);
+
+  const ovOnlyWithUsageSummary = resolveConsumptionComputeFlags({
+    consumptionModules: ['overview'],
+    overviewModules: ['metrics', 'usage_summary'],
+    consumptionOverviewMetrics: ['total_tokens', 'est_cost'],
+    consumptionModuleConfigs: { toolbar: { showExport: false } },
+  });
+  assert.equal(ovOnlyWithUsageSummary.trend, true);
 
   const ovWithAvgTps = resolveConsumptionComputeFlags({
     consumptionModules: ['overview'],
@@ -939,6 +956,7 @@ test('Zero-module consumption deletion hides Usage tab, allows restoring in Sett
     clock: () => nowMs,
     settings: {
       consumptionModules: [],
+      overviewModules: ['metrics'],
       consumptionTimeRanges: ['today', '7d'],
     },
     summaries: {

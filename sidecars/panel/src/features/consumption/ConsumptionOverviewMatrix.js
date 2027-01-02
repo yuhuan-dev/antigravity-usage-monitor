@@ -540,6 +540,7 @@ export function createConsumptionOverviewMatrix({
   function updateMetricCell(refs, item) {
     refs.cellState.metricKey = item.key;
     patchAttr(refs.cellEl, 'data-cons-metric', item.key);
+    patchClasses(refs.cellEl, { 'is-secondary-row': Boolean(item.isSecondaryRow) });
     patchAttr(refs.cellEl, 'title', previewEditable ? t('settings.str.consMetricCellHint') : null);
     patchText(refs.labelTextEl, item.label);
     patchClasses(refs.labelWrapEl, { 'text-muted': Boolean(item.labelMuted) });
@@ -592,8 +593,9 @@ export function createConsumptionOverviewMatrix({
       'is-cells-clickable': previewEditable,
     });
 
-    const items = normalizedKeys.map((key) => ({
+    const items = normalizedKeys.map((key, idx) => ({
       key,
+      isSecondaryRow: idx >= cols,
       ...resolveConsumptionOverviewMetricCell(key, {
         stats,
         settings,
@@ -606,7 +608,7 @@ export function createConsumptionOverviewMatrix({
     patchKeyedList(gridEl, items, {
       keyFn: (it) => it.key,
       sigFn: (it) =>
-        `${locale}:${it.key}:${it.label}:${it.labelMuted ? 1 : 0}:${it.dotClass}:${it.mainText}:${it.subText}:${it.subHidden ? 1 : 0}:${it.subTitle || ''}:${it.valueClass}:${it.toneClass}:${it.customColor}`,
+        `${locale}:${it.key}:${it.isSecondaryRow ? 1 : 0}:${it.label}:${it.labelMuted ? 1 : 0}:${it.dotClass}:${it.mainText}:${it.subText}:${it.subHidden ? 1 : 0}:${it.subTitle || ''}:${it.valueClass}:${it.toneClass}:${it.customColor}`,
       createRow: createMetricCell,
       updateRow: updateMetricCell,
     });

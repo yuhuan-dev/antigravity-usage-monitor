@@ -15,6 +15,9 @@ import {
 } from '../features/steps/stepTurnRollup.js';
 import { createStepTurnRollupList } from '../features/steps/StepTurnRollupList.js';
 import { createStepsSummaryPanel } from '../features/steps/StepsSummaryPanel.js';
+import { createStepInspector } from '../features/steps/StepInspector.js';
+import { createStepCardList } from '../features/steps/StepCardList.js';
+import { createSvgIcon } from '../icons/SvgIcon.js';
 import { defineComponent } from '../core/component.js';
 import { h, patchAttr, patchClasses, patchText } from '../core/domPatch.js';
 import { findWidthMorphingPopover } from '../core/geometry.js';
@@ -34,6 +37,7 @@ import {
 import {
   computeStepQuickChipCounts,
   filterStepsBySearchAndChip,
+  getStepSelectionKey,
 } from '../core/stepInspector.js';
 import { buildStepsExportBaseName, buildStepsMarkdownReport, buildStepsXlsxAsync } from '../reports/stepsReport.js';
 import { sanitizeExportFilename } from '../reports/exportCommon.js';
@@ -167,6 +171,7 @@ export const StepsDetailView = defineComponent({
     let stepsScroll = null;
     const stepTableWidget = StepTableWidget({
       onSelectAgentScopes: applyAgentScopesSelection,
+      onSelectStep: (key) => selectInspectorKey(key),
       onVirtualHeightChange: () => stepsScroll?.refresh(),
       onLayoutChange,
       onSortChange: (nextKey, nextDir) => {
@@ -188,6 +193,8 @@ export const StepsDetailView = defineComponent({
       syncTableHeaderColumns,
       renderStepTable,
       refreshViewport: refreshStepTableViewport,
+      setSelectedRowKey,
+      revealRow,
     } = stepTableWidget.refs;
     stepsScroll = CustomScrollbar({
       contentEl: stepsTablePane,
@@ -207,6 +214,7 @@ export const StepsDetailView = defineComponent({
       onToggleChange: () => {
         turnsScroll?.refresh();
         onLayoutChange?.();
+        syncTurnsSelectedRow();
       },
       onVirtualHeightChange: () => {
         turnsScroll?.refresh();
@@ -218,6 +226,18 @@ export const StepsDetailView = defineComponent({
     });
     patchAttr(turnsScroll.el, 'hidden', initialSubTab !== 'turns');
 
+    // 手机独立窗口（≤640px）用像素预算虚拟化的按轮卡片代替表格，点卡片进入整页单步详情
+    let cardsScroll = null;
+    const cardList = createStepCardList({
+      onOpenStep: (key) => openPhoneDetail(key, { fromCard: true }),
+      onLayoutChange: () => cardsScroll?.refresh(),
+    });
+    cardsScroll = CustomScrollbar({
+      contentEl: cardList.el,
+      className: 'table-scroll-host steps-card-scroll',
+    });
+    patchAttr(cardsScroll.el, 'hidden', initialSubTab !== 'steps');
+
     const anomalyFilterLabelEl = h('span', { className: 'steps-anomaly-filter-label text-mono' });
     const anomalyFilterClearBtn = h('button', {
       type: 'button',
@@ -226,7 +246,7 @@ export const StepsDetailView = defineComponent({
       onclick: () => {
         onlyAnomalies = false;
         anomalyKindFilter = '';
-        if (stepQuickChip === 'anomaly') stepQuickChip = '';
+        if (stepQuickChip === 'anomaly' || stepQuickChip === 'cache_miss') stepQuickChip = '';
         if (latestSlice) renderStepsData(latestSlice);
       },
     });
@@ -258,10 +278,13 @@ export const StepsDetailView = defineComponent({
         if (!stepSearchQuery || typeof requestAnimationFrame !== 'function') {
           renderStepsData(latestSlice);
         } else if (searchFrame === null) {
-          searchFrame = requestAnimationFrame(() => {
+          let fired = false;
+          const id = requestAnimationFrame(() => {
+            fired = true;
             searchFrame = null;
             renderStepsData(latestSlice);
           });
+          if (!fired) searchFrame = id;
         }
       },
       onClear: () => {
@@ -395,12 +418,67 @@ export const StepsDetailView = defineComponent({
       [stepSearchWrapEl, stepQuickChipsEl]
     );
 
+    const emptyIconEl = h('span', { className: 'steps-empty-icon', 'aria-hidden': 'true' });
+    const emptyTitleEl = h('b', { className: 'steps-empty-title' });
+    const emptyClearBtn = h('button', {
+      type: 'button',
+      className: 'btn-ghost-sm steps-empty-clear',
+      hidden: true,
+      text: t('steps.clearFilters'),
+      onclick: () => {
+        stepSearchQuery = '';
+        stepSearchBox.setValue('');
+        stepQuickChip = '';
+        onlyAnomalies = false;
+        anomalyKindFilter = '';
+        selectedTableModels = ['__all__'];
+        stepsModelSelect.setProps({ modelValue: selectedTableModels });
+        if (latestSlice) renderStepsData(latestSlice);
+        if (!stepsFilterToolbarEl.hasAttribute('hidden')) stepSearchBox.focus();
+      },
+    });
+    const emptyShowAllBtn = h('button', {
+      type: 'button',
+      className: 'btn-ghost-sm steps-empty-action',
+      hidden: true,
+      text: t('steps.showAllAgents'),
+      onclick: () => applyAgentScopesSelection(['all']),
+    });
+    const emptyEl = h('div', { className: 'steps-empty', hidden: true }, [
+      emptyIconEl,
+      emptyTitleEl,
+      emptyClearBtn,
+      emptyShowAllBtn,
+    ]);
+    let emptyIconName = '';
+
     // --- 子视图 2：汇总分析面板 ---
     const summaryPanel = createStepsSummaryPanel({
       onChange: (opts) => { if (latestSlice) renderStepsData(latestSlice, opts); },
+      onFilterSteps: (models, kind) => {
+        selectedTableModels = models;
+        stepSearchQuery = '';
+        stepSearchBox.setValue('');
+        onlyAnomalies = true;
+        anomalyKindFilter = kind || '';
+        stepQuickChip = kind === 'cache_miss' ? 'cache_miss' : 'anomaly';
+        uiStore.setState({ stepsSubTab: 'steps' });
+      },
       onLayoutChange,
     });
-    const { modelsScroll, chartPanel, modelsListEl, chartModeSwitch, lineModelSelect, lineMetricSwitch, fitModelSelect, fitMetricSwitch } = summaryPanel.refs;
+    const {
+      modelsScroll,
+      chartPanel,
+      modelsListEl,
+      chartModeSwitch,
+      lineModelSelect,
+      lineMetricSwitch,
+      fitModelSelect,
+      fitMetricSwitch,
+      summaryAsideEl,
+      sessionSumsCard,
+      sessionAnomalyCard,
+    } = summaryPanel.refs;
     patchAttr(chartPanel, 'hidden', initialSubTab !== 'models');
     patchAttr(modelsScroll.el, 'hidden', initialSubTab !== 'models');
 
@@ -443,11 +521,248 @@ export const StepsDetailView = defineComponent({
         ]),
         stepsFilterToolbarEl,
         anomalyFilterBarEl,
+        emptyEl,
         stepsScroll.el,
+        cardsScroll.el,
         turnsScroll.el,
         chartPanel,
       ]
     );
+
+    // --- 独立窗口宽屏单步检查器 & 手机全页详情 ---
+    let inspectorPinnedKey = '';
+    let inspectorOrderSrc = null;
+    let inspectorOrderCid = '';
+    let inspectorOrderSortSig = '';
+    let inspectorOrder = [];
+    let inspectorKeys = [];
+    let inspectorIndexByKey = new Map();
+    let inspectorIdx = -1;
+    let inspectorCtx = null;
+    let inspectorSelectedKey = '';
+    let inspectorCustomSorted = false;
+
+    const inspector = createStepInspector({
+      onNavigate: (dir) => {
+        const target = inspectorIdx + dir;
+        if (target < 0 || target >= inspectorKeys.length) return;
+        if (phoneDetailKey) {
+          openPhoneDetail(inspectorKeys[target]);
+          return;
+        }
+        selectInspectorKey(inspectorKeys[target], { reveal: true });
+      },
+    });
+
+    function resolveInspectorOrder(tableSteps, customSorted) {
+      const clean = [];
+      for (let i = 0; i < tableSteps.length; i += 1) {
+        if (tableSteps[i]) clean.push(tableSteps[i]);
+      }
+      if (customSorted || clean.length <= 1) return clean;
+      let isAsc = true;
+      let isDesc = true;
+      for (let i = 1; i < clean.length; i += 1) {
+        const a = clean[i - 1];
+        const b = clean[i];
+        const cmp =
+          Number(a.createdAtMs || 0) - Number(b.createdAtMs || 0) ||
+          Number(a.stepIndex || 0) - Number(b.stepIndex || 0);
+        if (cmp > 0) isAsc = false;
+        if (cmp < 0) isDesc = false;
+        if (!isAsc && !isDesc) break;
+      }
+      if (isAsc) return clean;
+      if (isDesc) return clean.reverse();
+      return clean
+        .map((st, i) => ({ st, i }))
+        .sort(
+          (a, b) =>
+            Number(a.st.createdAtMs || 0) - Number(b.st.createdAtMs || 0) ||
+            Number(a.st.stepIndex || 0) - Number(b.st.stepIndex || 0) ||
+            a.i - b.i
+        )
+        .map((x) => x.st);
+    }
+
+    function syncTurnsSelectedRow() {
+      const activeKey = isInspectorLayout() ? inspectorSelectedKey : '';
+      const rows = turnsList.el.querySelectorAll?.('.step-turn-body tbody tr[data-row-key]') || [];
+      for (let i = 0; i < rows.length; i += 1) {
+        const tr = rows[i];
+        const key = tr.getAttribute?.('data-row-key');
+        patchClasses(tr, { 'is-selected': Boolean(activeKey && key === activeKey) });
+      }
+    }
+
+    function syncInspector(tableSteps, ctx) {
+      const customSorted = Boolean(sortKey && sortDir);
+      const orderSortSig = customSorted ? `${sortKey}:${sortDir}` : '';
+      if (
+        tableSteps !== inspectorOrderSrc ||
+        ctx.cascadeId !== inspectorOrderCid ||
+        orderSortSig !== inspectorOrderSortSig
+      ) {
+        inspectorOrderSrc = tableSteps;
+        inspectorOrderCid = ctx.cascadeId;
+        inspectorOrderSortSig = orderSortSig;
+        inspectorCustomSorted = customSorted;
+        inspectorOrder = resolveInspectorOrder(tableSteps, customSorted);
+        inspectorKeys = new Array(inspectorOrder.length);
+        inspectorIndexByKey = new Map();
+        for (let i = 0; i < inspectorOrder.length; i += 1) {
+          const key = getStepSelectionKey(inspectorOrder[i], ctx.cascadeId);
+          inspectorKeys[i] = key;
+          if (!inspectorIndexByKey.has(key)) inspectorIndexByKey.set(key, i);
+        }
+      }
+      inspectorCtx = ctx;
+      const defaultIdx = inspectorCustomSorted ? 0 : inspectorOrder.length - 1;
+      const activePinKey = phoneDetailKey || inspectorPinnedKey;
+      let idx =
+        activePinKey && inspectorIndexByKey.has(activePinKey)
+          ? inspectorIndexByKey.get(activePinKey)
+          : -1;
+      if (idx < 0) {
+        // 非破坏性保留 inspectorPinnedKey：临时搜索筛选过滤掉已钉选步骤后，清空搜索可自动恢复
+        idx = defaultIdx;
+      }
+      inspectorIdx = idx;
+      const selectedKey = idx >= 0 ? inspectorKeys[idx] : '';
+      inspectorSelectedKey = selectedKey;
+      setSelectedRowKey(selectedKey);
+      syncTurnsSelectedRow();
+      inspector.render(idx >= 0 ? inspectorOrder[idx] : null, {
+        ...ctx,
+        prevStep: inspectorOrder[idx - 1] || null,
+        nextStep: inspectorOrder[idx + 1] || null,
+      });
+    }
+
+    function selectInspectorKey(key, { reveal = false } = {}) {
+      if (!key || !inspectorCtx || !isInspectorLayout()) return;
+      const defaultIdx = inspectorCustomSorted ? 0 : inspectorKeys.length - 1;
+      const defaultKey = inspectorKeys[defaultIdx] || '';
+      inspectorPinnedKey = key === defaultKey ? '' : key;
+      syncInspector(inspectorOrderSrc || [], inspectorCtx);
+      if (reveal) revealRow(key);
+    }
+
+    function setInspectorVisible(visible) {
+      inspector.setHidden(!visible);
+      patchClasses(rootEl, { 'has-step-inspector': visible });
+    }
+
+    const matchMediaQuery = (query) =>
+      typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+        ? window.matchMedia(query)
+        : null;
+    const wideMql = matchMediaQuery('(min-width: 1200px)');
+    const phoneMql = matchMediaQuery('(max-width: 640px)');
+    function isStandaloneWindow() {
+      return document.documentElement?.getAttribute?.('data-standalone') === 'true';
+    }
+    function isInspectorLayout() {
+      return Boolean(wideMql?.matches) && isStandaloneWindow();
+    }
+    function isPhoneLayout() {
+      return Boolean(phoneMql?.matches) && isStandaloneWindow();
+    }
+    function onResponsiveLayoutChange() {
+      if (getVisibleMonitorView() === 'steps' && latestSlice) {
+        renderStepsData(latestSlice);
+      } else {
+        isDirty = true;
+      }
+    }
+    wideMql?.addEventListener?.('change', onResponsiveLayoutChange);
+    phoneMql?.addEventListener?.('change', onResponsiveLayoutChange);
+
+    // 宽屏「按轮」模式下点击展开子表中的单步行，直接在右侧检查器中透视该步
+    function onTurnsListClick(ev) {
+      if (!isInspectorLayout()) return;
+      const selText = typeof window !== 'undefined' ? window.getSelection?.()?.toString?.() : '';
+      if (selText && selText.trim()) return;
+      let node = ev?.target || null;
+      let matchedKey = '';
+      let insideTurnBody = false;
+      while (node && node !== turnsList.el) {
+        const tag = String(node.tagName || '').toLowerCase();
+        if (tag === 'button' || tag === 'a') return;
+        const cls = typeof node.className === 'string' ? node.className : '';
+        if (/(?:^|\s)(?:agent-badge|turn-rail|step-turn-header)(?:\s|$)/.test(cls)) return;
+        if (!matchedKey) {
+          const key = node.getAttribute?.('data-row-key');
+          if (key) matchedKey = key;
+        }
+        if (/(?:^|\s)step-turn-body(?:\s|$)/.test(cls)) {
+          insideTurnBody = true;
+          break;
+        }
+        node = node.parentNode;
+      }
+      if (matchedKey && insideTurnBody) {
+        hideTurnTip();
+        hideAnomalyTip();
+        selectInspectorKey(matchedKey);
+      }
+    }
+    turnsList.el.addEventListener('click', onTurnsListClick);
+
+    // 手机全页单步详情：记住/恢复卡片滚动位置 + Escape 关闭 + 空列表自动收起
+    let phoneDetailKey = '';
+    let phoneOpenedFromKey = '';
+    let savedCardsScrollTop = 0;
+
+    function openPhoneDetail(key, { fromCard = false } = {}) {
+      if (!key || !isPhoneLayout()) return;
+      if (fromCard) {
+        savedCardsScrollTop = Math.max(0, Number(cardList.el.scrollTop || 0));
+        phoneOpenedFromKey = key;
+      }
+      phoneDetailKey = key;
+      if (latestSlice) renderStepsData(latestSlice);
+      inspector.refs.contentEl.scrollTop = 0;
+      if (fromCard) phoneBackBtn.focus?.();
+    }
+
+    function closePhoneDetail() {
+      const shownKey = phoneDetailKey;
+      phoneDetailKey = '';
+      if (latestSlice) renderStepsData(latestSlice);
+      cardList.el.scrollTop = savedCardsScrollTop;
+      cardList.refreshViewport();
+      cardsScroll.refresh();
+      if (!cardList.focusCard(shownKey)) cardList.focusCard(phoneOpenedFromKey);
+      phoneOpenedFromKey = '';
+    }
+
+    function onDocumentKeydown(ev) {
+      if (ev?.key !== 'Escape') return;
+      if (!phoneDetailKey || !isPhoneLayout()) return;
+      if (getVisibleMonitorView() !== 'steps') return;
+      ev.preventDefault?.();
+      ev.stopPropagation?.();
+      closePhoneDetail();
+    }
+    document.addEventListener?.('keydown', onDocumentKeydown);
+
+    const phoneBackTitleEl = h('strong', { className: 'steps-phone-back-title' });
+    const phoneBackBtn = h(
+      'button',
+      {
+        type: 'button',
+        className: 'icon-btn steps-phone-back-btn',
+        'aria-label': t('steps.phoneBack'),
+        title: t('steps.phoneBack'),
+        onClick: () => closePhoneDetail(),
+      },
+      [createSvgIcon('chevron-left', { size: 18 })]
+    );
+    const phoneBackEl = h('div', { className: 'steps-phone-back', hidden: true }, [
+      phoneBackBtn,
+      phoneBackTitleEl,
+    ]);
 
     const rootEl = h(
       'div',
@@ -458,13 +773,17 @@ export const StepsDetailView = defineComponent({
             : 'view-pane steps-view-root',
       },
       [
+        phoneBackEl,
         panelEl,
         modelsScroll.el,
+        summaryAsideEl,
+        inspector.el,
         turnTipEl,
         anomalyTipEl,
         shareRecapModal.el,
       ]
     );
+    setInspectorVisible(false);
     stepTableWidget.refs.setBoundsElGetter(() => rootEl);
 
     let latestSlice = null;
@@ -472,7 +791,12 @@ export const StepsDetailView = defineComponent({
     function refreshStaticLocaleLabels() {
       summaryPanel.refreshLocale();
       turnsList.refreshLocale();
+      inspector.refreshLocale();
+      patchAttr(phoneBackBtn, 'aria-label', t('steps.phoneBack'));
+      patchAttr(phoneBackBtn, 'title', t('steps.phoneBack'));
       patchText(anomalyFilterClearBtn, t('steps.anomalyFilterAll'));
+      patchText(emptyClearBtn, t('steps.clearFilters'));
+      patchText(emptyShowAllBtn, t('steps.showAllAgents'));
       patchAttr(stepSearchInput, 'placeholder', t('steps.searchPlaceholder'));
       patchAttr(stepSearchInput, 'aria-label', t('steps.searchPlaceholder'));
       patchAttr(stepSearchClearBtn, 'aria-label', t('steps.searchClearAria'));
@@ -496,6 +820,27 @@ export const StepsDetailView = defineComponent({
           ],
         });
       }
+    }
+
+    function renderStepsEmpty(titleKey) {
+      const isEmpty = Boolean(titleKey);
+      patchAttr(emptyEl, 'hidden', !isEmpty);
+      patchClasses(panelEl, { 'is-steps-empty': isEmpty });
+      if (!isEmpty) return;
+
+      const isFiltered = titleKey === 'steps.emptyFiltered';
+      const isNoAgentSteps = titleKey === 'steps.emptyNoAgentSteps';
+      const iconName = isFiltered ? 'search-x' : 'inbox';
+      if (emptyIconName !== iconName) {
+        if (emptyIconEl.firstChild) emptyIconEl.removeChild(emptyIconEl.firstChild);
+        emptyIconEl.appendChild(createSvgIcon(iconName, { size: 20 }));
+        emptyIconName = iconName;
+      }
+      patchText(emptyTitleEl, t(titleKey));
+      patchText(emptyClearBtn, t('steps.clearFilters'));
+      patchAttr(emptyClearBtn, 'hidden', !isFiltered);
+      patchText(emptyShowAllBtn, t('steps.showAllAgents'));
+      patchAttr(emptyShowAllBtn, 'hidden', !isNoAgentSteps);
     }
 
     function renderStepsData(slice, { allowNewRowFade = false, skipChartMorph = false, syncSummaryLayoutBeforeCharts = false } = {}) {
@@ -528,6 +873,15 @@ export const StepsDetailView = defineComponent({
         cachedSortSrc = null;
         cachedSortSig = '';
         cachedSortedOut = [];
+        inspectorPinnedKey = '';
+        inspectorOrderSrc = null;
+        inspectorOrderCid = '';
+        inspectorOrderSortSig = '';
+        inspectorSelectedKey = '';
+        phoneDetailKey = '';
+        phoneOpenedFromKey = '';
+        savedCardsScrollTop = 0;
+        cardList.reset();
         turnsList.resetExpanded();
       }
 
@@ -541,9 +895,11 @@ export const StepsDetailView = defineComponent({
 
       let effectiveScopes = ['main'];
       let isMergedMultiAgents = false;
+      let isPartialAgentSubset = false;
       let steps = [];
       let models = [];
       let activeModelSource = baseScope.scopedConv;
+      let scopeCacheMissSummary = activeModelSource?.cacheMissSummary ?? null;
 
       patchAttr(inlineScopeSelect.el, 'hidden', !hasSubagents);
       if (hasSubagents) {
@@ -589,6 +945,7 @@ export const StepsDetailView = defineComponent({
           models = aggregated?.modelBreakdown || [];
           isMergedMultiAgents = true;
           activeModelSource = aggregated;
+          scopeCacheMissSummary = aggregated?.cacheMissSummary ?? null;
         } else if (effectiveScopes.length === 1) {
           const targetId = effectiveScopes[0];
           const unit =
@@ -599,6 +956,7 @@ export const StepsDetailView = defineComponent({
           models = unit?.modelBreakdown || [];
           isMergedMultiAgents = false;
           activeModelSource = unit;
+          scopeCacheMissSummary = unit?.cacheMissSummary ?? null;
         } else {
           const scopeSet = new Set(effectiveScopes);
           const selectedUnits = agents.filter((a) =>
@@ -608,13 +966,16 @@ export const StepsDetailView = defineComponent({
           steps = merged.steps;
           models = merged.models;
           isMergedMultiAgents = true;
+          isPartialAgentSubset = true;
           activeModelSource =
             selectedUnits.find((a) => a.isRunning) || selectedUnits[0] || aggregated;
+          scopeCacheMissSummary = merged.cacheMissSummary ?? null;
         }
       } else {
         inlineScopeSelect.close();
         steps = slice.recentSteps || [];
         models = slice.sessionModelBreakdown || [];
+        scopeCacheMissSummary = slice.activeConversation?.cacheMissSummary ?? null;
       }
 
       const displaySettings = {
@@ -643,6 +1004,7 @@ export const StepsDetailView = defineComponent({
       patchClasses(panelEl, { 'is-summary-top': showModels });
       patchAttr(chartPanel, 'hidden', !showModels);
       patchAttr(stepsScroll.el, 'hidden', !isStepsMode);
+      patchAttr(cardsScroll.el, 'hidden', !isStepsMode);
       patchAttr(turnsScroll.el, 'hidden', !isTurnsMode);
       patchAttr(modelsScroll.el, 'hidden', !showModels);
       const expectedStepCount = Math.max(
@@ -885,6 +1247,20 @@ export const StepsDetailView = defineComponent({
         patchText(anomalyFilterLabelEl, `${baseLabel}${kindSuffix}`);
       }
 
+      let emptyTitleKey = '';
+      if (
+        !showModels &&
+        slice.hasTelemetry &&
+        !(slice.stepsOmitted && slice.activeConversation && steps.length === 0) &&
+        tableSteps.length === 0
+      ) {
+        if (!slice.activeConversation) emptyTitleKey = 'steps.emptyNoConversation';
+        else if (steps.length > 0) emptyTitleKey = 'steps.emptyFiltered';
+        else if (hasSubagents && effectiveScopes[0] !== 'all') emptyTitleKey = 'steps.emptyNoAgentSteps';
+        else emptyTitleKey = 'steps.emptyNoSteps';
+      }
+      renderStepsEmpty(emptyTitleKey);
+
       const effectiveDisplayTotal =
         slice.stepsOmitted && steps.length === 0 && expectedStepCount > 0
           ? expectedStepCount
@@ -922,6 +1298,10 @@ export const StepsDetailView = defineComponent({
         fxStatus: slice.fxStatus,
       };
       const shouldAnimateNewRows = Boolean(allowNewRowFade && !showModels);
+      const isRunning = Boolean(
+        slice.activeConversation?.isRunning || slice.activeConversation?.aggregated?.isRunning
+      );
+      const wideInspector = isInspectorLayout();
       if (!showModels) {
         const colKeys = normalizeClientStepColumns(slice.stepTableColumns);
         const commonTableOpts = {
@@ -941,12 +1321,17 @@ export const StepsDetailView = defineComponent({
           sortDir,
           currencyOpts,
         };
+        const showAgentBadge = Boolean(hasSubagents && slice.showStepAgentBadge !== false);
         if (isTurnsMode) {
+          phoneDetailKey = '';
+          phoneOpenedFromKey = '';
+          patchClasses(rootEl, { 'is-phone-cards': false, 'is-phone-detail': false });
+          patchAttr(phoneBackEl, 'hidden', true);
           const fxStatus = slice.fxStatus || null;
           const fxStatusSig = fxStatus
             ? `${fxStatus.source || 'builtin'}|${fxStatus.date || ''}|${Number(fxStatus.fetchedAtMs || 0)}`
             : '';
-          const tableOptsSig = `${colKeys.join(',')}|${effectiveScopes.join(',')}|${hasSubagents ? 1 : 0}|${isMergedMultiAgents ? 1 : 0}|${slice.showStepAgentBadge !== false ? 1 : 0}|${slice.showStepSpeedColor === true ? 1 : 0}|${slice.showStepSafetyReview === true ? 1 : 0}|${sortSig}|${slice.fontScale || ''}`;
+          const tableOptsSig = `${colKeys.join(',')}|${effectiveScopes.join(',')}|${hasSubagents ? 1 : 0}|${isMergedMultiAgents ? 1 : 0}|${slice.showStepAgentBadge !== false ? 1 : 0}|${slice.showStepSpeedColor === true ? 1 : 0}|${slice.showStepSafetyReview === true ? 1 : 0}|${sortSig}|${slice.fontScale || ''}|${currencyOpts?.displayCurrency || ''}|${fxStatusSig}`;
           const didUpdateTurns = turnsList.render(turnGroups || [], {
             cascadeId: slice.cascadeId,
             colKeys,
@@ -961,8 +1346,82 @@ export const StepsDetailView = defineComponent({
           if (didUpdateTurns) {
             turnsScroll.refresh();
           }
+          const showTurnsInspector = wideInspector && tableSteps.length > 0;
+          setInspectorVisible(showTurnsInspector);
+          if (!showTurnsInspector) {
+            inspectorSelectedKey = '';
+            setSelectedRowKey('');
+            syncTurnsSelectedRow();
+          } else {
+            syncInspector(tableSteps, {
+              cascadeId: slice.cascadeId,
+              allSteps: allConversationSteps,
+              displaySettings,
+              showAgentBadge,
+              showSafetyReview: slice.showStepSafetyReview === true,
+              isRunning,
+              useRootTurn,
+              currencyOpts,
+            });
+          }
         } else {
-          renderStepTable(tableSteps, slice.cascadeId, colKeys, locale, commonTableOpts);
+          const phone = isPhoneLayout();
+          if (!phone || tableSteps.length === 0) {
+            phoneDetailKey = '';
+            phoneOpenedFromKey = '';
+          }
+          const phoneDetail = phone && Boolean(phoneDetailKey);
+          patchClasses(rootEl, {
+            'is-phone-cards': phone && !phoneDetail,
+            'is-phone-detail': phoneDetail,
+          });
+          patchAttr(phoneBackEl, 'hidden', !phoneDetail);
+          if (phone) {
+            if (!phoneDetail) {
+              cardList.render(tableSteps, {
+                cascadeId: slice.cascadeId,
+                allSteps: allConversationSteps,
+                displaySettings,
+                isRunning,
+                showAgentBadge,
+                showSafetyReview: slice.showStepSafetyReview === true,
+                useRootTurn,
+                sortKey,
+                sortDir,
+                stepTokenComboFormat: slice.stepTokenComboFormat,
+                currencyOpts,
+                locale,
+              });
+              cardsScroll.refresh();
+            }
+          } else {
+            renderStepTable(tableSteps, slice.cascadeId, colKeys, locale, commonTableOpts);
+          }
+          const showInspector = tableSteps.length > 0 && (wideInspector || phoneDetail);
+          setInspectorVisible(showInspector);
+          if (!showInspector) {
+            inspectorSelectedKey = '';
+            setSelectedRowKey('');
+          } else {
+            syncInspector(tableSteps, {
+              cascadeId: slice.cascadeId,
+              allSteps: allConversationSteps,
+              displaySettings,
+              showAgentBadge,
+              showSafetyReview: slice.showStepSafetyReview === true,
+              isRunning,
+              useRootTurn,
+              currencyOpts,
+            });
+            if (phoneDetail) {
+              phoneDetailKey = inspectorKeys[inspectorIdx] || phoneDetailKey;
+              const shown = inspectorOrder[inspectorIdx];
+              patchText(
+                phoneBackTitleEl,
+                t('steps.phoneDetailTitle', { n: shown?.stepIndex ?? '—' })
+              );
+            }
+          }
           stepsScroll.refresh();
         }
         summaryPanel.releasePin();
@@ -970,7 +1429,32 @@ export const StepsDetailView = defineComponent({
         return;
       }
 
-      summaryPanel.render({ steps, isMergedMultiAgents, models, activeModelSource, availableModelKeys, hasMultipleModels, modelSelectOptions, modelColorByGroup, showAgentPrefix, displaySettings, locale, skipChartMorph, syncLayoutBeforeCharts: syncSummaryLayoutBeforeCharts });
+      phoneDetailKey = '';
+      phoneOpenedFromKey = '';
+      setInspectorVisible(false);
+      inspectorSelectedKey = '';
+      setSelectedRowKey('');
+      patchClasses(rootEl, { 'is-phone-cards': false, 'is-phone-detail': false });
+      patchAttr(phoneBackEl, 'hidden', true);
+      summaryPanel.render({
+        steps,
+        isMergedMultiAgents,
+        models,
+        activeModelSource,
+        availableModelKeys,
+        hasMultipleModels,
+        modelSelectOptions,
+        modelColorByGroup,
+        showAgentPrefix,
+        displaySettings,
+        locale,
+        showAside: wideInspector,
+        isPartialAgentSubset,
+        cacheMissSummary: scopeCacheMissSummary,
+        currencyOpts,
+        skipChartMorph,
+        syncLayoutBeforeCharts: syncSummaryLayoutBeforeCharts,
+      });
       syncHeaderRightVisibility();
     }
 
@@ -995,7 +1479,11 @@ export const StepsDetailView = defineComponent({
         );
         summaryPanel.setVisible(isModelsTab);
         if (isModelsTab) {
+          renderStepsEmpty('');
           patchAttr(stepsModelSelect.el, 'hidden', true);
+          setInspectorVisible(false);
+          patchClasses(rootEl, { 'is-phone-cards': false, 'is-phone-detail': false });
+          patchAttr(phoneBackEl, 'hidden', true);
         }
         stepsExportMenu.refs.setHidden(isModelsTab || currentAllConvSteps.length === 0);
         syncHeaderRightVisibility();
@@ -1004,6 +1492,7 @@ export const StepsDetailView = defineComponent({
         patchClasses(panelEl, { 'is-summary-top': isModelsTab });
         patchAttr(chartPanel, 'hidden', !isModelsTab);
         patchAttr(stepsScroll.el, 'hidden', tab !== 'steps');
+        patchAttr(cardsScroll.el, 'hidden', tab !== 'steps');
         patchAttr(turnsScroll.el, 'hidden', tab !== 'turns');
         patchAttr(modelsScroll.el, 'hidden', !isModelsTab);
         turnsList.setActive(tab === 'turns');
@@ -1026,6 +1515,7 @@ export const StepsDetailView = defineComponent({
 
     const unsubTelemetry = telemetryStore.subscribe(
       (st) => ({
+        hasTelemetry: st.telemetry !== null,
         activeConversation: st.telemetry?.activeConversation,
         cascadeId: st.telemetry?.activeConversation?.cascadeId,
         recentSteps: st.telemetry?.activeConversation?.recentSteps,
@@ -1128,6 +1618,13 @@ export const StepsDetailView = defineComponent({
 
     onCleanup(() => {
       cancelSearchFrame();
+      wideMql?.removeEventListener?.('change', onResponsiveLayoutChange);
+      phoneMql?.removeEventListener?.('change', onResponsiveLayoutChange);
+      turnsList.el.removeEventListener('click', onTurnsListClick);
+      document.removeEventListener?.('keydown', onDocumentKeydown);
+      cardList.destroy();
+      cardsScroll.destroy();
+      inspector.destroy();
       shareRecapModal.destroy();
       stepsExportMenu.destroy();
       summaryPanel.destroy();
@@ -1173,6 +1670,13 @@ export const StepsDetailView = defineComponent({
         stepsScroll,
         modelsScroll,
         refreshStepTableViewport,
+        inspector,
+        cardList,
+        cardsScroll,
+        phoneBackEl,
+        summaryAsideEl,
+        sessionSumsCard,
+        sessionAnomalyCard,
       },
     };
   },
