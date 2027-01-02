@@ -10,7 +10,7 @@ import { DEFAULT_HOT_SESSION_LRU_LIMIT, createTrajectoryCacheStore } from '../ba
 import { createTrajectorySqliteLedger } from '../backend/storage/ledger/store.mjs';
 import { createTslWriteConnectionManager } from '../backend/storage/ledger/read.mjs';
 import { splitStepForStorage } from '../backend/storage/ledger/codec.mjs';
-import { tslComputeSearchDocSig } from '../backend/storage/ledger/search.mjs';
+import { extractConversationSearchDoc, tslComputeSearchDocSig, tslUpsertSearchDocInDb } from '../backend/storage/ledger/search.mjs';
 import {
   openReadOnlySqliteDb,
   toSqliteImmutableFileUri,
@@ -2454,6 +2454,117 @@ test('replacing a ledger with matching sequence and epoch invalidates the old ho
   } finally {
     db.close();
   }
+});
+
+test('peer redaction survives dirty cache reset, delayed flush and stale search writes', (t) => {
+  const DatabaseSync = process.getBuiltinModule?.('node:sqlite')?.DatabaseSync;
+  if (!DatabaseSync) return t.skip('node:sqlite unavailable');
+  const dir = mkdtempSync(join(tmpdir(), 'agy-peer-redaction-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  for (const syncFirst of [true, false]) {
+    const options = { sqliteFilePath: join(dir, `${syncFirst}.sqlite`), enableSqlite: true };
+    const writer = createTrajectoryCacheStore(options);
+    const peer = createTrajectoryCacheStore(options);
+    const original = {
+      title: 'private title', swarmMeta: { title: 'private swarm' }, subagentSpec: { initialPrompt: 'private task' },
+      steps: [makeRichStep(0, { turnPrompt: 'private input', turnPromptClean: 'private clean' })],
+    };
+    writer.setCachedTrajectory('Session', original);
+    assert.equal(writer.flushTrajectoryCacheNow(), true);
+    writer.setCachedTrajectory('SESSION', { ...original, steps: [
+      ...original.steps, makeRichStep(1, { userPrompt: 'private append', outputTokens: 1234 }),
+    ] });
+    writer.setCachedTrajectory('other', { title: 'unrelated pending change', steps: [] });
+    writer.persistTrajectoryCacheIfNeeded({ hasRunningSessions: true });
+    assert.equal(peer.redactConversations(['session'], { placeholderTitle: '[removed]' }).ok, true);
+    const check = (store) => {
+      const entry = store.getHydratedTrajectory('session');
+      assert.equal(entry.archived, true);
+      assert.equal(entry.title, '[removed]');
+      assert.doesNotMatch(JSON.stringify(entry), /private/);
+      assert.equal(entry.steps[1].outputTokens, 1234);
+      assert.equal(store.getCachedTrajectory('other').title, 'unrelated pending change');
+    };
+    if (syncFirst) {
+      assert.equal(writer.syncExternalChangesNow(), true);
+      check(writer);
+    }
+    assert.equal(writer.flushTrajectoryCacheNow(), true);
+    check(writer);
+    check(createTrajectoryCacheStore(options));
+    const db = new DatabaseSync(options.sqliteFilePath);
+    try {
+      const stale = extractConversationSearchDoc({ cascadeId: 'SESSION', meta: original, steps: original.steps, writeSeq: 999 });
+      assert.equal(tslUpsertSearchDocInDb(db, stale).changes, 0);
+      assert.equal(tslUpsertSearchDocInDb(db, { ...stale, lowerId: 'other', cascadeId: 'other', sourceWriteSeq: 0 }).changes, 0);
+      const doc = db.prepare("SELECT * FROM session_search_docs WHERE lower_id = 'session'").get();
+      assert.equal(doc.is_redacted, 1);
+      assert.doesNotMatch(JSON.stringify(doc), /private/);
+      assert.equal(db.prepare("SELECT count(*) AS n FROM session_search_fts WHERE session_search_fts MATCH 'private'").get().n, 0);
+    } finally {
+      db.close();
+    }
+  }
+});
+
+test('peer redaction reloads longer histories after a stale flush or a reset with missing steps', (t) => {
+  if (!process.getBuiltinModule?.('node:sqlite')?.DatabaseSync) return t.skip('node:sqlite unavailable');
+  const dir = mkdtempSync(join(tmpdir(), 'agy-peer-longer-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  for (const syncFirst of [true, false]) {
+    const options = { sqliteFilePath: join(dir, `${syncFirst}.sqlite`), enableSqlite: true };
+    const writer = createTrajectoryCacheStore(options);
+    const peer = createTrajectoryCacheStore(options);
+    writer.setCachedTrajectory('SESSION', { title: 'private title', ...(syncFirst ? {} : { steps: [makeRichStep(0)] }) });
+    peer.setCachedTrajectory('Session', {
+      title: 'private title', steps: [makeRichStep(0), makeRichStep(1, { inputTokens: 4321, turnPrompt: 'private input' })],
+    });
+    assert.equal(peer.redactConversations(['session']).ok, true);
+    if (syncFirst) assert.equal(writer.syncExternalChangesNow(), true);
+    assert.equal(writer.flushTrajectoryCacheNow(), true);
+    assert.equal(writer.getDirtySessionCount(), 0);
+    const restored = writer.getHydratedTrajectory('session');
+    assert.equal(restored.title, '[Deleted Session]');
+    assert.equal(restored.steps.length, 2);
+    assert.equal(restored.steps[1].inputTokens, 4321);
+    assert.doesNotMatch(JSON.stringify(restored), /private/);
+    assert.equal(createTrajectoryCacheStore(options).getCachedTrajectory('Session').steps.length, 2);
+  }
+});
+
+test('peer redaction callbacks wait for commit and malformed archived metadata cannot abort a batch', (t) => {
+  const DatabaseSync = process.getBuiltinModule?.('node:sqlite')?.DatabaseSync;
+  if (!DatabaseSync) return t.skip('node:sqlite unavailable');
+  const dir = mkdtempSync(join(tmpdir(), 'agy-peer-commit-'));
+  const sqliteFilePath = join(dir, 'ledger.sqlite');
+  const ledger = createTrajectorySqliteLedger({ sqliteFilePath });
+  ledger.openAndHydrateInitial();
+  const db = new DatabaseSync(sqliteFilePath);
+  t.after(() => {
+    db.close();
+    ledger.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+  const original = { title: 'private title', steps: [makeRichStep(0, { turnPrompt: 'private' })] };
+  ledger.flushDeltaBatch({ upserts: [{ cascadeId: 'first', entry: original }] });
+  ledger.redactConversations(['first']);
+  db.exec("CREATE TRIGGER refuse_second BEFORE INSERT ON conversations WHEN NEW.lower_id = 'second' BEGIN SELECT RAISE(ABORT, 'blocked'); END;");
+  const onRedacted = t.mock.fn(() => {
+    assert.equal(db.prepare("SELECT step_count FROM conversations WHERE lower_id = 'first'").get().step_count, 2);
+  });
+  const batch = { onRedacted, upserts: [
+    { cascadeId: 'first', entry: { ...original, steps: [...original.steps, makeRichStep(1)] } },
+    { cascadeId: 'second', entry: { title: 'unrelated', steps: [] } },
+  ] };
+  assert.throws(() => ledger.flushDeltaBatch(batch), /blocked/);
+  assert.equal(onRedacted.mock.callCount(), 0);
+  assert.equal(db.prepare('SELECT step_count FROM conversations').get().step_count, 1);
+  db.exec("DROP TRIGGER refuse_second; UPDATE conversations SET meta_json = '{bad' WHERE lower_id = 'first';");
+  ledger.flushDeltaBatch(batch);
+  assert.equal(onRedacted.mock.callCount(), 1);
+  assert.doesNotMatch(JSON.stringify(onRedacted.mock.calls[0].arguments), /private/);
+  assert.equal(db.prepare('SELECT count(*) AS n FROM conversations').get().n, 2);
+  assert.doesNotMatch(db.prepare("SELECT meta_json FROM conversations WHERE lower_id = 'first'").get().meta_json, /private/);
 });
 
 test('backfill ignores stale redacted documents and stops when SQLite skips a whole batch', (t) => {

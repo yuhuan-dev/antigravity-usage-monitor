@@ -48,6 +48,11 @@ import { loadJson } from '../storage/cache/json-files.mjs';
 import { tslWithSqliteConnection } from '../storage/ledger/read.mjs';
 import { withReadOnlySqliteDb } from '../storage/sqlite/client.mjs';
 
+function ledgerRedactionFailure({ ok, error, ledgerOk, backupOk, ledgerError, backupError }) {
+  if (ok) return {};
+  return { ok: false, error, ledgerOk, backupOk, ...(ledgerError && { ledgerError }), ...(backupError && { backupError }) };
+}
+
 function finalizeDeletedSessionsPostCleanup({
   params,
   options,
@@ -135,10 +140,12 @@ function finalizeDeletedSessionsPostCleanup({
     });
     ledgerRedaction = {
       enabled: true,
+      ...ledgerRedactionFailure(redRes),
       redactedConversations: redRes.redactedConversations || 0,
       redactedSteps: redRes.redactedSteps || 0,
       redactedBakConversations: redRes.redactedBakConversations || 0,
     };
+    if (!redRes.ok) warnings.push(redRes.error);
   }
 
   if (deleted.length > 0 || crossOrphanCleanedCount > 0) {
@@ -577,7 +584,7 @@ export function sweepLedgerPrivacy(options = {}) {
   return {
     ok: Boolean(res.ok),
     status: res.ok ? 200 : 500,
-    ...(res.error ? { error: res.error } : {}),
+    ...ledgerRedactionFailure(res),
     redactedConversations: res.redactedConversations || 0,
     redactedSteps: res.redactedSteps || 0,
     redactedBakConversations: res.redactedBakConversations || 0,

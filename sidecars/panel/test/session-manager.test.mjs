@@ -2796,6 +2796,115 @@ function observeLedgerPreview(t, store) {
   };
 }
 
+test('ledger privacy reports a failed backup separately after deleting a session and retries it on sweep', (t) => {
+  const geminiDir = mkdtempSync(join(tmpdir(), 'ag-redact-backup-'));
+  t.after(() => {
+    t.mock.restoreAll();
+    syncBuiltinESMExports();
+    rmSync(geminiDir, { recursive: true, force: true });
+  });
+  const id = '91111111-1111-4111-8111-111111111101';
+  const conversations = join(geminiDir, 'antigravity-cli', 'conversations');
+  mkdirSync(conversations, { recursive: true });
+  createMinimalConvDb(join(conversations, `${id}.db`), { cid: id });
+  const cacheFilePath = join(geminiDir, 'cache.json');
+  const cacheStore = createTrajectoryCacheStore({ cacheFilePath, sqliteFilePath: join(geminiDir, 'ledger.sqlite') });
+  const entry = { title: 'private title', steps: [{ turnPrompt: 'private input' }] };
+  cacheStore.setCachedTrajectory(id, entry);
+  writeFileSync(`${cacheFilePath}.bak`, JSON.stringify({ [id]: entry }));
+  const write = fs.writeFileSync;
+  let failureCode = 'ENOSPC';
+  t.mock.method(fs, 'writeFileSync', (path, ...args) => {
+    if (failureCode && String(path).startsWith(`${cacheFilePath}.bak.tmp-`)) {
+      throw Object.assign(new Error('backup write failed'), { code: failureCode });
+    }
+    return write(path, ...args);
+  });
+  syncBuiltinESMExports();
+  const options = { geminiDir, cacheStore, runningClientsOverride: { desktop: false, cli: false, ide_legacy: false, checked: true } };
+  const deletion = deleteLocalSessions({ targets: [{ clientId: 'cli', sessionId: id }] }, options);
+  assert.equal(deletion.deletedCount, 1);
+  assert.equal(deletion.ledgerRedaction.ok, false);
+  assert.equal(deletion.ledgerRedaction.redactedConversations, 1);
+  assert.equal(deletion.ledgerRedaction.redactedBakConversations, 0);
+  assert.equal(deletion.ledgerRedaction.backupError, 'ENOSPC');
+  assert.ok(deletion.warnings.includes('ledger_backup_redaction_failed'));
+  assert.doesNotMatch(JSON.stringify(cacheStore.getHydratedTrajectory(id)), /private/);
+  failureCode = 'EBUSY';
+  const failure = sweepLedgerPrivacy(options);
+  assert.equal(failure.status, 500);
+  assert.equal(failure.ledgerOk, true);
+  assert.equal(failure.backupOk, false);
+  assert.equal(failure.error, 'ledger_backup_redaction_failed');
+  assert.equal(failure.backupError, 'EBUSY');
+  assert.equal(failure.redactedBakConversations, 0);
+  assert.match(readFileSync(`${cacheFilePath}.bak`, 'utf8'), /private/);
+  failureCode = '';
+  const retry = sweepLedgerPrivacy(options);
+  assert.equal(retry.redactedBakConversations, 1);
+  assert.equal('backupError' in retry, false);
+  assert.doesNotMatch(readFileSync(`${cacheFilePath}.bak`, 'utf8'), /private/);
+  writeFileSync(`${cacheFilePath}.bak`, 'private broken JSON');
+  const damaged = sweepLedgerPrivacy(options);
+  assert.equal(damaged.error, 'ledger_backup_redaction_failed');
+  assert.equal(damaged.backupError, 'Invalid trajectory backup JSON');
+  assert.doesNotMatch(JSON.stringify(damaged), /private/);
+});
+
+test('ledger privacy keeps the original cache entry when SQLite rejects the redaction', (t) => {
+  const geminiDir = mkdtempSync(join(tmpdir(), 'ag-redact-sqlite-'));
+  mkdirSync(join(geminiDir, 'antigravity', 'conversations'), { recursive: true });
+  const sqliteFilePath = join(geminiDir, 'ledger.sqlite');
+  const cacheStore = createTrajectoryCacheStore({ sqliteFilePath, enableSqlite: true });
+  const id = '91111111-1111-4111-8111-111111111101';
+  const entry = { title: 'original', steps: [{ turnPrompt: 'private input', inputTokens: 70 }] };
+  cacheStore.setCachedTrajectory(id, entry);
+  assert.equal(cacheStore.flushTrajectoryCacheNow(), true);
+  const db = new DatabaseSync(sqliteFilePath);
+  t.after(() => {
+    db.close();
+    rmSync(geminiDir, { recursive: true, force: true });
+  });
+  db.exec("CREATE TRIGGER refuse_redaction BEFORE UPDATE ON conversations BEGIN SELECT RAISE(ABORT, 'redaction denied'); END;");
+  const failed = sweepLedgerPrivacy({ geminiDir, cacheStore });
+  assert.equal(failed.error, 'ledger_write_failed');
+  assert.match(failed.ledgerError, /redaction denied/);
+  assert.equal(failed.redactedConversations, 0);
+  assert.deepEqual(failed.changedIds, []);
+  assert.equal(cacheStore.getCachedTrajectory(id), entry);
+  assert.equal(JSON.parse(db.prepare('SELECT detail_json FROM steps').get().detail_json).turnPrompt, 'private input');
+  db.exec('DROP TRIGGER refuse_redaction');
+  assert.equal(sweepLedgerPrivacy({ geminiDir, cacheStore }).redactedConversations, 1);
+  assert.doesNotMatch(JSON.stringify(cacheStore.getCachedTrajectory(id)), /private/);
+});
+
+test('ledger privacy leaves a failed JSON save pending until a successful retry', (t) => {
+  const geminiDir = mkdtempSync(join(tmpdir(), 'ag-redact-json-'));
+  t.after(() => rmSync(geminiDir, { recursive: true, force: true }));
+  mkdirSync(join(geminiDir, 'antigravity', 'conversations'), { recursive: true });
+  let saved = false;
+  const cacheStore = createTrajectoryCacheStore({
+    cacheFilePath: join(geminiDir, 'cache.json'), enableSqlite: false,
+    writeCacheFn: (_, entries) => {
+      assert.doesNotMatch(JSON.stringify(entries), /private/);
+      return saved;
+    },
+  });
+  cacheStore.setCachedTrajectory('91111111-1111-4111-8111-111111111101', { title: 'private', steps: [] });
+  const result = sweepLedgerPrivacy({ geminiDir, cacheStore });
+  assert.equal(result.ok, false);
+  assert.equal(result.error, 'ledger_write_failed');
+  assert.equal(result.ledgerError, 'JSON cache write failed');
+  assert.equal(result.ledgerOk, false);
+  assert.equal(result.backupOk, true);
+  assert.equal(result.redactedConversations, 0);
+  assert.deepEqual(result.changedIds, []);
+  assert.equal(cacheStore.hasPendingTrajectoryCacheSave(), true);
+  saved = true;
+  assert.equal(sweepLedgerPrivacy({ geminiDir, cacheStore }).ok, true);
+  assert.equal(cacheStore.hasPendingTrajectoryCacheSave(), false);
+});
+
 test('ledger privacy preview matches the sweep across clients, recursive children, forks and protected archives', async (t) => {
   const geminiDir = mkdtempSync(join(tmpdir(), 'ag-ledger-preview-'));
   const backupDir = join(geminiDir, 'backups');

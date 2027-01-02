@@ -14,7 +14,6 @@ import {
   mkdirSync,
   readFileSync,
   readdirSync,
-  renameSync,
   rmSync,
   statSync,
   writeFileSync,
@@ -36,7 +35,7 @@ import {
   toUint8Array,
 } from '../../storage/proto-wire.mjs';
 import { withReadOnlySqliteDb, withWritableSqliteDb } from '../../storage/sqlite/client.mjs';
-import { writeJsonAtomicSync } from '../../core/fs-atomic.mjs';
+import { writeBufferFileAtomicSync, writeJsonAtomicSync } from '../../core/fs-atomic.mjs';
 
 const MIGRATOR_MAX_BACKUPS = 5;
 
@@ -58,25 +57,6 @@ function migratorEscapePbtxtString(text) {
     .replace(/"/g, '\\"')
     .replace(/\r/g, '\\r')
     .replace(/\n/g, '\\n');
-}
-
-function migratorWriteBufferAtomic(filePath, buf) {
-  const tmpPath = `${filePath}.tmp-${process.pid}-${Date.now()}`;
-  let renamed = false;
-  try {
-    writeFileSync(tmpPath, buf);
-    renameSync(tmpPath, filePath);
-    renamed = true;
-  } catch {
-    if (!renamed) {
-      try {
-        rmSync(tmpPath, { force: true });
-      } catch {
-        // 忽略临时文件清理异常
-      }
-    }
-    writeFileSync(filePath, buf);
-  }
 }
 
 export function migratorIsFileLockError(err) {
@@ -267,7 +247,7 @@ export function migratorCleanupMovedSourceIndexes(
           isDesktop: Boolean(srcDef.isDesktopProto),
         });
         if (filtered.changed) {
-          migratorWriteBufferAtomic(protoCheck.path, filtered.buffer);
+          writeBufferFileAtomicSync(protoCheck.path, filtered.buffer);
         }
       } catch (err) {
         warnings.push(`source_proto_cleanup_failed: ${err?.message || 'unknown'}`);
@@ -332,7 +312,7 @@ export function migratorCleanupMovedSourceIndexes(
       const rawHist = readFileSync(histCheck.path);
       const filteredHist = filterHistoryJsonlBuffer(rawHist, allRemovedSet);
       if (filteredHist.changed) {
-        migratorWriteBufferAtomic(histCheck.path, filteredHist.buffer);
+        writeBufferFileAtomicSync(histCheck.path, filteredHist.buffer);
       }
     } catch (err) {
       warnings.push(`source_history_cleanup_failed: ${err?.message || 'unknown'}`);
@@ -358,7 +338,7 @@ export function migratorCleanupMovedSourceIndexes(
       const rawLog = readFileSync(logCheck.path);
       const filteredLog = filterLogLinesContainingIds(rawLog, Array.from(allRemovedSet));
       if (filteredLog.changed) {
-        migratorWriteBufferAtomic(logCheck.path, filteredLog.buffer);
+        writeBufferFileAtomicSync(logCheck.path, filteredLog.buffer);
       }
     } catch {
       // 忽略日志行过滤异常

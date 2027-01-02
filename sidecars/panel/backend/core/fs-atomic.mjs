@@ -1,5 +1,5 @@
 /**
- * @fileoverview Shared synchronous atomic text & JSON file writer (`.tmp-${pid}` + `renameSync` with safe cleanup/fallback).
+ * @fileoverview Shared synchronous atomic text, JSON and binary file writers.
  */
 
 import { execFile, spawn } from 'node:child_process';
@@ -17,13 +17,17 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { basename, dirname } from 'node:path';
+import { threadId } from 'node:worker_threads';
+
+const atomicTmpOwner = threadId ? `${process.pid}-${threadId}` : process.pid;
+let atomicTmpSeq = 0;
+let atomicRetryWait;
 
 /**
- * Atomically writes UTF-8 text to `filePath` via a sibling `.tmp-${pid}` file and `renameSync`,
- * falling back to direct overwrite if cross-device or Windows lock contention blocks rename.
+ * Replace the destination only after the sibling temporary file has been written in full.
  *
  * @param {string} filePath
- * @param {string} content
+ * @param {string | Buffer} content
  * @param {{
  *   mkdirFn?: typeof mkdirSync,
  *   writeFn?: typeof writeFileSync,
@@ -31,29 +35,33 @@ import { basename, dirname } from 'node:path';
  *   unlinkFn?: typeof unlinkSync,
  * }|null} [fsOps=null]
  */
-export function writeTextFileAtomicSync(filePath, content, fsOps = null) {
+function writeFileAtomicSync(filePath, content, fsOps = null) {
   const mkdirFn = fsOps?.mkdirFn || mkdirSync;
   const writeFn = fsOps?.writeFn || writeFileSync;
   const renameFn = fsOps?.renameFn || renameSync;
   const unlinkFn = fsOps?.unlinkFn || unlinkSync;
   mkdirFn(dirname(filePath), { recursive: true });
-  const tmpPath = `${filePath}.tmp-${process.pid}`;
-  let renamed = false;
+  const tmpPath = `${filePath}.tmp-${atomicTmpOwner}-${++atomicTmpSeq}`;
   try {
-    writeFn(tmpPath, content, 'utf8');
-    renameFn(tmpPath, filePath);
-    renamed = true;
-  } catch {
-    if (!renamed) {
+    writeFn(tmpPath, content, typeof content === 'string' ? 'utf8' : undefined);
+    for (let attempt = 1; ; attempt += 1) {
       try {
-        unlinkFn(tmpPath);
-      } catch {
-        // Ignore missing or locked temporary file cleanup error
+        renameFn(tmpPath, filePath);
+        return;
+      } catch (err) {
+        if (attempt >= 5 || !isTransientWindowsFsLockError(err)) throw err;
+        atomicRetryWait ??= new Int32Array(new SharedArrayBuffer(4));
+        Atomics.wait(atomicRetryWait, 0, 0, 25 * attempt);
       }
     }
-    writeFn(filePath, content, 'utf8');
+  } catch (err) {
+    try { unlinkFn(tmpPath); } catch { /* Keep the original write or rename error. */ }
+    throw err;
   }
 }
+
+export const writeTextFileAtomicSync = writeFileAtomicSync;
+export const writeBufferFileAtomicSync = writeFileAtomicSync;
 
 /**
  * Atomically serializes and writes a JSON value to `filePath`.

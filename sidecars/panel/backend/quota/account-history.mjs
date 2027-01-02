@@ -472,10 +472,6 @@ export function createAccountQuotaHistoryTracker({
       }
     }
     persistTimer.clear();
-    lastPersistMs = nowMs;
-    dirty = false;
-    pendingThrottledWrite = false;
-    snapshotTouched = false;
     const serializedAccounts = {};
     for (const [email, acc] of accountsMap.entries()) {
       const poolsObj = {};
@@ -497,15 +493,25 @@ export function createAccountQuotaHistoryTracker({
       }
     }
     try {
-      saveState({
+      const saved = saveState({
         schemaVersion: AQH_SCHEMA_VERSION,
         seededFromQr,
         updatedAt: new Date(nowMs).toISOString(),
         accounts: serializedAccounts,
       });
+      if (saved !== false) {
+        lastPersistMs = nowMs;
+        dirty = false;
+        pendingThrottledWrite = false;
+        snapshotTouched = false;
+        return;
+      }
     } catch {
       // Best-effort persistence
     }
+    dirty = true;
+    pendingThrottledWrite = true;
+    persistTimer.schedule(minPersistIntervalMs);
   }
 
   function recordSnapshot(rawEmail, pools, nowMs = Date.now(), opts = {}) {
@@ -682,7 +688,7 @@ function aqhIsTestRuntime() {
 const defaultAccountQuotaHistoryTracker = createAccountQuotaHistoryTracker({
   loadState: () => (aqhIsTestRuntime() ? null : loadJson(ACCOUNT_QUOTA_HISTORY_FILE, null)),
   saveState: (payload) => {
-    if (!aqhIsTestRuntime()) saveJson(ACCOUNT_QUOTA_HISTORY_FILE, payload, { indent: 0 });
+    if (!aqhIsTestRuntime()) return saveJson(ACCOUNT_QUOTA_HISTORY_FILE, payload, { indent: 0 });
   },
   loadSeedEvents: () => (aqhIsTestRuntime() ? null : loadJson(QUOTA_RESERVATION_STATE_FILE, null)),
   enableTrailingTimer: true,
@@ -788,11 +794,7 @@ export function resolveExternalChannelBindings({
 } = {}) {
   ecbEnsureLoaded();
   const epKey = String(endpointId || 'local');
-  let epStore = ecbMemoryByEndpoint.get(epKey);
-  if (!epStore) {
-    epStore = {};
-    ecbMemoryByEndpoint.set(epKey, epStore);
-  }
+  const epStore = ecbMemoryByEndpoint.get(epKey) || {};
 
   let dirty = false;
   const bindings = {};
@@ -889,6 +891,7 @@ export function resolveExternalChannelBindings({
   }
 
   if (dirty) {
+    ecbMemoryByEndpoint.set(epKey, epStore);
     if (ecbMemoryByEndpoint.size > 16) {
       const oldestKey = ecbMemoryByEndpoint.keys().next().value;
       if (oldestKey && oldestKey !== epKey) ecbMemoryByEndpoint.delete(oldestKey);
