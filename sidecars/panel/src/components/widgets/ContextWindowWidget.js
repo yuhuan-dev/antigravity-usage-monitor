@@ -565,6 +565,7 @@ export const ContextWindowWidget = defineComponent({
     const channelDefByKey = new Map(CTX_CHANNEL_DEFS.map((ch) => [ch.key, ch]));
     let latestCtxSnapshot = {};
     let latestLimitTokens = 256000;
+    let latestIsOver = false;
     let activeLegendEntry = null;
     let activePopoverKind = null;
     let activePopoverKey = '';
@@ -661,7 +662,12 @@ export const ContextWindowWidget = defineComponent({
         }
         return;
       }
-      const pct = latestLimitTokens > 0 ? Math.min(100, (val / latestLimitTokens) * 100) : 0;
+      const pct =
+        latestLimitTokens > 0
+          ? latestIsOver
+            ? (val / latestLimitTokens) * 100
+            : Math.min(100, (val / latestLimitTokens) * 100)
+          : 0;
       const nextSig = `legend|${buildCtxDetailSig(entry.ch.key, val, pct, details, getEffectiveLocale())}`;
       if (activeLegendEntry && activeLegendEntry !== entry) {
         patchClasses(activeLegendEntry.labelEl, { 'is-detail-hover': false });
@@ -926,6 +932,7 @@ export const ContextWindowWidget = defineComponent({
       if (!data) {
         stopCacheTicker();
         patchAttr(ctxCachePillEl, 'hidden', true);
+        latestIsOver = false;
         latestCompactTarget = null;
         syncCompactBtnVisual();
         hoverPopover?.hide();
@@ -1071,7 +1078,16 @@ export const ContextWindowWidget = defineComponent({
           ];
 
           const allAgentPills = agents.map((ag) => {
-            const agPct = ag.context?.usedPct ?? 0;
+            const agCtx = ag.context || {};
+            const agLimit = Number(agCtx.compactionLimitTokens || agCtx.limitTokens || 0);
+            const hasAgTotal =
+              agCtx.totalTokens != null && Number.isFinite(Number(agCtx.totalTokens));
+            const agPct =
+              agLimit > 0 && hasAgTotal
+                ? +((Number(agCtx.totalTokens) / agLimit) * 100).toFixed(1)
+                : Number.isFinite(Number(agCtx.usedPct))
+                  ? Number(agCtx.usedPct)
+                  : 0;
             const agModelDisplay = resolveModelDisplayInfo(ag, data.settings, {
               fallback: t('fmt.unknownModel'),
             }).text;
@@ -1280,24 +1296,30 @@ export const ContextWindowWidget = defineComponent({
 
       const limitTokens = Number(ctx.compactionLimitTokens || ctx.limitTokens || 256000);
       const totalTokens = Number(ctx.totalTokens || 0);
-      const usedPct =
-        limitTokens > 0 ? Math.min(100, +((totalTokens / limitTokens) * 100).toFixed(1)) : 0;
+      const rawPct = limitTokens > 0 ? +((totalTokens / limitTokens) * 100).toFixed(1) : 0;
+      const usedPct = Math.min(100, rawPct);
+      const isOver = limitTokens > 0 && totalTokens > limitTokens && rawPct > 100;
       latestCtxSnapshot = ctx;
       latestLimitTokens = limitTokens;
+      latestIsOver = isOver;
       const ctxStage = resolveMetricStageStyle('context', usedPct, data.settings);
       const ctxToneCls = ctxStage.toneClass || '';
 
-      patchAttr(ctxSummaryText, 'class', ctxToneCls ? `text-mono ${ctxToneCls}` : 'text-mono');
+      patchAttr(
+        ctxSummaryText,
+        'class',
+        `text-mono${ctxToneCls ? ` ${ctxToneCls}` : ''}${isOver ? ' is-over' : ''}`
+      );
       applyStageColorVars(ctxSummaryText, ctxStage.customHex);
       patchAttr(ctxCapSpan, 'hidden', !showCapacity);
       patchAttr(ctxSummarySep, 'hidden', !(showCapacity && showPct));
       patchAttr(ctxPctSpan, 'hidden', !showPct);
       patchText(ctxCapSpan, `${formatTokens(totalTokens)} / ${formatTokens(limitTokens)}`);
-      patchText(ctxPctSpan, showCapacity ? `(${usedPct}%)` : `${usedPct}%`);
+      patchText(ctxPctSpan, showCapacity ? `(${rawPct}%)` : `${rawPct}%`);
 
       patchAttr(ctxSegmentBar.el, 'hidden', !showBar);
       ctxSegmentBar.setProps({
-        context: { ...ctx, limitTokens, usedPct },
+        context: { ...ctx, limitTokens, totalTokens, usedPct },
         channelColors,
       });
 
@@ -1375,7 +1397,12 @@ export const ContextWindowWidget = defineComponent({
           const anchor = hoverPopover.getAnchorEl();
           if (ch && anchor) {
             const val = ch.getValue(ctx);
-            const pct = limitTokens > 0 ? Math.min(100, (val / limitTokens) * 100) : 0;
+            const pct =
+              limitTokens > 0
+                ? isOver
+                  ? (val / limitTokens) * 100
+                  : Math.min(100, (val / limitTokens) * 100)
+                : 0;
             if (val > 0) {
               showSegmentHover({ key: ch.key, val, pct, isActive: true }, anchor);
             } else {

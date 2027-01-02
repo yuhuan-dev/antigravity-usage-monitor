@@ -27,6 +27,7 @@ import {
   DEFAULT_QUOTA_PACE_MARKER as DEFAULT_CLIENT_QUOTA_PACE_MARKER,
   DEFAULT_QUOTA_RESET_TIME_FORMAT as DEFAULT_CLIENT_QUOTA_RESET_TIME_FORMAT,
   MAX_OVERVIEW_METRICS as MAX_CLIENT_OVERVIEW_METRICS,
+  OVERVIEW_MODULE_KEYS,
   deriveMetricCardStyleFromLayout as deriveClientMetricCardStyle,
   normalizeModuleConfigs,
   normalizeOverviewMetricRows as normalizeClientOverviewMetricRows,
@@ -357,7 +358,7 @@ export function OverviewSettingsSection({
   const overviewModuleAddSlot = createCanvasAddSlot({
     dataTarget: 'overview-module',
     onClick: (btnEl) => {
-      if (draftOverviewModules.length >= 4) return;
+      if (draftOverviewModules.length >= OVERVIEW_MODULE_KEYS.length) return;
       canvasMenu.open({
         anchorEl: btnEl,
         mode: 'add',
@@ -366,7 +367,12 @@ export function OverviewSettingsSection({
         items: draftOverviewModules,
         options: getOverviewModuleOptions(),
         onSelect: (nextVal) => {
-          if (draftOverviewModules.length >= 4 || draftOverviewModules.includes(nextVal)) return;
+          if (
+            draftOverviewModules.length >= OVERVIEW_MODULE_KEYS.length ||
+            draftOverviewModules.includes(nextVal)
+          ) {
+            return;
+          }
           commitOverviewModules([...draftOverviewModules, nextVal]);
         },
       });
@@ -635,10 +641,11 @@ export function OverviewSettingsSection({
     syncOverviewOverflowStrip();
     overviewModuleAddSlot.setState({
       visible:
-        draftOverviewModules.length < 4 && hasUnusedOption(draftOverviewModules, moduleOpts),
+        draftOverviewModules.length < OVERVIEW_MODULE_KEYS.length &&
+        hasUnusedOption(draftOverviewModules, moduleOpts),
       ariaLabel: t('settings.str.addOverviewModule', {
         count: draftOverviewModules.length,
-        max: 4,
+        max: OVERVIEW_MODULE_KEYS.length,
       }),
     });
     overviewSection.refs.setBadge(

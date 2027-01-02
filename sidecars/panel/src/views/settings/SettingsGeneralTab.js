@@ -489,6 +489,7 @@ export const SettingsGeneralTab = defineComponent({
     });
 
     const appearancePanel = Panel({
+      className: 'settings-general-appearance',
       title: [createSvgIcon('sliders', { size: 13 }), appearanceTitleEl],
       actions: appearanceStatusText,
       content: [
@@ -830,6 +831,7 @@ export const SettingsGeneralTab = defineComponent({
     );
 
     const cloudPanel = Panel({
+      className: 'settings-general-cloud',
       title: [createSvgIcon('bolt', { size: 13 }), updateTitleEl],
       actions: cloudStatusMsg,
       content: [
@@ -856,8 +858,9 @@ export const SettingsGeneralTab = defineComponent({
     const hostI18nCard = HostI18nCard({
       onLayoutChange: () => props.onLayoutChange?.(),
     });
+    hostI18nCard.el.classList?.add('settings-general-host-i18n');
 
-    const rootEl = h('div', { className: 'settings-tab-stack' }, [
+    const rootEl = h('div', { className: 'settings-tab-stack settings-general-stack' }, [
       appearancePanel,
       hostI18nCard.el,
       cloudPanel,

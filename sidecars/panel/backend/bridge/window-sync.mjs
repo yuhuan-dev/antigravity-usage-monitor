@@ -179,8 +179,6 @@ export function createWindowSyncRunner({
         typeof hostI18nDesc?.getPayload === 'function'
     );
     const antigravityNeedsCdp = Boolean(enabled || needsMainCdpContext || needsHostI18n);
-
-
       return { curSettings, mountMode, vsCodeMountMode, enabled, hasSplitComposerZones, remoteSshEnabled, vsCodeIntegrationEnabled, localVsCodeSupport, hasPendingVsCodeCleanup, contextWindows, ctxMainEnabled, devExperimentOverrides, devProxyOptions, needsContextSwarmProxy, needsMainCdpContext, trackUploadProgress, needsCloudCodeProxy, needsAnyCdpContext, hostI18nDesc, needsHostI18n, antigravityNeedsCdp };
     }
     const {
@@ -210,16 +208,7 @@ export function createWindowSyncRunner({
     let leasedBySelf = false;
     let currentLease = null;
     function coordinateLeaderLease() {
-    if (
-      (enabled ||
-        localVsCodeSupport.hasAnySupport ||
-        hasPendingVsCodeCleanup ||
-        needsAnyCdpContext ||
-        needsCloudCodeProxy ||
-        needsHostI18n) &&
-      leaseFilePath &&
-      !forceReinject
-    ) {
+    if (leaseFilePath && !forceReinject) {
       const lease = loadJson(leaseFilePath, null);
       currentLease = lease;
       const leasePid = Number(lease?.pid || 0);
@@ -267,6 +256,10 @@ export function createWindowSyncRunner({
         }
       }
       leasedBySelf = true;
+      const ownBridgeActive = bridgeHttpState.bridgePort > 0 && Boolean(bridgeHttpState.bridgeToken);
+      if (leasePid !== process.pid || !ownBridgeActive) {
+        ensureBridgeServer().catch(() => {});
+      }
       const topTargetProd = launcherState.lastTargetProduct || 'auto';
       const topLauncherFlags = resolveEffectiveLauncherFlags(topTargetProd);
       const topLeaseStatus = {
@@ -295,8 +288,8 @@ export function createWindowSyncRunner({
           {
             pid: process.pid,
             bundleVersion,
-            bridgePort: bridgeHttpState.bridgePort > 0 ? bridgeHttpState.bridgePort : Number(lease?.bridgePort || 0) || undefined,
-            bridgeToken: bridgeHttpState.bridgeToken || String(lease?.bridgeToken || '') || undefined,
+            bridgePort: ownBridgeActive ? bridgeHttpState.bridgePort : (leasePid === process.pid ? Number(lease?.bridgePort || 0) || undefined : undefined),
+            bridgeToken: ownBridgeActive ? bridgeHttpState.bridgeToken : (leasePid === process.pid ? String(lease?.bridgeToken || '') || undefined : undefined),
             syncState: topLeaseStatus.state,
             aliveCount: topLeaseStatus.aliveCount,
             targets: topLeaseStatus.targets,
@@ -319,8 +312,6 @@ export function createWindowSyncRunner({
         );
       }
     }
-
-
     }
     const leaseResult = coordinateLeaderLease();
     if (leaseResult !== undefined) return leaseResult;
@@ -411,7 +402,15 @@ export function createWindowSyncRunner({
 
     }
     reconcileLauncherSettings();
-
+    const needsCdpScan = Boolean(antigravityNeedsCdp || localVsCodeSupport.hasAnySupport || hasPendingVsCodeCleanup || needsAnyCdpContext || contextState.hadContextWindows || needsHostI18n || hostI18nState.hadHostI18n || attachmentState.hadInjectedTargets || injectedChatFrameWsUrls.size > 0 || attachmentState.hadRouteWatchers || forceReinject);
+      if (!needsCdpScan) {
+        attachmentState.activeIdeSshHostKeys = new Set();
+        attachmentState.activeOverlayWsUrls?.clear();
+        pruneStaleRemoteEndpoints(new Set());
+        ideSshCoordinator.pruneInactiveHosts(attachmentState.activeIdeSshHostKeys);
+        updateBridgeStatus('disabled', { enabled: false, targets: 0, leasedBySelf, bundleVersion, prevLease: currentLease });
+        return { ok: true, enabled: false, removed: 0 };
+      }
     const shouldCheckLaunchers =
       !isRemoteHost &&
       antigravityNeedsCdp &&

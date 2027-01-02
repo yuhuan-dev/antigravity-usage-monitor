@@ -36,7 +36,7 @@ function fixture(t) {
 
 test('backend Wave 13 exact graph, original VM injection and native-only boundaries pass', () => {
   const result = checkBackend();
-  assert.deepEqual(result, { wave: 13, modules: 173, vmModules: 127, nativeModules: 40, remainingLegacyFiles: 0, expectedLegacyImports: 0 });
+  assert.deepEqual(result, { wave: 13, modules: 174, vmModules: 127, nativeModules: 41, remainingLegacyFiles: 0, expectedLegacyImports: 0 });
   const harness = readFileSync(new URL('./backend-harness.mjs', import.meta.url), 'utf8');
   const files = readHarnessModuleFiles(harness);
   assert.ok(files.includes('backend/core/paths.mjs'));
@@ -438,7 +438,7 @@ test('pricing catalog owns live revision and shared state while telemetry owns r
 
 test('non-cache imports stay lightweight while cache consumers initialize one shared default store', async t => {
   const panel = fixture(t), dataDir = join(panel, '.data');
-  const lightweight = ['runtime/standalone-server', 'core/paths', 'core/environment', 'core/fs-atomic', 'core/http-helpers', 'core/runtime-version', 'settings/schema', 'settings/store', 'proxy/system-proxy', 'proxy/tunnel', 'pricing/catalog', 'pricing/model-pricing', 'pricing/fx-rates',
+  const lightweight = ['runtime/standalone-server', 'runtime/mcp-app-bridge', 'core/paths', 'core/environment', 'core/fs-atomic', 'core/http-helpers', 'core/runtime-version', 'settings/schema', 'settings/store', 'proxy/system-proxy', 'proxy/tunnel', 'pricing/catalog', 'pricing/model-pricing', 'pricing/fx-rates',
     'storage/cache/store', 'storage/cache/json-files', 'storage/ledger/search',
     'cli/install', 'cli/terminal', 'cli/render', 'cli/local-session', 'cli/statusline',
     'host/bundle-fingerprint', 'host/devtools-posix-probe', 'host/devtools-port-probe', 'host/theme-store', 'host/vscode-support', 'launcher/common', 'launcher/windows', 'launcher/posix', 'launcher/configure', 'launcher/ide-argv',

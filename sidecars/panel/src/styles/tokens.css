@@ -333,7 +333,7 @@ html[data-host-theme-fallback="dark"] {
 }
 
 @media (prefers-color-scheme: dark) {
-  html[data-standalone="true"] {
+  html[data-standalone="true"]:not([data-mcp-app="true"]) {
     color-scheme: dark;
     --background: hsl(222 18% 10%);
     --card: hsl(222 16% 13%);

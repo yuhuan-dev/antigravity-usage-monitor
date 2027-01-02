@@ -536,15 +536,19 @@ export const SessionManagerCard = defineComponent({
       className: 'smgr-list-scroll-host',
     });
 
-    const rootEl = h('section', { className: 'panel smgr-panel' }, [
-      headerEl,
+    const mainEl = h('div', { className: 'smgr-main' }, [
       sourceSeg.el,
       guardNoticeEl,
       prefsDrawerEl,
-      confirmBoxEl,
       resultBoxEl,
       toolbarEl,
       listScrollbar.el,
+    ]);
+
+    const rootEl = h('section', { className: 'panel smgr-panel' }, [
+      headerEl,
+      confirmBoxEl,
+      mainEl,
     ]);
 
     // -----------------------------------------------------------------------

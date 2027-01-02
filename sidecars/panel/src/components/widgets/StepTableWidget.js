@@ -71,6 +71,8 @@ export const StepTableWidget = defineComponent({
     const interactiveBadges = props.interactiveBadges !== false;
     const onSelectAgentScopes =
       typeof props.onSelectAgentScopes === 'function' ? props.onSelectAgentScopes : null;
+    const onSelectStep =
+      typeof props.onSelectStep === 'function' ? props.onSelectStep : null;
     const onVirtualHeightChange =
       typeof props.onVirtualHeightChange === 'function' ? props.onVirtualHeightChange : null;
     const onLayoutChange =
@@ -385,6 +387,7 @@ export const StepTableWidget = defineComponent({
     let lastAppliedRailExtraPx = 0;
     let lastFontScale = 1;
     let calibratedSingleRowH = 0;
+    let selectedRowKey = '';
 
     const columnSizer = createStepColumnSizer({
       tableEl: stepsTableEl, theadRow: stepsTheadRow, paneEl: stepsTablePane,
@@ -762,7 +765,7 @@ export const StepTableWidget = defineComponent({
         });
       }
 
-      rowRenderer.patchRows(stepsTbody, windowItems, { ...ds, enteringRowKeys });
+      rowRenderer.patchRows(stepsTbody, windowItems, { ...ds, enteringRowKeys, selectedRowKey });
 
       renderedSliceStart = startIdx;
       renderedSliceEnd = endIdx;
@@ -837,13 +840,98 @@ export const StepTableWidget = defineComponent({
       }
     }
 
+    function setSelectedRowKey(nextKey) {
+      const normalized = String(nextKey || '');
+      if (normalized === selectedRowKey) return;
+      selectedRowKey = normalized;
+      if (activeDataset) activeDataset.selectedRowKey = normalized;
+      for (const tr of stepsTbody.children || []) {
+        const key = tr.getAttribute?.('data-row-key');
+        if (!key) continue;
+        patchClasses(tr, { 'is-selected': Boolean(normalized && key === normalized) });
+      }
+    }
+
+    function revealRow(key) {
+      if (!key || !activeDataset) return;
+      const ds = activeDataset;
+      const rawViewH = Number(stepsTablePane.clientHeight || 0);
+      const viewH = rawViewH > 0 ? rawViewH : FALLBACK_VIEWPORT_H;
+      const theadH = Number(
+        stepsThead.offsetHeight || stepsThead.getBoundingClientRect?.()?.height || 0
+      );
+      const curScroll = Math.max(0, Number(stepsTablePane.scrollTop || 0));
+
+      if (ds.isVirtualized && ds.rowTops) {
+        const idx = ds.tableSteps.findIndex((st) => getStepSelectionKey(st, ds.cascadeId) === key);
+        if (idx < 0) return;
+        const rowTop = ds.rowTops[idx];
+        const rowBottom = ds.rowTops[idx + 1] ?? rowTop + getEstRowHeights().single;
+        const visHeight = Math.max(0, viewH - theadH);
+        let nextScroll = curScroll;
+        if (rowTop < curScroll) {
+          nextScroll = Math.max(0, rowTop);
+        } else if (rowBottom > curScroll + visHeight) {
+          nextScroll = Math.max(0, rowBottom - visHeight);
+        }
+        if (Math.abs(nextScroll - curScroll) >= 0.5) {
+          stepsTablePane.scrollTop = nextScroll;
+          renderCurrentWindow({ force: false, enteringRowKeys: null, syncRailWidth: true });
+          onVirtualHeightChange?.();
+        }
+        return;
+      }
+
+      let targetTr = null;
+      for (const tr of stepsTbody.children || []) {
+        if (tr.getAttribute?.('data-row-key') === key) {
+          targetTr = tr;
+          break;
+        }
+      }
+      if (!targetTr) return;
+      const paneRect = stepsTablePane.getBoundingClientRect?.();
+      const rowRect = targetTr.getBoundingClientRect?.();
+      if (!paneRect || !rowRect || !(paneRect.height > 0)) return;
+      const visTop = paneRect.top + theadH;
+      const visBottom = paneRect.bottom;
+      if (rowRect.top < visTop) {
+        stepsTablePane.scrollTop = Math.max(0, curScroll + (rowRect.top - visTop));
+      } else if (rowRect.bottom > visBottom) {
+        stepsTablePane.scrollTop = Math.max(0, curScroll + (rowRect.bottom - visBottom));
+      }
+    }
+
     function onTbodyLeave() {
       hideTurnTip();
       hideAnomalyTip();
     }
 
+    function onTbodyClick(ev) {
+      if (!onSelectStep) return;
+      const selText = typeof window !== 'undefined' ? window.getSelection?.()?.toString?.() : '';
+      if (selText && selText.trim()) return;
+      let node = ev?.target || null;
+      while (node && node !== stepsTbody) {
+        const tag = String(node.tagName || '').toLowerCase();
+        if (tag === 'button' || tag === 'a') return;
+        const cls = typeof node.className === 'string' ? node.className : '';
+        if (interactiveBadges && /(?:^|\s)agent-badge(?:\s|$)/.test(cls)) return;
+        if (/(?:^|\s)turn-rail(?:\s|$)/.test(cls)) return;
+        const key = node.getAttribute?.('data-row-key');
+        if (key) {
+          hideTurnTip();
+          hideAnomalyTip();
+          onSelectStep(key);
+          return;
+        }
+        node = node.parentNode;
+      }
+    }
+
     stepsTablePane.addEventListener('scroll', onPaneScroll, { passive: true });
     stepsTbody.addEventListener('mouseleave', onTbodyLeave);
+    if (onSelectStep) stepsTbody.addEventListener('click', onTbodyClick);
 
     let paneResizeObs = null;
     if (typeof ResizeObserver === 'function') {
@@ -1119,6 +1207,7 @@ export const StepTableWidget = defineComponent({
         effectiveScopes,
         sortKey: normSortKey,
         sortDir: normSortDir,
+        selectedRowKey,
         formattedPrompts: new Map(),
       };
       if (isVirtualized) {
@@ -1144,6 +1233,7 @@ export const StepTableWidget = defineComponent({
       clickSuppressor.clear();
       stepsTablePane.removeEventListener('scroll', onPaneScroll);
       stepsTbody.removeEventListener('mouseleave', onTbodyLeave);
+      if (onSelectStep) stepsTbody.removeEventListener('click', onTbodyClick);
       clearScheduledRailWidthSync();
       if (scrollRafId && typeof cancelAnimationFrame === 'function') {
         cancelAnimationFrame(scrollRafId);
@@ -1172,6 +1262,8 @@ export const StepTableWidget = defineComponent({
         syncTableHeaderColumns,
         renderStepTable,
         refreshViewport,
+        setSelectedRowKey,
+        revealRow,
         hideTurnTip,
         showAnomalyTip,
         hideAnomalyTip,

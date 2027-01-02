@@ -347,14 +347,15 @@ export const SessionMigrationCard = defineComponent({
 
       resultBoxEl = h('div', { className: 'smig-result', hidden: true });
 
-      const children = [
-        h('div', { className: 'panel-header' }, [
-          h('span', { className: 'panel-title' }, [
-            createSvgIcon('layers', { size: 13 }),
-            titleEl,
-          ]),
-          refreshBtn,
+      const headerEl = h('div', { className: 'panel-header smig-header' }, [
+        h('span', { className: 'panel-title' }, [
+          createSvgIcon('layers', { size: 13 }),
+          titleEl,
         ]),
+        refreshBtn,
+      ]);
+
+      const mainEl = h('div', { className: 'smig-main' }, [
         descEl,
         h('div', { className: 'smig-direction-grid' }, [
           h('div', { className: 'form-row smig-field' }, [sourceLabelEl, sourceSelect.el]),
@@ -375,8 +376,9 @@ export const SessionMigrationCard = defineComponent({
         ]),
         listScrollbar.el,
         h('div', { className: 'smig-footer' }, [migrateBtn]),
-        resultBoxEl,
-      ];
+      ]);
+
+      const children = [headerEl, mainEl, resultBoxEl];
       for (const child of children) {
         rootEl.appendChild(child);
       }

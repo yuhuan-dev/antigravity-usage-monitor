@@ -5,6 +5,7 @@
 import {
   abortSidecarApiKey,
   getWindowBridgeConfig,
+  isMcpAppMode,
   isWindowOverlayMode,
 } from '../core/httpClient.js';
 import { triggerSidecarBundleReload } from '../core/sidebarHotReload.js';
@@ -181,6 +182,7 @@ export function captureEndpointContext(isCurrent = () => true, scope = {}) {
 }
 let activeForceCount = 0;
 let consecutivePollFailures = 0;
+let lastSyncOkAtMs = 0;
 let inFlightTelemetryPoll = null;
 let inFlightPresetsPrefetch = null;
 let inFlightPresetsPrefetchAccount = '';
@@ -294,6 +296,7 @@ export function resetTelemetryForEndpointSwitch() {
   lastReceivedRankings = null;
   inFlightTelemetryPoll = null;
   consecutivePollFailures = 0;
+  lastSyncOkAtMs = 0;
   for (const [timer, resolve] of forceDelays) {
     clearTimeout(timer);
     resolve();
@@ -319,6 +322,10 @@ export function resetTelemetryForEndpointSwitch() {
     selectedConsumptionAccount: 'all',
     telemetry: null,
     syncState: 'idle',
+    isOffline: false,
+    authExpired: false,
+    lastSyncOkAt: 0,
+    syncFailures: 0,
   }, { sync: true });
 }
 
@@ -424,6 +431,41 @@ function clearCachesIfRebuildFinished(prevTelemetry, nextPayload) {
   return false;
 }
 
+// 任一遥测请求成功即说明本机服务可达：清零连续失败并结束离线态；稳定在线时仅更新模块时间戳避免 2s Store 抖动。
+function reachableSyncPatch(state, { forceSyncOkAt = false } = {}) {
+  const nowMs = Date.now();
+  const hadNoOkAt = lastSyncOkAtMs <= 0 || Number(state?.lastSyncOkAt || 0) <= 0;
+  const wasDegraded = Boolean(
+    consecutivePollFailures > 0 ||
+      Number(state?.syncFailures || 0) > 0 ||
+      state?.isOffline ||
+      state?.authExpired ||
+      state?.syncState === 'error'
+  );
+  consecutivePollFailures = 0;
+  lastSyncOkAtMs = nowMs;
+  const patch = {};
+  if (wasDegraded) {
+    patch.syncFailures = 0;
+    patch.isOffline = false;
+    patch.authExpired = false;
+    if (state?.syncState === 'error') {
+      patch.syncState = 'idle';
+    }
+  }
+  if (hadNoOkAt || wasDegraded || forceSyncOkAt) {
+    patch.lastSyncOkAt = nowMs;
+  }
+  return patch;
+}
+
+function isStandaloneAuthExpiredError(err) {
+  if (Number(err?.httpStatus) !== 401) return false;
+  if (isMcpAppMode() || isWindowOverlayMode()) return false;
+  if (typeof window !== 'undefined' && window.sidecar?.fetch) return false;
+  return typeof document !== 'undefined' && document.documentElement?.getAttribute?.('data-standalone') === 'true';
+}
+
 async function requestTelemetry(params, force, omittedRetryCount = 0) {
   const reqSeq = ++latestRequestSeq;
   const readEpoch = telemetryReadEpoch;
@@ -440,7 +482,18 @@ async function requestTelemetry(params, force, omittedRetryCount = 0) {
   if (force) {
     activeForceCount += 1;
     polling.pause();
-    telemetryStore.setState({ syncState: 'syncing' });
+    if (feedbackTimer) {
+      clearTimeout(feedbackTimer);
+      feedbackTimer = null;
+    }
+    const prevSt = telemetryStore.getState();
+    const wasOffline = Boolean(
+      prevSt.isOffline || (prevSt.syncState === 'error' && prevSt.syncFailures > 0)
+    );
+    telemetryStore.setState({
+      syncState: 'syncing',
+      ...(wasOffline && !prevSt.isOffline ? { isOffline: true } : {}),
+    });
   }
 
   try {
@@ -717,23 +770,33 @@ async function requestTelemetry(params, force, omittedRetryCount = 0) {
       if (feedbackTimer) clearTimeout(feedbackTimer);
       acceptedPublicationSeq += 1;
       lastPublishedFullConvId = String(resolvedPayload?.activeConversation?.cascadeId || '').trim();
+      const syncPatch = reachableSyncPatch(latestSt, { forceSyncOkAt: true });
       telemetryStore.setState({
         telemetry: resolvedPayload,
         minuteTick: Math.floor(Date.now() / 30000),
+        ...syncPatch,
         syncState: 'synced',
       });
       feedbackTimer = setTimeout(() => {
         feedbackTimer = null;
-        if (readEpoch === telemetryReadEpoch && context.epoch === endpointSwitchEpoch) telemetryStore.setState({ syncState: 'idle' });
+        if (
+          readEpoch === telemetryReadEpoch &&
+          context.epoch === endpointSwitchEpoch &&
+          telemetryStore.getState().syncState === 'synced'
+        ) {
+          telemetryStore.setState({ syncState: 'idle' });
+        }
       }, 1100);
     } else {
       const isSame = isEquivalentTelemetry(latestSt.telemetry, resolvedPayload);
       const nextTelemetry = isSame ? latestSt.telemetry : resolvedPayload;
       acceptedPublicationSeq += 1;
       lastPublishedFullConvId = String(resolvedPayload?.activeConversation?.cascadeId || '').trim();
+      const syncPatch = reachableSyncPatch(latestSt);
       telemetryStore.setState({
         telemetry: nextTelemetry,
         minuteTick: Math.floor(Date.now() / 30000),
+        ...syncPatch,
         syncState: latestSt.syncState === 'synced' ? 'synced' : 'idle',
       });
     }
@@ -751,10 +814,31 @@ async function requestTelemetry(params, force, omittedRetryCount = 0) {
     if (err?.name === 'AbortError') return null;
     if (reqSeq !== latestRequestSeq) return null;
     console.error('Telemetry request failed', err);
-    consecutivePollFailures += 1;
-    if (force || consecutivePollFailures >= 2 || !telemetryStore.getState().telemetry) {
-      telemetryStore.setState({ syncState: 'error' });
+    if (feedbackTimer) {
+      clearTimeout(feedbackTimer);
+      feedbackTimer = null;
     }
+    consecutivePollFailures += 1;
+    const authExpired = isStandaloneAuthExpiredError(err);
+    const isMcpColdStart503 =
+      !authExpired &&
+      isMcpAppMode() &&
+      Number(err?.httpStatus) === 503 &&
+      consecutivePollFailures < 2;
+    const syncPatch = { syncFailures: consecutivePollFailures };
+    if (authExpired) {
+      syncPatch.syncState = 'error';
+      syncPatch.isOffline = true;
+      syncPatch.authExpired = true;
+      if (lastSyncOkAtMs > 0) syncPatch.lastSyncOkAt = lastSyncOkAtMs;
+    } else if (isMcpColdStart503) {
+      if (force) syncPatch.syncState = 'idle';
+    } else if (force || consecutivePollFailures >= 2 || !telemetryStore.getState().telemetry) {
+      syncPatch.syncState = 'error';
+      syncPatch.isOffline = true;
+      if (lastSyncOkAtMs > 0) syncPatch.lastSyncOkAt = lastSyncOkAtMs;
+    }
+    telemetryStore.setState(syncPatch);
     return null;
   } finally {
     if (force && readEpoch === telemetryReadEpoch) {
@@ -821,6 +905,7 @@ async function fetchConsumptionRangeSlice({
       if (!stillMatches) return payload;
 
       const prevTelemetry = latestSt.telemetry;
+      const syncPatch = reachableSyncPatch(latestSt);
       if (prevTelemetry) {
         const nextTelemetry = {
           ...prevTelemetry,
@@ -837,8 +922,12 @@ async function fetchConsumptionRangeSlice({
             : prevTelemetry.modelBreakdown,
         };
         if (!isEquivalentTelemetry(prevTelemetry, nextTelemetry)) {
-          telemetryStore.setState({ telemetry: nextTelemetry });
+          telemetryStore.setState({ telemetry: nextTelemetry, ...syncPatch });
+        } else if (Object.keys(syncPatch).length > 0) {
+          telemetryStore.setState(syncPatch);
         }
+      } else if (Object.keys(syncPatch).length > 0) {
+        telemetryStore.setState(syncPatch);
       }
       return payload;
     }
@@ -856,8 +945,11 @@ async function fetchConsumptionRangeSlice({
         conversationId: payload.activeConversation?.cascadeId || '',
       });
       const latestSt = telemetryStore.getState();
+      const syncPatch = reachableSyncPatch(latestSt);
       if (!isEquivalentTelemetry(latestSt.telemetry, payload)) {
-        telemetryStore.setState({ telemetry: payload });
+        telemetryStore.setState({ telemetry: payload, ...syncPatch });
+      } else if (Object.keys(syncPatch).length > 0) {
+        telemetryStore.setState(syncPatch);
       }
       const nextAcct = normalizeConsumptionAccountCacheKey(latestSt.selectedConsumptionAccount);
       const nextPool = latestSt.selectedCyclePool || 'all';
@@ -1074,11 +1166,15 @@ export async function selectConversation(
           stepRevision: payload.stepRevision || '',
           stepsOmitted: Boolean(payload.stepsOmitted),
         });
+        const syncPatch = reachableSyncPatch(latestSt);
         if (!isEquivalentTelemetry(baseTelemetry, mergedTelemetry)) {
           telemetryStore.setState({
             telemetry: mergedTelemetry,
             minuteTick: Math.floor(Date.now() / 30000),
+            ...syncPatch,
           });
+        } else if (Object.keys(syncPatch).length > 0) {
+          telemetryStore.setState(syncPatch);
         }
         const displayed = selectedRangeCacheKey(baseTelemetry.consumption?.selectedRange);
         const needsRange = (displayed && displayed !== rangeKey) ||
@@ -1128,12 +1224,16 @@ export async function selectConversation(
       });
     }
     const postConvSt = telemetryStore.getState();
+    const syncPatch = reachableSyncPatch(postConvSt);
     if (!isEquivalentTelemetry(postConvSt.telemetry, resolvedPayload)) {
       telemetryStore.setState({
         telemetry: resolvedPayload,
         minuteTick: Math.floor(Date.now() / 30000),
+        ...syncPatch,
         syncState: postConvSt.syncState === 'synced' ? 'synced' : 'idle',
       });
+    } else if (Object.keys(syncPatch).length > 0) {
+      telemetryStore.setState(syncPatch);
     }
     const nextConvAcct = normalizeConsumptionAccountCacheKey(postConvSt.selectedConsumptionAccount);
     const nextConvPool = postConvSt.selectedCyclePool || 'all';
@@ -1361,6 +1461,10 @@ export function prefetchConsumptionPresets() {
           }
           lastPrefetchedRevByAccount.set(payloadAccount, rev);
         }
+        const syncPatch = reachableSyncPatch(telemetryStore.getState());
+        if (Object.keys(syncPatch).length > 0) {
+          telemetryStore.setState(syncPatch);
+        }
         return true;
       }
       return false;
@@ -1398,7 +1502,15 @@ export function clearConversationViewCache() {
 }
 const polling = createTelemetryPolling({
   runPoll: () => fetchTelemetry({ force: false }),
-  getContext: () => ({ telemetry: telemetryStore.getState().telemetry, activeForceCount, consecutivePollFailures }),
+  getContext: () => {
+    const st = telemetryStore.getState();
+    return {
+      telemetry: st.telemetry,
+      activeForceCount,
+      consecutivePollFailures,
+      authExpired: Boolean(st.authExpired),
+    };
+  },
   onStop: () => {
     telemetryReadEpoch += 1;
     latestRequestSeq += 1;
@@ -1406,6 +1518,7 @@ const polling = createTelemetryPolling({
     latestConversationSwitchSeq += 1;
     inFlightTelemetryPoll = null;
     activeForceCount = 0;
+    consecutivePollFailures = 0;
     for (const key of ['telemetry-poll', 'telemetry-force', 'conversation-switch', 'consumption-range', 'consumption-presets']) abortSidecarApiKey(key);
     advanceConsumptionCacheEpoch();
     inFlightPresetsPrefetch = null;

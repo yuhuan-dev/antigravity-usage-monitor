@@ -16,6 +16,7 @@ import {
   normalizeConsumptionOverviewMetrics,
   normalizeConsumptionTimeRanges,
   normalizeMetricStageRules,
+  normalizeOverviewModules,
   normalizeTokenUnitMode,
   resolveEffectiveModelDisplaySettings,
 } from '../../shared/settings-normalization.mjs';
@@ -296,11 +297,16 @@ export const ConsumptionView = defineComponent({
       return normalizeConsumptionModules(slice?.settings?.consumptionModules).length === 0;
     }
 
+    function needsTimeRangeReconcile(slice = latestSlice) {
+      if (!slice?.settings) return false;
+      return !isConsumptionHidden(slice) || Boolean(slice.hasOverviewUsageSummary);
+    }
+
     function renderConsumptionData(slice) {
       if (!slice) return;
       if (isConsumptionHidden(slice)) {
         consExportMenu.refs.setHidden(true);
-        host.hideOverlays();
+        host.hideOverlays({ closeMenus: true });
         host.render({
           slice,
           cons: {},
@@ -474,13 +480,21 @@ export const ConsumptionView = defineComponent({
           isRemote: Boolean(st.telemetry?.endpoint?.isRemote),
           safetyMonitor: st.telemetry?.safetyMonitor || null,
           settings: s,
+          hasOverviewUsageSummary: normalizeOverviewModules(s?.overviewModules).includes('usage_summary'),
           consumptionCustomSig,
         };
       },
       (slice) => {
         latestSlice = slice;
+        const reconciled = needsTimeRangeReconcile(slice)
+          ? reconcileConfiguredTimeRange(slice)
+          : false;
         if (getVisibleMonitorView() !== 'consumption') {
-          host.hideOverlays();
+          host.hideOverlays({ closeMenus: true });
+          isDirty = true;
+          return;
+        }
+        if (reconciled) {
           isDirty = true;
           return;
         }
@@ -500,7 +514,7 @@ export const ConsumptionView = defineComponent({
     const unsubView = uiStore.subscribe(getVisibleMonitorView, (activeView) => {
       if (activeView !== 'consumption') {
         prefetchedOnCurrentVisit = false;
-        host.hideOverlays();
+        host.hideOverlays({ closeMenus: true });
         shareRecapModal.refs.close();
         return;
       }
@@ -567,6 +581,7 @@ export const ConsumptionView = defineComponent({
       el: rootEl,
       refs: {
         timeFilterSwitch: host.refs.timeFilterSwitch,
+        timeRangeSelect: host.refs.timeRangeSelect,
         accountSelect: host.refs.accountSelect,
         cyclePoolSelect: host.refs.cyclePoolSelect,
         heatmapModeSwitch: host.refs.heatmapModeSwitch,

@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 import { stripModuleSyntax } from '../scripts/build-bundle.mjs';
 import { MockMutationObserver, createMockDom } from './mock-dom.mjs';
@@ -2250,8 +2251,8 @@ test('Compiled app.js mounts dual Shadow DOM hosts, tracks /c/<uuid> routes, pro
     const overviewPreviewHostEl = sec2.querySelector('.overview-modules-host');
     const ovOverflowStrip = sec2.querySelector('[data-overflow-strip="overview"]');
     const ovAddModuleSlot = sec2.querySelector('[data-canvas-add="overview-module"]');
-    assert.equal(overviewPreviewHostEl.children.length, 4, 'Overview preview mounts all 4 real overview widgets');
-    assert.equal(ovAddModuleSlot.hasAttribute('hidden'), true, 'Dashed + module add slot hidden when all 4 modules active');
+    assert.equal(overviewPreviewHostEl.children.length, 4, 'Overview preview mounts all 4 saved overview widgets');
+    assert.equal(ovAddModuleSlot.hasAttribute('hidden'), false, 'Dashed + module add slot stays visible until all 5 modules (including usage_summary) are active');
     // Overview currently has overviewMetricRows=1 + overviewMetricSizes={ tps: 'tall' } (downgraded to wide) -> 3 visible + 4th in overflow strip
     assert.equal(overviewPreviewHostEl.children[0].querySelectorAll('.matrix-cell').length, 3);
     assert.equal(ovOverflowStrip.hasAttribute('hidden'), false, 'Overview overflow strip shows 4th hidden metric');
@@ -2326,8 +2327,10 @@ test('Compiled app.js mounts dual Shadow DOM hosts, tracks /c/<uuid> routes, pro
     assert.deepEqual(mockSettings.overviewMetrics, ['ttft', 'tps'], 'Direct Overview preview metric drag persists order');
     sec2.querySelector('.btn-ghost-sm').dispatchEvent({ type: 'click', stopPropagation() {} });
     await new Promise((r) => setTimeout(r, 40));
-    assert.deepEqual(mockSettings.overviewModules, ['metrics', 'context', 'quotas', 'live_tasks']);
-    assert.deepEqual(mockSettings.overviewMetrics, ['tps', 'ttft', 'avg_tps', 'step_cost']);
+    assert.deepEqual(mockSettings.overviewModules, ['metrics', 'live_tasks', 'context', 'quotas', 'usage_summary']);
+    assert.deepEqual(mockSettings.overviewMetrics, ['tps', 'ttft', 'step_cost', 'cache_hit']);
+    assert.equal(overviewPreviewHostEl.children.length, 5, 'Reset restores all 5 V4 default overview widgets');
+    assert.equal(ovAddModuleSlot.hasAttribute('hidden'), true, 'Dashed + module add slot hides once all 5 modules are active');
 
     // Pane 4 (3rd-level tab 'steps'): Step Table Columns (2..12) + real StepTableWidget preview
     const sec3 = accordionSections[5];
@@ -4216,7 +4219,19 @@ test('Antigravity IDE iframe route association, LS process discovery, and 0-tool
     id: 2,
     method: 'tools/list',
   });
-  assert.deepEqual(toolsResp.result, { tools: [] });
+  assert.deepEqual(
+    toolsResp.result.tools.map((tool) => tool.name),
+    ['open_usage_monitor', 'panel_api']
+  );
+  assert.equal(
+    toolsResp.result.tools.every((tool) =>
+      Array.isArray(tool._meta?.ui?.visibility) &&
+      tool._meta.ui.visibility.length === 1 &&
+      tool._meta.ui.visibility[0] === 'app'
+    ),
+    true,
+    'MCP App tools declare app-only visibility so zero model tokens are injected'
+  );
 
   const unknownResp = handleMcpJsonRpcMessage({
     jsonrpc: '2.0',
@@ -4226,10 +4241,7 @@ test('Antigravity IDE iframe route association, LS process discovery, and 0-tool
   assert.equal(unknownResp.error.code, -32601);
 
   // 4. End-to-end child process stdio framing & clean shutdown on stdin EOF
-  const mcpEntryPath = path.resolve(
-    path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')),
-    '../mcp-entry.mjs'
-  );
+  const mcpEntryPath = fileURLToPath(new URL('../mcp-entry.mjs', import.meta.url));
   const child = spawn(process.execPath, [mcpEntryPath], {
     stdio: ['pipe', 'pipe', 'pipe'],
     windowsHide: true,
@@ -4270,7 +4282,18 @@ test('Antigravity IDE iframe route association, LS process discovery, and 0-tool
   assert.equal(stdoutLines[0].id, 10);
   assert.equal(stdoutLines[0].result.protocolVersion, '2025-03-26');
   assert.equal(stdoutLines[1].id, 11);
-  assert.deepEqual(stdoutLines[1].result, { tools: [] });
+  assert.deepEqual(
+    stdoutLines[1].result.tools.map((tool) => tool.name),
+    ['open_usage_monitor', 'panel_api']
+  );
+  assert.equal(
+    stdoutLines[1].result.tools.every((tool) =>
+      Array.isArray(tool._meta?.ui?.visibility) &&
+      tool._meta.ui.visibility.length === 1 &&
+      tool._meta.ui.visibility[0] === 'app'
+    ),
+    true
+  );
 
   const exitCode = await new Promise((resolve) => {
     child.once('exit', (code) => resolve(code));

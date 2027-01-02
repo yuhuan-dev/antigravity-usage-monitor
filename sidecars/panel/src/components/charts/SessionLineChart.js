@@ -25,12 +25,14 @@ let sessionChartUid = 0;
  */
 export function createSessionLineChart() {
   const DEFAULT_VIEW_W = 460;
-  const VIEW_H = 136;
+  const DEFAULT_VIEW_H = 136;
   const TOP_Y = 22;
-  const BOTTOM_Y = 126;
-  const SPAN_Y = BOTTOM_Y - TOP_Y;
+  const BOTTOM_PAD = 10;
 
   let viewW = DEFAULT_VIEW_W;
+  let viewH = DEFAULT_VIEW_H;
+  let bottomY = viewH - BOTTOM_PAD;
+  let spanY = bottomY - TOP_Y;
 
   function resolvePlotBounds(w) {
     const leftX = 1;
@@ -39,7 +41,7 @@ export function createSessionLineChart() {
   }
 
   const svg = document.createElementNS(SVG_NS, 'svg');
-  svg.setAttribute('viewBox', `0 0 ${viewW} ${VIEW_H}`);
+  svg.setAttribute('viewBox', `0 0 ${viewW} ${viewH}`);
   svg.setAttribute('class', 'sstep-svg');
   svg.setAttribute('aria-hidden', 'true');
 
@@ -67,7 +69,7 @@ export function createSessionLineChart() {
   const gridGroup = document.createElementNS(SVG_NS, 'g');
   gridGroup.setAttribute('class', 'trend-grid');
   const gridLines = [];
-  for (const y of [TOP_Y, Math.round((TOP_Y + BOTTOM_Y) / 2), BOTTOM_Y]) {
+  for (const y of [TOP_Y, Math.round((TOP_Y + bottomY) / 2), bottomY]) {
     const line = document.createElementNS(SVG_NS, 'line');
     line.setAttribute('x1', '0');
     line.setAttribute('y1', String(y));
@@ -105,7 +107,7 @@ export function createSessionLineChart() {
   const hoverLine = document.createElementNS(SVG_NS, 'line');
   hoverLine.setAttribute('class', 'trend-hover-line');
   hoverLine.setAttribute('y1', '10');
-  hoverLine.setAttribute('y2', String(BOTTOM_Y));
+  hoverLine.setAttribute('y2', String(bottomY));
   hoverLine.setAttribute('hidden', 'true');
   svg.appendChild(hoverLine);
 
@@ -173,6 +175,7 @@ export function createSessionLineChart() {
   let lastLegendDataSig = '';
   let cachedPrepared = null;
   let lastRenderedViewW = 0;
+  let lastRenderedViewH = 0;
   let lastSummaryBadge = '';
   let lastUpdateParams = null;
   let cachedPlotSvgRect = null;
@@ -192,7 +195,7 @@ export function createSessionLineChart() {
     defaultTipWidth: 212,
     defaultTipHeight: 86,
     defaultViewWidth: DEFAULT_VIEW_W,
-    defaultViewHeight: VIEW_H,
+    defaultViewHeight: DEFAULT_VIEW_H,
   });
 
   function invalidatePlotSvgRect() {
@@ -200,30 +203,47 @@ export function createSessionLineChart() {
     lineTooltipCtrl.invalidateRects();
   }
 
-  function syncViewWidth({ preferTargetMorphWidth = false } = {}) {
+  function syncViewSize({ preferTargetMorphWidth = false } = {}) {
     const rawMeasured = Math.round(
       plotStage.clientWidth ||
         svg.clientWidth ||
         plotStage.getBoundingClientRect?.()?.width ||
         0
     );
-    let measured = rawMeasured;
+    let measuredW = rawMeasured;
     if (preferTargetMorphWidth && rawMeasured >= 160) {
       const delta = resolvePopoverMorphWidthDelta(plotStage);
       if (delta !== 0) {
-        measured = Math.max(160, Math.round(rawMeasured + delta));
+        measuredW = Math.max(160, Math.round(rawMeasured + delta));
       }
     }
-    if (measured >= 160 && measured !== viewW) {
-      viewW = measured;
-      svg.setAttribute('viewBox', `0 0 ${viewW} ${VIEW_H}`);
-      for (const line of gridLines) {
-        line.setAttribute('x1', '0');
-        line.setAttribute('x2', String(viewW));
-      }
-      return true;
+    const measuredHeight = Math.round(
+      svg.clientHeight || svg.getBoundingClientRect?.()?.height || 0
+    );
+    const nextViewW = measuredW >= 160 ? measuredW : viewW;
+    const nextViewH =
+      measuredHeight <= 0
+        ? viewH
+        : measuredHeight >= DEFAULT_VIEW_H
+          ? measuredHeight
+          : DEFAULT_VIEW_H;
+    if (nextViewW === viewW && nextViewH === viewH) return false;
+
+    viewW = nextViewW;
+    viewH = nextViewH;
+    bottomY = viewH - BOTTOM_PAD;
+    spanY = bottomY - TOP_Y;
+    svg.setAttribute('viewBox', `0 0 ${viewW} ${viewH}`);
+    const gridYs = [TOP_Y, Math.round((TOP_Y + bottomY) / 2), bottomY];
+    for (let i = 0; i < gridLines.length; i += 1) {
+      const line = gridLines[i];
+      patchAttr(line, 'x1', '0');
+      patchAttr(line, 'x2', String(viewW));
+      patchAttr(line, 'y1', String(gridYs[i]));
+      patchAttr(line, 'y2', String(gridYs[i]));
     }
-    return false;
+    patchAttr(hoverLine, 'y2', String(bottomY));
+    return true;
   }
 
   function clearMorphStretch() {
@@ -241,10 +261,14 @@ export function createSessionLineChart() {
     const hadPending = morphPendingResize;
     clearMorphStretch();
     invalidatePlotSvgRect();
-    const widthChanged = syncViewWidth();
-    if ((widthChanged || hadPending) && cachedPrepared && lastRenderedViewW !== viewW) {
+    const sizeChanged = syncViewSize();
+    if (
+      (sizeChanged || hadPending) &&
+      cachedPrepared &&
+      (lastRenderedViewW !== viewW || lastRenderedViewH !== viewH)
+    ) {
       renderProjectedFromPrepared(cachedPrepared, { skipMorph: true });
-    } else if (widthChanged && lastUpdateParams) {
+    } else if (sizeChanged && lastUpdateParams) {
       lastSig = '';
       lastInputKey = '';
       update({ ...lastUpdateParams, _skipMorph: true });
@@ -407,7 +431,7 @@ export function createSessionLineChart() {
       pointer: pointer || lastPointer,
       trackedDots: [hoverDot],
       viewWidth: viewW,
-      viewHeight: VIEW_H,
+      viewHeight: viewH,
       sizeKey: `${hasIoParts ? 'io' : pt.subDetail ? 'sub' : 'min'}:${pt.anomalySummary ? 'a' : '0'}`,
     });
   }
@@ -470,7 +494,7 @@ export function createSessionLineChart() {
         morphPendingResize = true;
         return;
       }
-      if (syncViewWidth()) {
+      if (syncViewSize()) {
         if (cachedPrepared) {
           renderProjectedFromPrepared(cachedPrepared, { skipMorph: true });
         } else if (lastUpdateParams) {
@@ -481,6 +505,7 @@ export function createSessionLineChart() {
       }
     });
     resizeObs.observe(plotStage);
+    resizeObs.observe(svg);
   } else if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
     onWinResize = () => {
       const morphPop = findWidthMorphingPopover(plotStage);
@@ -489,7 +514,7 @@ export function createSessionLineChart() {
         morphPendingResize = true;
         return;
       }
-      if (syncViewWidth()) {
+      if (syncViewSize()) {
         if (cachedPrepared) {
           renderProjectedFromPrepared(cachedPrepared, { skipMorph: true });
         } else if (lastUpdateParams) {
@@ -555,7 +580,7 @@ export function createSessionLineChart() {
     } else {
       clearMorphStretch();
     }
-    syncViewWidth({ preferTargetMorphWidth: Boolean(morphPop) });
+    syncViewSize({ preferTargetMorphWidth: Boolean(morphPop) });
 
     const accentColor = 'var(--ctx-cached)';
     patchAttr(stop1, 'stop-color', accentColor);
@@ -580,7 +605,7 @@ export function createSessionLineChart() {
     if (cachedPrepared && inputKey === lastInputKey &&
         (previousSteps === steps || (previousSteps?.length === steps.length &&
           steps.every((step, i) => step === previousSteps[i])))) {
-      if (lastRenderedViewW !== viewW) {
+      if (lastRenderedViewW !== viewW || lastRenderedViewH !== viewH) {
         renderProjectedFromPrepared(cachedPrepared, { skipMorph: _skipMorph });
       }
       return { summaryBadge: cachedPrepared.summaryBadge };
@@ -599,6 +624,7 @@ export function createSessionLineChart() {
       currentPoints = [];
       cachedPrepared = null;
       lastRenderedViewW = 0;
+      lastRenderedViewH = 0;
       patchClasses(rootEl, { 'is-dense': false });
       lastSig = 'empty';
       lastInputKey = '';
@@ -784,7 +810,7 @@ export function createSessionLineChart() {
     for (let i = 0; i < rawItems.length; i += 1) {
       const item = rawItems[i];
       const ratio = item.valid && maxVal > 0 ? item.value / denom : 0;
-      item.y = item.valid ? BOTTOM_Y - ratio * SPAN_Y : BOTTOM_Y;
+      item.y = item.valid ? bottomY - ratio * spanY : bottomY;
     }
 
     const colorSig = Array.from(modelColorMap.entries())
@@ -877,11 +903,14 @@ export function createSessionLineChart() {
     const { leftX, rightX, spanX } = resolvePlotBounds(viewW);
     const maxPlotPoints = Math.max(128, Math.min(256, Math.floor(spanX / 2.1)));
     const isSingle = rawItems.length === 1;
+    const denom = maxVal > 0 ? maxVal : 1;
     const xStep = rawItems.length > 1 ? spanX / (rawItems.length - 1) : 0;
     const validPoints = [];
     for (let i = 0; i < rawItems.length; i += 1) {
       const item = rawItems[i];
       item.x = isSingle ? (leftX + rightX) / 2 : leftX + i * xStep;
+      const ratio = item.valid && maxVal > 0 ? item.value / denom : 0;
+      item.y = item.valid ? bottomY - ratio * spanY : bottomY;
       if (item.valid) validPoints.push(item);
     }
     const points = rawItems;
@@ -910,7 +939,7 @@ export function createSessionLineChart() {
     });
     patchAttr(emptyHintEl, 'hidden', validPoints.length > 0);
 
-    const sig = `${viewW}|${dataSig}`;
+    const sig = `${viewW}|${viewH}|${dataSig}`;
 
     if (sig !== lastSig) {
       lastSig = sig;
@@ -980,11 +1009,11 @@ export function createSessionLineChart() {
             const seriesLineD = buildSplinePath(seriesPts);
             const firstX = seriesPts[0].x.toFixed(1);
             const lastX = seriesPts[seriesPts.length - 1].x.toFixed(1);
-            const seriesAreaD = `${seriesLineD} L ${lastX} ${BOTTOM_Y} L ${firstX} ${BOTTOM_Y} Z`;
+            const seriesAreaD = `${seriesLineD} L ${lastX} ${bottomY} L ${firstX} ${bottomY} Z`;
 
             morphItems.push({
               key: gk,
-              nextSegs: pointsToNormalizedCubicSegs(seriesPts, BOTTOM_Y, {
+              nextSegs: pointsToNormalizedCubicSegs(seriesPts, bottomY, {
                 leftX,
                 spanX,
               }),
@@ -1010,7 +1039,7 @@ export function createSessionLineChart() {
           items: morphItems,
           leftX,
           spanX,
-          bottomY: BOTTOM_Y,
+          bottomY,
           skipMorph,
           allowBaselineEntry: true,
         });
@@ -1041,16 +1070,16 @@ export function createSessionLineChart() {
           const yVal = plotValidPoints[0].y;
           const yStr = yVal.toFixed(1);
           const lineD = `M ${leftX.toFixed(1)} ${yStr} L ${rightX.toFixed(1)} ${yStr}`;
-          const areaD = `${lineD} L ${rightX.toFixed(1)} ${BOTTOM_Y} L ${leftX.toFixed(1)} ${BOTTOM_Y} Z`;
+          const areaD = `${lineD} L ${rightX.toFixed(1)} ${bottomY} L ${leftX.toFixed(1)} ${bottomY} Z`;
           const flatPts = [
             { x: leftX, y: yVal },
             { x: rightX, y: yVal },
           ];
           singleCurveMorphCtrl.morphTo({
-            nextSegs: pointsToNormalizedCubicSegs(flatPts, BOTTOM_Y, { leftX, spanX }),
+            nextSegs: pointsToNormalizedCubicSegs(flatPts, bottomY, { leftX, spanX }),
             leftX,
             spanX,
-            bottomY: BOTTOM_Y,
+            bottomY,
             linePath,
             areaPath,
             finalLineD: lineD,
@@ -1061,12 +1090,12 @@ export function createSessionLineChart() {
           const lineD = buildSplinePath(plotValidPoints);
           const firstX = plotValidPoints[0].x.toFixed(1);
           const lastX = plotValidPoints[plotValidPoints.length - 1].x.toFixed(1);
-          const areaD = `${lineD} L ${lastX} ${BOTTOM_Y} L ${firstX} ${BOTTOM_Y} Z`;
+          const areaD = `${lineD} L ${lastX} ${bottomY} L ${firstX} ${bottomY} Z`;
           singleCurveMorphCtrl.morphTo({
-            nextSegs: pointsToNormalizedCubicSegs(plotValidPoints, BOTTOM_Y, { leftX, spanX }),
+            nextSegs: pointsToNormalizedCubicSegs(plotValidPoints, bottomY, { leftX, spanX }),
             leftX,
             spanX,
-            bottomY: BOTTOM_Y,
+            bottomY,
             linePath,
             areaPath,
             finalLineD: lineD,
@@ -1235,6 +1264,7 @@ export function createSessionLineChart() {
       showHoverAt(hoveredIdx, lastPointer, { forceRefresh: true });
     }
     lastRenderedViewW = viewW;
+    lastRenderedViewH = viewH;
   }
 
   function resetCache() {
@@ -1245,6 +1275,7 @@ export function createSessionLineChart() {
     lastSig = '';
     lastLegendDataSig = '';
     lastRenderedViewW = 0;
+    lastRenderedViewH = 0;
     lastLineMode = '';
     lastSingleLineKey = '';
     clearHover();

@@ -32,7 +32,7 @@ export function createStepRowRenderer({
 
 
   function patchRows(tbody, windowItems, context) {
-    const { locale, colOrderSig, showAgentBadge, railActive, branchRailLayout, colKeys, cellCtx, isVirtualized, wantedSet, tableSteps, effectiveScopes, enteringRowKeys } = context;
+    const { locale, colOrderSig, showAgentBadge, railActive, branchRailLayout, colKeys, cellCtx, isVirtualized, wantedSet, tableSteps, effectiveScopes, enteringRowKeys, selectedRowKey } = context;
     patchKeyedList(tbody, windowItems, {
       keyFn: (item) => item.rowKey,
       sigFn: (item) => {
@@ -174,8 +174,10 @@ export function createStepRowRenderer({
         }
         const { st, hasTurn, hasUp, hasDown, isStart, isLatest, prompt, branchMeta, branchLaneCount, branchRailWidthPx } = item;
         const rowSpan = Number(branchMeta?.rowLaneSpan || 0);
+        patchAttr(tr, 'data-row-key', item.rowKey);
         patchClasses(tr, {
           'is-stripe-even': Boolean(isVirtualized && item.isStripeEven),
+          'is-selected': Boolean(selectedRowKey && selectedRowKey === item.rowKey),
           'row-lanes-1': rowSpan === 1,
           'row-lanes-2': rowSpan === 2,
           'row-lanes-3': rowSpan === 3,
@@ -467,13 +469,17 @@ export function createStepRowRenderer({
         clearRowTimingHovers(refs);
         clearRowEnterState(tr);
         if (!refs?.isSpacer && !refs?.isSizer && tr) {
+          patchAttr(tr, 'data-row-key', null);
           patchClasses(tr, {
             'is-stripe-even': false,
             'is-step-entering': false,
+            'is-selected': false,
             'is-reverted': false,
             'is-compaction': false,
             'is-anomaly-warn': false,
             'is-anomaly-danger': false,
+            'is-safety-light': false,
+            'is-safety-heavy': false,
             'row-lanes-1': false,
             'row-lanes-2': false,
             'row-lanes-3': false,

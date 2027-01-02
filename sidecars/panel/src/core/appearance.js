@@ -382,12 +382,13 @@ export function hasNativeHostTheme(doc = typeof document !== 'undefined' ? docum
   if (!doc) return false;
   const root = doc.documentElement;
   const body = doc.body;
+  const isMcpApp = root?.getAttribute?.('data-mcp-app') === 'true';
   for (const el of [root, body]) {
     if (!el) continue;
     for (const prop of NATIVE_HOST_INLINE_SIGNAL_VARS) {
       if (readInlineStyleVar(el, prop)) return true;
     }
-    if (hasExplicitThemeMarker(el)) return true;
+    if (!isMcpApp && hasExplicitThemeMarker(el)) return true;
   }
   const headStyles = doc.head?.querySelectorAll?.('style');
   if (headStyles && headStyles.length > 0) {
