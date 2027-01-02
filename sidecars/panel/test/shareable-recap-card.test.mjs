@@ -300,6 +300,29 @@ test('Period recap card SVG generates accurate metrics, currency conversion, Top
   assert.match(denseCard.svg, / C /, 'Dense trend renders smooth cubic spline path');
 });
 
+test('session receipts preserve zero or missing filtered metrics and only use session totals without steps', () => {
+  const activeConversation = {
+    stepCount: 9, totalTokens: 1000, aggregated: { sessionCostUsd: 3 },
+    avgTokPerSec: 50, ttftSummary: { avgTtftSec: 1 }, sessionCacheHitPct: 90,
+  };
+  for (const steps of [[], [{ inputTokens: 0, costUsd: 0 }], [{ isFailedAttemptStep: true }]]) {
+    const { summary } = buildSessionReceiptCardSvg({ activeConversation, steps });
+    assert.equal(summary.stepsCount, steps.length);
+    assert.equal(summary.totalTokens, 0);
+    assert.equal(summary.costUsd, 0);
+    assert.equal(summary.cacheHitPct, 0);
+    assert.equal(summary.avgTokPerSec, null);
+    assert.equal(summary.peakTokPerSec, null);
+    assert.equal(summary.avgTtftSec, null);
+  }
+  const { summary } = buildSessionReceiptCardSvg({ activeConversation });
+  assert.equal(summary.stepsCount, 9);
+  assert.equal(summary.totalTokens, 1000);
+  assert.equal(summary.costUsd, 3);
+  assert.equal(summary.avgTokPerSec, 50);
+  assert.equal(summary.avgTtftSec, 1);
+});
+
 test('Session receipt card SVG computes peak/avg tok/s without compaction pollution, calculates cache savings, folds >5 models, and enforces privacy ON vs OFF', () => {
   const steps = makeSampleSessionSteps();
   const baseInput = {
@@ -791,6 +814,25 @@ test('ConsumptionView and StepsDetailView wire ShareRecapModal with privacy ON b
   document.dispatchEvent({ type: 'keydown', key: 'Escape', preventDefault() {}, stopPropagation() {} });
   assert.equal(consModal.refs.isOpen(), false);
   assert.equal(consModal.el.hasAttribute('hidden'), true);
+
+  const tel = telemetryStore.getState().telemetry;
+  telemetryStore.setState({ telemetry: {
+    ...tel,
+    settings: {
+      ...tel.settings, modelDisplayMode: 'upstream', modelHideVendorPrefix: true,
+      modelHideEffortSuffix: true, modelPlaceholderCodeMode: 'append',
+    },
+    modelBreakdown: [
+      { upstreamName: 'gemini-4-carbon-high', modelKey: 'MODEL_PLACEHOLDER_M429', calls: 4, totalTokens: 200 },
+      { upstreamName: 'gemini-4-carbon-low', modelKey: 'MODEL_PLACEHOLDER_M438', calls: 2, totalTokens: 100 },
+    ],
+  } }, { sync: true });
+  shareCardItem.dispatchEvent({ type: 'click', stopPropagation() {} });
+  const mergedCard = consModal.refs.getCurrentCard();
+  assert.equal(mergedCard.summary.topModelsCount, 1);
+  assert.ok(mergedCard.svg.includes('4-carbon [M429 +1]'));
+  assert.ok(!mergedCard.svg.includes('gemini-4-carbon'));
+  consModal.refs.close();
 
   // 2. StepsDetailView -> ActionMenu -> Session Receipt modal
   uiStore.setState({ activeView: 'steps', stepsSubTab: 'steps', monitorVisible: true }, { sync: true });

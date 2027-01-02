@@ -146,6 +146,24 @@ function resolveStepAgentGroupKey(st, kind, label) {
  */
 export function summarizeStepsByAgent(steps = [], { locale } = {}) {
   const exportLocale = resolveExportLocale(locale);
+  const agents = createAgentSpendAccumulator();
+  for (const st of Array.isArray(steps) ? steps : []) {
+    if (!st || st.isFailedAttemptStep) continue;
+    agents.add(st, formatStepAgentLabel(st, exportLocale), readStepUsage(st));
+  }
+  return agents.finish();
+}
+
+function readStepUsage(st) {
+  return {
+    inTok: Math.max(0, Number(st.inputTokens || 0)),
+    cacheTok: Math.max(0, Number(st.cacheReadTokens || 0)),
+    outTok: Math.max(0, Number(st.outputTokens || 0)),
+    cost: st.costUsd != null ? Number(st.costUsd) : null,
+  };
+}
+
+function createAgentSpendAccumulator() {
   const byKey = new Map();
   let totalCalls = 0;
   let totalInputTokens = 0;
@@ -156,10 +174,8 @@ export function summarizeStepsByAgent(steps = [], { locale } = {}) {
   let totalPricedCalls = 0;
   let totalUnpricedCalls = 0;
 
-  for (const st of Array.isArray(steps) ? steps : []) {
-    if (!st || st.isFailedAttemptStep) continue;
+  function add(st, agentLabel, { inTok, cacheTok, outTok, cost }) {
     const agentKind = resolveStepAgentKind(st);
-    const agentLabel = formatStepAgentLabel(st, exportLocale);
     const groupKey = resolveStepAgentGroupKey(st, agentKind, agentLabel);
 
     let bucket = byKey.get(groupKey);
@@ -180,9 +196,6 @@ export function summarizeStepsByAgent(steps = [], { locale } = {}) {
       byKey.set(groupKey, bucket);
     }
 
-    const inTok = Math.max(0, Number(st.inputTokens || 0));
-    const cacheTok = Math.max(0, Number(st.cacheReadTokens || 0));
-    const outTok = Math.max(0, Number(st.outputTokens || 0));
     const stepTotal = inTok + cacheTok + outTok;
 
     bucket.calls += 1;
@@ -197,11 +210,10 @@ export function summarizeStepsByAgent(steps = [], { locale } = {}) {
     totalOutputTokens += outTok;
     totalTokens += stepTotal;
 
-    const rawCost = st.costUsd != null ? Number(st.costUsd) : NaN;
-    if (Number.isFinite(rawCost) && rawCost >= 0) {
-      bucket.knownCostUsd += rawCost;
+    if (Number.isFinite(cost) && cost >= 0) {
+      bucket.knownCostUsd += cost;
       bucket.pricedCalls += 1;
-      totalKnownCostUsd += rawCost;
+      totalKnownCostUsd += cost;
       totalPricedCalls += 1;
     } else {
       bucket.unpricedCalls += 1;
@@ -209,50 +221,56 @@ export function summarizeStepsByAgent(steps = [], { locale } = {}) {
     }
   }
 
-  const rows = Array.from(byKey.values()).map((b) => {
-    const hasKnownCost = b.pricedCalls > 0;
-    const knownCostUsd = hasKnownCost ? +b.knownCostUsd.toFixed(6) : null;
-    const knownCostSharePct =
-      totalKnownCostUsd > 0 && hasKnownCost ? b.knownCostUsd / totalKnownCostUsd : null;
+  function finish() {
+    const rows = Array.from(byKey.values()).map((b) => {
+      const hasKnownCost = b.pricedCalls > 0;
+      const knownCostUsd = hasKnownCost ? +b.knownCostUsd.toFixed(6) : null;
+      const knownCostSharePct =
+        totalKnownCostUsd > 0 && hasKnownCost ? b.knownCostUsd / totalKnownCostUsd : null;
+      return {
+        groupKey: b.groupKey,
+        agent: b.agent,
+        agentKind: b.agentKind,
+        calls: b.calls,
+        inputTokens: b.inputTokens,
+        cacheReadTokens: b.cacheReadTokens,
+        outputTokens: b.outputTokens,
+        totalTokens: b.totalTokens,
+        knownCostUsd,
+        knownCostSharePct,
+        unpricedCalls: b.unpricedCalls,
+      };
+    });
+
+    rows.sort(
+      (a, b) =>
+        (b.knownCostUsd ?? -1) - (a.knownCostUsd ?? -1) ||
+        b.totalTokens - a.totalTokens ||
+        b.calls - a.calls ||
+        a.groupKey.localeCompare(b.groupKey)
+    );
+
     return {
-      groupKey: b.groupKey,
-      agent: b.agent,
-      agentKind: b.agentKind,
-      calls: b.calls,
-      inputTokens: b.inputTokens,
-      cacheReadTokens: b.cacheReadTokens,
-      outputTokens: b.outputTokens,
-      totalTokens: b.totalTokens,
-      knownCostUsd,
-      knownCostSharePct,
-      unpricedCalls: b.unpricedCalls,
+      rows,
+      totals: {
+        calls: totalCalls,
+        inputTokens: totalInputTokens,
+        cacheReadTokens: totalCacheReadTokens,
+        outputTokens: totalOutputTokens,
+        totalTokens,
+        knownCostUsd: totalPricedCalls > 0 ? +totalKnownCostUsd.toFixed(6) : null,
+        knownCostSharePct: totalKnownCostUsd > 0 ? 1 : null,
+        unpricedCalls: totalUnpricedCalls,
+      },
     };
-  });
+  }
 
-  rows.sort(
-    (a, b) =>
-      (b.knownCostUsd ?? -1) - (a.knownCostUsd ?? -1) ||
-      b.totalTokens - a.totalTokens ||
-      b.calls - a.calls ||
-      a.groupKey.localeCompare(b.groupKey)
-  );
-
-  return {
-    rows,
-    totals: {
-      calls: totalCalls,
-      inputTokens: totalInputTokens,
-      cacheReadTokens: totalCacheReadTokens,
-      outputTokens: totalOutputTokens,
-      totalTokens,
-      knownCostUsd: totalPricedCalls > 0 ? +totalKnownCostUsd.toFixed(6) : null,
-      knownCostSharePct: totalKnownCostUsd > 0 ? 1 : null,
-      unpricedCalls: totalUnpricedCalls,
-    },
-  };
+  return { add, finish };
 }
 
-function summarizeStepsForExport(list, displaySettings, exportLocale) {
+function createStepsExportAccumulator(displaySettings, exportLocale, stepRows = null) {
+  const agents = stepRows ? createAgentSpendAccumulator() : null;
+  const tr = (key, vars) => tForLocale(exportLocale, key, vars);
   let sumIn = 0;
   let sumCache = 0;
   let sumOut = 0;
@@ -271,21 +289,18 @@ function summarizeStepsForExport(list, displaySettings, exportLocale) {
   let compactionCount = 0;
   const byModel = new Map();
 
-  for (let i = 0; i < list.length; i += 1) {
-    const st = list[i];
-    if (!st) continue;
-    const inTok = Math.max(0, Number(st.inputTokens || 0));
-    const cacheTok = Math.max(0, Number(st.cacheReadTokens || 0));
-    const outTok = Math.max(0, Number(st.outputTokens || 0));
+  function add(st) {
+    if (!st) return;
+    const usage = readStepUsage(st);
+    const { inTok, cacheTok, outTok, cost } = usage;
     const thinkTok = Math.max(0, Number(st.thinkingTokens || 0));
     const replyTok =
       st.responseTokens != null
         ? Math.max(0, Number(st.responseTokens))
         : Math.max(0, outTok - thinkTok);
     const ctxTok = Math.max(0, Number(st.contextTokens || inTok + cacheTok + outTok));
-    const cost = Number(st.costUsd || 0);
     const rawDur = st.totalDurationSec ?? st.durationSec;
-    const dur = rawDur != null && Number.isFinite(Number(rawDur)) ? Number(rawDur) : 0;
+    const dur = rawDur != null && Number.isFinite(Number(rawDur)) ? Number(rawDur) : null;
 
     sumIn += inTok;
     sumCache += cacheTok;
@@ -333,7 +348,7 @@ function summarizeStepsForExport(list, displaySettings, exportLocale) {
     }
 
     const mInfo = resolveModelDisplayInfo(st, displaySettings, { locale: exportLocale });
-    const mKey = mInfo.text || tForLocale(exportLocale, 'fmt.unknownModel');
+    const mKey = mInfo.text || tr('fmt.unknownModel');
     let mAcc = byModel.get(mKey);
     if (!mAcc) {
       mAcc = {
@@ -367,33 +382,84 @@ function summarizeStepsForExport(list, displaySettings, exportLocale) {
       mAcc.ttftSum += Number(st.ttftSec);
       mAcc.ttftCnt += 1;
     }
+
+    if (!stepRows) return;
+    const agentLabel = formatStepAgentLabel(st, exportLocale);
+    if (!st.isFailedAttemptStep) agents.add(st, agentLabel, usage);
+    const cacheRatio = computeCacheHitRatio(inTok, cacheTok, st.cacheHitPct);
+    const anomText = formatStepAnomaliesText(st, exportLocale);
+    const promptText = String(st.turnPrompt || st.rootTurnPrompt || '')
+      .replace(/\r?\n/g, ' ')
+      .trim();
+    const stepNum = Number.isFinite(Number(st.stepIndex)) ? Number(st.stepIndex) : stepRows.length + 1;
+    const tpsVal =
+      !st.isCompactionStep && st.tokPerSec != null && Number.isFinite(Number(st.tokPerSec))
+        ? Number(st.tokPerSec)
+        : null;
+    const ttftVal =
+      !st.isCompactionStep && st.ttftSec != null && Number.isFinite(Number(st.ttftSec))
+        ? Number(st.ttftSec)
+        : null;
+    const typeLabel = st.isCompactionStep
+      ? tr('report.stepTypeCompaction')
+      : st.isImageGenStep
+        ? tr('report.stepTypeImage')
+        : tr('report.stepTypeNormal');
+    const tone = ac > 0 ? 'danger' : st.isCompactionStep ? 'info' : '';
+
+    const values = [
+      stepNum,
+      formatExportDateTime(st.createdAtMs, true),
+      agentLabel,
+      mKey,
+      typeLabel,
+      tpsVal,
+      ttftVal,
+      dur,
+      inTok,
+      cacheTok,
+      thinkTok,
+      replyTok,
+      outTok,
+      ctxTok,
+      cacheRatio,
+      Number.isFinite(cost) ? cost : null,
+      anomText,
+      promptText,
+    ];
+    stepRows.push(tone ? { tone, values } : values);
   }
 
-  const sortedModels = Array.from(byModel.values()).sort(
-    (a, b) =>
-      b.cost - a.cost ||
-      b.inTok + b.cacheTok + b.outTok - (a.inTok + a.cacheTok + a.outTok)
-  );
+  function finish() {
+    const sortedModels = Array.from(byModel.values()).sort(
+      (a, b) =>
+        b.cost - a.cost ||
+        b.inTok + b.cacheTok + b.outTok - (a.inTok + a.cacheTok + a.outTok)
+    );
 
-  return {
-    sumIn,
-    sumCache,
-    sumOut,
-    sumThink,
-    sumReply,
-    sumCost,
-    sumDuration,
-    maxContext,
-    tpsTokSum,
-    tpsSecSum,
-    tpsCnt,
-    ttftSum,
-    ttftCnt,
-    anomSteps,
-    anomTotal,
-    compactionCount,
-    sortedModels,
-  };
+    return {
+      sumIn,
+      sumCache,
+      sumOut,
+      sumThink,
+      sumReply,
+      sumCost,
+      sumDuration,
+      maxContext,
+      tpsTokSum,
+      tpsSecSum,
+      tpsCnt,
+      ttftSum,
+      ttftCnt,
+      anomSteps,
+      anomTotal,
+      compactionCount,
+      sortedModels,
+      agentSpend: agents?.finish(),
+    };
+  }
+
+  return { add, finish };
 }
 
 /**
@@ -517,78 +583,34 @@ export function buildStepsCsv(steps, { displaySettings = {}, includeBom = true, 
  */
 export function buildStepsXlsx(steps, { displaySettings = {}, locale } = {}) {
   const exportLocale = resolveExportLocale(locale);
-  const tr = (key, vars) => tForLocale(exportLocale, key, vars);
-  const list = Array.isArray(steps) ? steps.filter(Boolean) : [];
-  const agg = summarizeStepsForExport(list, displaySettings, exportLocale);
+  const rows = [];
+  const summary = createStepsExportAccumulator(displaySettings, exportLocale, rows);
+  for (const st of Array.isArray(steps) ? steps : []) summary.add(st);
+  return buildStepsWorkbook(rows, summary.finish(), exportLocale);
+}
 
-  const stepRows = [];
+/**
+ * 大会话分批准备明细与汇总，在批次之间让出主线程。
+ *
+ * @param {Array<object>} steps
+ * @param {{ displaySettings?: object, locale?: string }} [opts]
+ * @returns {Promise<Uint8Array>}
+ */
+export async function buildStepsXlsxAsync(steps, { displaySettings = {}, locale } = {}) {
+  const exportLocale = resolveExportLocale(locale);
+  const list = Array.isArray(steps) ? steps : [];
+  const rows = [];
+  const summary = createStepsExportAccumulator(displaySettings, exportLocale, rows);
   for (let i = 0; i < list.length; i += 1) {
-    const st = list[i];
-    const mInfo = resolveModelDisplayInfo(st, displaySettings, { locale: exportLocale });
-    const inTok = Math.max(0, Number(st.inputTokens || 0));
-    const cacheTok = Math.max(0, Number(st.cacheReadTokens || 0));
-    const outTok = Math.max(0, Number(st.outputTokens || 0));
-    const thinkTok = Math.max(0, Number(st.thinkingTokens || 0));
-    const replyTok =
-      st.responseTokens != null
-        ? Math.max(0, Number(st.responseTokens))
-        : Math.max(0, outTok - thinkTok);
-    const ctxTok = Math.max(0, Number(st.contextTokens || inTok + cacheTok + outTok));
-    const cacheRatio = computeCacheHitRatio(inTok, cacheTok, st.cacheHitPct);
-    const anomCount = Number(st.anomaly?.count || 0);
-    const anomText = formatStepAnomaliesText(st, exportLocale);
-    const promptText = String(st.turnPrompt || st.rootTurnPrompt || '')
-      .replace(/\r?\n/g, ' ')
-      .trim();
-    const stepNum = Number.isFinite(Number(st.stepIndex)) ? Number(st.stepIndex) : i + 1;
-    const tpsVal =
-      !st.isCompactionStep && st.tokPerSec != null && Number.isFinite(Number(st.tokPerSec))
-        ? Number(st.tokPerSec)
-        : null;
-    const ttftVal =
-      !st.isCompactionStep && st.ttftSec != null && Number.isFinite(Number(st.ttftSec))
-        ? Number(st.ttftSec)
-        : null;
-    const rawDurVal = st.totalDurationSec ?? st.durationSec;
-    const durVal =
-      rawDurVal != null && Number.isFinite(Number(rawDurVal))
-        ? Number(rawDurVal)
-        : null;
-    const costVal =
-      st.costUsd != null && Number.isFinite(Number(st.costUsd)) ? Number(st.costUsd) : null;
-    const typeLabel = st.isCompactionStep
-      ? tr('report.stepTypeCompaction')
-      : st.isImageGenStep
-        ? tr('report.stepTypeImage')
-        : tr('report.stepTypeNormal');
-    const tone = anomCount > 0 ? 'danger' : st.isCompactionStep ? 'info' : '';
-
-    stepRows.push({
-      tone,
-      values: [
-        stepNum,
-        formatExportDateTime(st.createdAtMs, true),
-        formatStepAgentLabel(st, exportLocale),
-        mInfo.text || '—',
-        typeLabel,
-        tpsVal,
-        ttftVal,
-        durVal,
-        inTok,
-        cacheTok,
-        thinkTok,
-        replyTok,
-        outTok,
-        ctxTok,
-        cacheRatio,
-        costVal,
-        anomText,
-        promptText,
-      ],
-    });
+    if (i > 0 && i % 1000 === 0) await new Promise((resolve) => setTimeout(resolve, 0));
+    summary.add(list[i]);
   }
+  return buildStepsWorkbook(rows, summary.finish(), exportLocale);
+}
 
-  if (list.length > 0) {
+function buildStepsWorkbook(stepRows, agg, exportLocale) {
+  const tr = (key, vars) => tForLocale(exportLocale, key, vars);
+  if (stepRows.length > 0) {
     const overallCacheRatio = computeCacheHitRatio(agg.sumIn, agg.sumCache);
     stepRows.push({
       tone: 'summary',
@@ -596,7 +618,7 @@ export function buildStepsXlsx(steps, { displaySettings = {}, locale } = {}) {
         '',
         '',
         '',
-        tr('report.totalSteps', { count: list.length }),
+        tr('report.totalSteps', { count: stepRows.length }),
         agg.compactionCount > 0 ? tr('report.compactCount', { count: agg.compactionCount }) : '',
         agg.tpsSecSum > 0 ? +(agg.tpsTokSum / agg.tpsSecSum).toFixed(1) : null,
         agg.ttftCnt > 0 ? +(agg.ttftSum / agg.ttftCnt).toFixed(2) : null,
@@ -662,7 +684,7 @@ export function buildStepsXlsx(steps, { displaySettings = {}, locale } = {}) {
       tone: 'summary',
       values: [
         tr('report.total'),
-        list.length,
+        agg.sortedModels.reduce((sum, model) => sum + model.calls, 0),
         agg.sumIn,
         agg.sumCache,
         agg.sumOut,
@@ -692,7 +714,7 @@ export function buildStepsXlsx(steps, { displaySettings = {}, locale } = {}) {
   }
 
   // Sheet 3: Per-agent spend breakdown (main / subagent / swarm_worker / side_question)
-  const agentSpend = summarizeStepsByAgent(list, { locale: exportLocale });
+  const { agentSpend } = agg;
   if (agentSpend.rows.length > 0) {
     const labels = AGENT_SPEND_LABELS[exportLocale] || AGENT_SPEND_LABELS.default;
     const agentRows = agentSpend.rows.map((a) => [
@@ -757,7 +779,9 @@ export function buildStepsMarkdownReport(
   const exportLocale = resolveExportLocale(locale);
   const tr = (key, vars) => tForLocale(exportLocale, key, vars);
   const list = Array.isArray(steps) ? steps.filter(Boolean) : [];
-  const agg = summarizeStepsForExport(list, displaySettings, exportLocale);
+  const summary = createStepsExportAccumulator(displaySettings, exportLocale);
+  for (const st of list) summary.add(st);
+  const agg = summary.finish();
 
   const totalTok = agg.sumIn + agg.sumCache + agg.sumOut;
   const cacheHitPct = formatPctNumber(computeCacheHitRatio(agg.sumIn, agg.sumCache) * 100);

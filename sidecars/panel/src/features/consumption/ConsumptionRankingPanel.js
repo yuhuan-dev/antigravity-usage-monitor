@@ -464,6 +464,12 @@ export function createConsumptionRankingPanel({
   function getSelection() {
     return { activeRankingTab, modelsSortBy, topConvsSortBy, modelsShowAll };
   }
+  function syncDefaultModelsSort(defaultModelsSort) {
+    if (defaultModelsSort === lastAppliedDefaultModelsSort) return;
+    lastAppliedDefaultModelsSort = defaultModelsSort;
+    modelsSortBy = defaultModelsSort;
+    modelsSortSwitch.setValue(modelsSortBy);
+  }
   function render(model, { slice, activePoolFilter, totalTokens, costUsd, config = null }) {
     const cfg = config && typeof config === 'object' ? config : {};
     const showHeader = cfg.showHeader !== false;
@@ -477,14 +483,6 @@ export function createConsumptionRankingPanel({
     if (cfgDefaultTab !== lastAppliedDefaultTab) {
       lastAppliedDefaultTab = cfgDefaultTab;
       activeRankingTab = cfgDefaultTab;
-    }
-    const cfgDefaultModelsSort = ['tokens', 'cost', 'speed', 'calls'].includes(cfg.defaultModelsSort)
-      ? cfg.defaultModelsSort
-      : 'tokens';
-    if (cfgDefaultModelsSort !== lastAppliedDefaultModelsSort) {
-      lastAppliedDefaultModelsSort = cfgDefaultModelsSort;
-      modelsSortBy = cfgDefaultModelsSort;
-      modelsSortSwitch.setValue(modelsSortBy);
     }
     const cfgDefaultOtherSort = ['cost', 'tokens'].includes(cfg.defaultOtherSort)
       ? cfg.defaultOtherSort
@@ -769,5 +767,5 @@ export function createConsumptionRankingPanel({
     modelsSortSwitch.destroy();
     topConvsSortSwitch.destroy();
   }
-  return { el: rankingPanel, render, getSelection, refreshLocale, destroy };
+  return { el: rankingPanel, render, getSelection, syncDefaultModelsSort, refreshLocale, destroy };
 }

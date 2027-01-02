@@ -12862,7 +12862,7 @@ return { resolveExportLocale, formatExportDateTime, formatExportDate, resolveLoc
 })();
 
 // --- src/reports/stepsReport.js ---
-const { summarizeStepsByAgent, buildStepsExportBaseName, buildStepsCsv, buildStepsXlsx, buildStepsMarkdownReport } = (() => {
+const { summarizeStepsByAgent, buildStepsExportBaseName, buildStepsCsv, buildStepsXlsx, buildStepsXlsxAsync, buildStepsMarkdownReport } = (() => {
 function formatLocalizedAnomalyKind(kind,exportLocale){
 const k = String(kind || 'error').trim();
 const key = `steps.anomalyKind.${k}`;
@@ -12986,6 +12986,22 @@ return `${kind}:${label}`;
 
 function summarizeStepsByAgent(steps =[],{locale} ={}){
 const exportLocale = resolveExportLocale(locale);
+const agents = createAgentSpendAccumulator();
+for(const st of Array.isArray(steps)? steps :[]){
+if(!st || st.isFailedAttemptStep)continue;
+agents.add(st,formatStepAgentLabel(st,exportLocale),readStepUsage(st));
+}
+return agents.finish();
+}
+function readStepUsage(st){
+return{
+inTok: Math.max(0,Number(st.inputTokens || 0)),
+cacheTok: Math.max(0,Number(st.cacheReadTokens || 0)),
+outTok: Math.max(0,Number(st.outputTokens || 0)),
+cost: st.costUsd != null ? Number(st.costUsd): null,
+};
+}
+function createAgentSpendAccumulator(){
 const byKey = new Map();
 let totalCalls = 0;
 let totalInputTokens = 0;
@@ -12995,10 +13011,8 @@ let totalTokens = 0;
 let totalKnownCostUsd = 0;
 let totalPricedCalls = 0;
 let totalUnpricedCalls = 0;
-for(const st of Array.isArray(steps)? steps :[]){
-if(!st || st.isFailedAttemptStep)continue;
+function add(st,agentLabel,{inTok,cacheTok,outTok,cost}){
 const agentKind = resolveStepAgentKind(st);
-const agentLabel = formatStepAgentLabel(st,exportLocale);
 const groupKey = resolveStepAgentGroupKey(st,agentKind,agentLabel);
 let bucket = byKey.get(groupKey);
 if(!bucket){
@@ -13017,9 +13031,6 @@ unpricedCalls: 0,
 };
 byKey.set(groupKey,bucket);
 }
-const inTok = Math.max(0,Number(st.inputTokens || 0));
-const cacheTok = Math.max(0,Number(st.cacheReadTokens || 0));
-const outTok = Math.max(0,Number(st.outputTokens || 0));
 const stepTotal = inTok + cacheTok + outTok;
 bucket.calls += 1;
 bucket.inputTokens += inTok;
@@ -13031,17 +13042,17 @@ totalInputTokens += inTok;
 totalCacheReadTokens += cacheTok;
 totalOutputTokens += outTok;
 totalTokens += stepTotal;
-const rawCost = st.costUsd != null ? Number(st.costUsd): NaN;
-if(Number.isFinite(rawCost)&& rawCost >= 0){
-bucket.knownCostUsd += rawCost;
+if(Number.isFinite(cost)&& cost >= 0){
+bucket.knownCostUsd += cost;
 bucket.pricedCalls += 1;
-totalKnownCostUsd += rawCost;
+totalKnownCostUsd += cost;
 totalPricedCalls += 1;
 } else{
 bucket.unpricedCalls += 1;
 totalUnpricedCalls += 1;
 }
 }
+function finish(){
 const rows = Array.from(byKey.values()).map((b)=>{
 const hasKnownCost = b.pricedCalls > 0;
 const knownCostUsd = hasKnownCost ? +b.knownCostUsd.toFixed(6): null;
@@ -13082,7 +13093,11 @@ unpricedCalls: totalUnpricedCalls,
 },
 };
 }
-function summarizeStepsForExport(list,displaySettings,exportLocale){
+return{add,finish};
+}
+function createStepsExportAccumulator(displaySettings,exportLocale,stepRows = null){
+const agents = stepRows ? createAgentSpendAccumulator(): null;
+const tr =(key,vars)=> tForLocale(exportLocale,key,vars);
 let sumIn = 0;
 let sumCache = 0;
 let sumOut = 0;
@@ -13100,21 +13115,18 @@ let anomSteps = 0;
 let anomTotal = 0;
 let compactionCount = 0;
 const byModel = new Map();
-for(let i = 0;i < list.length;i += 1){
-const st = list[i];
-if(!st)continue;
-const inTok = Math.max(0,Number(st.inputTokens || 0));
-const cacheTok = Math.max(0,Number(st.cacheReadTokens || 0));
-const outTok = Math.max(0,Number(st.outputTokens || 0));
+function add(st){
+if(!st)return;
+const usage = readStepUsage(st);
+const{inTok,cacheTok,outTok,cost} = usage;
 const thinkTok = Math.max(0,Number(st.thinkingTokens || 0));
 const replyTok =
 st.responseTokens != null
 ? Math.max(0,Number(st.responseTokens))
 : Math.max(0,outTok - thinkTok);
 const ctxTok = Math.max(0,Number(st.contextTokens || inTok + cacheTok + outTok));
-const cost = Number(st.costUsd || 0);
 const rawDur = st.totalDurationSec ?? st.durationSec;
-const dur = rawDur != null && Number.isFinite(Number(rawDur))? Number(rawDur): 0;
+const dur = rawDur != null && Number.isFinite(Number(rawDur))? Number(rawDur): null;
 sumIn += inTok;
 sumCache += cacheTok;
 sumOut += outTok;
@@ -13159,7 +13171,7 @@ anomSteps += 1;
 anomTotal += ac;
 }
 const mInfo = resolveModelDisplayInfo(st,displaySettings,{locale: exportLocale});
-const mKey = mInfo.text || tForLocale(exportLocale,'fmt.unknownModel');
+const mKey = mInfo.text || tr('fmt.unknownModel');
 let mAcc = byModel.get(mKey);
 if(!mAcc){
 mAcc ={
@@ -13193,7 +13205,52 @@ if(validTtft){
 mAcc.ttftSum += Number(st.ttftSec);
 mAcc.ttftCnt += 1;
 }
+if(!stepRows)return;
+const agentLabel = formatStepAgentLabel(st,exportLocale);
+if(!st.isFailedAttemptStep)agents.add(st,agentLabel,usage);
+const cacheRatio = computeCacheHitRatio(inTok,cacheTok,st.cacheHitPct);
+const anomText = formatStepAnomaliesText(st,exportLocale);
+const promptText = String(st.turnPrompt || st.rootTurnPrompt || '')
+.replace(/\r?\n/g,' ')
+.trim();
+const stepNum = Number.isFinite(Number(st.stepIndex))? Number(st.stepIndex): stepRows.length + 1;
+const tpsVal =
+!st.isCompactionStep && st.tokPerSec != null && Number.isFinite(Number(st.tokPerSec))
+? Number(st.tokPerSec)
+: null;
+const ttftVal =
+!st.isCompactionStep && st.ttftSec != null && Number.isFinite(Number(st.ttftSec))
+? Number(st.ttftSec)
+: null;
+const typeLabel = st.isCompactionStep
+? tr('report.stepTypeCompaction')
+: st.isImageGenStep
+? tr('report.stepTypeImage')
+: tr('report.stepTypeNormal');
+const tone = ac > 0 ? 'danger' : st.isCompactionStep ? 'info' : '';
+const values =[
+stepNum,
+formatExportDateTime(st.createdAtMs,true),
+agentLabel,
+mKey,
+typeLabel,
+tpsVal,
+ttftVal,
+dur,
+inTok,
+cacheTok,
+thinkTok,
+replyTok,
+outTok,
+ctxTok,
+cacheRatio,
+Number.isFinite(cost)? cost : null,
+anomText,
+promptText,
+];
+stepRows.push(tone ?{tone,values} : values);
 }
+function finish(){
 const sortedModels = Array.from(byModel.values()).sort(
 (a,b)=>
 b.cost - a.cost ||
@@ -13217,7 +13274,10 @@ anomSteps,
 anomTotal,
 compactionCount,
 sortedModels,
+agentSpend: agents?.finish(),
 };
+}
+return{add,finish};
 }
 
 function buildStepsExportBaseName(title = '',cascadeId = '',{locale} ={}){
@@ -13318,75 +13378,26 @@ return `${includeBom ? '\uFEFF' : ''}${rows.join('\r\n')}\r\n`;
 
 function buildStepsXlsx(steps,{displaySettings ={},locale} ={}){
 const exportLocale = resolveExportLocale(locale);
-const tr =(key,vars)=> tForLocale(exportLocale,key,vars);
-const list = Array.isArray(steps)? steps.filter(Boolean):[];
-const agg = summarizeStepsForExport(list,displaySettings,exportLocale);
-const stepRows =[];
-for(let i = 0;i < list.length;i += 1){
-const st = list[i];
-const mInfo = resolveModelDisplayInfo(st,displaySettings,{locale: exportLocale});
-const inTok = Math.max(0,Number(st.inputTokens || 0));
-const cacheTok = Math.max(0,Number(st.cacheReadTokens || 0));
-const outTok = Math.max(0,Number(st.outputTokens || 0));
-const thinkTok = Math.max(0,Number(st.thinkingTokens || 0));
-const replyTok =
-st.responseTokens != null
-? Math.max(0,Number(st.responseTokens))
-: Math.max(0,outTok - thinkTok);
-const ctxTok = Math.max(0,Number(st.contextTokens || inTok + cacheTok + outTok));
-const cacheRatio = computeCacheHitRatio(inTok,cacheTok,st.cacheHitPct);
-const anomCount = Number(st.anomaly?.count || 0);
-const anomText = formatStepAnomaliesText(st,exportLocale);
-const promptText = String(st.turnPrompt || st.rootTurnPrompt || '')
-.replace(/\r?\n/g,' ')
-.trim();
-const stepNum = Number.isFinite(Number(st.stepIndex))? Number(st.stepIndex): i + 1;
-const tpsVal =
-!st.isCompactionStep && st.tokPerSec != null && Number.isFinite(Number(st.tokPerSec))
-? Number(st.tokPerSec)
-: null;
-const ttftVal =
-!st.isCompactionStep && st.ttftSec != null && Number.isFinite(Number(st.ttftSec))
-? Number(st.ttftSec)
-: null;
-const rawDurVal = st.totalDurationSec ?? st.durationSec;
-const durVal =
-rawDurVal != null && Number.isFinite(Number(rawDurVal))
-? Number(rawDurVal)
-: null;
-const costVal =
-st.costUsd != null && Number.isFinite(Number(st.costUsd))? Number(st.costUsd): null;
-const typeLabel = st.isCompactionStep
-? tr('report.stepTypeCompaction')
-: st.isImageGenStep
-? tr('report.stepTypeImage')
-: tr('report.stepTypeNormal');
-const tone = anomCount > 0 ? 'danger' : st.isCompactionStep ? 'info' : '';
-stepRows.push({
-tone,
-values:[
-stepNum,
-formatExportDateTime(st.createdAtMs,true),
-formatStepAgentLabel(st,exportLocale),
-mInfo.text || '—',
-typeLabel,
-tpsVal,
-ttftVal,
-durVal,
-inTok,
-cacheTok,
-thinkTok,
-replyTok,
-outTok,
-ctxTok,
-cacheRatio,
-costVal,
-anomText,
-promptText,
-],
-});
+const rows =[];
+const summary = createStepsExportAccumulator(displaySettings,exportLocale,rows);
+for(const st of Array.isArray(steps)? steps :[])summary.add(st);
+return buildStepsWorkbook(rows,summary.finish(),exportLocale);
 }
-if(list.length > 0){
+
+async function buildStepsXlsxAsync(steps,{displaySettings ={},locale} ={}){
+const exportLocale = resolveExportLocale(locale);
+const list = Array.isArray(steps)? steps :[];
+const rows =[];
+const summary = createStepsExportAccumulator(displaySettings,exportLocale,rows);
+for(let i = 0;i < list.length;i += 1){
+if(i > 0 && i % 1000 === 0)await new Promise((resolve)=> setTimeout(resolve,0));
+summary.add(list[i]);
+}
+return buildStepsWorkbook(rows,summary.finish(),exportLocale);
+}
+function buildStepsWorkbook(stepRows,agg,exportLocale){
+const tr =(key,vars)=> tForLocale(exportLocale,key,vars);
+if(stepRows.length > 0){
 const overallCacheRatio = computeCacheHitRatio(agg.sumIn,agg.sumCache);
 stepRows.push({
 tone: 'summary',
@@ -13394,7 +13405,7 @@ values:[
 '',
 '',
 '',
-tr('report.totalSteps',{count: list.length}),
+tr('report.totalSteps',{count: stepRows.length}),
 agg.compactionCount > 0 ? tr('report.compactCount',{count: agg.compactionCount}): '',
 agg.tpsSecSum > 0 ? +(agg.tpsTokSum / agg.tpsSecSum).toFixed(1): null,
 agg.ttftCnt > 0 ? +(agg.ttftSum / agg.ttftCnt).toFixed(2): null,
@@ -13458,7 +13469,7 @@ modelRows.push({
 tone: 'summary',
 values:[
 tr('report.total'),
-list.length,
+agg.sortedModels.reduce((sum,model)=> sum + model.calls,0),
 agg.sumIn,
 agg.sumCache,
 agg.sumOut,
@@ -13487,7 +13498,7 @@ rows: modelRows,
 });
 }
 
-const agentSpend = summarizeStepsByAgent(list,{locale: exportLocale});
+const{agentSpend} = agg;
 if(agentSpend.rows.length > 0){
 const labels = AGENT_SPEND_LABELS[exportLocale]|| AGENT_SPEND_LABELS.default;
 const agentRows = agentSpend.rows.map((a)=>[
@@ -13544,7 +13555,9 @@ steps,
 const exportLocale = resolveExportLocale(locale);
 const tr =(key,vars)=> tForLocale(exportLocale,key,vars);
 const list = Array.isArray(steps)? steps.filter(Boolean):[];
-const agg = summarizeStepsForExport(list,displaySettings,exportLocale);
+const summary = createStepsExportAccumulator(displaySettings,exportLocale);
+for(const st of list)summary.add(st);
+const agg = summary.finish();
 const totalTok = agg.sumIn + agg.sumCache + agg.sumOut;
 const cacheHitPct = formatPctNumber(computeCacheHitRatio(agg.sumIn,agg.sumCache)* 100);
 const avgTps =
@@ -13642,7 +13655,7 @@ lines.push('',tr('report.mdAnomSummary',{summary}));
 }
 return `${lines.join('\n')}\n`;
 }
-return { summarizeStepsByAgent, buildStepsExportBaseName, buildStepsCsv, buildStepsXlsx, buildStepsMarkdownReport };
+return { summarizeStepsByAgent, buildStepsExportBaseName, buildStepsCsv, buildStepsXlsx, buildStepsXlsxAsync, buildStepsMarkdownReport };
 })();
 
 // --- src/reports/consumptionReport.js ---
@@ -49975,19 +49988,7 @@ const needRanking = hasMod('ranking');
 const needSources = hasMod('sources');
 const needMonthly = hasMod('monthly');
 const needTrend = hasMod('trend');
-const displaySettings ={
-modelDisplayMode: normalizeModelDisplayMode(
-slice.modelDisplayMode,
-slice.showUpstreamModel
-),
-showUpstreamModel: Boolean(slice.showUpstreamModel),
-modelHideVendorPrefix: normalizeModelHideVendorPrefix(
-slice.modelHideVendorPrefix,
-slice.modelDisplayMode
-),
-modelPlaceholderCodeMode: normalizeModelPlaceholderCodeMode(slice.modelPlaceholderCodeMode),
-modelHideEffortSuffix: normalizeModelHideEffortSuffix(slice.modelHideEffortSuffix),
-};
+const displaySettings = resolveEffectiveModelDisplaySettings(slice);
 const mergeAndSortBucketModels =(rawList)=>
 mergeModelsByDisplayName(rawList ||[],displaySettings,{
 preferLabelInShort: true,
@@ -51138,6 +51139,12 @@ topConvsEmptyEl,
 function getSelection(){
 return{activeRankingTab,modelsSortBy,topConvsSortBy,modelsShowAll};
 }
+function syncDefaultModelsSort(defaultModelsSort){
+if(defaultModelsSort === lastAppliedDefaultModelsSort)return;
+lastAppliedDefaultModelsSort = defaultModelsSort;
+modelsSortBy = defaultModelsSort;
+modelsSortSwitch.setValue(modelsSortBy);
+}
 function render(model,{slice,activePoolFilter,totalTokens,costUsd,config = null}){
 const cfg = config && typeof config === 'object' ? config :{};
 const showHeader = cfg.showHeader !== false;
@@ -51151,14 +51158,6 @@ const cfgDefaultTab = visibleTabs.includes(cfg.defaultTab)? cfg.defaultTab : vis
 if(cfgDefaultTab !== lastAppliedDefaultTab){
 lastAppliedDefaultTab = cfgDefaultTab;
 activeRankingTab = cfgDefaultTab;
-}
-const cfgDefaultModelsSort =['tokens','cost','speed','calls'].includes(cfg.defaultModelsSort)
-? cfg.defaultModelsSort
-: 'tokens';
-if(cfgDefaultModelsSort !== lastAppliedDefaultModelsSort){
-lastAppliedDefaultModelsSort = cfgDefaultModelsSort;
-modelsSortBy = cfgDefaultModelsSort;
-modelsSortSwitch.setValue(modelsSortBy);
 }
 const cfgDefaultOtherSort =['cost','tokens'].includes(cfg.defaultOtherSort)
 ? cfg.defaultOtherSort
@@ -51436,7 +51435,7 @@ rankingTabSwitch.destroy();
 modelsSortSwitch.destroy();
 topConvsSortSwitch.destroy();
 }
-return{el: rankingPanel,render,getSelection,refreshLocale,destroy};
+return{el: rankingPanel,render,getSelection,syncDefaultModelsSort,refreshLocale,destroy};
 }
 return { DEFAULT_VISIBLE_RANKING_MODELS, createConsumptionRankingPanel };
 })();
@@ -53314,6 +53313,9 @@ activeModuleSet.has('ranking')||
 activeModuleSet.has('congestion')||
 activeModuleSet.has('sources')||
 activeModuleSet.has('monthly');
+if(activeModuleSet.has('ranking')){
+ranking.syncDefaultModelsSort(effectiveCfgs.ranking.defaultModelsSort);
+}
 const model = needViewModel
 ? consumptionViewModel.prepare(
 slice,
@@ -80060,14 +80062,17 @@ topModelsCount: topModels.length,
 }
 const receiptSummaryWeakCache = new WeakMap();
 function summarizeSessionStepsForReceipt(steps,activeConv,displaySettings,exportLocale,explicitSavedUsd){
-if(Array.isArray(steps)){
+const hasSteps = Array.isArray(steps);
+if(hasSteps){
 const cacheKey = `${exportLocale}|${explicitSavedUsd ?? ''}|${buildModelDisplaySettingsSig(displaySettings)}`;
 const hit = receiptSummaryWeakCache.get(steps);
 if(hit && hit.key === cacheKey && hit.activeConv === activeConv){
 return hit.result;
 }
 }
-const list = Array.isArray(steps)? steps.filter(Boolean):[];
+const fallback = hasSteps ? null : activeConv;
+const source = hasSteps ? steps : activeConv?.recentSteps;
+const list = Array.isArray(source)? source.filter(Boolean):[];
 let sumIn = 0;
 let sumCache = 0;
 let sumOut = 0;
@@ -80170,19 +80175,12 @@ if(!st.isFailedAttemptStep)acc.calls += 1;
 acc.totalTokens += inTok + cacheTok + outTok;
 if(Number.isFinite(cost)&& cost > 0)acc.costUsd += cost;
 }
-const totalTokens =
-sumIn + sumCache + sumOut > 0
-? sumIn + sumCache + sumOut
-: Math.max(0,Number(activeConv?.totalTokens || 0));
-const effIn = sumIn > 0 || list.length > 0 ? sumIn : Math.max(0,Number(activeConv?.inputTokens || 0));
-const effCache =
-sumCache > 0 || list.length > 0 ? sumCache : Math.max(0,Number(activeConv?.cacheReadTokens || 0));
-const effOut =
-sumOut > 0 || list.length > 0 ? sumOut : Math.max(0,Number(activeConv?.outputTokens || 0));
+const totalTokens = sumIn + sumCache + sumOut || Math.max(0,Number(fallback?.totalTokens || 0));
+const effIn = list.length ? sumIn : Math.max(0,Number(fallback?.inputTokens || 0));
+const effCache = list.length ? sumCache : Math.max(0,Number(fallback?.cacheReadTokens || 0));
+const effOut = list.length ? sumOut : Math.max(0,Number(fallback?.outputTokens || 0));
 const totalCostUsd =
-sumCost > 0
-? sumCost
-: Math.max(0,Number(activeConv?.aggregated?.sessionCostUsd ?? activeConv?.sessionCostUsd ?? 0));
+sumCost || Math.max(0,Number(fallback?.aggregated?.sessionCostUsd ?? fallback?.sessionCostUsd ?? 0));
 const savedCostUsd =
 explicitSavedUsd != null && Number.isFinite(Number(explicitSavedUsd))
 ? Math.max(0,Number(explicitSavedUsd))
@@ -80190,15 +80188,15 @@ explicitSavedUsd != null && Number.isFinite(Number(explicitSavedUsd))
 const avgTokPerSec =
 tpsSecSum > 0
 ? tpsTokSum / tpsSecSum
-: Number(activeConv?.avgTokPerSec)> 0
-? Number(activeConv.avgTokPerSec)
+: Number(fallback?.avgTokPerSec)> 0
+? Number(fallback.avgTokPerSec)
 : null;
 const resolvedPeakTps = peakTokPerSec ?? fallbackPeakTps ?? avgTokPerSec;
 const avgTtftSec =
 ttftCnt > 0
 ? ttftSum / ttftCnt
-: activeConv?.ttftSummary?.avgTtftSec != null && Number.isFinite(Number(activeConv.ttftSummary.avgTtftSec))
-? Number(activeConv.ttftSummary.avgTtftSec)
+: fallback?.ttftSummary?.avgTtftSec != null && Number.isFinite(Number(fallback.ttftSummary.avgTtftSec))
+? Number(fallback.ttftSummary.avgTtftSec)
 : null;
 const subagentCount = Math.max(
 Number(activeConv?.subagentCount || 0),
@@ -80213,12 +80211,12 @@ const ts = Number(list[i]?.createdAtMs || 0);
 if(ts > latestStepMs)latestStepMs = ts;
 }
 const result ={
-stepsCount: list.length || Math.max(0,Number(activeConv?.stepCount || 0)),
+stepsCount: list.length || Math.max(0,Number(fallback?.stepCount || 0)),
 inputTokens: effIn,
 cacheReadTokens: effCache,
 outputTokens: effOut,
 totalTokens,
-cacheHitPct: computeCacheHitRatio(effIn,effCache,activeConv?.sessionCacheHitPct)* 100,
+cacheHitPct: computeCacheHitRatio(effIn,effCache,fallback?.sessionCacheHitPct)* 100,
 costUsd: totalCostUsd,
 savedCostUsd,
 peakTokPerSec: resolvedPeakTps,
@@ -80229,7 +80227,7 @@ subagentCount,
 sortedModels,
 latestStepMs: latestStepMs || Number(activeConv?.lastModifiedMs || 0),
 };
-if(Array.isArray(steps)){
+if(hasSteps){
 const cacheKey = `${exportLocale}|${explicitSavedUsd ?? ''}|${buildModelDisplaySettingsSig(displaySettings)}`;
 receiptSummaryWeakCache.set(steps,{key: cacheKey,activeConv,result});
 }
@@ -80252,11 +80250,6 @@ const exportLocale = resolveExportLocale(locale);
 const tr =(key,vars)=> tForLocale(exportLocale,key,vars);
 const palette = resolveShareCardPalette({theme,accentKey,accentColor,liveTheme});
 const activeConv = input?.activeConversation ||{};
-const steps = Array.isArray(input?.steps)
-? input.steps
-: Array.isArray(activeConv.recentSteps)
-? activeConv.recentSteps
-:[];
 const cascadeId = String(input?.cascadeId || activeConv.cascadeId || '').trim();
 const shortId = extractShortSessionId(cascadeId);
 const rawTitle = String(input?.title || activeConv.title || '').trim();
@@ -80268,7 +80261,7 @@ const displaySettings = input?.displaySettings ||{};
 const displayCurrency = input?.displayCurrency || 'auto';
 const fxStatus = input?.fxStatus || null;
 const agg = summarizeSessionStepsForReceipt(
-steps,
+input?.steps,
 activeConv,
 displaySettings,
 exportLocale,
@@ -81107,10 +81100,7 @@ input:{
 consumption: cons,
 modelBreakdown: latestSlice?.modelBreakdown ||[],
 rangeKey: latestSlice?.range || 'all',
-displaySettings:{
-modelDisplayMode: latestSlice?.modelDisplayMode,
-showUpstreamModel: latestSlice?.showUpstreamModel,
-},
+displaySettings: resolveEffectiveModelDisplaySettings(latestSlice),
 displayCurrency: latestSlice?.displayCurrency || 'auto',
 fxStatus: latestSlice?.fxStatus || null,
 },
@@ -81125,15 +81115,8 @@ title: t('cons.exportXlsxTip'),
 onSelect:()=>{
 const cons = latestSlice?.consumption;
 if(!cons)return;
-const displaySettings ={
-modelDisplayMode: latestSlice?.modelDisplayMode,
-showUpstreamModel: latestSlice?.showUpstreamModel,
-modelHideVendorPrefix: latestSlice?.modelHideVendorPrefix,
-modelPlaceholderCodeMode: latestSlice?.modelPlaceholderCodeMode,
-modelHideEffortSuffix: latestSlice?.modelHideEffortSuffix,
-};
 const bytes = buildConsumptionXlsx(cons,latestSlice?.modelBreakdown ||[],{
-displaySettings,
+displaySettings: resolveEffectiveModelDisplaySettings(latestSlice),
 });
 const baseName = buildConsumptionExportBaseName(cons,latestSlice?.range || 'all');
 void exportBinaryFileWithFeedback(sanitizeExportFilename(baseName,'xlsx'),bytes);
@@ -81147,15 +81130,8 @@ title: t('cons.exportMdTip'),
 onSelect:()=>{
 const cons = latestSlice?.consumption;
 if(!cons)return;
-const displaySettings ={
-modelDisplayMode: latestSlice?.modelDisplayMode,
-showUpstreamModel: latestSlice?.showUpstreamModel,
-modelHideVendorPrefix: latestSlice?.modelHideVendorPrefix,
-modelPlaceholderCodeMode: latestSlice?.modelPlaceholderCodeMode,
-modelHideEffortSuffix: latestSlice?.modelHideEffortSuffix,
-};
 const md = buildConsumptionMarkdownReport(cons,latestSlice?.modelBreakdown ||[],{
-displaySettings,
+displaySettings: resolveEffectiveModelDisplaySettings(latestSlice),
 });
 void copyTextWithFeedback(md,t('cons.exportMdDone'));
 },
@@ -81192,6 +81168,7 @@ telemetryStore.getState().telemetry?.settings
 });
 },
 onRankingChange:()=>{
+lastRenderedTuple = null;
 if(latestSlice)renderConsumptionData(latestSlice);
 },
 onInitialDraw:()=>{
@@ -81397,14 +81374,7 @@ quotaPools: st.telemetry?.quotas?.pools,
 weeklyLimitMode: s?.weeklyLimitMode,
 consumption: st.telemetry?.consumption,
 modelBreakdown: st.telemetry?.modelBreakdown,
-modelDisplayMode: normalizeModelDisplayMode(s?.modelDisplayMode,s?.showUpstreamModel),
-showUpstreamModel: Boolean(s?.showUpstreamModel),
-modelHideVendorPrefix: normalizeModelHideVendorPrefix(
-s?.modelHideVendorPrefix,
-s?.modelDisplayMode
-),
-modelPlaceholderCodeMode: normalizeModelPlaceholderCodeMode(s?.modelPlaceholderCodeMode),
-modelHideEffortSuffix: normalizeModelHideEffortSuffix(s?.modelHideEffortSuffix),
+...resolveEffectiveModelDisplaySettings(s),
 displayCurrency: normalizeDisplayCurrency(s?.displayCurrency),
 tokenUnitMode: normalizeTokenUnitMode(s?.tokenUnitMode),
 fxStatus: st.telemetry?.fxStatus || null,
@@ -84840,9 +84810,7 @@ icon: 'share-card',
 label: t('steps.exportShareReceipt'),
 title: t('steps.exportShareReceiptTip'),
 onSelect:()=>{
-const receiptSteps =
-currentTableSteps.length > 0 ? currentTableSteps : currentAllConvSteps;
-if(receiptSteps.length === 0)return;
+if(currentTableSteps.length === 0)return;
 const telemetry = telemetryStore.getState().telemetry;
 const activeConv = latestSlice?.activeConversation ||{};
 const cid = String(latestSlice?.cascadeId || activeConv.cascadeId || '');
@@ -84854,7 +84822,7 @@ mode: 'session_receipt',
 accentKey: telemetry?.settings?.themeAccent || 'host',
 input:{
 activeConversation: activeConv,
-steps: receiptSteps,
+steps: currentTableSteps,
 cascadeId: cid,
 title: activeConv.title || convMeta?.title || '',
 workspaceName: convMeta?.workspaceName || activeConv.workspaceName || '',
@@ -84871,17 +84839,15 @@ key: 'xlsx',
 icon: 'download',
 label: t('steps.exportXlsx'),
 title: t('steps.exportXlsxTip'),
-onSelect:()=>{
+onSelect: async()=>{
 if(currentTableSteps.length === 0)return;
-const bytes = buildStepsXlsx(currentTableSteps,{
-title: latestSlice?.activeConversation?.title || '',
-cascadeId: latestSlice?.cascadeId || latestSlice?.activeConversation?.cascadeId || '',
-displaySettings: currentDisplaySettings,
-});
 const baseName = buildStepsExportBaseName(
 latestSlice?.activeConversation?.title || '',
 latestSlice?.cascadeId || latestSlice?.activeConversation?.cascadeId || ''
 );
+const bytes = await buildStepsXlsxAsync(currentTableSteps,{
+displaySettings: currentDisplaySettings,
+});
 void exportBinaryFileWithFeedback(
 sanitizeExportFilename(baseName,'xlsx'),
 bytes

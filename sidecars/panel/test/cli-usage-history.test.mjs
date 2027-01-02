@@ -843,8 +843,8 @@ test('CLI statement separates workspaces under one root and breaks cost ties by 
   });
   const entries = [
     { cascadeId: 'root', steps: [] },
-    { cascadeId: 'a', parentConversationId: 'root', workspaceUri: 'file:///work/A', steps: [unknown(1)] },
-    { cascadeId: 'b', parentConversationId: 'a', workspaceUri: '/work/a/', steps: [unknown(2)] },
+    { cascadeId: 'a', parentConversationId: 'root', workspaceUri: 'file:///C:/work/A', steps: [unknown(1)] },
+    { cascadeId: 'b', parentConversationId: 'a', workspaceUri: 'C:\\work\\a\\', steps: [unknown(2)] },
     { cascadeId: 'c', parentConversationId: 'root', workspaceUri: '/work/C', steps: [unknown(4)] },
     { cascadeId: 'd', parentConversationId: 'root', workspaceUri: '/work/D', steps: [unknown(5)] },
   ];

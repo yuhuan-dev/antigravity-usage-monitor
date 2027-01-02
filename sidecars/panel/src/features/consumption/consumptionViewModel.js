@@ -6,10 +6,7 @@ import { buildDeterministicModelColorMap, getCanonicalModelColorSeed, mergeModel
 import { formatPctNumber, formatUsd } from '../../core/formatters.js';
 import {
   buildModelDisplaySettingsSig,
-  normalizeModelDisplayMode,
-  normalizeModelHideEffortSuffix,
-  normalizeModelHideVendorPrefix,
-  normalizeModelPlaceholderCodeMode,
+  resolveEffectiveModelDisplaySettings,
 } from '../../../shared/settings-normalization.mjs';
 import { normalizeDisplayCurrency } from '../../../shared/currency-catalog.mjs';
 import { getEffectiveTokenUnitSig } from '../../core/formatters.js';
@@ -127,19 +124,7 @@ export function createConsumptionViewModel() {
     const needSources = hasMod('sources');
     const needMonthly = hasMod('monthly');
     const needTrend = hasMod('trend');
-    const displaySettings = {
-      modelDisplayMode: normalizeModelDisplayMode(
-        slice.modelDisplayMode,
-        slice.showUpstreamModel
-      ),
-      showUpstreamModel: Boolean(slice.showUpstreamModel),
-      modelHideVendorPrefix: normalizeModelHideVendorPrefix(
-        slice.modelHideVendorPrefix,
-        slice.modelDisplayMode
-      ),
-      modelPlaceholderCodeMode: normalizeModelPlaceholderCodeMode(slice.modelPlaceholderCodeMode),
-      modelHideEffortSuffix: normalizeModelHideEffortSuffix(slice.modelHideEffortSuffix),
-    };
+    const displaySettings = resolveEffectiveModelDisplaySettings(slice);
     const mergeAndSortBucketModels = (rawList) =>
       mergeModelsByDisplayName(rawList || [], displaySettings, {
         preferLabelInShort: true,

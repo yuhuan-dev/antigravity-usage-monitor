@@ -35,7 +35,7 @@ import {
   computeStepQuickChipCounts,
   filterStepsBySearchAndChip,
 } from '../core/stepInspector.js';
-import { buildStepsExportBaseName, buildStepsMarkdownReport, buildStepsXlsx } from '../reports/stepsReport.js';
+import { buildStepsExportBaseName, buildStepsMarkdownReport, buildStepsXlsxAsync } from '../reports/stepsReport.js';
 import { sanitizeExportFilename } from '../reports/exportCommon.js';
 import {
   copyTextWithFeedback,
@@ -312,9 +312,7 @@ export const StepsDetailView = defineComponent({
           label: t('steps.exportShareReceipt'),
           title: t('steps.exportShareReceiptTip'),
           onSelect: () => {
-            const receiptSteps =
-              currentTableSteps.length > 0 ? currentTableSteps : currentAllConvSteps;
-            if (receiptSteps.length === 0) return;
+            if (currentTableSteps.length === 0) return;
             const telemetry = telemetryStore.getState().telemetry;
             const activeConv = latestSlice?.activeConversation || {};
             const cid = String(latestSlice?.cascadeId || activeConv.cascadeId || '');
@@ -326,7 +324,7 @@ export const StepsDetailView = defineComponent({
               accentKey: telemetry?.settings?.themeAccent || 'host',
               input: {
                 activeConversation: activeConv,
-                steps: receiptSteps,
+                steps: currentTableSteps,
                 cascadeId: cid,
                 title: activeConv.title || convMeta?.title || '',
                 workspaceName: convMeta?.workspaceName || activeConv.workspaceName || '',
@@ -343,17 +341,15 @@ export const StepsDetailView = defineComponent({
           icon: 'download',
           label: t('steps.exportXlsx'),
           title: t('steps.exportXlsxTip'),
-          onSelect: () => {
+          onSelect: async () => {
             if (currentTableSteps.length === 0) return;
-            const bytes = buildStepsXlsx(currentTableSteps, {
-              title: latestSlice?.activeConversation?.title || '',
-              cascadeId: latestSlice?.cascadeId || latestSlice?.activeConversation?.cascadeId || '',
-              displaySettings: currentDisplaySettings,
-            });
             const baseName = buildStepsExportBaseName(
               latestSlice?.activeConversation?.title || '',
               latestSlice?.cascadeId || latestSlice?.activeConversation?.cascadeId || ''
             );
+            const bytes = await buildStepsXlsxAsync(currentTableSteps, {
+              displaySettings: currentDisplaySettings,
+            });
             void exportBinaryFileWithFeedback(
               sanitizeExportFilename(baseName, 'xlsx'),
               bytes

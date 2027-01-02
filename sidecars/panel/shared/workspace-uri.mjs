@@ -52,6 +52,7 @@ export function decodeWorkspaceFileUriToPath(rawUri) {
       // Keep original text when percent sequences are literal path chars
     }
   }
+  if (decoded === '/') return decoded;
   return decoded.replace(/\\/g, '/').replace(/\/+$/, '');
 }
 
@@ -59,15 +60,17 @@ export function decodeWorkspaceFileUriToPath(rawUri) {
  * 将 `file://` URI 或本地文件系统路径归一化为稳定的工作区聚合键、项目短名及可读路径。
  *
  * @param {string} rawUri
+ * @param {string} [platform]
  * @returns {{ workspaceKey: string, label: string, workspacePath: string }|null}
  */
-export function normalizeWorkspaceBucket(rawUri) {
+export function normalizeWorkspaceBucket(rawUri, platform) {
   const decoded = decodeWorkspaceFileUriToPath(rawUri);
   if (!decoded) return null;
+  const windows = platform == null ? /^(?:[A-Za-z]:|\/\/)/.test(decoded) : platform === 'win32';
   const parts = decoded.split('/').filter(Boolean);
   const label = parts.length > 0 ? parts[parts.length - 1] : decoded;
   return {
-    workspaceKey: decoded.toLowerCase(),
+    workspaceKey: windows ? decoded.toLowerCase() : decoded,
     label,
     workspacePath: decoded,
   };
@@ -181,15 +184,7 @@ export function toDesktopEncodedWorkspaceUri(rawInput) {
  * @returns {{ name: string, displayPath: string }}
  */
 export function parseWorkspaceDisplayLabel(rawUri) {
-  const raw = String(rawUri || '').trim();
-  if (!raw) return { name: '', displayPath: '' };
-  let decoded = raw.replace(/^file:\/\/\/?/i, '');
-  try {
-    decoded = decodeURIComponent(decoded);
-  } catch {
-    decoded = decoded.replace(/%3A/gi, ':');
-  }
-  decoded = decoded.replace(/\\/g, '/').replace(/\/+$/, '');
+  const decoded = decodeWorkspaceFileUriToPath(rawUri);
   if (!decoded) return { name: '', displayPath: '' };
   const parts = decoded.split('/').filter(Boolean);
   const name = parts.length > 0 ? parts[parts.length - 1] : decoded;
