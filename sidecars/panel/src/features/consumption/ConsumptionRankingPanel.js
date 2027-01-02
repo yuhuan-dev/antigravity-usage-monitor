@@ -545,7 +545,7 @@ export function createConsumptionRankingPanel({
       activeRankingTab === 'workspaces' && (workspacesCount > 0 || previewEditable);
     const showModelsTab = !showSessionsTab && !showWorkspacesTab;
 
-    const nextRangeSig = `${slice.range || ''}:${activePoolFilter || 'all'}:${slice.customStartMs || 0}:${slice.customEndMs || 0}`;
+    const nextRangeSig = `${slice.range || ''}:${activePoolFilter || 'all'}:${slice.accountFilter || 'all'}:${slice.customStartMs || 0}:${slice.customEndMs || 0}`;
     const nextRankingKey = showWorkspacesTab
       ? 'workspaces'
       : showSessionsTab

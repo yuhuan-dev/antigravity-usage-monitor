@@ -8,7 +8,10 @@
 
 import { ALL_CONSUMPTION_COMPUTE_FLAGS } from '../../shared/settings-normalization.mjs';
 import { getCanonicalModelGroupKey } from '../pricing/model-pricing.mjs';
-import { collectConsumptionAccountCatalog } from './account-filter.mjs';
+import {
+  carryForwardUntouchedAccountCaches,
+  collectConsumptionAccountCatalog,
+} from './account-filter.mjs';
 import {
   MAX_TREND_TIMESTAMP_MS,
   accumulateStepIntoBucket,
@@ -926,6 +929,24 @@ export function aggregateMultiWindowUsage({
   if (modelInputs) {
     if (!sameSnapshot) {
       resolvedUsageRevision = nextUsageSnapshotRevision();
+      const canCarryAccountCaches = Boolean(
+        snapshot &&
+          sameUsageModelEnv(
+            {
+              modelInputs,
+              endpointInstanceId,
+              timeZone,
+              currentYear,
+              isCustomWeeklyMode,
+              normalizedQuotaAccount,
+              consumptionFlagsSig,
+            },
+            snapshot
+          )
+      );
+      const carried = canCarryAccountCaches
+        ? carryForwardUntouchedAccountCaches(snapshot, allEntriesToAggregate, currentYear)
+        : { selectedRanges: new Map(), monthlyByAccount: new Map() };
       activeSnap = {
         revision: resolvedUsageRevision,
         endpointInstanceId, timeZone, modelInputs, currentYear,
@@ -937,8 +958,12 @@ export function aggregateMultiWindowUsage({
         dates: null,
         accountCatalog: null,
         ranges: new Map(),
-        selectedRanges: new Map(),
-        monthlyByAccount: new Map(),
+        selectedRanges: carried.selectedRanges,
+        monthlyByAccount: carried.monthlyByAccount,
+        cycleAnchorSigByAccount:
+          canCarryAccountCaches && snapshot?.cycleAnchorSigByAccount instanceof Map
+            ? new Map(snapshot.cycleAnchorSigByAccount)
+            : new Map(),
       };
       lastUsageSnapshotsByEndpoint.delete(endpointKey);
       if (lastUsageSnapshotsByEndpoint.size >= MAX_USAGE_SNAPSHOT_ENDPOINTS) {

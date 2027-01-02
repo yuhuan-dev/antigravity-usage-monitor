@@ -11,6 +11,7 @@
 import './isolated-telemetry-env.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { inflateRawSync } from 'node:zlib';
 
 import { ALL_CONSUMPTION_COMPUTE_FLAGS, resolveConsumptionComputeFlags } from '../shared/settings-normalization.mjs';
 import { lsRuntimeEndpoint } from '../backend/core/environment.mjs';
@@ -31,9 +32,13 @@ import {
   collectConsumptionAccountCatalog,
   normalizeConsumptionAccountFilter,
   resolveAccountCycleContext,
+  sanitizeModelInputsForAccountFilter,
 } from '../backend/usage/account-filter.mjs';
 import { aggregateMultiWindowUsage } from '../backend/usage/full.mjs';
-import { aggregateSelectedWindowUsage } from '../backend/usage/selected.mjs';
+import {
+  aggregateConsumptionPresetBundle,
+  aggregateSelectedWindowUsage,
+} from '../backend/usage/selected.mjs';
 import {
   clearUsageAggregatorMemo,
   lastUsageSnapshotsByEndpoint,
@@ -44,6 +49,7 @@ import {
   rememberCompletedTelemetrySnapshot,
   tryBuildConsumptionPresetsPayload,
   tryBuildFastConsumptionPayload,
+  tryBuildFastConversationPayload,
 } from '../backend/telemetry/fast-scopes.mjs';
 import { executeTelemetryAction } from '../backend/api/telemetry.mjs';
 
@@ -67,6 +73,7 @@ import { telemetryStore } from '../src/store/telemetryState.js';
 import {
   clearConsumptionRangeCache,
   fetchTelemetry,
+  prefetchConsumptionPresets,
   resetTelemetryForEndpointSwitch,
   selectConsumptionAccount,
 } from '../src/store/telemetryActions.js';
@@ -794,4 +801,610 @@ test('frontend UI pill visibility, duplicate prefix disambiguation, scoped pools
   assert.match(md, /统计账号\*\*: bob@example\.com/);
   const xlsxBytes = buildConsumptionXlsx(baseCons, [], { locale: 'en-US' });
   assert.ok(xlsxBytes instanceof Uint8Array && xlsxBytes.byteLength > 200);
+
+  // Decompress XLSX zip entries to verify Overview worksheet XML contains the account scope row
+  const extractZipTexts = (zipU8) => {
+    const buf = Buffer.from(zipU8);
+    const texts = [];
+    let off = 0;
+    while (off + 30 <= buf.length && buf.readUInt32LE(off) === 0x04034b50) {
+      const method = buf.readUInt16LE(off + 8);
+      const compSize = buf.readUInt32LE(off + 18);
+      const nameLen = buf.readUInt16LE(off + 26);
+      const extraLen = buf.readUInt16LE(off + 28);
+      const dataStart = off + 30 + nameLen + extraLen;
+      const comp = buf.subarray(dataStart, dataStart + compSize);
+      const raw = method === 8 ? inflateRawSync(comp) : comp;
+      texts.push(raw.toString('utf8'));
+      off = dataStart + compSize;
+    }
+    return texts.join('\n');
+  };
+  const xlsxXml = extractZipTexts(xlsxBytes);
+  assert.match(xlsxXml, /bob@example\.com/);
+
+  // Unattributed account exports use localized label (never raw '__unattributed__')
+  const unattrCons = {
+    ...baseCons,
+    selectedRange: { key: 'today', account: UNATTRIBUTED_CONSUMPTION_ACCOUNT, label: '今日', startMs: 1, endMs: 2 },
+  };
+  const unattrCsv = buildConsumptionCsv(unattrCons, [], { locale: 'zh-CN', includeBom: false });
+  assert.match(unattrCsv, /account=历史未归属/);
+  assert.doesNotMatch(unattrCsv, /__unattributed__/);
+  const unattrMd = buildConsumptionMarkdownReport(unattrCons, [], { locale: 'zh-CN' });
+  assert.match(unattrMd, /统计账号\*\*: 历史未归属/);
+  assert.doesNotMatch(unattrMd, /__unattributed__/);
+  const unattrXlsxXml = extractZipTexts(buildConsumptionXlsx(unattrCons, [], { locale: 'zh-CN' }));
+  assert.match(unattrXlsxXml, /历史未归属/);
+  assert.doesNotMatch(unattrXlsxXml, /__unattributed__/);
+
+  // Cache-miss transition hides cyclePoolSelect so previous account pools never flash
+  const hostTransition = createConsumptionCanvasHost({
+    preview: false,
+    previewEditable: false,
+    initialRange: 'cycle',
+    initialAccount: 'bob@example.com',
+  });
+  try {
+    hostTransition.syncToolbarImmediate({
+      range: 'cycle',
+      cyclePool: 'all',
+      accountFilter: 'bob@example.com',
+      currentAccountEmail: 'alice@example.com',
+      quotaPools: [
+        { poolKey: 'Gemini', poolLabel: 'Gemini' },
+        { poolKey: 'Claude & GPT', poolLabel: 'Claude & GPT' },
+      ],
+      consumption: {
+        selectedRange: { key: 'cycle', account: 'all' },
+        availableAccounts: ['alice@example.com', 'bob@example.com'],
+        hasUnattributedAccounts: false,
+      },
+      settings: {},
+    });
+    assert.equal(hostTransition.refs.cyclePoolSelect.el.hasAttribute('hidden'), true);
+  } finally {
+    hostTransition.destroy();
+  }
+
+  // Editable preview mode always hides accountSelect
+  const hostEditable = createConsumptionCanvasHost({
+    preview: true,
+    previewEditable: true,
+    initialRange: 'today',
+    initialAccount: 'all',
+  });
+  try {
+    hostEditable.syncToolbarImmediate({
+      range: 'today',
+      cyclePool: 'all',
+      accountFilter: 'all',
+      currentAccountEmail: 'alice@example.com',
+      quotaPools: [],
+      consumption: {
+        availableAccounts: ['alice@example.com', 'bob@example.com'],
+        hasUnattributedAccounts: false,
+      },
+      settings: {},
+    });
+    assert.equal(hostEditable.refs.accountSelect.el.hasAttribute('hidden'), true);
+  } finally {
+    hostEditable.destroy();
+  }
+});
+
+test('audit regressions: backend VS Code local snapshots, BYOK isolation, conversation fast-scope, cache carry-forward, and expired pct', (t) => {
+  const nowMs = Date.now();
+  const HOUR = 3600 * 1000;
+  const futureResetIso = new Date(nowMs + 2 * HOUR).toISOString();
+  const futureWeeklyIso = new Date(nowMs + 4 * 24 * HOUR).toISOString();
+  const expiredIso = new Date(nowMs - 2 * HOUR).toISOString();
+
+  // P2-1: Expired reset times strip stale remainingPct / weeklyRemainingPct
+  const expiredCtx = resolveAccountCycleContext({
+    accountFilter: 'bob@example.com',
+    currentAccountName: 'alice@example.com',
+    savedAccountSnapshots: {
+      'bob@example.com': {
+        pools: [
+          {
+            poolKey: 'Gemini',
+            poolLabel: 'Gemini',
+            remainingPct: 15,
+            weeklyRemainingPct: 30,
+            resetTime: expiredIso,
+            weeklyResetTime: expiredIso,
+          },
+          {
+            poolKey: 'Claude & GPT',
+            poolLabel: 'Claude & GPT',
+            remainingPct: 80,
+            weeklyRemainingPct: 75,
+            resetTime: futureResetIso,
+            weeklyResetTime: futureWeeklyIso,
+          },
+        ],
+      },
+    },
+    nowMs,
+  });
+  const gemPool = expiredCtx.scopedQuotaPools.find((p) => p.poolKey === 'Gemini');
+  const claudePool = expiredCtx.scopedQuotaPools.find((p) => p.poolKey === 'Claude & GPT');
+  assert.equal(gemPool.remainingPct, undefined);
+  assert.equal(gemPool.weeklyRemainingPct, undefined);
+  assert.equal(claudePool.remainingPct, 80);
+  assert.equal(claudePool.weeklyRemainingPct, 75);
+
+  // P1-1 & P1-2 & P1-3 & P1-4 & P1-5
+  const cids = ['audit-conv-1', 'audit-conv-2'];
+  t.after(() => {
+    for (const cid of cids) removeCachedTrajectory(cid);
+    clearUsageAggregatorMemo();
+    clearCompletedTelemetrySnapshots();
+    resetAccountQuotaHistoryState();
+  });
+
+  clearUsageAggregatorMemo();
+  clearCompletedTelemetrySnapshots();
+  resetAccountQuotaHistoryState();
+
+  recordAccountQuotaSnapshot(
+    'bob@example.com',
+    [
+      {
+        poolKey: 'Gemini',
+        poolLabel: 'Gemini',
+        remainingPct: 70,
+        weeklyRemainingPct: 65,
+        resetTime: futureResetIso,
+        weeklyResetTime: futureWeeklyIso,
+      },
+    ],
+    nowMs - 60_000,
+    { isActiveHost: false }
+  );
+
+  const bobStep = {
+    modelKey: 'gemini-3.1-pro',
+    responseModel: 'gemini-3.1-pro',
+    accountName: 'bob@example.com',
+    inputTokens: 1500,
+    outputTokens: 500,
+    createdAtMs: nowMs - 30 * 60 * 1000,
+  };
+  const aliceStep = {
+    modelKey: 'gemini-3.1-pro',
+    responseModel: 'gemini-3.1-pro',
+    accountName: 'alice@example.com',
+    inputTokens: 3000,
+    outputTokens: 1000,
+    createdAtMs: nowMs - 15 * 60 * 1000,
+  };
+  setCachedTrajectory('audit-conv-1', {
+    cascadeId: 'audit-conv-1',
+    title: 'Mixed Audit Conv',
+    accountName: 'alice@example.com',
+    steps: [bobStep, aliceStep],
+  });
+  setCachedTrajectory('audit-conv-2', {
+    cascadeId: 'audit-conv-2',
+    title: 'Bob Historical Conv',
+    accountName: 'bob@example.com',
+    steps: [{ ...bobStep, createdAtMs: nowMs - 2 * HOUR }],
+  });
+
+  // P1-2: Host is using Gemini API Key override -> non-active Bob's official Gemini steps MUST NOT be dropped
+  const hostByokDynamicMap = new Map([
+    ['gemini-3.1-pro', { label: 'Gemini 3.1 Pro', billingChannel: 'gemini_api' }],
+  ]);
+  const sanitized = sanitizeModelInputsForAccountFilter(
+    {
+      dynamicModelMap: hostByokDynamicMap,
+      runtimeBillingMode: 'gemini_api',
+      hasOfficialSubscriptionBuckets: false,
+      catalogRevision: pricingCatalogRevision,
+      phaseEpoch: getPricingPhaseEpoch(),
+    },
+    { hasRecordedPools: true }
+  );
+  assert.equal(sanitized.runtimeBillingMode, '');
+  assert.equal(sanitized.hasOfficialSubscriptionBuckets, true);
+  assert.equal(sanitized.dynamicModelMap.get('gemini-3.1-pro').billingChannel, 'official');
+
+  const resolveStepModel = createStepModelResolver(new Map(), 'auto', '');
+  const modelInputs = {
+    dynamicModelMap: hostByokDynamicMap,
+    runtimeBillingMode: 'gemini_api',
+    cliBillingMode: '',
+    hasOfficialSubscriptionBuckets: false,
+    catalogRevision: pricingCatalogRevision,
+    phaseEpoch: getPricingPhaseEpoch(),
+    consumptionFlags: ALL_CONSUMPTION_COMPUTE_FLAGS,
+  };
+
+  // Seed usage snapshot (all accounts)
+  const full1 = aggregateMultiWindowUsage({
+    filterOpts: { range: 'cycle' },
+    cycleAnchors: {},
+    isCustomWeeklyMode: false,
+    currentAccountName: 'alice@example.com',
+    activeCascadeId: 'audit-conv-1',
+    resolveStepModel,
+    quotaPoolsMap: new Map(),
+    modelInputs,
+    nowMs,
+  });
+
+  const aggCtx = {
+    cycleAnchors: {},
+    isCustomWeeklyMode: false,
+    currentAccountName: 'alice@example.com',
+    activeCascadeId: 'audit-conv-1',
+    activeFamilyCascadeIds: new Set(['audit-conv-1']),
+    resolveStepModel,
+    quotaPoolsMap: new Map(),
+    modelInputs,
+  };
+
+  // Local VS Code endpoint (isRemote: true, isLocalVsCode: true) MUST reuse local saved snapshots
+  const localVsCodeEp = { id: 'vscode-local', isRemote: true, isLocalVsCode: true };
+  const vsCodeBob = buildAccountScopedConsumptionOverride({
+    requestedAccount: 'bob@example.com',
+    filterOpts: { range: 'cycle', pool: 'Gemini' },
+    aggCtx,
+    conversations: [],
+    endpoint: localVsCodeEp,
+    nowMs,
+  });
+  assert.equal(vsCodeBob.consumption.scopedQuotaPools.length, 1);
+  assert.equal(vsCodeBob.consumption.scopedQuotaPools[0].poolKey, 'Gemini');
+  assert.equal(vsCodeBob.consumption.selectedRange.isFallbackWeek, undefined);
+  // Bob's 2 Gemini steps (2000 + 2000 = 4000 tokens) MUST survive active-host Gemini API Key override
+  assert.equal(vsCodeBob.consumption.account.totalTokens, 4000);
+  assert.equal(vsCodeBob.consumption.account.calls, 2);
+
+  // Local endpoint: populate Bob's monthly & selectedRange caches, then mutate ONLY Alice's conversation (2s streaming)
+  const bobLocalBefore = buildAccountScopedConsumptionOverride({
+    requestedAccount: 'bob@example.com',
+    filterOpts: { range: 'today' },
+    aggCtx,
+    conversations: [],
+    endpoint: null,
+    nowMs,
+  });
+  assert.equal(bobLocalBefore.consumption.account.totalTokens, 4000);
+  const snapBefore = lastUsageSnapshotsByEndpoint.get('local');
+  assert.ok(snapBefore.monthlyByAccount.has(`${new Date(nowMs).getFullYear()}|bob@example.com`));
+
+  // Add a brand-new Alice-only conversation -> full.mjs replaces activeSnap, Bob's cache MUST carry forward!
+  setCachedTrajectory('audit-conv-alice-live', {
+    cascadeId: 'audit-conv-alice-live',
+    title: 'Alice Live Streaming',
+    accountName: 'alice@example.com',
+    steps: [{ ...aliceStep, createdAtMs: nowMs - 1000 }],
+  });
+  t.after(() => removeCachedTrajectory('audit-conv-alice-live'));
+  aggregateMultiWindowUsage({
+    filterOpts: { range: 'cycle' },
+    cycleAnchors: {},
+    isCustomWeeklyMode: false,
+    currentAccountName: 'alice@example.com',
+    activeCascadeId: 'audit-conv-alice-live',
+    resolveStepModel,
+    quotaPoolsMap: new Map(),
+    modelInputs,
+    nowMs: nowMs + 2000,
+  });
+  const snapAfter = lastUsageSnapshotsByEndpoint.get('local');
+  assert.notEqual(snapAfter, snapBefore);
+  assert.ok(
+    snapAfter.monthlyByAccount.has(`${new Date(nowMs).getFullYear()}|bob@example.com`),
+    'expected untouched Bob monthly cache to carry forward across Alice streaming snapshot'
+  );
+
+  // P1-5: Changing Bob's recorded quota resetTime bumps usageRevision on snapshot
+  const revBeforeQuotaUpdate = snapAfter.revision;
+  recordAccountQuotaSnapshot(
+    'bob@example.com',
+    [
+      {
+        poolKey: 'Gemini',
+        poolLabel: 'Gemini',
+        remainingPct: 55,
+        weeklyRemainingPct: 50,
+        resetTime: new Date(nowMs + 3 * HOUR).toISOString(),
+        weeklyResetTime: new Date(nowMs + 5 * 24 * HOUR).toISOString(),
+      },
+    ],
+    nowMs + 2000,
+    { isActiveHost: false }
+  );
+  const bobAfterQuotaUpdate = buildAccountScopedConsumptionOverride({
+    requestedAccount: 'bob@example.com',
+    filterOpts: { range: 'cycle' },
+    aggCtx,
+    conversations: [],
+    endpoint: null,
+    nowMs: nowMs + 2000,
+  });
+  assert.ok(
+    bobAfterQuotaUpdate.consumption.revision > revBeforeQuotaUpdate,
+    'expected cycleAnchorSig change to bump usageRevision'
+  );
+
+  // P1-3: aggregateConsumptionPresetBundle computes monthlySeries at most once even when sameSnapshot is false
+  let resolveCount = 0;
+  const countingResolver = (st) => {
+    resolveCount += 1;
+    return resolveStepModel(st);
+  };
+  clearUsageAggregatorMemo();
+  const presetBundle = aggregateConsumptionPresetBundle({
+    ...aggCtx,
+    resolveStepModel: countingResolver,
+    filterOpts: { account: 'bob@example.com' },
+    nowMs: nowMs + 2000,
+  });
+  assert.ok(Array.isArray(presetBundle.monthlySeries) && presetBundle.monthlySeries.length === 12);
+  // 2 Bob steps in monthly (1 pass = 2 calls) + preset range passes; verify strictly bounded (not 10x monthly)
+  assert.ok(resolveCount <= 20, `expected single monthly pass, got ${resolveCount} resolve calls`);
+
+  // P1-4: tryBuildFastConversationPayload respects filterOpts.account
+  const liveSettings = loadSettings();
+  rememberCompletedTelemetrySnapshot('local', {
+    endpointSig: String(lsRuntimeEndpoint.addr || ''),
+    measurementVersion: MEASUREMENT_VERSION,
+    weeklyLimitMode: liveSettings.weeklyLimitMode,
+    weeklyTokenBudget: liveSettings.weeklyTokenBudget,
+    weeklyCostBudget: liveSettings.weeklyCostBudget,
+    catalogRevision: pricingCatalogRevision,
+    phaseEpoch: getPricingPhaseEpoch(),
+    promptCacheTtlSig: JSON.stringify([
+      liveSettings.promptCacheFamilyTtlSec || null,
+      liveSettings.promptCacheModelTtlSec || null,
+    ]),
+    consumptionFlagsSig: resolveConsumptionComputeFlags(liveSettings).sig,
+    accountCatalog: { availableAccounts: ['alice@example.com', 'bob@example.com'], hasUnattributedAccounts: false },
+    allMonthlySeries: { year: new Date(nowMs).getFullYear(), series: full1.monthlySeries },
+    basePayload: {
+      endpoint: { id: 'local', isRemote: false },
+      uiBundleVersion: 'test',
+      account: { email: 'alice@example.com' },
+      quotas: { weeklyCapacityEstimate: null, externalChannels: [] },
+    },
+    sessions: {
+      conversations: [{ cascadeId: 'audit-conv-1', title: 'Mixed Audit Conv' }],
+    },
+    knownUpstreamByModelKey: new Map(),
+    quotaContext: {
+      quotaPoolsMap: new Map(),
+      isCustomWeeklyMode: false,
+      weekBucket: {},
+      quotaWeekBucket: {},
+      poolsWeeklySummary: [],
+    },
+    safetyMonitorSnapshot: null,
+    aggContext: {
+      ...aggCtx,
+      modelInputs: { ...modelInputs, consumptionFlags: resolveConsumptionComputeFlags(liveSettings) },
+    },
+  });
+  const convBob = tryBuildFastConversationPayload('audit-conv-1', { range: 'all', account: 'bob@example.com' });
+  const convAll = tryBuildFastConversationPayload('audit-conv-1', { range: 'all', account: 'all' });
+  assert.ok(convBob && convAll);
+  assert.equal(convBob.consumption.session.totalTokens, 2000);
+  assert.equal(convAll.consumption.session.totalTokens, 6000);
+});
+
+test('audit regressions: frontend stale cycle-pool guard, vanished-account revalidate, catalog non-regression, and per-account prefetch map', async (t) => {
+  const prevFetch = globalThis.fetch;
+  t.after(() => {
+    globalThis.fetch = prevFetch;
+    resetTelemetryForEndpointSwitch();
+    clearConsumptionRangeCache();
+  });
+
+  invalidateConsumptionCache();
+  // P1-3: applyCachedConsumptionSlice must NOT overwrite rev=6 availableAccounts with stale rev=5 cache
+  const freshTel = {
+    endpoint: { id: 'local', isRemote: false, label: '' },
+    account: { status: 'signedIn', email: 'alice@example.com' },
+    consumption: {
+      revision: 6,
+      selectedRange: { key: 'today', account: 'all', label: '今日', startMs: 1, endMs: 2 },
+      account: { totalTokens: 9000, calls: 4 },
+      trendSeries: [],
+      sourcesBreakdown: [],
+      topConversations: [],
+      topWorkspaces: [],
+      modelCongestion: [],
+      availableAccounts: ['alice@example.com', 'bob@example.com'],
+      hasUnattributedAccounts: false,
+    },
+    modelBreakdown: [],
+    quotas: { pools: [{ poolKey: 'Gemini', poolLabel: 'Gemini' }] },
+  };
+  recordConsumptionSliceToCache(
+    {
+      ...freshTel.consumption,
+      revision: 5,
+      selectedRange: { key: '7d', account: 'all', label: '近7天', startMs: 1, endMs: 2 },
+      availableAccounts: ['alice@example.com'],
+    },
+    [],
+    { usageRevision: 5, conversationId: 'c1' }
+  );
+  const applied = applyCachedConsumptionSlice(
+    freshTel,
+    getConsumptionRangeCacheEntry(makeConsumptionRangeCacheKey('7d', 0, 0, 'all', 'all')),
+    6
+  );
+  assert.deepEqual(applied.consumption.availableAccounts, ['alice@example.com', 'bob@example.com']);
+
+  // P1-1: Stale cross-account poll must NOT wipe Bob's valid selectedCyclePool
+  const bobPoolTel = {
+    ...freshTel,
+    consumption: {
+      ...freshTel.consumption,
+      selectedRange: { key: 'cycle', pool: 'Claude & GPT', account: 'bob@example.com', label: '当前周期', startMs: 1, endMs: 2 },
+      scopedQuotaPools: [{ poolKey: 'Claude & GPT', poolLabel: 'Claude & GPT' }],
+    },
+  };
+  telemetryStore.setState(
+    {
+      selectedTimeRange: 'cycle',
+      selectedCyclePool: 'all',
+      selectedConsumptionAccount: 'all',
+      telemetry: freshTel,
+    },
+    { sync: true }
+  );
+  let resolveStaleAllPoll;
+  globalThis.fetch = async (url) => {
+    const u = String(url);
+    if (!u.includes('scope=')) {
+      return new Promise((resolve) => {
+        resolveStaleAllPoll = () =>
+          resolve({
+            ok: true,
+            status: 200,
+            json: async () => structuredClone(freshTel),
+            text: async () => JSON.stringify(freshTel),
+          });
+      });
+    }
+    return {
+      ok: true,
+      status: 200,
+      json: async () => ({ scope: 'consumption-presets', usageRevision: 6, account: 'bob@example.com', ranges: {} }),
+      text: async () => '{}',
+    };
+  };
+  const stalePollTask = fetchTelemetry({ force: false });
+  // Mid-flight, user switches to Bob and chooses Claude & GPT pool
+  telemetryStore.setState(
+    {
+      selectedConsumptionAccount: 'bob@example.com',
+      selectedCyclePool: 'Claude & GPT',
+      telemetry: bobPoolTel,
+    },
+    { sync: true }
+  );
+  resolveStaleAllPoll();
+  await stalePollTask;
+  assert.equal(
+    telemetryStore.getState().selectedCyclePool,
+    'Claude & GPT',
+    'stale all-account poll must not wipe Bob selectedCyclePool'
+  );
+
+  // P1-2: When selected account disappears and 'all' is not cached, poll immediately triggers silent scope=consumption revalidate for 'all'
+  clearConsumptionRangeCache();
+  const vanishedTel = {
+    ...freshTel,
+    consumption: {
+      ...freshTel.consumption,
+      revision: 7,
+      selectedRange: { key: 'custom', account: 'bob@example.com', label: '自定义', startMs: 100, endMs: 200 },
+      availableAccounts: ['alice@example.com'],
+    },
+  };
+  telemetryStore.setState(
+    {
+      selectedTimeRange: 'custom',
+      customStartMs: 100,
+      customEndMs: 200,
+      selectedCyclePool: 'all',
+      selectedConsumptionAccount: 'bob@example.com',
+      telemetry: bobPoolTel,
+    },
+    { sync: true }
+  );
+  const revalidateUrls = [];
+  globalThis.fetch = async (url) => {
+    const u = String(url);
+    revalidateUrls.push(u);
+    if (!u.includes('scope=')) {
+      return {
+        ok: true,
+        status: 200,
+        json: async () => structuredClone(vanishedTel),
+        text: async () => JSON.stringify(vanishedTel),
+      };
+    }
+    return {
+      ok: true,
+      status: 200,
+      json: async () => ({
+        scope: 'consumption',
+        usageRevision: 7,
+        consumption: {
+          ...vanishedTel.consumption,
+          selectedRange: { key: 'custom', account: 'all', label: '自定义', startMs: 100, endMs: 200 },
+        },
+        modelBreakdown: [],
+      }),
+      text: async () => '{}',
+    };
+  };
+  await fetchTelemetry({ force: false });
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(telemetryStore.getState().selectedConsumptionAccount, 'all');
+  assert.ok(
+    revalidateUrls.some((u) => u.includes('scope=consumption') && !u.includes('account=bob')),
+    'expected immediate silent revalidate for reconciled all-accounts slice'
+  );
+
+  // P2: Per-account prefetch map avoids redundant scope=consumption-presets fetch when toggling all -> bob -> all
+  clearConsumptionRangeCache();
+  const presetKeys = ['today', '7d'];
+  const makePresetResp = (acct) => ({
+    scope: 'consumption-presets',
+    usageRevision: 9,
+    account: acct,
+    availableAccounts: ['alice@example.com', 'bob@example.com'],
+    ranges: Object.fromEntries(
+      presetKeys.map((k) => [
+        k,
+        {
+          selectedRange: { key: k, account: acct, label: k, startMs: 1, endMs: 2 },
+          account: { totalTokens: 100, calls: 1 },
+          trendSeries: [],
+          sourcesBreakdown: [],
+          modelBreakdown: [],
+        },
+      ])
+    ),
+  });
+  let presetCalls = 0;
+  globalThis.fetch = async (url) => {
+    const u = String(url);
+    if (u.includes('scope=consumption-presets')) {
+      presetCalls += 1;
+      const acct = u.includes('account=bob') ? 'bob@example.com' : 'all';
+      const resp = makePresetResp(acct);
+      return { ok: true, status: 200, json: async () => resp, text: async () => JSON.stringify(resp) };
+    }
+    return { ok: true, status: 200, json: async () => ({}), text: async () => '{}' };
+  };
+  telemetryStore.setState(
+    {
+      selectedTimeRange: 'today',
+      selectedConsumptionAccount: 'all',
+      telemetry: {
+        ...freshTel,
+        settings: { consumptionModules: ['overview'], consumptionTimeRanges: presetKeys },
+        consumption: { ...freshTel.consumption, revision: 9 },
+      },
+    },
+    { sync: true }
+  );
+  await prefetchConsumptionPresets();
+  assert.equal(presetCalls, 1);
+  telemetryStore.setState({ selectedConsumptionAccount: 'bob@example.com' }, { sync: true });
+  await prefetchConsumptionPresets();
+  assert.equal(presetCalls, 2);
+  telemetryStore.setState({ selectedConsumptionAccount: 'all' }, { sync: true });
+  await prefetchConsumptionPresets();
+  assert.equal(presetCalls, 2, 'toggling back to all at same revision must reuse cached presets without re-fetching');
 });

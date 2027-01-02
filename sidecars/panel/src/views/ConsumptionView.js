@@ -404,7 +404,7 @@ export const ConsumptionView = defineComponent({
           range: st.selectedTimeRange,
           cyclePool: st.selectedCyclePool || 'all',
           accountFilter: st.selectedConsumptionAccount || 'all',
-          currentAccountEmail: st.telemetry?.account?.email || '',
+          currentAccountEmail: st.telemetry?.account?.email || st.telemetry?.account?.name || '',
           customStartMs: st.customStartMs,
           customEndMs: st.customEndMs,
           quotaPools: st.telemetry?.quotas?.pools,

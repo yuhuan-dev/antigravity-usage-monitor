@@ -1405,11 +1405,8 @@ export function createConsumptionCanvasHost({
       }
       const isCustomWeeklyMode =
         slice.weeklyLimitMode === 'custom_tokens' || slice.weeklyLimitMode === 'custom_cost';
-      const activeAccountFilter = slice.accountFilter || 'all';
-      const effectivePools =
-        activeAccountFilter !== 'all' && Array.isArray(cons?.scopedQuotaPools)
-          ? cons.scopedQuotaPools
-          : slice.quotaPools;
+      const activeAccountFilter = String(slice.accountFilter || 'all').trim().toLowerCase() || 'all';
+      const effectivePools = resolveEffectiveCyclePools(slice, cons, activeAccountFilter);
       const cyclePoolOptions =
         slice.range === 'cycle'
           ? buildCyclePoolSelectOptions(effectivePools, isCustomWeeklyMode)
@@ -1696,6 +1693,17 @@ export function createConsumptionCanvasHost({
     }
   }
 
+  function resolveEffectiveCyclePools(slice, cons = slice?.consumption || {}, activeAccountFilter = 'all') {
+    const payloadAccount =
+      String(cons?.selectedRange?.account || 'all').trim().toLowerCase() || 'all';
+    const accountPayloadAligned =
+      activeAccountFilter === 'all' || payloadAccount === activeAccountFilter;
+    if (!accountPayloadAligned) return [];
+    return activeAccountFilter !== 'all' && Array.isArray(cons?.scopedQuotaPools)
+      ? cons.scopedQuotaPools
+      : slice?.quotaPools;
+  }
+
   function syncAccountAndPoolSelectors(slice, cons = slice?.consumption || {}, activePoolFilter = 'all') {
     const activeAccountFilter = String(slice?.accountFilter || 'all').trim().toLowerCase() || 'all';
     const availableAccounts = Array.isArray(cons?.availableAccounts) ? cons.availableAccounts : [];
@@ -1724,10 +1732,7 @@ export function createConsumptionCanvasHost({
 
     const isCustomWeeklyMode =
       slice?.weeklyLimitMode === 'custom_tokens' || slice?.weeklyLimitMode === 'custom_cost';
-    const effectivePools =
-      activeAccountFilter !== 'all' && Array.isArray(cons?.scopedQuotaPools)
-        ? cons.scopedQuotaPools
-        : slice?.quotaPools;
+    const effectivePools = resolveEffectiveCyclePools(slice, cons, activeAccountFilter);
     const cyclePoolOptions =
       slice?.range === 'cycle'
         ? buildCyclePoolSelectOptions(effectivePools, isCustomWeeklyMode)

@@ -1020,6 +1020,14 @@ export async function buildTelemetryPayloadInternal(
     });
     finalPayload.consumption = { ...finalPayload.consumption, ...scoped.consumption };
     finalPayload.modelBreakdown = scoped.modelBreakdown;
+  } else if (requestedConsumptionAccount !== 'all') {
+    finalPayload.consumption = {
+      ...finalPayload.consumption,
+      selectedRange: { ...(finalPayload.consumption?.selectedRange || {}), account: requestedConsumptionAccount },
+      session: {},
+      account: {},
+    };
+    finalPayload.modelBreakdown = [];
   }
 
   return finalPayload;

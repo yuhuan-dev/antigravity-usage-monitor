@@ -17781,6 +17781,9 @@ const session = sameConversation
 : isAllAccount
 ? prevCons.sessionPresets?.[presetKey]?? prevCons.presets?.[presetKey]?.session
 : cachedEntry.session;
+const prevRev = Number(prevCons.revision || 0);
+const cachedRev = Number(cachedEntry.revision || 0);
+const keepPrevCatalog = Array.isArray(prevCons.availableAccounts)&& prevRev >= cachedRev;
 return{
 ...baseTelemetry,
 consumption:{
@@ -17800,10 +17803,10 @@ modelCongestion: Array.isArray(cachedEntry.modelCongestion)
 :[],
 ...(cachedEntry.monthlyYear !== undefined ?{monthlyYear: cachedEntry.monthlyYear} :{}),
 ...(Array.isArray(cachedEntry.monthlySeries)?{monthlySeries: cachedEntry.monthlySeries} :{}),
-...(Array.isArray(cachedEntry.availableAccounts)
+...(!keepPrevCatalog && Array.isArray(cachedEntry.availableAccounts)
 ?{availableAccounts: cachedEntry.availableAccounts}
 :{}),
-...(cachedEntry.hasUnattributedAccounts !== undefined
+...(!keepPrevCatalog && cachedEntry.hasUnattributedAccounts !== undefined
 ?{hasUnattributedAccounts: Boolean(cachedEntry.hasUnattributedAccounts)}
 :{}),
 scopedQuotaPools: Array.isArray(cachedEntry.scopedQuotaPools)
@@ -18345,7 +18348,7 @@ let consecutivePollFailures = 0;
 let inFlightTelemetryPoll = null;
 let inFlightPresetsPrefetch = null;
 let inFlightPresetsPrefetchAccount = '';
-let lastPrefetchedUsageKey = '';
+const lastPrefetchedRevByAccount = new Map();
 let lastReceivedSteps = null;
 let lastReceivedConversationList = null;
 let lastReceivedUsageDisplay = null;
@@ -18355,43 +18358,55 @@ function reconcileSelectedConsumptionAccount(payload){
 const curAcct = normalizeConsumptionAccountCacheKey(
 telemetryStore.getState().selectedConsumptionAccount
 );
-if(curAcct === 'all')return;
+if(curAcct === 'all')return false;
 const available = payload?.consumption?.availableAccounts;
-if(!Array.isArray(available))return;
+if(!Array.isArray(available))return false;
 if(curAcct === '__unattributed__'){
 if(!payload?.consumption?.hasUnattributedAccounts){
 telemetryStore.setState({selectedConsumptionAccount: 'all',selectedCyclePool: 'all'});
+return true;
 }
-return;
+return false;
 }
 const exists = available.some((addr)=> String(addr || '').trim().toLowerCase()=== curAcct);
 if(!exists){
 telemetryStore.setState({selectedConsumptionAccount: 'all',selectedCyclePool: 'all'});
+return true;
 }
+return false;
 }
 function reconcileSelectedCyclePool(payload){
 const st = telemetryStore.getState();
 const curPool = st.selectedCyclePool || 'all';
-if(curPool === 'all')return;
+if(curPool === 'all')return false;
 const curAcct = normalizeConsumptionAccountCacheKey(st.selectedConsumptionAccount);
+const payloadAcct = normalizeConsumptionAccountCacheKey(
+payload?.consumption?.selectedRange?.account
+);
+if(curAcct !== 'all' && payloadAcct !== curAcct)return false;
 const pools =
 curAcct !== 'all' && Array.isArray(payload?.consumption?.scopedQuotaPools)
 ? payload.consumption.scopedQuotaPools
 : payload?.quotas?.pools;
-if(!Array.isArray(pools))return;
-if(pools.length === 0 && curAcct === 'all')return;
+if(!Array.isArray(pools))return false;
+if(pools.length === 0 && curAcct === 'all')return false;
 const exists = pools.some((p)=> String(p?.poolKey || p?.family || '')=== curPool);
 if(!exists){
 telemetryStore.setState({selectedCyclePool: 'all'});
+return true;
 }
+return false;
 }
 function syncConsumptionCacheScope(payload){
+let cacheCleared = false;
 if(trackConsumptionCacheScope(payload)){
 clearConsumptionRangeCache();
 clearConversationViewCache();
+cacheCleared = true;
 }
-reconcileSelectedConsumptionAccount(payload);
-reconcileSelectedCyclePool(payload);
+const accountReconciled = reconcileSelectedConsumptionAccount(payload);
+const poolReconciled = reconcileSelectedCyclePool(payload);
+return{cacheCleared,accountReconciled,poolReconciled};
 }
 function resetConversationStepMemos(){
 resetMergedMultiAgentSteps();
@@ -18557,7 +18572,9 @@ function clearCachesIfRebuildFinished(prevTelemetry,nextPayload){
 if(Boolean(prevTelemetry?.cacheRebuild?.active)&& !nextPayload?.cacheRebuild?.active){
 clearConsumptionRangeCache();
 clearConversationViewCache();
+return true;
 }
+return false;
 }
 async function requestTelemetry(params,force,omittedRetryCount = 0){
 const reqSeq = ++latestRequestSeq;
@@ -18765,8 +18782,11 @@ activeBundleVersion = payload.uiBundleVersion;
 }
 consecutivePollFailures = 0;
 let resolvedPayload = reconcileIncomingTelemetrySettings(payload,reqSettingsRev);
-clearCachesIfRebuildFinished(telemetryStore.getState().telemetry,resolvedPayload);
-syncConsumptionCacheScope(resolvedPayload);
+const rebuildCleared = clearCachesIfRebuildFinished(
+telemetryStore.getState().telemetry,
+resolvedPayload
+);
+const syncInfo = syncConsumptionCacheScope(resolvedPayload);
 const requestKey = makeConsumptionRangeCacheKey(reqRange,reqStartMs,reqEndMs,reqPool,reqAccount);
 recordConversationViewToCache(
 resolvedPayload,selectedRangeCacheKey(resolvedPayload.consumption?.selectedRange)|| requestKey
@@ -18825,6 +18845,13 @@ modelBreakdown: latestSt.telemetry.modelBreakdown,
 if(incomingRev > 0 && Number(prevCons.revision || 0)!== incomingRev){
 needsSilentRangeRevalidate = true;
 }
+} else if(
+rebuildCleared ||
+syncInfo.cacheCleared ||
+syncInfo.accountReconciled ||
+syncInfo.poolReconciled
+){
+needsSilentRangeRevalidate = true;
 }
 }
 if(force){
@@ -18955,7 +18982,7 @@ return payload;
 if(payload.consumption){
 if(reqSeq !== latestConsumptionReqSeq)return payload;
 clearCachesIfRebuildFinished(telemetryStore.getState().telemetry,payload);
-syncConsumptionCacheScope(payload);
+const coldSyncInfo = syncConsumptionCacheScope(payload);
 recordConsumptionSliceToCache(payload.consumption,payload.modelBreakdown,{
 customStartMs,
 customEndMs,
@@ -18966,6 +18993,20 @@ conversationId: payload.activeConversation?.cascadeId || '',
 const latestSt = telemetryStore.getState();
 if(!isEquivalentTelemetry(latestSt.telemetry,payload)){
 telemetryStore.setState({telemetry: payload});
+}
+const nextAcct = normalizeConsumptionAccountCacheKey(latestSt.selectedConsumptionAccount);
+const nextPool = latestSt.selectedCyclePool || 'all';
+if(
+(coldSyncInfo.accountReconciled || coldSyncInfo.poolReconciled)&&
+(nextAcct !== targetAccount || nextPool !== targetPool)
+){
+void fetchConsumptionRangeSlice(
+latestSt.selectedTimeRange,
+latestSt.customStartMs,
+latestSt.customEndMs,
+nextPool,
+nextAcct
+);
 }
 }
 return payload;
@@ -19188,27 +19229,44 @@ return payload;
 
 const resolvedPayload = reconcileIncomingTelemetrySettings(payload,reqSettingsRev);
 clearCachesIfRebuildFinished(telemetryStore.getState().telemetry,resolvedPayload);
-syncConsumptionCacheScope(resolvedPayload);
+const convSyncInfo = syncConsumptionCacheScope(resolvedPayload);
 lastReceivedSteps = resolvedPayload?.stepsOmitted
 ? null
 : readDisplaySteps(resolvedPayload)|| lastReceivedSteps;
 lastReceivedAgentSummaries = readDisplayAgentSummaries(resolvedPayload);
 lastReceivedRankings = readDisplayRankings(resolvedPayload);
 recordConversationViewToCache(resolvedPayload,sessionRangeKey);
+const reqConvAccount = normalizeConsumptionAccountCacheKey(current.selectedConsumptionAccount);
+const reqConvPool = current.selectedCyclePool || 'all';
 if(resolvedPayload?.consumption){
 recordConsumptionSliceToCache(resolvedPayload.consumption,resolvedPayload.modelBreakdown,{
 customStartMs: Number(current.customStartMs || 0),
 customEndMs: Number(current.customEndMs || 0),
-cyclePool: current.selectedCyclePool || 'all',
-accountFilter: normalizeConsumptionAccountCacheKey(current.selectedConsumptionAccount),
+cyclePool: reqConvPool,
+accountFilter: reqConvAccount,
 conversationId: resolvedPayload.activeConversation?.cascadeId || '',
 });
 }
-if(!isEquivalentTelemetry(latestSt.telemetry,resolvedPayload)){
+const postConvSt = telemetryStore.getState();
+if(!isEquivalentTelemetry(postConvSt.telemetry,resolvedPayload)){
 telemetryStore.setState({
 telemetry: resolvedPayload,
 minuteTick: Math.floor(Date.now()/ 30000),
-syncState: latestSt.syncState === 'synced' ? 'synced' : 'idle',
+syncState: postConvSt.syncState === 'synced' ? 'synced' : 'idle',
+});
+}
+const nextConvAcct = normalizeConsumptionAccountCacheKey(postConvSt.selectedConsumptionAccount);
+const nextConvPool = postConvSt.selectedCyclePool || 'all';
+if(
+(convSyncInfo.accountReconciled || convSyncInfo.poolReconciled)&&
+(nextConvAcct !== reqConvAccount || nextConvPool !== reqConvPool)
+){
+void fetchConsumptionRangeSlice({
+range: postConvSt.selectedTimeRange,
+customStartMs: postConvSt.customStartMs,
+customEndMs: postConvSt.customEndMs,
+cyclePool: nextConvPool,
+accountFilter: nextConvAcct,
 });
 }
 return resolvedPayload;
@@ -19351,10 +19409,9 @@ return Promise.resolve(false);
 }
 const activeAccount = normalizeConsumptionAccountCacheKey(current.selectedConsumptionAccount);
 const currentRev = Number(prevTelemetry?.consumption?.revision || 0);
-const prefetchKey = `${currentRev}|${activeAccount}`;
 if(
 currentRev > 0 &&
-lastPrefetchedUsageKey === prefetchKey &&
+lastPrefetchedRevByAccount.get(activeAccount)=== currentRev &&
 hasAllPresetRangesCached(currentRev,expectedPresetKeys,activeAccount)
 ){
 return Promise.resolve(true);
@@ -19402,7 +19459,10 @@ conversationId,
 );
 }
 if(rev > 0){
-lastPrefetchedUsageKey = `${rev}|${payloadAccount}`;
+if(lastPrefetchedRevByAccount.size >= 16 && !lastPrefetchedRevByAccount.has(payloadAccount)){
+lastPrefetchedRevByAccount.clear();
+}
+lastPrefetchedRevByAccount.set(payloadAccount,rev);
 }
 return true;
 }
@@ -19428,7 +19488,7 @@ latestConsumptionReqSeq += 1;
 abortSidecarApiKey('consumption-range');
 abortSidecarApiKey('consumption-presets');
 invalidateConsumptionCache();
-lastPrefetchedUsageKey = '';
+lastPrefetchedRevByAccount.clear();
 inFlightPresetsPrefetch = null;
 inFlightPresetsPrefetchAccount = '';
 }
@@ -51658,7 +51718,7 @@ const showSessionsTab = activeRankingTab === 'sessions';
 const showWorkspacesTab =
 activeRankingTab === 'workspaces' &&(workspacesCount > 0 || previewEditable);
 const showModelsTab = !showSessionsTab && !showWorkspacesTab;
-const nextRangeSig = `${slice.range || ''}:${activePoolFilter || 'all'}:${slice.customStartMs || 0}:${slice.customEndMs || 0}`;
+const nextRangeSig = `${slice.range || ''}:${activePoolFilter || 'all'}:${slice.accountFilter || 'all'}:${slice.customStartMs || 0}:${slice.customEndMs || 0}`;
 const nextRankingKey = showWorkspacesTab
 ? 'workspaces'
 : showSessionsTab
@@ -53664,11 +53724,8 @@ syncRangePickers();
 }
 const isCustomWeeklyMode =
 slice.weeklyLimitMode === 'custom_tokens' || slice.weeklyLimitMode === 'custom_cost';
-const activeAccountFilter = slice.accountFilter || 'all';
-const effectivePools =
-activeAccountFilter !== 'all' && Array.isArray(cons?.scopedQuotaPools)
-? cons.scopedQuotaPools
-: slice.quotaPools;
+const activeAccountFilter = String(slice.accountFilter || 'all').trim().toLowerCase()|| 'all';
+const effectivePools = resolveEffectiveCyclePools(slice,cons,activeAccountFilter);
 const cyclePoolOptions =
 slice.range === 'cycle'
 ? buildCyclePoolSelectOptions(effectivePools,isCustomWeeklyMode)
@@ -53942,6 +53999,16 @@ config: effectiveCfgs.safety,
 });
 }
 }
+function resolveEffectiveCyclePools(slice,cons = slice?.consumption ||{},activeAccountFilter = 'all'){
+const payloadAccount =
+String(cons?.selectedRange?.account || 'all').trim().toLowerCase()|| 'all';
+const accountPayloadAligned =
+activeAccountFilter === 'all' || payloadAccount === activeAccountFilter;
+if(!accountPayloadAligned)return[];
+return activeAccountFilter !== 'all' && Array.isArray(cons?.scopedQuotaPools)
+? cons.scopedQuotaPools
+: slice?.quotaPools;
+}
 function syncAccountAndPoolSelectors(slice,cons = slice?.consumption ||{},activePoolFilter = 'all'){
 const activeAccountFilter = String(slice?.accountFilter || 'all').trim().toLowerCase()|| 'all';
 const availableAccounts = Array.isArray(cons?.availableAccounts)? cons.availableAccounts :[];
@@ -53969,10 +54036,7 @@ patchAttr(accountSelect.el,'hidden',false);
 }
 const isCustomWeeklyMode =
 slice?.weeklyLimitMode === 'custom_tokens' || slice?.weeklyLimitMode === 'custom_cost';
-const effectivePools =
-activeAccountFilter !== 'all' && Array.isArray(cons?.scopedQuotaPools)
-? cons.scopedQuotaPools
-: slice?.quotaPools;
+const effectivePools = resolveEffectiveCyclePools(slice,cons,activeAccountFilter);
 const cyclePoolOptions =
 slice?.range === 'cycle'
 ? buildCyclePoolSelectOptions(effectivePools,isCustomWeeklyMode)
@@ -81883,7 +81947,7 @@ return{
 range: st.selectedTimeRange,
 cyclePool: st.selectedCyclePool || 'all',
 accountFilter: st.selectedConsumptionAccount || 'all',
-currentAccountEmail: st.telemetry?.account?.email || '',
+currentAccountEmail: st.telemetry?.account?.email || st.telemetry?.account?.name || '',
 customStartMs: st.customStartMs,
 customEndMs: st.customEndMs,
 quotaPools: st.telemetry?.quotas?.pools,

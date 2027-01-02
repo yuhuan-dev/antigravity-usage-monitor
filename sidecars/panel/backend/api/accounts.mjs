@@ -184,8 +184,11 @@ export async function executeAccountCredentialAction(data, opts = {}) {
     action,
     includeSecurity: true,
   });
-  if (action === 'switch' && !result?.error) {
-    flushAccountQuotaHistoryNow();
+  if (
+    !result?.error &&
+    (action === 'switch' || action === 'quota' || action === 'remove' || action === 'resetVault')
+  ) {
+    if (action === 'switch') flushAccountQuotaHistoryNow();
     clearTelemetryBuilderMemo(LOCAL_ENDPOINT_ID);
   }
   const hostEmail = getLatestRecordedHostEmail();

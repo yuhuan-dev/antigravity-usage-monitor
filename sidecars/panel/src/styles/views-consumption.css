@@ -18,7 +18,9 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  flex: 0 1 auto;
   min-width: 0;
+  max-width: 100%;
 }
 
 .cons-cycle-pool-select {
@@ -34,6 +36,7 @@
 
 .cons-cycle-pool-select .select-trigger {
   width: auto;
+  max-width: 100%;
   min-height: calc(20px * var(--ui-font-scale, 1));
   height: auto;
   padding: 1px 7px;

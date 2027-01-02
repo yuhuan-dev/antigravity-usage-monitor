@@ -13,6 +13,7 @@ import {
 import {
   normalizeConsumptionAccountFilter,
   resolveAccountCycleContext,
+  sanitizeModelInputsForAccountFilter,
 } from '../usage/account-filter.mjs';
 import { getAccountLatestQuotaSnapshots } from '../quota/account-history.mjs';
 import {
@@ -33,7 +34,7 @@ import {
 import { computeRuntimeCodeVersion } from '../core/runtime-version.mjs';
 import { hasStaticContextBreakdownWithoutDetails } from '../scanner/trajectory-steps.mjs';
 import { findTrajectoryCacheEntry } from './steps.mjs';
-import { getEndpointCacheStore } from '../upstream/endpoints.mjs';
+import { getEndpointCacheStore, isTrueRemoteEndpoint } from '../upstream/endpoints.mjs';
 import { getPricingPhaseEpoch, pricingCatalogRevision } from '../pricing/catalog.mjs';
 import { isUploadProgressFeatureActive } from '../settings/schema.mjs';
 import { loadSettings } from '../settings/store.mjs';
@@ -231,16 +232,24 @@ export function tryBuildFastConversationPayload(requestedConvId, filterOpts = {}
     poolsWeeklySummary: snap.quotaContext.poolsWeeklySummary,
   });
 
-  const sessionUsage = aggregateSessionUsageForFamily({
+  const convScoped = resolveScopedConsumptionContext({
+    accountFilter: filterOpts?.account,
     filterOpts,
-    cycleAnchors: snap.aggContext.cycleAnchors,
-    isCustomWeeklyMode: snap.aggContext.isCustomWeeklyMode,
-    currentAccountName: snap.aggContext.currentAccountName,
+    aggCtx: { ...snap.aggContext, quotaPoolsMap: snap.quotaContext.quotaPoolsMap },
+    endpoint,
+    nowMs: Date.now(),
+  });
+  const sessionUsage = aggregateSessionUsageForFamily({
+    filterOpts: convScoped.effectiveFilterOpts,
+    cycleAnchors: convScoped.effectiveAggCtx.cycleAnchors,
+    isCustomWeeklyMode: convScoped.effectiveAggCtx.isCustomWeeklyMode,
+    currentAccountName: convScoped.effectiveAggCtx.currentAccountName,
     activeCascadeId,
     activeFamilyCascadeIds,
-    resolveStepModel: snap.aggContext.resolveStepModel,
-    quotaPoolsMap: snap.quotaContext.quotaPoolsMap,
-    modelInputs: snap.aggContext.modelInputs,
+    resolveStepModel: convScoped.effectiveAggCtx.resolveStepModel,
+    quotaPoolsMap: convScoped.effectiveAggCtx.quotaPoolsMap,
+    modelInputs: convScoped.effectiveAggCtx.modelInputs,
+    poolModelInputs: convScoped.effectiveAggCtx.poolModelInputs || null,
     endpoint,
   });
 
@@ -319,9 +328,15 @@ function resolveScopedConsumptionContext({ accountFilter, filterOpts, aggCtx, en
     currentAccountName: aggCtx.currentAccountName,
     liveQuotaPoolsMap: aggCtx.quotaPoolsMap,
     liveCycleAnchors: aggCtx.cycleAnchors,
-    savedAccountSnapshots: endpoint?.isRemote ? null : getAccountLatestQuotaSnapshots(),
+    savedAccountSnapshots: isTrueRemoteEndpoint(endpoint) ? null : getAccountLatestQuotaSnapshots(),
     nowMs,
   });
+  const isNonActiveAccount = cycleCtx.scopedQuotaPools !== null;
+  const poolModelInputs = isNonActiveAccount
+    ? sanitizeModelInputsForAccountFilter(aggCtx.modelInputs, {
+        hasRecordedPools: cycleCtx.quotaPoolsMap.size > 0,
+      })
+    : null;
   return {
     accountFilter: normalizedAccount,
     scopedQuotaPools: cycleCtx.scopedQuotaPools,
@@ -329,6 +344,7 @@ function resolveScopedConsumptionContext({ accountFilter, filterOpts, aggCtx, en
       ...aggCtx,
       cycleAnchors: cycleCtx.cycleAnchors,
       quotaPoolsMap: cycleCtx.quotaPoolsMap,
+      ...(poolModelInputs ? { poolModelInputs } : {}),
     },
     effectiveFilterOpts: {
       ...filterOpts,

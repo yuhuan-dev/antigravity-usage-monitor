@@ -10,6 +10,7 @@ import {
   finalizeModelBreakdownMap,
   normalizeUsageOwnerAccount,
 } from './calculation.mjs';
+import { getStepsTimeBounds, sameUsageEntry } from './snapshots.mjs';
 
 export const UNATTRIBUTED_CONSUMPTION_ACCOUNT = '__unattributed__';
 const MAX_ACCOUNT_FILTER_LEN = 254;
@@ -182,11 +183,15 @@ export function resolveAccountCycleContext({
     if (!rawPool || typeof rawPool !== 'object') continue;
     const poolKey = String(rawPool.poolKey || rawPool.poolLabel || '').trim();
     if (!poolKey || poolKey === 'Unknown' || quotaPoolsMap.has(poolKey)) continue;
+    const r5Ms = rawPool.resetTime ? parseIsoMs(rawPool.resetTime) || 0 : 0;
+    const rWMs = rawPool.weeklyResetTime ? parseIsoMs(rawPool.weeklyResetTime) || 0 : 0;
     quotaPoolsMap.set(poolKey, {
       poolKey,
       poolLabel: String(rawPool.poolLabel || poolKey).trim() || poolKey,
-      ...(Number.isFinite(rawPool.remainingPct) ? { remainingPct: rawPool.remainingPct } : {}),
-      ...(Number.isFinite(rawPool.weeklyRemainingPct)
+      ...(Number.isFinite(rawPool.remainingPct) && r5Ms > nowMs
+        ? { remainingPct: rawPool.remainingPct }
+        : {}),
+      ...(Number.isFinite(rawPool.weeklyRemainingPct) && rWMs > nowMs
         ? { weeklyRemainingPct: rawPool.weeklyRemainingPct }
         : {}),
       ...(rawPool.resetTime ? { resetTime: rawPool.resetTime } : {}),
@@ -234,6 +239,128 @@ export function resolveAccountCycleContext({
 }
 
 /**
+ * Strips active-host external billing overrides (Gemini API Key / Vertex ADC / signed-out
+ * subscription-bucket flag) when assigning quota pools for a non-active historical account,
+ * while preserving third-party BYOK entries and per-step `st.billingChannel` metadata.
+ */
+export function sanitizeModelInputsForAccountFilter(
+  modelInputs,
+  { hasRecordedPools = false } = {}
+) {
+  if (!modelInputs || typeof modelInputs !== 'object') return modelInputs;
+  let sanitizedDynamicMap = modelInputs.dynamicModelMap || null;
+  if (sanitizedDynamicMap instanceof Map) {
+    let needsClone = false;
+    for (const meta of sanitizedDynamicMap.values()) {
+      if (meta?.billingChannel === 'gemini_api' || meta?.billingChannel === 'vertex_ai') {
+        needsClone = true;
+        break;
+      }
+    }
+    if (needsClone) {
+      const nextMap = new Map();
+      for (const [k, meta] of sanitizedDynamicMap.entries()) {
+        if (meta && (meta.billingChannel === 'gemini_api' || meta.billingChannel === 'vertex_ai')) {
+          nextMap.set(k, { ...meta, billingChannel: 'official' });
+        } else {
+          nextMap.set(k, meta);
+        }
+      }
+      sanitizedDynamicMap = nextMap;
+    }
+  }
+  return {
+    ...modelInputs,
+    dynamicModelMap: sanitizedDynamicMap,
+    runtimeBillingMode: '',
+    hasOfficialSubscriptionBuckets: Boolean(hasRecordedPools),
+  };
+}
+
+function extractAccountFromSelectedRangeKey(cacheKey) {
+  const key = String(cacheKey || '');
+  const marker = '::acct:';
+  const idx = key.indexOf(marker);
+  if (idx < 0) return 'all';
+  const rest = key.slice(idx + marker.length);
+  const nextSep = rest.indexOf('::');
+  return (nextSep >= 0 ? rest.slice(0, nextSep) : rest) || 'all';
+}
+
+/**
+ * Carries forward cached per-account monthly series and selected-range slices across
+ * usage snapshot replacements for non-'all' accounts whose trajectory entries did not change.
+ */
+export function carryForwardUntouchedAccountCaches(prevSnap, nextEntries = [], currentYear) {
+  const selectedRanges = new Map();
+  const monthlyByAccount = new Map();
+  const hasPrevMonthly = prevSnap?.monthlyByAccount instanceof Map && prevSnap.monthlyByAccount.size > 0;
+  const hasPrevSelected = prevSnap?.selectedRanges instanceof Map && prevSnap.selectedRanges.size > 0;
+  if (!prevSnap || !Array.isArray(prevSnap.entries) || (!hasPrevMonthly && !hasPrevSelected)) {
+    return { selectedRanges, monthlyByAccount };
+  }
+
+  const prevByRawId = new Map();
+  for (let i = 0; i < prevSnap.entries.length; i += 1) {
+    const p = prevSnap.entries[i];
+    const id = p?.rawCascadeId || p?.cascadeId;
+    if (id) prevByRawId.set(id, p);
+  }
+
+  const dirtyAccounts = new Set();
+  let matchedPrevCount = 0;
+  for (let i = 0; i < nextEntries.length; i += 1) {
+    const entry = nextEntries[i];
+    const id = entry?.rawCascadeId || entry?.cascadeId;
+    const prevEntry = id ? prevByRawId.get(id) : null;
+    if (prevEntry) matchedPrevCount += 1;
+    if (prevEntry && sameUsageEntry(prevEntry, entry)) continue;
+
+    const entryOwner = normalizeUsageOwnerAccount(entry?.accountName);
+    dirtyAccounts.add(entryOwner || UNATTRIBUTED_CONSUMPTION_ACCOUNT);
+    if (prevEntry) {
+      const prevOwner = normalizeUsageOwnerAccount(prevEntry.accountName);
+      dirtyAccounts.add(prevOwner || UNATTRIBUTED_CONSUMPTION_ACCOUNT);
+    }
+    const steps = entry?.steps;
+    if (Array.isArray(steps)) {
+      for (let sIdx = 0; sIdx < steps.length; sIdx += 1) {
+        const st = steps[sIdx];
+        if (!st || typeof st !== 'object') continue;
+        const stepOwner = normalizeUsageOwnerAccount(st.accountName) || entryOwner;
+        dirtyAccounts.add(stepOwner || UNATTRIBUTED_CONSUMPTION_ACCOUNT);
+      }
+    }
+  }
+
+  // Conservatively clear all carried caches if any previous conversation was removed
+  if (matchedPrevCount < prevByRawId.size) {
+    return { selectedRanges, monthlyByAccount };
+  }
+
+  const yearPrefix = `${Number(currentYear)}|`;
+  if (hasPrevMonthly) {
+    for (const [k, v] of prevSnap.monthlyByAccount.entries()) {
+      if (!String(k).startsWith(yearPrefix)) continue;
+      const acct = String(k).slice(yearPrefix.length);
+      if (acct && acct !== 'all' && !dirtyAccounts.has(acct)) {
+        monthlyByAccount.set(k, v);
+      }
+    }
+  }
+  if (hasPrevSelected) {
+    for (const [k, v] of prevSnap.selectedRanges.entries()) {
+      const acct = extractAccountFromSelectedRangeKey(k);
+      if (acct && acct !== 'all' && !dirtyAccounts.has(acct)) {
+        selectedRanges.set(k, v);
+      }
+    }
+  }
+
+  return { selectedRanges, monthlyByAccount };
+}
+
+/**
  * Computes a 12-month series for a non-'all' account filter with a bounded per-snapshot LRU cache.
  */
 export function computeBoundedMonthlySeriesForAccount({
@@ -278,6 +405,8 @@ export function computeBoundedMonthlySeriesForAccount({
     const entry = entries[eIdx];
     const steps = entry?.steps;
     if (!Array.isArray(steps) || steps.length === 0) continue;
+    const bounds = getStepsTimeBounds(steps);
+    if (bounds.maxMs < yearStartMs || bounds.minMs >= nextYearStartMs) continue;
     const entryOwner = normalizeUsageOwnerAccount(entry.accountName);
     for (let sIdx = 0; sIdx < steps.length; sIdx += 1) {
       const st = steps[sIdx];

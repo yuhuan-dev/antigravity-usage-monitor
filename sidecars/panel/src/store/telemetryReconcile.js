@@ -1468,6 +1468,9 @@ export function applyCachedConsumptionSlice(baseTelemetry, cachedEntry, targetRe
     : isAllAccount
       ? prevCons.sessionPresets?.[presetKey] ?? prevCons.presets?.[presetKey]?.session
       : cachedEntry.session;
+  const prevRev = Number(prevCons.revision || 0);
+  const cachedRev = Number(cachedEntry.revision || 0);
+  const keepPrevCatalog = Array.isArray(prevCons.availableAccounts) && prevRev >= cachedRev;
   return {
     ...baseTelemetry,
     consumption: {
@@ -1487,10 +1490,10 @@ export function applyCachedConsumptionSlice(baseTelemetry, cachedEntry, targetRe
         : [],
       ...(cachedEntry.monthlyYear !== undefined ? { monthlyYear: cachedEntry.monthlyYear } : {}),
       ...(Array.isArray(cachedEntry.monthlySeries) ? { monthlySeries: cachedEntry.monthlySeries } : {}),
-      ...(Array.isArray(cachedEntry.availableAccounts)
+      ...(!keepPrevCatalog && Array.isArray(cachedEntry.availableAccounts)
         ? { availableAccounts: cachedEntry.availableAccounts }
         : {}),
-      ...(cachedEntry.hasUnattributedAccounts !== undefined
+      ...(!keepPrevCatalog && cachedEntry.hasUnattributedAccounts !== undefined
         ? { hasUnattributedAccounts: Boolean(cachedEntry.hasUnattributedAccounts) }
         : {}),
       scopedQuotaPools: Array.isArray(cachedEntry.scopedQuotaPools)
