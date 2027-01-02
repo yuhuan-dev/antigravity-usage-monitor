@@ -70,65 +70,107 @@ export const ConsumptionView = defineComponent({
       getHomeContainer: () => rootEl,
     });
 
+    let lastActionMenuSig = '';
+    const exportActionItems = () => [
+      {
+        key: 'share_card',
+        icon: 'share-card',
+        label: t('cons.exportShareCard'),
+        title: t('cons.exportShareCardTip'),
+        onSelect: () => {
+          const cons = latestSlice?.consumption;
+          if (!cons) return;
+          const telSettings = telemetryStore.getState().telemetry?.settings;
+          shareRecapModal.refs.open({
+            mode: 'period_recap',
+            accentKey: telSettings?.themeAccent || 'host',
+            input: {
+              consumption: cons,
+              modelBreakdown: latestSlice?.modelBreakdown || [],
+              rangeKey: latestSlice?.range || 'all',
+              displaySettings: resolveEffectiveModelDisplaySettings(latestSlice),
+              displayCurrency: latestSlice?.displayCurrency || 'auto',
+              fxStatus: latestSlice?.fxStatus || null,
+            },
+          });
+        },
+      },
+      {
+        key: 'xlsx',
+        icon: 'download',
+        label: t('cons.exportXlsx'),
+        title: t('cons.exportXlsxTip'),
+        onSelect: () => {
+          const cons = latestSlice?.consumption;
+          if (!cons) return;
+          const bytes = buildConsumptionXlsx(cons, latestSlice?.modelBreakdown || [], {
+            displaySettings: resolveEffectiveModelDisplaySettings(latestSlice),
+          });
+          const baseName = buildConsumptionExportBaseName(cons, latestSlice?.range || 'all');
+          void exportBinaryFileWithFeedback(sanitizeExportFilename(baseName, 'xlsx'), bytes);
+        },
+      },
+      {
+        key: 'md',
+        icon: 'copy',
+        label: t('cons.exportMd'),
+        title: t('cons.exportMdTip'),
+        onSelect: () => {
+          const cons = latestSlice?.consumption;
+          if (!cons) return;
+          const md = buildConsumptionMarkdownReport(cons, latestSlice?.modelBreakdown || [], {
+            displaySettings: resolveEffectiveModelDisplaySettings(latestSlice),
+          });
+          void copyTextWithFeedback(md, t('cons.exportMdDone'));
+        },
+      },
+    ];
+
     const consExportMenu = ActionMenu({
       ariaLabel: t('cons.exportMenuAria'),
       className: 'cons-export-menu',
-      items: [
-        {
-          key: 'share_card',
-          icon: 'share-card',
-          label: t('cons.exportShareCard'),
-          title: t('cons.exportShareCardTip'),
-          onSelect: () => {
-            const cons = latestSlice?.consumption;
-            if (!cons) return;
-            const telSettings = telemetryStore.getState().telemetry?.settings;
-            shareRecapModal.refs.open({
-              mode: 'period_recap',
-              accentKey: telSettings?.themeAccent || 'host',
-              input: {
-                consumption: cons,
-                modelBreakdown: latestSlice?.modelBreakdown || [],
-                rangeKey: latestSlice?.range || 'all',
-                displaySettings: resolveEffectiveModelDisplaySettings(latestSlice),
-                displayCurrency: latestSlice?.displayCurrency || 'auto',
-                fxStatus: latestSlice?.fxStatus || null,
-              },
-            });
-          },
-        },
-        {
-          key: 'xlsx',
-          icon: 'download',
-          label: t('cons.exportXlsx'),
-          title: t('cons.exportXlsxTip'),
-          onSelect: () => {
-            const cons = latestSlice?.consumption;
-            if (!cons) return;
-            const bytes = buildConsumptionXlsx(cons, latestSlice?.modelBreakdown || [], {
-              displaySettings: resolveEffectiveModelDisplaySettings(latestSlice),
-            });
-            const baseName = buildConsumptionExportBaseName(cons, latestSlice?.range || 'all');
-            void exportBinaryFileWithFeedback(sanitizeExportFilename(baseName, 'xlsx'), bytes);
-          },
-        },
-        {
-          key: 'md',
-          icon: 'copy',
-          label: t('cons.exportMd'),
-          title: t('cons.exportMdTip'),
-          onSelect: () => {
-            const cons = latestSlice?.consumption;
-            if (!cons) return;
-            const md = buildConsumptionMarkdownReport(cons, latestSlice?.modelBreakdown || [], {
-              displaySettings: resolveEffectiveModelDisplaySettings(latestSlice),
-            });
-            void copyTextWithFeedback(md, t('cons.exportMdDone'));
-          },
-        },
-      ],
+      items: exportActionItems(),
     });
     consExportMenu.refs.setHidden(true);
+
+    function syncExportAndAccountMenu({
+      hasExportData,
+      showAccountSelect,
+      accountOptions,
+      activeAccountFilter,
+    }) {
+      const locale = i18nStore.getState().locale;
+      const acctSig = showAccountSelect
+        ? accountOptions.map((o) => `${o.value}:${o.label}:${o.meta || ''}`).join('|')
+        : '';
+      const nextSig = `${locale}|${hasExportData ? 1 : 0}|${showAccountSelect ? 1 : 0}|${activeAccountFilter}|${acctSig}`;
+      if (nextSig === lastActionMenuSig) return;
+      lastActionMenuSig = nextSig;
+
+      const items = [];
+      if (hasExportData) {
+        items.push(...exportActionItems());
+      }
+      if (showAccountSelect && Array.isArray(accountOptions) && accountOptions.length > 0) {
+        if (items.length > 0) {
+          items.push({ type: 'divider' });
+        }
+        items.push({ type: 'section', label: t('cons.accountAria') });
+        for (const opt of accountOptions) {
+          items.push({
+            key: `acct:${opt.value}`,
+            label: opt.label,
+            title: opt.title || opt.label,
+            meta: opt.meta || '',
+            checked: opt.value === activeAccountFilter,
+            onSelect: () => {
+              selectConsumptionAccount(opt.value || 'all');
+            },
+          });
+        }
+      }
+      consExportMenu.refs.setItems(items);
+    }
 
     const initSt = telemetryStore.getState();
     let viewScrollbar = null;
@@ -151,6 +193,13 @@ export const ConsumptionView = defineComponent({
       },
       onSelectAccount: (nextAcct) => {
         selectConsumptionAccount(nextAcct || 'all');
+      },
+      onOpenAccountMenu: () => {
+        if (consExportMenu.refs.isOpen()) {
+          consExportMenu.refs.close();
+        } else {
+          consExportMenu.refs.open();
+        }
       },
       onSelectConversation: (cascadeId) => {
         selectConversation(cascadeId);
@@ -368,7 +417,14 @@ export const ConsumptionView = defineComponent({
       const totalTokens = Number(acct.totalTokens || 0);
       const callsCount = Number(acct.calls || 0);
       const hasExportData = totalTokens > 0 || callsCount > 0;
-      consExportMenu.refs.setHidden(!hasExportData);
+      const showActionMenu = hasExportData || showAccountSelect;
+      syncExportAndAccountMenu({
+        hasExportData,
+        showAccountSelect,
+        accountOptions,
+        activeAccountFilter,
+      });
+      consExportMenu.refs.setHidden(!showActionMenu);
 
       host.render({
         slice,
@@ -381,7 +437,7 @@ export const ConsumptionView = defineComponent({
         currentMonthIdx,
         monthlyYear,
         settings: slice.settings,
-        exportVisible: hasExportData,
+        exportVisible: showActionMenu,
       });
       viewScrollbar.refresh();
       lastRenderedTuple = renderTuple;
@@ -466,6 +522,7 @@ export const ConsumptionView = defineComponent({
 
     function syncStaticLocaleLabels() {
       consExportMenu.refs.setAriaLabel(t('cons.exportMenuAria'));
+      lastActionMenuSig = '';
       consExportMenu.refs.updateItemLabels({
         share_card: { label: t('cons.exportShareCard'), title: t('cons.exportShareCardTip') },
         xlsx: { label: t('cons.exportXlsx'), title: t('cons.exportXlsxTip') },

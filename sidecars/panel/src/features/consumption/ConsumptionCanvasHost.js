@@ -121,6 +121,7 @@ export function createConsumptionCanvasHost({
   onSelectTimeRange = null,
   onSelectCyclePool = null,
   onSelectAccount = null,
+  onOpenAccountMenu = null,
   onSelectConversation = null,
   onRankingChange = null,
   onInitialDraw = null,
@@ -307,18 +308,36 @@ export function createConsumptionCanvasHost({
   ]);
 
   const dateSpanBadge = h('span', { className: 'cons-badge text-mono', text: '-- ~ --' });
-  const accountSelect = CustomSelect({
-    className: 'cons-cycle-pool-select cons-account-select',
-    modelValue: initialAccount,
-    options: buildAccountSelectOptions([]),
-    searchable: true,
-    searchThreshold: 6,
-    onUpdateModelValue: (nextAcct) => {
-      onSelectAccount?.(nextAcct || 'all');
+  const accountChipLabelBtn = h('button', {
+    type: 'button',
+    className: 'cons-account-chip-label',
+    'aria-label': t('cons.accountAria'),
+    onpointerdown: (e) => {
+      e?.stopPropagation?.();
+    },
+    onclick: (e) => {
+      e?.stopPropagation?.();
+      onOpenAccountMenu?.();
     },
   });
-  patchAttr(accountSelect.el, 'hidden', true);
-  accountSelect.setProps({ ariaLabel: t('cons.accountAria') });
+  const accountChipClearBtn = h(
+    'button',
+    {
+      type: 'button',
+      className: 'cons-account-chip-clear',
+      'aria-label': t('cons.accountAll'),
+      title: t('cons.accountAll'),
+      onclick: (e) => {
+        e?.stopPropagation?.();
+        onSelectAccount?.('all');
+      },
+    },
+    [createSvgIcon('close', { size: 10 })]
+  );
+  const accountChipEl = h('span', { className: 'cons-account-chip', hidden: true }, [
+    accountChipLabelBtn,
+    accountChipClearBtn,
+  ]);
 
   const cyclePoolSelect = CustomSelect({
     className: 'cons-cycle-pool-select',
@@ -362,7 +381,7 @@ export function createConsumptionCanvasHost({
 
   const toolbarTitleGroup = h('span', { className: 'panel-title cons-overview-title' }, [
     dateSpanBadge,
-    accountSelect.el,
+    accountChipEl,
     cyclePoolSelect.el,
   ]);
   const toolbarControlsGroup = h('div', { className: 'cons-overview-controls' }, [
@@ -1428,8 +1447,7 @@ export function createConsumptionCanvasHost({
         });
         patchAttr(cyclePoolSelect.el, 'hidden', false);
       }
-      accountSelect.close?.();
-      patchAttr(accountSelect.el, 'hidden', true);
+      patchAttr(accountChipEl, 'hidden', true);
       renderPreviewTimeStrip(slice.range, effectiveCfgs);
     } else {
       const rangeOpts = getConsumptionTimeRangeOptions(timeRanges);
@@ -1724,16 +1742,19 @@ export function createConsumptionCanvasHost({
           currentAccountEmail: slice?.currentAccountEmail || '',
         })
       : [];
-    if (!showAccountSelect) {
-      accountSelect.close?.();
-      patchAttr(accountSelect.el, 'hidden', true);
+    const showAccountChip = showAccountSelect && activeAccountFilter !== 'all';
+    if (!showAccountChip) {
+      patchAttr(accountChipEl, 'hidden', true);
     } else {
-      accountSelect.setProps({
-        ariaLabel: t('cons.accountAria'),
-        modelValue: activeAccountFilter,
-        options: accountOptions,
-      });
-      patchAttr(accountSelect.el, 'hidden', false);
+      const matchedOpt = accountOptions.find((o) => o.value === activeAccountFilter);
+      const chipText = matchedOpt?.shortLabel || matchedOpt?.label || activeAccountFilter;
+      const chipFull = matchedOpt?.title || matchedOpt?.label || activeAccountFilter;
+      patchText(accountChipLabelBtn, chipText);
+      patchAttr(accountChipLabelBtn, 'title', `${t('cons.accountAria')}: ${chipFull}`);
+      patchAttr(accountChipLabelBtn, 'aria-label', `${t('cons.accountAria')}: ${chipFull}`);
+      patchAttr(accountChipClearBtn, 'title', t('cons.accountAll'));
+      patchAttr(accountChipClearBtn, 'aria-label', t('cons.accountAll'));
+      patchAttr(accountChipEl, 'hidden', false);
     }
 
     const isCustomWeeklyMode =
@@ -1808,7 +1829,8 @@ export function createConsumptionCanvasHost({
         patchAttr(standaloneToolbarMenuBtn, 'title', menuAria);
       }
     }
-    accountSelect.setProps({ ariaLabel: t('cons.accountAria') });
+    patchAttr(accountChipClearBtn, 'title', t('cons.accountAll'));
+    patchAttr(accountChipClearBtn, 'aria-label', t('cons.accountAll'));
     cyclePoolSelect.setProps({ ariaLabel: t('cons.cyclePoolAria') });
     patchText(applyCustomBtnLabel, t('cons.applyFilter'));
     patchText(rangeToSpan, t('cons.rangeTo'));
@@ -1843,7 +1865,6 @@ export function createConsumptionCanvasHost({
     overviewMatrix.destroy();
     breakdown.destroy();
     ranking.destroy();
-    accountSelect.destroy();
     cyclePoolSelect.destroy();
     heatmapModeSwitch.destroy();
     trendChart.destroy?.();
@@ -1869,7 +1890,9 @@ export function createConsumptionCanvasHost({
     destroy,
     refs: {
       timeFilterSwitch,
-      accountSelect,
+      accountChipEl,
+      accountChipLabelBtn,
+      accountChipClearBtn,
       cyclePoolSelect,
       heatmapModeSwitch,
       trendChart,

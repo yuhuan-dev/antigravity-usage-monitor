@@ -22104,15 +22104,42 @@ let itemBtns =[];
 function rebuildItems(items){
 currentItems = Array.isArray(items)? items.slice():[];
 menuEl.textContent = '';
-itemBtns = currentItems.map((item)=>{
-const iconNode = item.icon ? createSvgIcon(item.icon,{size: 12}): null;
+itemBtns =[];
+for(const item of currentItems){
+if(!item || item.hidden)continue;
+if(item.type === 'divider'){
+menuEl.appendChild(h('div',{className: 'action-menu-divider',role: 'separator'}));
+continue;
+}
+if(item.type === 'section'){
+menuEl.appendChild(
+h('div',{className: 'action-menu-section-label',text: item.label || ''})
+);
+continue;
+}
+const isCheckable = typeof item.checked === 'boolean';
+const iconNode = isCheckable
+? item.checked
+? createSvgIcon('check',{size: 12,className: 'action-menu-check-icon'})
+: h('span',{className: 'action-menu-check-spacer','aria-hidden': 'true'})
+: item.icon
+? createSvgIcon(item.icon,{size: 12})
+: null;
 const labelNode = h('span',{className: 'action-menu-item-label',text: item.label || ''});
+const metaNode = item.meta
+? h('span',{className: 'action-menu-item-meta',text: item.meta})
+: null;
+const children =[];
+if(iconNode)children.push(iconNode);
+children.push(labelNode);
+if(metaNode)children.push(metaNode);
 const btn = h(
 'button',
 {
 type: 'button',
-role: 'menuitem',
-className: 'action-menu-item',
+role: isCheckable ? 'menuitemradio' : 'menuitem',
+...(isCheckable ?{'aria-checked': item.checked ? 'true' : 'false'} :{}),
+className: `action-menu-item${item.checked ? ' is-checked' : ''}`,
 'data-action-key': item.key || '',
 title: item.title || '',
 disabled: Boolean(item.disabled),
@@ -22124,11 +22151,11 @@ item.onSelect();
 }
 },
 },
-iconNode ?[iconNode,labelNode]:[labelNode]
+children
 );
 menuEl.appendChild(btn);
-return{key: item.key,btn,labelNode};
-});
+itemBtns.push({key: item.key,btn,labelNode});
+}
 }
 function open(){
 if(isOpen)return;
@@ -52520,6 +52547,7 @@ initialCustomEndMs = Date.now(),
 onSelectTimeRange = null,
 onSelectCyclePool = null,
 onSelectAccount = null,
+onOpenAccountMenu = null,
 onSelectConversation = null,
 onRankingChange = null,
 onInitialDraw = null,
@@ -52698,18 +52726,36 @@ endPicker.el,
 applyCustomBtn,
 ]);
 const dateSpanBadge = h('span',{className: 'cons-badge text-mono',text: '-- ~ --'});
-const accountSelect = CustomSelect({
-className: 'cons-cycle-pool-select cons-account-select',
-modelValue: initialAccount,
-options: buildAccountSelectOptions([]),
-searchable: true,
-searchThreshold: 6,
-onUpdateModelValue:(nextAcct)=>{
-onSelectAccount?.(nextAcct || 'all');
+const accountChipLabelBtn = h('button',{
+type: 'button',
+className: 'cons-account-chip-label',
+'aria-label': t('cons.accountAria'),
+onpointerdown:(e)=>{
+e?.stopPropagation?.();
+},
+onclick:(e)=>{
+e?.stopPropagation?.();
+onOpenAccountMenu?.();
 },
 });
-patchAttr(accountSelect.el,'hidden',true);
-accountSelect.setProps({ariaLabel: t('cons.accountAria')});
+const accountChipClearBtn = h(
+'button',
+{
+type: 'button',
+className: 'cons-account-chip-clear',
+'aria-label': t('cons.accountAll'),
+title: t('cons.accountAll'),
+onclick:(e)=>{
+e?.stopPropagation?.();
+onSelectAccount?.('all');
+},
+},
+[createSvgIcon('close',{size: 10})]
+);
+const accountChipEl = h('span',{className: 'cons-account-chip',hidden: true},[
+accountChipLabelBtn,
+accountChipClearBtn,
+]);
 const cyclePoolSelect = CustomSelect({
 className: 'cons-cycle-pool-select',
 modelValue: initialCyclePool,
@@ -52748,7 +52794,7 @@ onClickSubElement:(partKey,el,extra)=> onClickSubElement('toolbar',partKey,el,ex
 }
 const toolbarTitleGroup = h('span',{className: 'panel-title cons-overview-title'},[
 dateSpanBadge,
-accountSelect.el,
+accountChipEl,
 cyclePoolSelect.el,
 ]);
 const toolbarControlsGroup = h('div',{className: 'cons-overview-controls'},[
@@ -53762,8 +53808,7 @@ options: cyclePoolOptions,
 });
 patchAttr(cyclePoolSelect.el,'hidden',false);
 }
-accountSelect.close?.();
-patchAttr(accountSelect.el,'hidden',true);
+patchAttr(accountChipEl,'hidden',true);
 renderPreviewTimeStrip(slice.range,effectiveCfgs);
 } else{
 const rangeOpts = getConsumptionTimeRangeOptions(timeRanges);
@@ -54044,16 +54089,19 @@ hasUnattributedAccounts,
 currentAccountEmail: slice?.currentAccountEmail || '',
 })
 :[];
-if(!showAccountSelect){
-accountSelect.close?.();
-patchAttr(accountSelect.el,'hidden',true);
+const showAccountChip = showAccountSelect && activeAccountFilter !== 'all';
+if(!showAccountChip){
+patchAttr(accountChipEl,'hidden',true);
 } else{
-accountSelect.setProps({
-ariaLabel: t('cons.accountAria'),
-modelValue: activeAccountFilter,
-options: accountOptions,
-});
-patchAttr(accountSelect.el,'hidden',false);
+const matchedOpt = accountOptions.find((o)=> o.value === activeAccountFilter);
+const chipText = matchedOpt?.shortLabel || matchedOpt?.label || activeAccountFilter;
+const chipFull = matchedOpt?.title || matchedOpt?.label || activeAccountFilter;
+patchText(accountChipLabelBtn,chipText);
+patchAttr(accountChipLabelBtn,'title',`${t('cons.accountAria')}: ${chipFull}`);
+patchAttr(accountChipLabelBtn,'aria-label',`${t('cons.accountAria')}: ${chipFull}`);
+patchAttr(accountChipClearBtn,'title',t('cons.accountAll'));
+patchAttr(accountChipClearBtn,'aria-label',t('cons.accountAll'));
+patchAttr(accountChipEl,'hidden',false);
 }
 const isCustomWeeklyMode =
 slice?.weeklyLimitMode === 'custom_tokens' || slice?.weeklyLimitMode === 'custom_cost';
@@ -54124,7 +54172,8 @@ patchAttr(standaloneToolbarMenuBtn,'aria-label',menuAria);
 patchAttr(standaloneToolbarMenuBtn,'title',menuAria);
 }
 }
-accountSelect.setProps({ariaLabel: t('cons.accountAria')});
+patchAttr(accountChipClearBtn,'title',t('cons.accountAll'));
+patchAttr(accountChipClearBtn,'aria-label',t('cons.accountAll'));
 cyclePoolSelect.setProps({ariaLabel: t('cons.cyclePoolAria')});
 patchText(applyCustomBtnLabel,t('cons.applyFilter'));
 patchText(rangeToSpan,t('cons.rangeTo'));
@@ -54157,7 +54206,6 @@ moduleMenuBtns.clear();
 overviewMatrix.destroy();
 breakdown.destroy();
 ranking.destroy();
-accountSelect.destroy();
 cyclePoolSelect.destroy();
 heatmapModeSwitch.destroy();
 trendChart.destroy?.();
@@ -54182,7 +54230,9 @@ getRankingSelection:()=> ranking.getSelection(),
 destroy,
 refs:{
 timeFilterSwitch,
-accountSelect,
+accountChipEl,
+accountChipLabelBtn,
+accountChipClearBtn,
 cyclePoolSelect,
 heatmapModeSwitch,
 trendChart,
@@ -81651,10 +81701,8 @@ let rootEl = null;
 const shareRecapModal = ShareRecapModal({
 getHomeContainer:()=> rootEl,
 });
-const consExportMenu = ActionMenu({
-ariaLabel: t('cons.exportMenuAria'),
-className: 'cons-export-menu',
-items:[
+let lastActionMenuSig = '';
+const exportActionItems =()=>[
 {
 key: 'share_card',
 icon: 'share-card',
@@ -81707,9 +81755,50 @@ displaySettings: resolveEffectiveModelDisplaySettings(latestSlice),
 void copyTextWithFeedback(md,t('cons.exportMdDone'));
 },
 },
-],
+];
+const consExportMenu = ActionMenu({
+ariaLabel: t('cons.exportMenuAria'),
+className: 'cons-export-menu',
+items: exportActionItems(),
 });
 consExportMenu.refs.setHidden(true);
+function syncExportAndAccountMenu({
+hasExportData,
+showAccountSelect,
+accountOptions,
+activeAccountFilter,
+}){
+const locale = i18nStore.getState().locale;
+const acctSig = showAccountSelect
+? accountOptions.map((o)=> `${o.value}:${o.label}:${o.meta || ''}`).join('|')
+: '';
+const nextSig = `${locale}|${hasExportData ? 1 : 0}|${showAccountSelect ? 1 : 0}|${activeAccountFilter}|${acctSig}`;
+if(nextSig === lastActionMenuSig)return;
+lastActionMenuSig = nextSig;
+const items =[];
+if(hasExportData){
+items.push(...exportActionItems());
+}
+if(showAccountSelect && Array.isArray(accountOptions)&& accountOptions.length > 0){
+if(items.length > 0){
+items.push({type: 'divider'});
+}
+items.push({type: 'section',label: t('cons.accountAria')});
+for(const opt of accountOptions){
+items.push({
+key: `acct:${opt.value}`,
+label: opt.label,
+title: opt.title || opt.label,
+meta: opt.meta || '',
+checked: opt.value === activeAccountFilter,
+onSelect:()=>{
+selectConsumptionAccount(opt.value || 'all');
+},
+});
+}
+}
+consExportMenu.refs.setItems(items);
+}
 const initSt = telemetryStore.getState();
 let viewScrollbar = null;
 const host = createConsumptionCanvasHost({
@@ -81730,6 +81819,13 @@ selectConsumptionCyclePool(nextPool || 'all');
 },
 onSelectAccount:(nextAcct)=>{
 selectConsumptionAccount(nextAcct || 'all');
+},
+onOpenAccountMenu:()=>{
+if(consExportMenu.refs.isOpen()){
+consExportMenu.refs.close();
+} else{
+consExportMenu.refs.open();
+}
 },
 onSelectConversation:(cascadeId)=>{
 selectConversation(cascadeId);
@@ -81934,7 +82030,14 @@ if(isSameRenderTuple(lastRenderedTuple,renderTuple))return;
 const totalTokens = Number(acct.totalTokens || 0);
 const callsCount = Number(acct.calls || 0);
 const hasExportData = totalTokens > 0 || callsCount > 0;
-consExportMenu.refs.setHidden(!hasExportData);
+const showActionMenu = hasExportData || showAccountSelect;
+syncExportAndAccountMenu({
+hasExportData,
+showAccountSelect,
+accountOptions,
+activeAccountFilter,
+});
+consExportMenu.refs.setHidden(!showActionMenu);
 host.render({
 slice,
 cons,
@@ -81946,7 +82049,7 @@ dateSpan,
 currentMonthIdx,
 monthlyYear,
 settings: slice.settings,
-exportVisible: hasExportData,
+exportVisible: showActionMenu,
 });
 viewScrollbar.refresh();
 lastRenderedTuple = renderTuple;
@@ -82028,6 +82131,7 @@ void prefetchConsumptionPresets();
 });
 function syncStaticLocaleLabels(){
 consExportMenu.refs.setAriaLabel(t('cons.exportMenuAria'));
+lastActionMenuSig = '';
 consExportMenu.refs.updateItemLabels({
 share_card:{label: t('cons.exportShareCard'),title: t('cons.exportShareCardTip')},
 xlsx:{label: t('cons.exportXlsx'),title: t('cons.exportXlsxTip')},

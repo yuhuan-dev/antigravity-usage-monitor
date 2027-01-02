@@ -54,6 +54,7 @@ import {
 import { executeTelemetryAction } from '../backend/api/telemetry.mjs';
 
 import { createMockDom } from './mock-dom.mjs';
+import { ActionMenu } from '../src/components/ui/ActionMenu.js';
 import { setI18nLanguage } from '../src/i18n/index.js';
 import { formatDateSpanBadge } from '../src/core/formatters.js';
 import {
@@ -719,6 +720,7 @@ test('frontend UI pill visibility, duplicate prefix disambiguation, scoped pools
   assert.equal(opts[4].value, UNATTRIBUTED_CONSUMPTION_ACCOUNT);
 
   let selectedAccountEvent = '';
+  let openedAccountMenuCount = 0;
   const host = createConsumptionCanvasHost({
     preview: false,
     previewEditable: false,
@@ -727,9 +729,12 @@ test('frontend UI pill visibility, duplicate prefix disambiguation, scoped pools
     onSelectAccount: (acct) => {
       selectedAccountEvent = acct;
     },
+    onOpenAccountMenu: () => {
+      openedAccountMenuCount += 1;
+    },
   });
   try {
-    // Single account (no unattributed) -> selector MUST stay hidden
+    // Default 'all' (even with multiple accounts) -> account chip stays hidden for zero toolbar footprint
     host.syncToolbarImmediate({
       range: 'cycle',
       cyclePool: 'all',
@@ -740,15 +745,15 @@ test('frontend UI pill visibility, duplicate prefix disambiguation, scoped pools
         { poolKey: 'Claude & GPT', poolLabel: 'Claude & GPT' },
       ],
       consumption: {
-        availableAccounts: ['alice@example.com'],
+        availableAccounts: ['alice@example.com', 'bob@example.com'],
         hasUnattributedAccounts: false,
       },
       settings: {},
     });
-    assert.equal(host.refs.accountSelect.el.hasAttribute('hidden'), true);
+    assert.equal(host.refs.accountChipEl.hasAttribute('hidden'), true);
     assert.equal(host.refs.cyclePoolSelect.el.hasAttribute('hidden'), false);
 
-    // Multi-account + filtered to Bob with empty scopedQuotaPools -> accountSelect visible, cyclePoolSelect hidden
+    // Filtered to Bob with empty scopedQuotaPools -> account chip visible ('bob'), cyclePoolSelect hidden
     host.syncToolbarImmediate({
       range: 'cycle',
       cyclePool: 'all',
@@ -759,28 +764,51 @@ test('frontend UI pill visibility, duplicate prefix disambiguation, scoped pools
         { poolKey: 'Claude & GPT', poolLabel: 'Claude & GPT' },
       ],
       consumption: {
+        selectedRange: { key: 'cycle', account: 'bob@example.com' },
         availableAccounts: ['alice@example.com', 'bob@example.com'],
         hasUnattributedAccounts: false,
         scopedQuotaPools: [],
       },
       settings: {},
     });
-    assert.equal(host.refs.accountSelect.el.hasAttribute('hidden'), false);
+    assert.equal(host.refs.accountChipEl.hasAttribute('hidden'), false);
+    assert.equal(host.refs.accountChipLabelBtn.textContent, 'bob');
     assert.equal(host.refs.cyclePoolSelect.el.hasAttribute('hidden'), true);
 
-    // Real interaction check: open accountSelect dropdown and click 'alice@example.com'
-    host.refs.accountSelect.refs.triggerBtn.dispatchEvent({
-      type: 'click',
-      stopPropagation() {},
-    });
-    const aliceOptBtn = host.refs.accountSelect.refs.optionsListEl.children.find(
-      (btn) => btn.getAttribute('data-value') === 'alice@example.com'
-    );
-    assert.ok(aliceOptBtn, 'expected alice option button inside opened accountSelect');
-    aliceOptBtn.dispatchEvent({ type: 'click', stopPropagation() {} });
-    assert.equal(selectedAccountEvent, 'alice@example.com');
+    // Clicking chip label opens the overflow account menu; clicking clear ('x') resets back to 'all'
+    host.refs.accountChipLabelBtn.dispatchEvent({ type: 'click', stopPropagation() {} });
+    assert.equal(openedAccountMenuCount, 1);
+    host.refs.accountChipClearBtn.dispatchEvent({ type: 'click', stopPropagation() {} });
+    assert.equal(selectedAccountEvent, 'all');
   } finally {
     host.destroy();
+  }
+
+  // ActionMenu renders account filter section with checked radio state and invokes onSelect
+  let menuPickedAccount = '';
+  const menu = ActionMenu({
+    ariaLabel: 'More actions',
+    className: 'cons-export-menu',
+    items: [
+      { key: 'xlsx', icon: 'download', label: 'Export XLSX', onSelect: () => {} },
+      { type: 'divider' },
+      { type: 'section', label: '按账号筛选' },
+      { key: 'acct:all', label: '全部账号', checked: false, onSelect: () => { menuPickedAccount = 'all'; } },
+      { key: 'acct:bob@example.com', label: 'bob@example.com', checked: true, meta: '当前', onSelect: () => { menuPickedAccount = 'bob@example.com'; } },
+    ],
+  });
+  try {
+    menu.refs.open();
+    assert.equal(menu.refs.isOpen(), true);
+    const bobBtn = menu.refs.getItemBtn('acct:bob@example.com');
+    const allBtn = menu.refs.getItemBtn('acct:all');
+    assert.equal(bobBtn.getAttribute('aria-checked'), 'true');
+    assert.equal(allBtn.getAttribute('aria-checked'), 'false');
+    allBtn.dispatchEvent({ type: 'click', stopPropagation() {} });
+    assert.equal(menuPickedAccount, 'all');
+    assert.equal(menu.refs.isOpen(), false);
+  } finally {
+    menu.destroy();
   }
 
   // Reports include filtered account cleanly while leaving 'all' unchanged
@@ -868,18 +896,18 @@ test('frontend UI pill visibility, duplicate prefix disambiguation, scoped pools
     hostTransition.destroy();
   }
 
-  // Editable preview mode always hides accountSelect
+  // Editable preview mode always hides accountChipEl
   const hostEditable = createConsumptionCanvasHost({
     preview: true,
     previewEditable: true,
     initialRange: 'today',
-    initialAccount: 'all',
+    initialAccount: 'bob@example.com',
   });
   try {
     hostEditable.syncToolbarImmediate({
       range: 'today',
       cyclePool: 'all',
-      accountFilter: 'all',
+      accountFilter: 'bob@example.com',
       currentAccountEmail: 'alice@example.com',
       quotaPools: [],
       consumption: {
@@ -888,7 +916,7 @@ test('frontend UI pill visibility, duplicate prefix disambiguation, scoped pools
       },
       settings: {},
     });
-    assert.equal(hostEditable.refs.accountSelect.el.hasAttribute('hidden'), true);
+    assert.equal(hostEditable.refs.accountChipEl.hasAttribute('hidden'), true);
   } finally {
     hostEditable.destroy();
   }

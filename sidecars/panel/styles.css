@@ -2409,6 +2409,51 @@ html[data-standalone="true"] .app-shell {
   text-overflow: ellipsis;
 }
 
+.action-menu-divider {
+  height: 1px;
+  margin: 3px 6px;
+  background: var(--border-subtle);
+}
+
+.action-menu-section-label {
+  padding: 4px 9px 2px;
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.action-menu-check-icon {
+  color: var(--accent-primary);
+  flex-shrink: 0;
+}
+
+.action-menu-check-spacer {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  flex-shrink: 0;
+}
+
+.action-menu-item.is-checked {
+  color: var(--accent-primary);
+  font-weight: 600;
+}
+
+.action-menu-item-meta {
+  flex-shrink: 0;
+  font-size: var(--fs-xs);
+  font-weight: 400;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.cons-export-menu .action-menu-popover {
+  max-width: 260px;
+  max-height: 320px;
+  overflow-y: auto;
+}
+
 .ui-hover-popover {
   position: absolute;
   z-index: 48;
@@ -6010,8 +6055,63 @@ html[data-standalone="true"] .app-shell {
   max-width: 112px;
 }
 
-.cons-account-select {
+.cons-account-chip {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 1 auto;
+  min-width: 0;
   max-width: 148px;
+  min-height: calc(20px * var(--ui-font-scale, 1));
+  padding: 0 4px 0 8px;
+  gap: 2px;
+  border-radius: var(--radius-pill);
+  background: var(--modern-pill-select-bg);
+  color: var(--text-primary);
+}
+
+.cons-account-chip[hidden] {
+  display: none;
+}
+
+.cons-account-chip-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 1px 0;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font-family: var(--font-sans);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.cons-account-chip-label:hover {
+  color: var(--accent-primary);
+}
+
+.cons-account-chip-clear {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.cons-account-chip-clear:hover {
+  background: var(--modern-surface-hover);
+  color: var(--text-primary);
 }
 
 .cons-cycle-pool-select .select-trigger {

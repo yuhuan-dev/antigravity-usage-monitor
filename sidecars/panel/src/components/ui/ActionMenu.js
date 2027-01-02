@@ -54,15 +54,42 @@ export const ActionMenu = defineComponent({
     function rebuildItems(items) {
       currentItems = Array.isArray(items) ? items.slice() : [];
       menuEl.textContent = '';
-      itemBtns = currentItems.map((item) => {
-        const iconNode = item.icon ? createSvgIcon(item.icon, { size: 12 }) : null;
+      itemBtns = [];
+      for (const item of currentItems) {
+        if (!item || item.hidden) continue;
+        if (item.type === 'divider') {
+          menuEl.appendChild(h('div', { className: 'action-menu-divider', role: 'separator' }));
+          continue;
+        }
+        if (item.type === 'section') {
+          menuEl.appendChild(
+            h('div', { className: 'action-menu-section-label', text: item.label || '' })
+          );
+          continue;
+        }
+        const isCheckable = typeof item.checked === 'boolean';
+        const iconNode = isCheckable
+          ? item.checked
+            ? createSvgIcon('check', { size: 12, className: 'action-menu-check-icon' })
+            : h('span', { className: 'action-menu-check-spacer', 'aria-hidden': 'true' })
+          : item.icon
+            ? createSvgIcon(item.icon, { size: 12 })
+            : null;
         const labelNode = h('span', { className: 'action-menu-item-label', text: item.label || '' });
+        const metaNode = item.meta
+          ? h('span', { className: 'action-menu-item-meta', text: item.meta })
+          : null;
+        const children = [];
+        if (iconNode) children.push(iconNode);
+        children.push(labelNode);
+        if (metaNode) children.push(metaNode);
         const btn = h(
           'button',
           {
             type: 'button',
-            role: 'menuitem',
-            className: 'action-menu-item',
+            role: isCheckable ? 'menuitemradio' : 'menuitem',
+            ...(isCheckable ? { 'aria-checked': item.checked ? 'true' : 'false' } : {}),
+            className: `action-menu-item${item.checked ? ' is-checked' : ''}`,
             'data-action-key': item.key || '',
             title: item.title || '',
             disabled: Boolean(item.disabled),
@@ -74,11 +101,11 @@ export const ActionMenu = defineComponent({
               }
             },
           },
-          iconNode ? [iconNode, labelNode] : [labelNode]
+          children
         );
         menuEl.appendChild(btn);
-        return { key: item.key, btn, labelNode };
-      });
+        itemBtns.push({ key: item.key, btn, labelNode });
+      }
     }
 
     function open() {
