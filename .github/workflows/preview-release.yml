@@ -30,18 +30,17 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
-          fetch-depth: 1
+          fetch-depth: 50
 
       - name: Setup Node.js 22
         uses: actions/setup-node@v4
         with:
           node-version: '22'
 
-      - name: Stage publisher script and fetch release refs
+      - name: Stage publisher script
         shell: bash
         run: |
           cp .github/scripts/publish-preview.mjs "$RUNNER_TEMP/publish-preview.mjs"
-          git fetch origin --depth=50 +refs/heads/main:refs/remotes/origin/main '+refs/heads/release/*:refs/remotes/origin/release/*'
 
       - name: Resolve target branch and preview version
         id: resolve
@@ -75,4 +74,6 @@ jobs:
           PREVIEW_VERSION: ${{ steps.resolve.outputs.preview_version }}
           STABLE_VERSION: ${{ steps.resolve.outputs.stable_version }}
           ASSET_NAME: ${{ steps.resolve.outputs.asset_name }}
+          PREVIOUS_PREVIEW_VERSION: ${{ steps.resolve.outputs.previous_preview_version }}
+          PREVIOUS_PREVIEW_SHA: ${{ steps.resolve.outputs.previous_preview_sha }}
         run: node "$RUNNER_TEMP/publish-preview.mjs" pack-and-publish --repo-root "$GITHUB_WORKSPACE"

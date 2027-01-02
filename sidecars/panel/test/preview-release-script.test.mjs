@@ -1,12 +1,20 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import {
   buildPreviewManifest,
+  buildPreviewReleaseNotes,
+  collectIncrementalCommits,
   compareSemver,
   computeNextPreviewVersion,
   derivePreviewBaseVersion,
+  ensureIncrementalHistory,
   formatCatalogSnippet,
   isSafeBranchName,
+  parseLsRemoteHeads,
   parseReleaseBranchVersion,
   selectOldPreviewAssetsToDelete,
   selectPreviewTargetBranch,
@@ -123,4 +131,154 @@ test('publish-preview helpers select highest release branch, increment preview s
     stale.map((a) => a.name).sort(),
     ['usage-monitor-1.6.8-preview.1.zip', 'usage-monitor-1.6.8-preview.1.zip.sha256']
   );
+
+  // parseLsRemoteHeads extracts branch names without fetching objects
+  const parsedBranches = parseLsRemoteHeads(
+    [
+      'dc39cb24\trefs/heads/main',
+      'b7f2983d\trefs/heads/release/v1.6.8',
+      '1eaba406\trefs/heads/release/v1.6.7',
+      'aaaaaaaa\trefs/tags/v1.6.7',
+    ].join('\n')
+  );
+  assert.deepEqual(parsedBranches, ['main', 'release/v1.6.8', 'release/v1.6.7']);
+
+  // buildPreviewReleaseNotes renders strict incremental sections for first and subsequent previews
+  const firstNotes = buildPreviewReleaseNotes({
+    branch: 'release/v1.6.8',
+    shortSha: 'b7f2983',
+    previewVersion: '1.6.8-preview.1',
+    stableVersion: '1.6.7',
+    assetName: 'usage-monitor-1.6.8-preview.1.zip',
+    zipBytes: 204800,
+    sha256: 'abc123',
+    commitsSinceStable: ['- `5575d52e` feat: preview updater', '- `028495de` fix: cdp scan'],
+    totalCommitsSinceStable: 2,
+  });
+  assert.match(firstNotes, /### Changes since v1\.6\.7 \(2 commits\)/);
+  assert.doesNotMatch(firstNotes, /New since/);
+  assert.doesNotMatch(firstNotes, /<details>/);
+
+  const nextNotes = buildPreviewReleaseNotes({
+    branch: 'release/v1.6.8',
+    shortSha: 'c0ffee1',
+    previewVersion: '1.6.8-preview.2',
+    stableVersion: '1.6.7',
+    assetName: 'usage-monitor-1.6.8-preview.2.zip',
+    zipBytes: 209920,
+    sha256: 'def456',
+    commitsSinceStable: [
+      '- `c0ffee11` feat: account filter',
+      '- `5575d52e` feat: preview updater',
+    ],
+    totalCommitsSinceStable: 4,
+    previousPreviewVersion: '1.6.8-preview.1',
+    commitsSincePrevious: ['- `c0ffee11` feat: account filter'],
+    totalCommitsSincePrevious: 1,
+  });
+  assert.match(nextNotes, /- \*\*Previous preview\*\*: `v1\.6\.8-preview\.1`/);
+  assert.match(nextNotes, /### New since v1\.6\.8-preview\.1 \(1 commit\)/);
+  assert.match(nextNotes, /<details><summary>All changes since v1\.6\.7 \(4 commits\)<\/summary>/);
+  assert.match(nextNotes, /\.\.\. and 2 more commits/);
+});
+
+test('ensureIncrementalHistory and collectIncrementalCommits exclude v1.6.7 and older commits even from depth=1 shallow clone', () => {
+  const root = mkdtempSync(join(tmpdir(), 'preview-incr-test-'));
+  const git = (cwd, args) =>
+    execFileSync('git', ['-C', cwd, ...args], {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+      env: {
+        ...process.env,
+        GIT_AUTHOR_NAME: 'Test',
+        GIT_AUTHOR_EMAIL: 'test@example.com',
+        GIT_COMMITTER_NAME: 'Test',
+        GIT_COMMITTER_EMAIL: 'test@example.com',
+      },
+    }).trim();
+
+  try {
+    const bareDir = join(root, 'origin.git');
+    const seedDir = join(root, 'seed');
+    const cloneDir = join(root, 'clone');
+    execFileSync('git', ['init', '--bare', bareDir], { stdio: 'ignore' });
+    execFileSync('git', ['init', '-b', 'main', seedDir], { stdio: 'ignore' });
+
+    const commitFile = (name, content, message) => {
+      writeFileSync(join(seedDir, name), content, 'utf8');
+      git(seedDir, ['add', name]);
+      git(seedDir, ['commit', '-m', message]);
+      return git(seedDir, ['rev-parse', 'HEAD']);
+    };
+
+    commitFile('a.txt', 'v1\n', 'old: legacy commit before v1.6.7');
+    commitFile('plugin.json', JSON.stringify({ version: '1.6.7' }), 'chore(release): 发布 v1.6.7');
+    git(seedDir, ['tag', 'v1.6.7']);
+
+    // Diverge release/v1.6.8 from v1.6.7 (like real repo)
+    git(seedDir, ['checkout', '-b', 'release/v1.6.8']);
+    const prevPreviewSha = commitFile('b.txt', 'p1\n', 'fix(cdp): first 1.6.8 change');
+    const latestPreviewSha = commitFile('c.txt', 'p2\n', 'feat(consumption): second 1.6.8 change');
+
+    // Advance main with a workflow-only commit after v1.6.7 (mirrors PR #264)
+    git(seedDir, ['checkout', 'main']);
+    commitFile('workflow.txt', 'wf\n', 'ci(release): workflow on main only');
+
+    git(seedDir, ['remote', 'add', 'origin', bareDir]);
+    git(seedDir, ['push', 'origin', 'main', 'release/v1.6.8', 'refs/tags/v1.6.7']);
+
+    // Perform a REAL depth=1 shallow clone over file:// (reproduces actions/checkout fetch-depth: 1)
+    const bareUrl = `file:///${bareDir.replace(/\\/g, '/')}`;
+    execFileSync('git', ['clone', '--depth=1', '--branch', 'main', '--no-tags', bareUrl, cloneDir], {
+      stdio: 'ignore',
+    });
+
+    ensureIncrementalHistory(cloneDir, {
+      branch: 'release/v1.6.8',
+      stableVersion: '1.6.7',
+      previousPreviewSha: prevPreviewSha,
+    });
+    git(cloneDir, ['checkout', '--detach', latestPreviewSha]);
+
+    const sinceMainOnly = collectIncrementalCommits(cloneDir, {
+      headRef: 'HEAD',
+      excludeRefs: ['origin/main'],
+    });
+    assert.equal(sinceMainOnly.hasReliableBase, true);
+    assert.equal(sinceMainOnly.totalCount, 2);
+
+    const sinceStable = collectIncrementalCommits(cloneDir, {
+      headRef: 'HEAD',
+      excludeRefs: ['origin/main', 'refs/tags/v1.6.7'],
+    });
+    assert.equal(sinceStable.hasReliableBase, true);
+    assert.equal(sinceStable.totalCount, 2);
+    assert.equal(sinceStable.commits.length, 2);
+    assert.match(sinceStable.commits[0], /feat\(consumption\): second 1\.6\.8 change/);
+    assert.match(sinceStable.commits[1], /fix\(cdp\): first 1\.6\.8 change/);
+    const joined = sinceStable.commits.join('\n');
+    assert.doesNotMatch(joined, /发布 v1\.6\.7/);
+    assert.doesNotMatch(joined, /legacy commit/);
+    assert.doesNotMatch(joined, /workflow on main only/);
+
+    const sincePrev = collectIncrementalCommits(cloneDir, {
+      headRef: 'HEAD',
+      excludeRefs: [prevPreviewSha, 'origin/main', 'refs/tags/v1.6.7'],
+    });
+    assert.equal(sincePrev.hasReliableBase, true);
+    assert.equal(sincePrev.totalCount, 1);
+    assert.equal(sincePrev.commits.length, 1);
+    assert.match(sincePrev.commits[0], /feat\(consumption\): second 1\.6\.8 change/);
+
+    // Guard: unreachable/non-existent exclude refs must never dump unrelated history
+    const noBase = collectIncrementalCommits(cloneDir, {
+      headRef: 'HEAD',
+      excludeRefs: ['refs/tags/does-not-exist'],
+    });
+    assert.equal(noBase.hasReliableBase, false);
+    assert.deepEqual(noBase.commits, []);
+    assert.equal(noBase.totalCount, 0);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
