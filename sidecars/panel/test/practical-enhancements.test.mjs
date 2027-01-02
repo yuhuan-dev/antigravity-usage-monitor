@@ -3003,7 +3003,7 @@ test('P2 regressions: bundler regex-after-paren lexer, shared URI/prompt/atomic 
     accountQuotaRefreshMinutes: 180,
   });
   const parsedExport = JSON.parse(exported);
-  assert.equal(Object.keys(parsedExport.settings).length, 84);
+  assert.equal(Object.keys(parsedExport.settings).length, 85);
   assert.equal(parsedExport.settings.pluginUpdateChannel, 'stable');
   assert.equal(parsedExport.settings.enableVsCodeIntegration, true);
   assert.deepEqual(parsedExport.settings.extraScanRoots, []);

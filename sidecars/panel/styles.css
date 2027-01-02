@@ -3009,6 +3009,20 @@ html[data-standalone="true"] .app-shell {
   border-top: 1px solid var(--border-hairline);
 }
 
+.quota-public-reset {
+  align-self: flex-start;
+  font-size: var(--fs-xs);
+  line-height: 1.2;
+  color: var(--text-muted);
+  text-decoration: none;
+}
+
+.quota-public-reset:hover,
+.quota-public-reset:focus-visible {
+  color: var(--text-secondary);
+  text-decoration: underline;
+}
+
 .quota-win-head {
   gap: 8px;
   min-width: 0;

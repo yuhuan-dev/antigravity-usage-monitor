@@ -15,7 +15,9 @@ import {
   patchText,
 } from '../../core/domPatch.js';
 import {
+  formatAge,
   formatAlternateResetTime,
+  formatCompactDateTime,
   formatCompactDurationMs,
   formatCountdown,
   formatPctNumber,
@@ -38,6 +40,13 @@ import {
 
 const QUOTA_RING_R = 6;
 const QUOTA_RING_CIRC = +(2 * Math.PI * QUOTA_RING_R).toFixed(2);
+
+const PUBLIC_RESET_PAGE_PATHS = Object.freeze({
+  'zh-CN': 'zh-CN',
+  'zh-TW': 'zh-TW',
+  'ja-JP': 'ja',
+  'ko-KR': 'ko',
+});
 
 export const QUOTA_5H_WINDOW_MS = 5 * 3600_000;
 export const QUOTA_WEEKLY_WINDOW_MS = 7 * 86400_000;
@@ -490,12 +499,19 @@ export function createPoolQuotaRow(hoverHandlers = null, editHandlers = null) {
   const win5h = createQuotaWindowRow('5h', hoverHandlers, editHandlers, '5h');
   const winWk = createQuotaWindowRow(t('quota.weeklyShort'), hoverHandlers, editHandlers, 'weekly');
 
+  const publicResetEl = h('a', {
+    className: 'quota-public-reset',
+    target: '_blank',
+    rel: 'noopener noreferrer',
+  });
+
   const el = h('div', { className: 'quota-pool-row' }, [win5h.rowEl, winWk.rowEl]);
 
   return {
     el,
     refs: {
       poolTitleEl,
+      publicResetEl,
       setPoolContext(ctx) {
         poolCtx = ctx;
       },
@@ -949,6 +965,19 @@ function syncQuotaWindowMeter({
   }
 }
 
+function syncPublicResetLink(linkEl, rowEl, announcedAtMs) {
+  const age = formatAge(announcedAtMs);
+  if (!age) {
+    if (linkEl.parentNode === rowEl) rowEl.removeChild(linkEl);
+    return;
+  }
+  if (linkEl.parentNode !== rowEl) rowEl.appendChild(linkEl);
+  const path = PUBLIC_RESET_PAGE_PATHS[getEffectiveLocale()] || '';
+  patchText(linkEl, t('quota.publicReset', { age }));
+  patchAttr(linkEl, 'title', `${formatCompactDateTime(announcedAtMs)} · Gemini Resets`);
+  patchAttr(linkEl, 'href', `https://gemini-resets.com/${path}?ref=gh-antigravity-usage-monitor`);
+}
+
 /**
  * 同步单个配额池行的 5h 及每周窗口状态。
  */
@@ -977,6 +1006,7 @@ export function syncPoolQuotaRow(refs, item, idx, rowEl) {
   const hiddenWinSet = new Set(Array.isArray(quotaCfg?.hiddenWindows) ? quotaCfg.hiddenWindows : []);
 
   refs.setPoolContext?.({ poolKey, poolLabel });
+  syncPublicResetLink(refs.publicResetEl, rowEl, item.publicResetAtMs);
   patchClasses(rowEl, {
     'quota-pool-row': true,
     'has-divider': idx > 0,
@@ -1253,7 +1283,7 @@ export function quotaPoolRowSig(item, idx) {
   const fw = item.fallbackWeekly;
   const qCfg = item.quotaCfg || {};
   const qStageSig = JSON.stringify(item.settings?.metricStageRules?.quota || null);
-  return `${getEffectiveLocale()}:${getEffectiveTokenUnitSig()}:${idx}:${item.poolLabel}:${item.isActivePool}:${Boolean(item.isPending)}:${Boolean(item.showReserved)}:${Boolean(item.showExternal)}:${item.quotaDisplayMode || 'used'}:${item.quotaResetTimeFormat || 'relative'}:${item.quotaPaceMarker || 'off'}:${qCfg.rowStyle || 'bar'}:${qCfg.showUsage !== false}:${qCfg.showResetTime !== false}:${qCfg.showPct !== false}:${qCfg.showReservedBar !== false}:${(qCfg.hiddenWindows || []).join(',')}:${qStageSig}:${item.displayCurrency || 'auto'}:${item.fxStatus?.source || ''}:${Number(item.fxStatus?.fetchedAtMs || 0)}:${item.minuteTick}:${item.poolData?.usedPct}:${item.poolData?.remainingPct}:${item.poolData?.reservedPct}:${item.poolData?.reservedLeaseCount}:${item.poolData?.externalUsedPct}:${item.poolData?.safetyReviewUsedPct}:${item.poolData?.resetTime}:${item.poolData?.weeklyUsedPct}:${item.poolData?.weeklyRemainingPct}:${item.poolData?.weeklyReservedPct}:${item.poolData?.weeklyReservedLeaseCount}:${item.poolData?.weeklyExternalUsedPct}:${item.poolData?.weeklySafetyReviewUsedPct}:${item.poolData?.weeklyResetTime}:${c5h?.tokens}:${c5h?.costUsd}:${c5h?.calls}:${cWk?.tokens}:${cWk?.costUsd}:${cWk?.calls}:${est?.eqFull5hUsd}:${est?.eqFull5hTokens}:${est?.eqFullWeeklyUsd}:${est?.eqFullWeeklyTokens}:${fw?.isOfficial}:${fw?.usedPct}:${fw?.remainingPct}:${fw?.resetTime}:${fw?.title}:${fw?.tokens}:${fw?.costUsd}:${fw?.calls}`;
+  return `${getEffectiveLocale()}:${getEffectiveTokenUnitSig()}:${idx}:${item.poolLabel}:${item.isActivePool}:${Boolean(item.isPending)}:${Boolean(item.showReserved)}:${Boolean(item.showExternal)}:${item.quotaDisplayMode || 'used'}:${item.quotaResetTimeFormat || 'relative'}:${item.quotaPaceMarker || 'off'}:${qCfg.rowStyle || 'bar'}:${qCfg.showUsage !== false}:${qCfg.showResetTime !== false}:${qCfg.showPct !== false}:${qCfg.showReservedBar !== false}:${(qCfg.hiddenWindows || []).join(',')}:${qStageSig}:${item.displayCurrency || 'auto'}:${item.fxStatus?.source || ''}:${Number(item.fxStatus?.fetchedAtMs || 0)}:${item.minuteTick}:${item.publicResetAtMs || 0}:${item.poolData?.usedPct}:${item.poolData?.remainingPct}:${item.poolData?.reservedPct}:${item.poolData?.reservedLeaseCount}:${item.poolData?.externalUsedPct}:${item.poolData?.safetyReviewUsedPct}:${item.poolData?.resetTime}:${item.poolData?.weeklyUsedPct}:${item.poolData?.weeklyRemainingPct}:${item.poolData?.weeklyReservedPct}:${item.poolData?.weeklyReservedLeaseCount}:${item.poolData?.weeklyExternalUsedPct}:${item.poolData?.weeklySafetyReviewUsedPct}:${item.poolData?.weeklyResetTime}:${c5h?.tokens}:${c5h?.costUsd}:${c5h?.calls}:${cWk?.tokens}:${cWk?.costUsd}:${cWk?.calls}:${est?.eqFull5hUsd}:${est?.eqFull5hTokens}:${est?.eqFullWeeklyUsd}:${est?.eqFullWeeklyTokens}:${fw?.isOfficial}:${fw?.usedPct}:${fw?.remainingPct}:${fw?.resetTime}:${fw?.title}:${fw?.tokens}:${fw?.costUsd}:${fw?.calls}`;
 }
 
 export function buildExternalChannelItems(
@@ -2115,6 +2145,10 @@ export const QuotaPoolsWidget = defineComponent({
         ...item,
         quotaCfg,
         settings: data.settings,
+        publicResetAtMs:
+          item.key === 'Gemini' && !compactHover && !previewEditable
+            ? data.publicReset?.announcedAtMs || 0
+            : 0,
       }));
       const poolItems = allPoolItems.filter((item) => {
         if (!matchesPoolFilter(item, filterPoolFamily)) return false;

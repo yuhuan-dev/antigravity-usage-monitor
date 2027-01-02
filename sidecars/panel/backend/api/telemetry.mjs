@@ -39,6 +39,7 @@ import { lsRuntimeEndpoint } from '../core/environment.mjs';
 import { randomUUID } from 'node:crypto';
 import { scheduleSidecarRestart, syncCloudCatalog } from '../updater/plugin-updater.mjs';
 import { syncFxRates } from '../pricing/fx-rates.mjs';
+import { syncPublicReset } from '../quota/public-reset.mjs';
 import { buildDisplayListPatch, pruneDisplayCacheBytes, requestedDisplayPatch, resolveDisplayAgentEntry, resolveDisplayListEntry } from './display-lists.mjs';
 
 export const bootBundleVersion = computeRuntimeCodeVersion();
@@ -989,6 +990,7 @@ export async function executeTelemetryAction(data, opts = {}) {
       }
       syncFxRates({ force: false }).catch(() => {});
     }
+    syncPublicReset(loadSettings()).catch(() => {});
   }
   const rawScope = String(data?.scope || '').trim();
   const scope =

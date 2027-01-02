@@ -5,7 +5,7 @@
 
 import { defineComponent } from '../../core/component.js';
 import { h, patchAttr, patchClasses, patchText } from '../../core/domPatch.js';
-import { formatCompactBytes } from '../../core/formatters.js';
+import { formatAge, formatCompactBytes } from '../../core/formatters.js';
 import { isWindowOverlayMode } from '../../core/httpClient.js';
 import { copyPlainTextToClipboard } from '../../core/browserIO.js';
 import { createSvgIcon } from '../../icons/SvgIcon.js';
@@ -122,19 +122,6 @@ function smigGetModeOptions() {
     { value: 'move', label: t('settings.oth.migModeMove') },
     { value: 'clone', label: t('settings.oth.migModeClone') },
   ];
-}
-
-function smigFormatAge(epochMs) {
-  const ts = Number(epochMs || 0);
-  if (!Number.isFinite(ts) || ts <= 0) return '';
-  const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
-  if (diffSec < 60) return t('fmt.ageJustNow');
-  const diffMin = Math.floor(diffSec / 60);
-  if (diffMin < 60) return t('fmt.ageMins', { n: diffMin });
-  const diffHr = Math.floor(diffMin / 60);
-  if (diffHr < 24) return t('fmt.ageHours', { n: diffHr });
-  const diffDay = Math.floor(diffHr / 24);
-  return t('fmt.ageDays', { n: diffDay });
 }
 
 export const SessionMigrationCard = defineComponent({
@@ -664,7 +651,7 @@ export const SessionMigrationCard = defineComponent({
       } else if (item.sizeTruncated || Number(item.sizeBytes || 0) > 0) {
         metaParts.push((item.sizeTruncated ? '≥ ' : '') + formatCompactBytes(item.sizeBytes));
       }
-      const age = smigFormatAge(item.lastModifiedMs);
+      const age = formatAge(item.lastModifiedMs);
       if (age) metaParts.push(age);
 
       const subChildren = [];

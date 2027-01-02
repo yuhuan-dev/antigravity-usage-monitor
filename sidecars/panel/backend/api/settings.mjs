@@ -361,6 +361,7 @@ export function executeSettingsAction(data) {
     updated.weeklyCostBudget !== current.weeklyCostBudget ||
     updated.pluginUpdateChannel !== current.pluginUpdateChannel ||
     (updated.detectExternalQuotaUsage === true) !== (current.detectExternalQuotaUsage === true) ||
+    updated.showPublicReset !== current.showPublicReset ||
     consumptionComputeChanged ||
     extraScanRootsChanged ||
     riskyGateChanged ||

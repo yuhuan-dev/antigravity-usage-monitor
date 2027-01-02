@@ -205,6 +205,7 @@ const PORTABLE_SETTING_DESCRIPTORS = Object.freeze([
   normField('enableRemoteSshTelemetry', normalizeEnableRemoteSshTelemetry),
   arrayField('extraScanRoots', sanitizeExtraScanRoots),
   boolField('detectExternalQuotaUsage', false),
+  boolField('showPublicReset', true),
   normField('promptCacheAlertEnabled', normalizePromptCacheAlertEnabled),
   normField('promptCacheMinContextPct', normalizePromptCacheMinContextPct),
   normField('promptCacheWarnBeforeSec', normalizePromptCacheWarnBeforeSec),

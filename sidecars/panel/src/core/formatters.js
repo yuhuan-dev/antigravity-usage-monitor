@@ -431,6 +431,19 @@ export function formatAlternateResetTime(isoTime, currentFormat = 'relative', no
   });
 }
 
+export function formatAge(epochMs) {
+  const ts = Number(epochMs || 0);
+  if (!Number.isFinite(ts) || ts <= 0) return '';
+  const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
+  if (diffSec < 60) return t('fmt.ageJustNow');
+  const diffMin = Math.floor(diffSec / 60);
+  if (diffMin < 60) return t('fmt.ageMins', { n: diffMin });
+  const diffHr = Math.floor(diffMin / 60);
+  if (diffHr < 24) return t('fmt.ageHours', { n: diffHr });
+  const diffDay = Math.floor(diffHr / 24);
+  return t('fmt.ageDays', { n: diffDay });
+}
+
 export function formatCompactDateTime(ms) {
   if (!ms || !Number.isFinite(ms)) return t('fmt.selectTime');
   const d = new Date(ms);
