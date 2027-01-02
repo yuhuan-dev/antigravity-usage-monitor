@@ -1938,6 +1938,58 @@ test('Windows process-port fallback: stale-only trigger, per-product backoff & f
       { product: 'ide', port: 53262 },
       { product: 'desktop', port: 53263 },
     ]);
+
+    // 5. Issue #255: many VS Code listening ports (>24, even >128) prioritize likely main-process/CDP ports and probe with bounded concurrency
+    const heavyPidMap = new Map([
+      ['3001', 'vscode'], // Remote-SSH port-forwarding worker holding 140 low ports
+      ['3002', 'vscode'], // Main browser process holding the real CDP port
+    ]);
+    const heavyLines = [];
+    for (let i = 0; i < 140; i++) {
+      heavyLines.push(`  TCP    127.0.0.1:${3000 + i}        0.0.0.0:0              LISTENING       3001`);
+    }
+    heavyLines.push('  TCP    127.0.0.1:56789        0.0.0.0:0              LISTENING       3002');
+    const parsedHeavy = parseWindowsNetstatListeningPorts(heavyLines.join('\r\n'), heavyPidMap);
+    assert.equal(parsedHeavy.length, 128);
+    assert.deepEqual(parsedHeavy[0], { product: 'vscode', port: 56789 });
+
+    // Single-PID case with 50 ports where the real CDP port is at index 45 (> old 24 cap)
+    const staleVsCodeFile = path.join(tmpDir, 'vscode-heavy', 'Code', 'DevToolsActivePort');
+    fs.mkdirSync(path.dirname(staleVsCodeFile), { recursive: true });
+    fs.writeFileSync(staleVsCodeFile, '51000\n/devtools/browser/stale-vscode\n', 'utf8');
+    let inFlight = 0;
+    let maxInFlight = 0;
+    const fiftyCandidates = Array.from({ length: 50 }, (_, idx) => ({
+      product: 'vscode',
+      port: idx === 45 ? 58456 : 4000 + idx,
+    }));
+    const heavyProber = createDevToolsPortProber({
+      timeoutMs: 300,
+      discoverProcessPortsFn: async () => fiftyCandidates,
+      fetchVersionFn: async (port) => {
+        inFlight += 1;
+        maxInFlight = Math.max(maxInFlight, inFlight);
+        await new Promise((resolve) => setTimeout(resolve, 2));
+        inFlight -= 1;
+        if (port === 58456) {
+          return {
+            Browser: 'Chrome/142.0.7444.175',
+            'User-Agent': 'Mozilla/5.0 Code/1.98.0 Chrome/142.0.7444.175 Electron/34.0.0',
+            webSocketDebuggerUrl: 'ws://127.0.0.1:58456/devtools/browser/recovered-vscode',
+          };
+        }
+        const err = new Error('connect ECONNREFUSED');
+        err.code = 'ECONNREFUSED';
+        throw err;
+      },
+    });
+    const heavyRes = await heavyProber.probeActiveDevToolsPorts({
+      candidateFiles: [staleVsCodeFile],
+    });
+    assert.deepEqual(heavyRes.livePorts, [58456]);
+    assert.deepEqual(heavyRes.vsCodeLivePorts, [58456]);
+    assert.deepEqual(heavyRes.staleProducts, []);
+    assert.ok(maxInFlight <= 24, `expected bounded probe concurrency <= 24, got ${maxInFlight}`);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
