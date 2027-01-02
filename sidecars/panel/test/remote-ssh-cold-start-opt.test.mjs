@@ -630,10 +630,15 @@ test('P0/P1 regressions: Pitfall #21 GM error propagation, protojson {}, daemon 
   assert.equal(mixedBgMap.get('cid-sched')?.length, 1);
   assert.equal(mixedBgMap.get('cid-sched')[0].metadata.toolCall.name, 'schedule');
 
-  // 3. Protojson `{}` on 0-step empty conv must NOT permanently set _remoteProdUiUnsupported
+  // 3. Protojson `{}` on summarized 0-step empty conv must succeed without setting _remoteProdUiUnsupported
   const epZero = { id: 'remote:ssh-zero' };
   const zeroRes = await fetchRemoteTrajectoryViaProdUiSteps({
-    conv: { cascadeId: 'cid-zero', rawStepCount: 0, remoteTrajectoryMetadata: { parentConversationId: 'p-1' } },
+    conv: {
+      cascadeId: 'cid-zero',
+      inSummaries: true,
+      rawStepCount: 0,
+      remoteTrajectoryMetadata: { parentConversationId: 'p-1' },
+    },
     endpoint: epZero,
     isRunning: false,
     getTimeoutMs: () => 5000,
@@ -643,6 +648,24 @@ test('P0/P1 regressions: Pitfall #21 GM error propagation, protojson {}, daemon 
   assert.deepEqual(zeroRes?.trajRes?.trajectory?.steps, []);
   assert.equal(zeroRes?.trajRes?.trajectory?.metadata?.parentConversationId, 'p-1');
   assert.equal(Boolean(epZero._remoteProdUiUnsupported), false);
+
+  // 3b. Protojson `{}` on unconfirmed directly-probed conv (`inSummaries: false`, `rawStepCount: 0`)
+  // must return null (falling back to GetCascadeTrajectory to drop missing IDs) without poisoning _remoteProdUiUnsupported
+  const epProbe = { id: 'remote:ssh-unconfirmed-probe' };
+  const probeRes = await fetchRemoteTrajectoryViaProdUiSteps({
+    conv: {
+      cascadeId: 'cid-missing-probe',
+      inSummaries: false,
+      probedRequestedOnly: true,
+      rawStepCount: 0,
+    },
+    endpoint: epProbe,
+    isRunning: false,
+    getTimeoutMs: () => 5000,
+    callRpc: async () => ({}),
+  });
+  assert.equal(probeRes, null);
+  assert.equal(Boolean(epProbe._remoteProdUiUnsupported), false);
 
   // 4. Per-conversation 404 cascade not found must NOT trip host-wide unsupported detection
   assert.equal(

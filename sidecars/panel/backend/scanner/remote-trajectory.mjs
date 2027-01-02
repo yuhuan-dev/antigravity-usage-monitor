@@ -104,6 +104,7 @@ export async function paginateRemoteStepsRpc({
   cascadeId,
   startOffset = 0,
   expectedTotalSteps = 0,
+  allowEmptyInitialPage = false,
   trajectoryVerbosity = 0,
   endpoint = null,
   getTimeoutMs,
@@ -134,20 +135,40 @@ export async function paginateRemoteStepsRpc({
     if (shouldAbort?.()) {
       return { supported: true, steps: collected, serverIgnoredOffset, truncated: true, aborted: true };
     }
-    // ConnectRPC protojson omits empty repeated `steps` (returning `{}` for 0-step convs / empty tails).
+    // ConnectRPC protojson omits empty repeated `steps` (returning `{}` for 0-step summarized convs / empty tails).
+    // For unconfirmed probes (`allowEmptyInitialPage === false` at offset 0), `{}` is ambiguous between a missing
+    // conversation and an unimplemented split-RPC mock, so let the caller fall back to `GetCascadeTrajectory`
+    // without poisoning endpoint-wide `_remoteProdUiUnsupported`.
     const hasStepsArray = Array.isArray(res?.steps);
+    const isPlainObj = isPlainRemoteRpcObject(res);
     const pageSteps = hasStepsArray
       ? res.steps
-      : isPlainRemoteRpcObject(res) && (offset > 0 || expectedTotalSteps === 0)
+      : isPlainObj && (offset > 0 || (expectedTotalSteps === 0 && allowEmptyInitialPage))
         ? []
         : null;
     if (!firstPageSeen) {
       firstPageSeen = true;
       if (!pageSteps) {
-        return { supported: false, steps: [], serverIgnoredOffset: false, truncated: false, aborted: false };
+        const emptyUnconfirmed =
+          offset === 0 && isPlainObj && expectedTotalSteps === 0 && !allowEmptyInitialPage;
+        return {
+          supported: false,
+          emptyUnconfirmed,
+          steps: [],
+          serverIgnoredOffset: false,
+          truncated: false,
+          aborted: false,
+        };
       }
       if (offset === 0 && pageSteps.length === 0 && expectedTotalSteps > 0) {
-        return { supported: false, steps: [], serverIgnoredOffset: false, truncated: false, aborted: false };
+        return {
+          supported: false,
+          emptyUnconfirmed: false,
+          steps: [],
+          serverIgnoredOffset: false,
+          truncated: false,
+          aborted: false,
+        };
       }
     }
     if (!pageSteps || pageSteps.length === 0) {
@@ -349,6 +370,7 @@ export async function fetchRemoteTrajectoryViaProdUiSteps({
     return null;
   }
   const expectedTotalSteps = Math.max(0, Number(conv?.rawStepCount || 0));
+  const allowEmptyInitialPage = Boolean(conv?.inSummaries) && expectedTotalSteps === 0;
 
   let stepsOut;
   let gmOut;
@@ -358,6 +380,7 @@ export async function fetchRemoteTrajectoryViaProdUiSteps({
         cascadeId: conv.cascadeId,
         startOffset: 0,
         expectedTotalSteps,
+        allowEmptyInitialPage,
         trajectoryVerbosity: CLIENT_TRAJECTORY_VERBOSITY_PROD_UI,
         endpoint,
         getTimeoutMs,
@@ -386,7 +409,10 @@ export async function fetchRemoteTrajectoryViaProdUiSteps({
     return { aborted: true, trajRes: null };
   }
   if (!stepsOut.supported || stepsOut.serverIgnoredOffset || !gmOut.supported) {
-    if (endpoint && (!stepsOut.supported || !gmOut.supported)) {
+    if (
+      endpoint &&
+      ((!stepsOut.supported && !stepsOut.emptyUnconfirmed) || !gmOut.supported)
+    ) {
       endpoint._remoteProdUiUnsupported = true;
     }
     return null;
