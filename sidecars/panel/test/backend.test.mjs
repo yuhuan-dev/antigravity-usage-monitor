@@ -5,6 +5,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, 
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {backendHarness} from './backend-harness.mjs';
+import { enrichTopConversationTitles, enrichTopWorkspaces } from '../backend/telemetry/views.mjs';
 import { getNodeSqliteDatabaseSync } from '../backend/storage/sqlite/client.mjs';
 import { parseAnnotationPbtxtTitle, readAnnotationTitleForCascade, readLocalSummaryIndex } from '../backend/storage/sqlite/native-summary.mjs';
 import { readLocalSqliteTrajectory } from '../backend/storage/sqlite/native-trajectory.mjs';
@@ -950,6 +951,36 @@ test('agent patches compare each unchanged summary once without parsing either l
   updated[3].liveActivity.phase = 'waiting';
   assert.deepEqual(poll(snapshot, base.agentRevision), wire);
   assert.equal(poll(snapshot, wire.agentRevision).agentsUnchanged, true);
+});
+
+test('full telemetry preserves ranking references until a title, jump target or usage changes', async () => {
+  const h = backendHarness({
+    trajectories: { live: raw },
+    summaries: { live: { summary: 'Live', workspaceUri: 'file:///repo', stepCount: 1, lastModifiedTime: '2026-01-01T00:00:10Z' } },
+  });
+  const first = await h.buildTelemetryPayloadInternal('live');
+  const next = await h.buildTelemetryPayloadInternal('live');
+  for (const key of ['topConversations', 'topWorkspaces']) {
+    assert.equal(first.consumption[key].length, 1);
+    assert.equal(next.consumption[key], first.consumption[key]);
+  }
+  assert.equal(next.consumption.modelCongestion, first.consumption.modelCongestion);
+  assert.equal(next.modelBreakdown, first.modelBreakdown);
+
+  const rows = [{ cascadeId: 'live', totalTokens: 10 }];
+  const targets = [{ cascadeId: 'live', title: 'Before' }];
+  const original = enrichTopConversationTitles(rows, targets);
+  targets[0].title = 'After';
+  const renamed = enrichTopConversationTitles(rows, targets);
+  assert.equal(renamed[0].title, 'After');
+  assert.equal(original[0].title, 'Before');
+  assert.equal(enrichTopConversationTitles([{ ...rows[0], totalTokens: 20 }], targets)[0].totalTokens, 20);
+  const workspaces = [{ latestCascadeId: 'live' }];
+  const jumpable = enrichTopWorkspaces(workspaces, targets);
+  targets[0].cascadeId = 'other';
+  assert.equal(enrichTopWorkspaces(workspaces, targets)[0].canJump, false);
+  assert.equal(jumpable[0].canJump, true);
+  assert.equal(enrichTopConversationTitles(rows, targets)[0].canJump, false);
 });
 
 test('displayDelta=1 omits unchanged agent summaries and rankings while keeping legacy callers unchanged', async () => {

@@ -1198,6 +1198,21 @@ test('dispatchLocalPromptCacheCompactViaLsRpc enforces 6-layer live safety guard
     throw new Error(`Unexpected method ${method}`);
   };
 
+  const lastTouchMs = Date.parse('2026-01-01T00:00:00Z');
+  const newer = { createdAt: new Date(lastTouchMs + 1).toISOString(), modelUsage: { cacheReadTokens: '100' } };
+  const sentPayloads = [];
+  const checkTouch = (metadata, status = 'DONE') => dispatchLocalPromptCacheCompactViaLsRpc({
+    cascadeId: 'main', lastTouchMs,
+    callLsRpcFn: makeMockRpc({
+      summaries: { main: { stepCount: 1 } }, steps: [{ status, metadata }], sentPayloads,
+    }),
+  });
+  assert.equal((await checkTouch(newer)).reason, 'stale_target');
+  assert.equal(sentPayloads.length, 0);
+  assert.equal((await checkTouch(newer, 'REVERTED')).status, 'triggered');
+  assert.equal((await checkTouch({ ...newer, modelUsage: { outputTokens: 1 } })).status, 'triggered');
+  assert.equal((await checkTouch({ ...newer, createdAt: new Date(lastTouchMs).toISOString() })).status, 'triggered');
+
   // 2. Rejects subagent target
   const rSubTarget = await dispatchLocalPromptCacheCompactViaLsRpc({
     cascadeId: 'sub-1',
@@ -1542,8 +1557,8 @@ test('syncPromptCacheAutoCompactTimer fires once per cycle, honors skip_cycle AP
       promptCacheFamilyTtlSec: { Claude: 300, Gemini: 300, GPT: 300, Other: 0 },
     });
     const dispatched = [];
-    const dispatchMock = async ({ cascadeId }) => {
-      dispatched.push(cascadeId);
+    const dispatchMock = async ({ cascadeId, lastTouchMs }) => {
+      dispatched.push({ cascadeId, lastTouchMs });
       return { ok: true, status: 'triggered', reason: 'dispatched', cascadeId };
     };
 
@@ -1571,7 +1586,7 @@ test('syncPromptCacheAutoCompactTimer fires once per cycle, honors skip_cycle AP
     });
     assert.equal(rSched.action, 'scheduled');
     await new Promise((r) => setTimeout(r, 120));
-    assert.deepEqual(dispatched, ['conv-ac-timer-1'], 'fires exactly once on trigger point');
+    assert.deepEqual(dispatched, [{ cascadeId: anchor1.cascadeId, lastTouchMs: anchor1.lastTouchMs }], 'fires exactly once on trigger point');
 
     // Repeated poll in same cycle must never re-fire
     const rDup = syncPromptCacheAutoCompactTimer(anchor1, activeSettings, {

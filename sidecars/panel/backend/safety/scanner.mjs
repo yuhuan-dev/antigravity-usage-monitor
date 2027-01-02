@@ -87,8 +87,9 @@ export function createSafetyMonitorScanner({
   let recentHeavyEvents = [];
   /** @type {Array<object>} */
   let recentReviewEvents = [];
-  let needsReviewEventsBackfill = false;
-  let needsModelBackfill = false;
+  const backfillStates = new Map();
+  let reviewEventsSchema = SM_REVIEW_EVENTS_SCHEMA;
+  let modelBreakdownSchema = SM_MODEL_BREAKDOWN_SCHEMA;
   let needsAliasCleanupPersist = false;
   let lastHeavyEventAtMs = 0;
   let lastAnyMonitorAtMs = 0;
@@ -97,7 +98,7 @@ export function createSafetyMonitorScanner({
 
 
   const scanSingleFile = createSafetyLogReader({
-    fsOps, fileStates, maxInitialTailBytes, maxBytesPerScan,
+    fsOps, fileStates, maxInitialTailBytes,
     getOrCreateMinuteBucket,
     recordModelAlias,
     recordModelUsageInMinute,
@@ -141,26 +142,17 @@ export function createSafetyMonitorScanner({
     monitorName,
     tier,
     { calls = 0, inChars = 0, outChars = 0, durationMs = 0 } = {},
-    { eventsOnly = false, backfillModelsByMin = null } = {}
+    { eventsOnly = false } = {}
   ) {
     const modelKey = String(rawModel || monitorName || '').trim().slice(0, 80);
     if (!modelKey || modelKey === '__proto__' || modelKey === 'constructor' || modelKey === 'prototype') {
       return;
     }
     const minKey = String(Math.floor(tsMs / 60_000));
-    let modelsMap = null;
-    if (eventsOnly) {
-      if (!backfillModelsByMin) return;
-      modelsMap = backfillModelsByMin[minKey];
-      if (!modelsMap) {
-        modelsMap = Object.create(null);
-        backfillModelsByMin[minKey] = modelsMap;
-      }
-    } else {
-      const b = getOrCreateMinuteBucket(tsMs);
-      if (!b.m || typeof b.m !== 'object') b.m = Object.create(null);
-      modelsMap = b.m;
-    }
+    if (eventsOnly && modelBreakdownSchema >= SM_MODEL_BREAKDOWN_SCHEMA) return;
+    const bucket = eventsOnly ? minuteBuckets[minKey] : getOrCreateMinuteBucket(tsMs);
+    if (!bucket) return;
+    const modelsMap = bucket.m;
     let entry = modelsMap[modelKey];
     if (!entry) {
       entry = {
@@ -232,7 +224,7 @@ export function createSafetyMonitorScanner({
         recentReviewEvents.sort((a, b) => a.tsMs - b.tsMs);
       }
       if (Number(persisted.reviewEventsSchema || 0) < SM_REVIEW_EVENTS_SCHEMA) {
-        // 旧版本状态文件升迁：先保留既有重型事件，并在首次刷新时只读回填近期轻量/深度明细（绝不重复计入 minuteBuckets）
+        // 先保留既有重型事件，分轮回填近期明细时不重复累计分钟桶。
         for (const hEv of recentHeavyEvents) {
           recordReviewEvent({
             tsMs: hEv.tsMs,
@@ -249,15 +241,19 @@ export function createSafetyMonitorScanner({
             has429: false,
           });
         }
-        if (fileStates.size > 0) {
-          needsReviewEventsBackfill = true;
-        }
       }
-      if (
-        Number(persisted.modelBreakdownSchema || 0) < SM_MODEL_BREAKDOWN_SCHEMA &&
-        fileStates.size > 0
-      ) {
-        needsModelBackfill = true;
+      if (fileStates.size > 0) {
+        reviewEventsSchema = Number(persisted.reviewEventsSchema) || 0;
+        modelBreakdownSchema = Number(persisted.modelBreakdownSchema) || 0;
+        if (reviewEventsSchema < SM_REVIEW_EVENTS_SCHEMA || modelBreakdownSchema < SM_MODEL_BREAKDOWN_SCHEMA) {
+          // 仅回看旧游标之前的区间，后续追加由正常扫描计数。
+          for (const [key, file] of fileStates) {
+            const cursor = persisted.backfillFiles?.[key];
+            if (persisted.backfillFiles && !cursor) continue;
+            const end = cursor ? Number(cursor.size) : file.offset;
+            if (end > 0) backfillStates.set(key, smCreateEmptyFileState(Number(cursor?.offset) || 0, end));
+          }
+        }
       }
       lastHeavyEventAtMs = Math.max(0, Number(persisted.lastHeavyEventAtMs) || 0);
       lastAnyMonitorAtMs = Math.max(0, Number(persisted.lastAnyMonitorAtMs) || 0);
@@ -480,8 +476,12 @@ export function createSafetyMonitorScanner({
     }
     return {
       version: SM_STATE_SCHEMA_VERSION,
-      reviewEventsSchema: SM_REVIEW_EVENTS_SCHEMA,
-      modelBreakdownSchema: SM_MODEL_BREAKDOWN_SCHEMA,
+      reviewEventsSchema,
+      modelBreakdownSchema,
+      ...(backfillStates.size ? {
+        backfillFiles: Object.fromEntries(Array.from(backfillStates, ([key, f]) =>
+          [key, { offset: f.completedOffset, size: f.size }])),
+      } : {}),
       savedAt: new Date(nowMs).toISOString(),
       files: serializedFiles,
       discoveredModelAliases,
@@ -498,16 +498,18 @@ export function createSafetyMonitorScanner({
   function persistNow(nowMs) {
     if (typeof saveState !== 'function') return false;
     persistTimer.clear();
-    lastPersistMs = nowMs;
-    dirty = false;
-    dirtyUrgent = false;
     try {
-      saveState(serializeState(nowMs));
-      return true;
+      if (saveState(serializeState(nowMs)) !== false) {
+        lastPersistMs = nowMs;
+        dirty = false;
+        dirtyUrgent = false;
+        return true;
+      }
     } catch {
       // 持久化失败不影响运行期主流程
-      return false;
     }
+    persistTimer.schedule(dirtyUrgent ? urgentPersistMs : normalPersistMs);
+    return false;
   }
 
   function persistIfNeeded(urgent, nowMs) {
@@ -669,28 +671,20 @@ export function createSafetyMonitorScanner({
       lastDiscoverMs = nowMs;
     }
     const sources = cachedSources;
-    const stats = { mutated: false, urgent: false };
+    const stats = { mutated: false, urgent: false, bytesLeft: maxBytesPerScan };
     if (needsAliasCleanupPersist) {
       needsAliasCleanupPersist = false;
       stats.mutated = true;
     }
     let activeSources = 0;
-    if (needsReviewEventsBackfill || needsModelBackfill) {
-      const doModels = needsModelBackfill;
-      needsReviewEventsBackfill = false;
-      needsModelBackfill = false;
-      const backfillModelsByMin = doModels ? Object.create(null) : null;
-      for (let i = 0; i < sources.length; i += 1) {
-        scanSingleFile(sources[i], nowMs, stats, { eventsOnly: true, backfillModelsByMin });
+    for (const source of sources) {
+      if (stats.bytesLeft <= 0 || !backfillStates.size) break;
+      const backfill = backfillStates.get(source.key);
+      if (!backfill) continue;
+      if (scanSingleFile(source, nowMs, stats, { backfill })) {
+        if (backfill.offset >= backfill.size) backfillStates.delete(source.key);
+        stats.mutated = true;
       }
-      if (backfillModelsByMin) {
-        for (const [minKey, modelsMap] of Object.entries(backfillModelsByMin)) {
-          if (minuteBuckets[minKey]) {
-            minuteBuckets[minKey].m = modelsMap;
-          }
-        }
-      }
-      stats.mutated = true;
     }
     const activeSourceKeys = new Set();
     for (let i = 0; i < sources.length; i += 1) {
@@ -699,7 +693,17 @@ export function createSafetyMonitorScanner({
         activeSources += 1;
       }
     }
+    for (const key of backfillStates.keys()) {
+      if (activeSourceKeys.has(key)) continue;
+      backfillStates.delete(key);
+      stats.mutated = true;
+    }
     pruneOldData(nowMs, activeSourceKeys);
+    if (!backfillStates.size && (reviewEventsSchema < SM_REVIEW_EVENTS_SCHEMA || modelBreakdownSchema < SM_MODEL_BREAKDOWN_SCHEMA)) {
+      reviewEventsSchema = SM_REVIEW_EVENTS_SCHEMA;
+      modelBreakdownSchema = SM_MODEL_BREAKDOWN_SCHEMA;
+      stats.mutated = true;
+    }
     if (stats.mutated) {
       persistIfNeeded(stats.urgent, nowMs);
     } else if (dirty) {
@@ -715,8 +719,9 @@ export function createSafetyMonitorScanner({
     discoveredModelAliases = Object.create(null);
     recentHeavyEvents = [];
     recentReviewEvents = [];
-    needsReviewEventsBackfill = false;
-    needsModelBackfill = false;
+    backfillStates.clear();
+    reviewEventsSchema = SM_REVIEW_EVENTS_SCHEMA;
+    modelBreakdownSchema = SM_MODEL_BREAKDOWN_SCHEMA;
     needsAliasCleanupPersist = false;
     lastHeavyEventAtMs = 0;
     lastAnyMonitorAtMs = 0;
@@ -764,7 +769,7 @@ const defaultSafetyMonitorScanner = createSafetyMonitorScanner({
   },
   saveState: (payload) => {
     if (smIsTestRuntime()) return;
-    saveJson(SAFETY_MONITOR_STATE_FILE, payload, { indent: 0 });
+    return saveJson(SAFETY_MONITOR_STATE_FILE, payload, { indent: 0 });
   },
   discoverSources: (opts) => {
     if (smIsTestRuntime()) return [];

@@ -225,7 +225,7 @@ async function executeManualPromptCacheCompactAction(data, opts) {
     return respond(200, { ok: false, status: 'skipped_test_env', reason: 'skipped_test_env', cycleKey, cascadeId });
   }
   const result = await executePromptCacheCompactCycle(
-    { cycleKey, cascadeId },
+    { cycleKey, cascadeId, lastTouchMs: lastTouchMs || cachedTouchMs },
     { manual: true, dispatchCompactFn: opts?.dispatchCompactFn }
   );
   if (result.status === 'already_handled') return respond(200, result);

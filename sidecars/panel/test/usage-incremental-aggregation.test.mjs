@@ -21,7 +21,7 @@ import {
   setCachedTrajectory,
 } from '../backend/storage/cache/local-store.mjs';
 import { dehydrateStepForColdMemory } from '../backend/storage/ledger/codec.mjs';
-import { createUsageBucket } from '../backend/usage/calculation.mjs';
+import { createUsageBucket, resolveTimeWindow } from '../backend/usage/calculation.mjs';
 import { aggregateMultiWindowUsage, mergeUsagePoolCycleResults } from '../backend/usage/full.mjs';
 import {
   aggregateSelectedWindowUsage,
@@ -176,6 +176,34 @@ test('O(1) window boundary tracker matches exact crossings and keeps clamped com
   // Clock rollback or non-rolling endMs falls back cleanly (null)
   assert.equal(sameWindowBounds(baseWindows, baseWindows, clamped, 4000), null);
   assert.equal(sameWindowBounds(baseWindows, baseWindows, clamped, 6000), null);
+});
+
+test('custom weekly budgets count Monday before a midweek official reset in full and selected usage', (t) => {
+  const cid = '33333333-3333-4333-8333-000000000098';
+  const monday = new Date(2026, 11, 14).getTime();
+  const now = new Date(2026, 11, 18, 15).getTime();
+  const cycleAnchors = { weeklyResetMs: new Date(2026, 11, 23, 12).getTime() };
+  t.mock.method(Date, 'now', () => now);
+  t.after(() => {
+    removeCachedTrajectory(cid);
+    clearUsageAggregatorMemo();
+  });
+  for (const key of ['cycle', 'week']) {
+    assert.equal(resolveTimeWindow(key, 0, 0, now, cycleAnchors, true).startMs, monday);
+    assert.equal(resolveTimeWindow(key, 0, 0, now, cycleAnchors, false).startMs, cycleAnchors.weeklyResetMs - 7 * 86400_000);
+  }
+  setCachedTrajectory(cid, { steps: [
+    makeRichStep(0, monday - 60_000), makeRichStep(1, monday), makeRichStep(2, now - 60_000),
+  ] });
+  const modelInputs = makeModelInputs();
+  const args = {
+    cycleAnchors, isCustomWeeklyMode: true, modelInputs, activeCascadeId: cid,
+    resolveStepModel: createStepModelResolver(modelInputs.dynamicModelMap),
+  };
+  const full = aggregateMultiWindowUsage(args);
+  assert.equal(full.weekBucket.calls, 2);
+  const selected = aggregateSelectedWindowUsage({ ...args, filterOpts: { range: 'cycle' } });
+  assert.equal(selected.finalizedSelectedAccount.calls, 2);
 });
 
 test('expired rate limits leave cached congestion without changing billed usage', (t) => {

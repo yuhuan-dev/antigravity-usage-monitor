@@ -14,6 +14,7 @@ import {
 } from './trajectory-steps.mjs';
 import {
   fetchCloudTrajectoryViaStepsRpc,
+  paginateCloudStepsFromOffset,
   getCloudRawStepsLatestTimestampMs,
   inferCloudUnsummarizedRunningState,
   isCloudProxyGetTrajectoryUnsupportedError,
@@ -388,26 +389,21 @@ export function createTrajectoryBatchFetcher({
                         );
                       }
                     } else {
-                      const normalizedTail = rawTailSteps.map((s, localIdx) => {
-                        if (!s || typeof s !== 'object') return s;
-                        const globalIdx =
-                          s.metadata?.sourceTrajectoryStepInfo?.stepIndex ??
-                          candCursor.stableRawStepOffset + localIdx;
-                        if (s.metadata?.sourceTrajectoryStepInfo?.stepIndex !== undefined) {
-                          return s;
-                        }
-                        return {
-                          ...s,
-                          idx: globalIdx,
-                          metadata: {
-                            ...(s.metadata || {}),
-                            sourceTrajectoryStepInfo: {
-                              ...(s.metadata?.sourceTrajectoryStepInfo || {}),
-                              stepIndex: globalIdx,
-                            },
-                          },
-                        };
+                      const startOffset = candCursor.stableRawStepOffset;
+                      const tail = await paginateCloudStepsFromOffset({
+                        cascadeId: conv.cascadeId, startOffset, firstPageSteps: rawTailSteps,
+                        expectedTotalSteps: Math.max(Number(conv.rawStepCount) || 0, Number(stepsRes.numTotalSteps) || 0,
+                          stepsRes.truncated ? startOffset + rawTailSteps.length + 1 : 0),
+                        shouldAbort: () => shouldAbort?.() || isRemoteFetchHalted(),
+                        callRpc: (method, body) => callLsRpc(
+                          method, body, Math.min(incTimeoutMs, getRemoteRemainingBudgetMs()), endpoint
+                        ),
                       });
+                      if (!tail) return;
+                      const normalizedTail = tail.steps;
+                      if (tail.truncated || normalizedTail.some((step, i) =>
+                        Number(step?.metadata?.sourceTrajectoryStepInfo?.stepIndex) !== startOffset + i
+                      )) throw new Error('Incomplete incremental trajectory');
                       const filteredTail = filterClonedTrajectorySteps(normalizedTail, rawTailGm, cidLower);
                       const tailSwarm = extractSwarmMetaFromSteps(filteredTail.steps);
                       if (filteredTail.steps.length === normalizedTail.length && !tailSwarm) {
@@ -454,7 +450,8 @@ export function createTrajectoryBatchFetcher({
                     }
                   } else if (
                     rawTailSteps &&
-                    rawTailSteps.length === 0 &&
+                    rawTailSteps.length === 0 && !stepsRes.truncated &&
+                    !(Number(stepsRes.numTotalSteps) > candCursor.stableRawStepOffset) &&
                     prev.steps.length === candCursor.stableModelStepsCount &&
                     Number(conv.rawStepCount || 0) === candCursor.stableRawStepOffset
                   ) {
@@ -493,6 +490,7 @@ export function createTrajectoryBatchFetcher({
               }
             }
             if (!trajRes) {
+              if (isRemoteFetchHalted() || shouldAbort?.()) return;
               const rpcTimeoutMs = isRemote
                 ? Math.min(
                     REMOTE_TRAJECTORY_RPC_TIMEOUT_MS,
@@ -544,7 +542,10 @@ export function createTrajectoryBatchFetcher({
               trajRes = cont.trajRes;
             }
             const rawStepsUnfiltered = trajRes.trajectory.steps;
-            if (!loadedViaSqlite && !usedIncrementalRemote && Number(trajRes.numTotalSteps) > rawStepsUnfiltered.length) {
+            if (!loadedViaSqlite && !usedIncrementalRemote && (
+              Number(trajRes.numTotalSteps) > rawStepsUnfiltered.length ||
+              (isRemote && (trajRes.truncated || Number(conv.rawStepCount || 0) > rawStepsUnfiltered.length))
+            )) {
               if (rawStepsUnfiltered.length > 0) {
                 partialTailSteps = rawStepsUnfiltered;
                 const tailIdx =
@@ -789,7 +790,7 @@ export function createTrajectoryBatchFetcher({
               prev,
               currentAccountName,
               entryAccountName,
-              activeBillingChannel
+              conv.appSource === 'cli' ? '' : activeBillingChannel
             );
             const mergedSteps = mergeRetainedRevertedSteps(stepsWithOwners, prev);
             const countBillableSteps = (list) =>

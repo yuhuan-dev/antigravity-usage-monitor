@@ -396,12 +396,16 @@ export async function paginateCloudStepsFromOffset({
   cascadeId,
   startOffset,
   firstPageSteps,
+  expectedTotalSteps = 0,
   callRpc,
   shouldAbort,
   maxStepPages = CLOUD_STEPS_MAX_PAGES,
 }) {
   const combined = normalizeCloudStepIndices(firstPageSteps, startOffset);
-  if (combined.length < CLOUD_STEPS_PAGE_CONTINUE_MIN) {
+  // SSH 摘要给出了总步数，不能把短页当作结束。
+  const missingSteps = () => startOffset + combined.length < expectedTotalSteps;
+  const complete = (pageLength) => expectedTotalSteps > 0 ? !missingSteps() : pageLength < CLOUD_STEPS_PAGE_CONTINUE_MIN;
+  if (complete(combined.length)) {
     return { steps: combined, truncated: false };
   }
   let reachedEnd = false;
@@ -429,12 +433,16 @@ export async function paginateCloudStepsFromOffset({
       combined.push(st);
       added += 1;
     }
-    if (added === 0 || rawPage.length < CLOUD_STEPS_PAGE_CONTINUE_MIN) {
+    if (expectedTotalSteps > 0) {
+      expectedTotalSteps = Math.max(expectedTotalSteps, Number(pageRes.numTotalSteps) || 0);
+      if (pageRes.truncated) expectedTotalSteps = Math.max(expectedTotalSteps, startOffset + combined.length + 1);
+    }
+    if (added === 0 || complete(rawPage.length)) {
       reachedEnd = true;
       break;
     }
   }
-  return { steps: combined, truncated: !reachedEnd };
+  return { steps: combined, truncated: !reachedEnd || missingSteps() };
 }
 
 /**
