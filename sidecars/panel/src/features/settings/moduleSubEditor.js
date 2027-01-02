@@ -400,6 +400,20 @@ export function createModuleSubEditor({
     ];
   }
 
+  function buildPersonalQuotaModuleControls(disposers) {
+    const cfg = getEffectiveConfig('personal_quota');
+    return [
+      h('div', { className: 'canvas-menu-section' }, [
+        buildToggleRow(
+          t('settings.str.subHeaderBar'),
+          cfg.showHeader !== false,
+          (on) => patchModuleConfig('personal_quota', { showHeader: on }),
+          disposers
+        ),
+      ]),
+    ];
+  }
+
   function openModuleMenu({
     moduleKey,
     anchorEl,
@@ -415,6 +429,8 @@ export function createModuleSubEditor({
       afterContent = buildContextModuleControls(disposers);
     } else if (moduleKey === 'quotas') {
       afterContent = buildQuotaModuleControls(disposers);
+    } else if (moduleKey === 'personal_quota') {
+      afterContent = buildPersonalQuotaModuleControls(disposers);
     } else if (moduleKey === 'live_tasks') {
       afterContent = buildLiveTasksModuleControls();
     }

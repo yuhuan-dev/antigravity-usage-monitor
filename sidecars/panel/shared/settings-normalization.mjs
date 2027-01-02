@@ -158,6 +158,14 @@ export const OVERVIEW_MODULE_KEYS = Object.freeze([
   'metrics',
   'context',
   'quotas',
+  'personal_quota',
+  'live_tasks',
+]);
+
+export const HOVER_MODULE_KEYS = Object.freeze([
+  'metrics',
+  'context',
+  'quotas',
   'live_tasks',
 ]);
 
@@ -773,10 +781,10 @@ export function normalizeHoverModules(raw) {
   const out = [];
   for (const item of raw) {
     const val = String(item ?? '').trim();
-    if (!OVERVIEW_MODULE_KEYS.includes(val) || seen.has(val)) continue;
+    if (!HOVER_MODULE_KEYS.includes(val) || seen.has(val)) continue;
     seen.add(val);
     out.push(val);
-    if (out.length >= OVERVIEW_MODULE_KEYS.length) break;
+    if (out.length >= HOVER_MODULE_KEYS.length) break;
   }
   return out;
 }
@@ -2150,6 +2158,11 @@ export const DEFAULT_MODULE_CONFIGS = Object.freeze({
     hiddenLegendItems: Object.freeze([]),
     hiddenWindows: Object.freeze([]),
   }),
+  personal_quota: Object.freeze({
+    showHeader: true,
+    collapsed: false,
+    hidden: false,
+  }),
   live_tasks: Object.freeze({
     showTitle: true,
     showTimer: true,
@@ -2837,6 +2850,22 @@ export function normalizeModuleConfigs(raw) {
     if (Object.keys(q).length > 0) out.quotas = q;
   }
 
+  if (
+    raw.personal_quota &&
+    typeof raw.personal_quota === 'object' &&
+    !Array.isArray(raw.personal_quota)
+  ) {
+    const src = raw.personal_quota;
+    const def = DEFAULT_MODULE_CONFIGS.personal_quota;
+    const pq = {};
+    for (const boolKey of ['showHeader', 'collapsed', 'hidden']) {
+      if (typeof src[boolKey] === 'boolean' && src[boolKey] !== def[boolKey]) {
+        pq[boolKey] = src[boolKey];
+      }
+    }
+    if (Object.keys(pq).length > 0) out.personal_quota = pq;
+  }
+
   if (raw.live_tasks && typeof raw.live_tasks === 'object' && !Array.isArray(raw.live_tasks)) {
     const src = raw.live_tasks;
     const def = DEFAULT_MODULE_CONFIGS.live_tasks;
@@ -2886,6 +2915,10 @@ export function resolveEffectiveModuleConfigs(mode = 'overview', settings = {}) 
       ...(rawSparse.quotas || {}),
       hiddenLegendItems: [...(rawSparse.quotas?.hiddenLegendItems || [])],
       hiddenWindows: [...(rawSparse.quotas?.hiddenWindows || [])],
+    },
+    personal_quota: {
+      ...DEFAULT_MODULE_CONFIGS.personal_quota,
+      ...(rawSparse.personal_quota || {}),
     },
     live_tasks: {
       ...DEFAULT_MODULE_CONFIGS.live_tasks,
@@ -3931,4 +3964,92 @@ export function resolvePromptCacheTtlSec(info, settings = null) {
     family,
     familyDefaultSec,
   };
+}
+
+// ---------------------------------------------------------------------------
+// 家庭组个人额度管理偏好设置（Family Group Personal Quota Management）
+// ---------------------------------------------------------------------------
+
+export const PERSONAL_QUOTA_SCOPES = Object.freeze(['weekly', '5h', 'both']);
+export const DEFAULT_PERSONAL_QUOTA_ENABLED = false;
+export const DEFAULT_PERSONAL_QUOTA_SHARE_PCT = 50;
+export const DEFAULT_PERSONAL_QUOTA_SCOPE = 'weekly';
+export const DEFAULT_PERSONAL_QUOTA_WARN_THRESHOLD_PCT = 80;
+export const DEFAULT_PERSONAL_QUOTA_EXCEED_ALERT_ENABLED = true;
+export const DEFAULT_PERSONAL_QUOTA_DESKTOP_NOTIFY = true;
+export const DEFAULT_PERSONAL_QUOTA_SHOW_OTHERS = true;
+
+export function normalizePersonalQuotaEnabled(raw) {
+  return raw === true;
+}
+
+export function normalizePersonalQuotaSharePct(raw) {
+  if (raw === undefined || raw === null || raw === '') return DEFAULT_PERSONAL_QUOTA_SHARE_PCT;
+  const num = Number(raw);
+  if (!Number.isFinite(num)) return DEFAULT_PERSONAL_QUOTA_SHARE_PCT;
+  const clamped = Math.max(1, Math.min(100, num));
+  return Number(clamped.toFixed(2));
+}
+
+export function normalizePersonalQuotaScope(raw) {
+  const val = String(raw ?? '').trim().toLowerCase();
+  if (val === '5h' || val === 'five_hour' || val === '5hour') return '5h';
+  if (val === 'both' || val === 'all') return 'both';
+  if (val === 'weekly' || val === 'week') return 'weekly';
+  return DEFAULT_PERSONAL_QUOTA_SCOPE;
+}
+
+export function normalizePersonalQuotaWarnThresholdPct(raw) {
+  if (raw === undefined || raw === null || raw === '') {
+    return DEFAULT_PERSONAL_QUOTA_WARN_THRESHOLD_PCT;
+  }
+  const num = Number(raw);
+  if (!Number.isFinite(num)) return DEFAULT_PERSONAL_QUOTA_WARN_THRESHOLD_PCT;
+  const clamped = Math.max(1, Math.min(100, num));
+  return Number(clamped.toFixed(1));
+}
+
+export function normalizePersonalQuotaExceedAlertEnabled(raw) {
+  return raw !== false;
+}
+
+export function normalizePersonalQuotaDesktopNotify(raw) {
+  return raw !== false;
+}
+
+export function normalizePersonalQuotaShowOthers(raw) {
+  return raw !== false;
+}
+
+/**
+ * 解析实时监控页实际应挂载的模块顺序：
+ * - 未开启个人额度管理时自动过滤 `personal_quota`；
+ * - 开启后若用户尚未手动排序且未主动隐藏，默认自动插入到 `quotas`（可用额度）正下方。
+ *
+ * @param {Record<string, unknown>|null|undefined} settings
+ * @returns {string[]}
+ */
+export function resolveEffectiveOverviewModules(settings = null) {
+  const s = settings && typeof settings === 'object' ? settings : {};
+  const base = normalizeOverviewModules(s.overviewModules);
+  const enabled = normalizePersonalQuotaEnabled(s.personalQuotaEnabled);
+  if (!enabled) {
+    const filtered = base.filter((k) => k !== 'personal_quota');
+    return filtered.length > 0 ? filtered : ['metrics'];
+  }
+  if (base.includes('personal_quota')) {
+    return base;
+  }
+  const modCfg = normalizeModuleConfigs(s.overviewModuleConfigs).personal_quota;
+  if (modCfg?.hidden === true) {
+    return base;
+  }
+  const next = [...base];
+  const quotasIdx = next.indexOf('quotas');
+  if (quotasIdx >= 0) {
+    next.splice(quotasIdx + 1, 0, 'personal_quota');
+  } else {
+    next.push('personal_quota');
+  }
+  return next;
 }

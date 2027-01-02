@@ -38,6 +38,7 @@ import { ToggleSwitch } from '../../components/ui/ToggleSwitch.js';
 import { BridgeStatusNotice } from '../../components/settings/BridgeStatusNotice.js';
 import { ModelDisplayCard } from '../../components/settings/ModelDisplayCard.js';
 import { NetworkProxyCard } from '../../components/settings/NetworkProxyCard.js';
+import { PersonalQuotaConfig } from '../../components/settings/PersonalQuotaConfig.js';
 import { PromptCacheAlertConfig } from '../../components/settings/PromptCacheAlertConfig.js';
 import { ScanRootsConfig } from '../../components/settings/ScanRootsConfig.js';
 import { lockDeepDeveloperMode } from '../../store/uiStore.js';
@@ -240,7 +241,24 @@ export const SettingsOtherTab = defineComponent({
         const nextEnabled = val === 'on';
         draftDetectExternalQuotaUsage = nextEnabled;
         detectExternalQuotaToggle.setProps({ modelValue: nextEnabled ? 'on' : 'off' });
+        if (latestSettings) {
+          latestSettings = { ...latestSettings, detectExternalQuotaUsage: nextEnabled };
+          personalQuotaConfig.refs.update({ settings: latestSettings });
+        }
         await savePreferencePatch({ detectExternalQuotaUsage: nextEnabled }, showHostFeedback);
+      },
+    });
+
+    const personalQuotaConfig = PersonalQuotaConfig({
+      onLayoutChange: () => getProps().onLayoutChange?.(),
+      onSavePatch: async (patch) => {
+        if (patch && Object.prototype.hasOwnProperty.call(patch, 'detectExternalQuotaUsage')) {
+          draftDetectExternalQuotaUsage = patch.detectExternalQuotaUsage === true;
+          detectExternalQuotaToggle.setProps({
+            modelValue: draftDetectExternalQuotaUsage ? 'on' : 'off',
+          });
+        }
+        await savePreferencePatch(patch, showHostFeedback);
       },
     });
 
@@ -398,6 +416,7 @@ export const SettingsOtherTab = defineComponent({
           ]),
           detectExternalQuotaToggle.el,
         ]),
+        personalQuotaConfig.el,
         promptCacheConfig.el,
         scanRootsConfig.el,
         cliUsageHookRow,
@@ -1715,6 +1734,7 @@ export const SettingsOtherTab = defineComponent({
       cliUsageHookToggle.setProps({
         modelValue: draftEnableCliUsageHook ? 'on' : 'off',
       });
+      personalQuotaConfig.refs.update({ settings });
       promptCacheConfig.refs.update({
         settings,
         models: contextWindowModels,
@@ -1771,6 +1791,7 @@ export const SettingsOtherTab = defineComponent({
       cliUsageHookToggle.setProps({
         modelValue: draftEnableCliUsageHook ? 'on' : 'off',
       });
+      personalQuotaConfig.refs.refreshLabels();
       promptCacheConfig.refs.refreshLabels();
       scanRootsConfig.refs.refreshLabels();
       syncHostIntegrationRows();
@@ -1826,6 +1847,7 @@ export const SettingsOtherTab = defineComponent({
       remoteSshToggle.destroy();
       detectExternalQuotaToggle.destroy();
       trackUploadProgressToggle.destroy();
+      personalQuotaConfig.destroy();
       promptCacheConfig.destroy();
       scanRootsConfig.destroy();
       cliUsageHookToggle.destroy();
@@ -1853,6 +1875,7 @@ export const SettingsOtherTab = defineComponent({
         remoteSshToggle,
         detectExternalQuotaToggle,
         trackUploadProgressToggle,
+        personalQuotaConfig,
         promptCacheConfig,
         scanRootsConfig,
         promptCacheAutoCompactCard: promptCacheConfig.refs.autoCompactSection,

@@ -30,7 +30,7 @@ import { clearScannerRuntimeMemos, collectAuthoritativeLiveCascadeIds } from '..
 import { cloudSyncState, getCloudStatus } from '../pricing/catalog.mjs';
 import { computeRuntimeCodeVersion } from '../core/runtime-version.mjs';
 import { ensureLsEndpointDiscovered } from '../upstream/discovery.mjs';
-import { getQuotaReservationLogSnapshot } from '../quota/reservation-tracker.mjs';
+import { getQuotaReservationLogSnapshot, syncPersonalQuotaDesktopAlerts } from '../quota/reservation-tracker.mjs';
 import { isDeepStrictEqual } from 'node:util';
 import { isLocalBackgroundRebuildActive } from '../scanner/background-drain.mjs';
 import { loadSettings } from '../settings/store.mjs';
@@ -1057,6 +1057,9 @@ export async function executeTelemetryAction(data, opts = {}) {
         },
       },
     };
+  }
+  if (!isScopedConsumptionPayload && payload?.quotas && lsRuntimeEndpoint.addr !== 'test.invalid') {
+    syncPersonalQuotaDesktopAlerts(payload, { endpointId: epCtx.id, isRemote, notifyFn: sendOsDesktopNotification });
   }
   const displayMode = !isScopedConsumptionPayload && data?.stepDetails === 'display';
   const displayDelta =

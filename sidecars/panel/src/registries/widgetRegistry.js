@@ -5,7 +5,10 @@
  * live reordering, and clean instance disposal.
  */
 
-import { OVERVIEW_MODULE_KEYS } from '../../shared/settings-normalization.mjs';
+import {
+  OVERVIEW_MODULE_KEYS,
+  normalizeModuleConfigs,
+} from '../../shared/settings-normalization.mjs';
 import {
   areSlotListsEqual,
   createClickSuppressor,
@@ -18,9 +21,11 @@ import { createSvgIcon } from '../icons/SvgIcon.js';
 import { ContextWindowWidget } from '../components/widgets/ContextWindowWidget.js';
 import { LiveActivityWidget } from '../components/widgets/LiveActivityWidget.js';
 import { MetricMatrixWidget } from '../components/widgets/MetricMatrixWidget.js';
+import { PersonalQuotaWidget } from '../components/widgets/PersonalQuotaWidget.js';
 import { QuotaPoolsWidget } from '../components/widgets/QuotaPoolsWidget.js';
 import { t } from '../i18n/index.js';
 import { uiStore } from '../store/uiStore.js';
+import { saveSettingsPatch } from '../store/settingsActions.js';
 import { selectConversation } from '../store/telemetryActions.js';
 
 function isSubEditableTarget(target, boundaryEl) {
@@ -145,6 +150,28 @@ export const OVERVIEW_WIDGET_REGISTRY = Object.freeze({
           : undefined,
       }),
   },
+  personal_quota: {
+    key: 'personal_quota',
+    labelKey: 'module.personal_quota',
+    create: ({ mode, preview }) =>
+      PersonalQuotaWidget({
+        mode,
+        preview,
+        onToggleCollapsed: preview
+          ? undefined
+          : (collapsed, settings) => {
+              const prevConfigs = normalizeModuleConfigs(settings?.overviewModuleConfigs);
+              const nextConfigs = normalizeModuleConfigs({
+                ...prevConfigs,
+                personal_quota: {
+                  ...(prevConfigs.personal_quota || {}),
+                  collapsed: Boolean(collapsed),
+                },
+              });
+              void saveSettingsPatch({ overviewModuleConfigs: nextConfigs });
+            },
+      }),
+  },
   live_tasks: {
     key: 'live_tasks',
     labelKey: 'module.live_tasks',
@@ -180,8 +207,11 @@ export const OVERVIEW_WIDGET_REGISTRY = Object.freeze({
   },
 });
 
-export function getOverviewModuleOptions() {
-  return OVERVIEW_WIDGET_KEYS.map((key) => ({
+export function getOverviewModuleOptions({ includePersonalQuota = true } = {}) {
+  const keys = includePersonalQuota
+    ? OVERVIEW_WIDGET_KEYS
+    : OVERVIEW_WIDGET_KEYS.filter((k) => k !== 'personal_quota');
+  return keys.map((key) => ({
     value: key,
     label: t(`module.${key}`),
   }));

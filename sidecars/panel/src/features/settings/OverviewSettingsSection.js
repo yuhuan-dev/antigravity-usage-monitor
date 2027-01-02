@@ -39,6 +39,7 @@ import {
   normalizeQuotaResetTimeFormat as normalizeClientQuotaResetTimeFormat,
   packMetricBentoLayout as packClientMetricBentoLayout,
   resolveEffectiveModuleConfigs,
+  resolveEffectiveOverviewModules,
   resolveMetricStageFamilyForKey,
 } from '../../../shared/settings-normalization.mjs';
 import { applyCanvasSlotSelection } from '../../components/settings/CanvasSlotMenu.js';
@@ -71,6 +72,10 @@ export function OverviewSettingsSection({
   let draftQuotaDisplayMode = DEFAULT_CLIENT_QUOTA_DISPLAY_MODE;
   let draftQuotaResetTimeFormat = DEFAULT_CLIENT_QUOTA_RESET_TIME_FORMAT;
   let draftQuotaPaceMarker = DEFAULT_CLIENT_QUOTA_PACE_MARKER;
+  let draftPersonalQuotaEnabled = false;
+  function getMaxOverviewModuleCount() {
+    return draftPersonalQuotaEnabled ? 5 : 4;
+  }
   function getEffectiveOverviewLayout() {
     return packClientMetricBentoLayout({
       rows: draftOverviewMetricRows,
@@ -116,11 +121,24 @@ export function OverviewSettingsSection({
   const overviewPreviewContainerEl = h('div', { className: 'overview-modules-host is-preview' });
 
   function commitOverviewModules(nextModules) {
+    const prevHadPq = draftOverviewModules.includes('personal_quota');
     draftOverviewModules = normalizeClientOverviewModules(nextModules);
+    const nextHasPq = draftOverviewModules.includes('personal_quota');
+    const patch = { overviewModules: draftOverviewModules };
+    if (draftPersonalQuotaEnabled && prevHadPq !== nextHasPq) {
+      draftOverviewModuleConfigs = normalizeModuleConfigs({
+        ...draftOverviewModuleConfigs,
+        personal_quota: {
+          ...(draftOverviewModuleConfigs.personal_quota || {}),
+          hidden: !nextHasPq,
+        },
+      });
+      patch.overviewModuleConfigs = draftOverviewModuleConfigs;
+    }
     sharedStyleBus?.markCustomMutated?.();
     syncOverviewSectionMeta();
     onLayoutChange?.();
-    void persistStructurePatch(overviewSection, { overviewModules: draftOverviewModules });
+    void persistStructurePatch(overviewSection, patch);
   }
 
   function commitOverviewModuleConfigs(nextConfigs) {
@@ -297,7 +315,9 @@ export function OverviewSettingsSection({
       anchorEl,
       modules: draftOverviewModules,
       minModules: 1,
-      allModuleOptions: getOverviewModuleOptions(),
+      allModuleOptions: getOverviewModuleOptions({
+        includePersonalQuota: draftPersonalQuotaEnabled,
+      }),
       onSelectModule: (nextVal) => {
         const next = applyCanvasSlotSelection(draftOverviewModules, moduleIdx, nextVal);
         if (next) commitOverviewModules(next);
@@ -357,16 +377,19 @@ export function OverviewSettingsSection({
   const overviewModuleAddSlot = createCanvasAddSlot({
     dataTarget: 'overview-module',
     onClick: (btnEl) => {
-      if (draftOverviewModules.length >= 4) return;
+      const maxMods = getMaxOverviewModuleCount();
+      if (draftOverviewModules.length >= maxMods) return;
       canvasMenu.open({
         anchorEl: btnEl,
         mode: 'add',
         align: 'center',
         title: t('settings.str.canvasAddModuleTitle'),
         items: draftOverviewModules,
-        options: getOverviewModuleOptions(),
+        options: getOverviewModuleOptions({
+          includePersonalQuota: draftPersonalQuotaEnabled,
+        }),
         onSelect: (nextVal) => {
-          if (draftOverviewModules.length >= 4 || draftOverviewModules.includes(nextVal)) return;
+          if (draftOverviewModules.length >= maxMods || draftOverviewModules.includes(nextVal)) return;
           commitOverviewModules([...draftOverviewModules, nextVal]);
         },
       });
@@ -604,7 +627,10 @@ export function OverviewSettingsSection({
 
   function syncOverviewSectionMeta() {
     const layout = getEffectiveOverviewLayout();
-    const moduleOpts = getOverviewModuleOptions();
+    const maxMods = getMaxOverviewModuleCount();
+    const moduleOpts = getOverviewModuleOptions({
+      includePersonalQuota: draftPersonalQuotaEnabled,
+    });
     overviewMetricRowsSwitch.setProps({
       modelValue: String(draftOverviewMetricRows),
       options: getMetricRowsOptions(),
@@ -635,10 +661,10 @@ export function OverviewSettingsSection({
     syncOverviewOverflowStrip();
     overviewModuleAddSlot.setState({
       visible:
-        draftOverviewModules.length < 4 && hasUnusedOption(draftOverviewModules, moduleOpts),
+        draftOverviewModules.length < maxMods && hasUnusedOption(draftOverviewModules, moduleOpts),
       ariaLabel: t('settings.str.addOverviewModule', {
         count: draftOverviewModules.length,
-        max: 4,
+        max: maxMods,
       }),
     });
     overviewSection.refs.setBadge(
@@ -687,7 +713,8 @@ export function OverviewSettingsSection({
 
   function renderSettings(settings) {
     latestSettings = settings || null;
-    draftOverviewModules = normalizeClientOverviewModules(settings.overviewModules);
+    draftPersonalQuotaEnabled = settings.personalQuotaEnabled === true;
+    draftOverviewModules = resolveEffectiveOverviewModules(settings);
     const hasOverviewBento =
       settings.overviewMetricRows !== undefined || settings.overviewMetricSizes !== undefined;
     draftOverviewMetrics = normalizeClientOverviewMetrics(settings.overviewMetrics);

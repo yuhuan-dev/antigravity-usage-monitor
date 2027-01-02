@@ -9,7 +9,7 @@
  */
 
 import {
-  QR_EXTERNAL_ACTIVE_WINDOW_MS, QR_EXTERNAL_MIN_IDLE_5H_DELTA_PCT, QR_MAX_EVENT_LOG, QR_MAX_TRACKED_BUCKETS,
+  QR_CYCLE_RESET_SHIFT_MS, QR_EXTERNAL_ACTIVE_WINDOW_MS, QR_EXTERNAL_MIN_IDLE_5H_DELTA_PCT, QR_MAX_EVENT_LOG, QR_MAX_TRACKED_BUCKETS,
   QR_MIN_DISPLAY_RESERVED_PCT, QR_MODEL_RATE_MIN_UI_SAMPLES, QR_PERSIST_MIN_INTERVAL_MS, QR_RATE_WINDOW_SIZE,
   QR_RECAL_SOLO_FALLBACK_SAMPLES, QR_STATE_SCHEMA_VERSION,
   qrApplyCycleBaseline, qrClamp, qrClampRate, qrClampUsdPerMTok, qrCommitPendingRecalibration, qrComputeMedian,
@@ -31,8 +31,16 @@ import {
 } from './reservation-estimates.mjs';
 import { createQuotaBucketObserver } from './reservation-observe.mjs';
 import { parseIsoMs } from '../metrics/measurement.mjs';
-import { QUOTA_RESERVATION_STATE_FILE, lsRuntimeEndpoint } from '../core/environment.mjs';
+import {
+  PERSONAL_QUOTA_ALERT_STATE_FILE,
+  QUOTA_RESERVATION_STATE_FILE,
+  lsRuntimeEndpoint,
+} from '../core/environment.mjs';
 import { createDeferredPersistTimer, loadJson, saveJson } from '../storage/cache/json-files.mjs';
+import {
+  evaluatePersonalQuotaPools,
+  formatPersonalQuotaNotificationCopy,
+} from '../../shared/telemetry-display-rules.mjs';
 
 function qrSanitizePersistedBucket(raw, { preserveRate = true } = {}) {
   if (!raw || typeof raw !== 'object') return null;
@@ -97,6 +105,46 @@ function qrIsPeerExternalValidForTarget(allowExternal, targetSt, peerSt, peerExt
   if (!(liveResetMs > 0)) return true;
   const effPeerTs = peerExtTs !== null ? Number(peerExtTs) || 0 : Number(peerSt?.lastExternalUsageAtMs) || 0;
   return effPeerTs >= liveResetMs;
+}
+
+function qrBuildWindowAttributionMeta(st, out, { hasWindow, localScanIncomplete, detectExternalUsage }) {
+  if (!hasWindow || !st) {
+    return {
+      hasBaseline: false,
+      isCalibrated: false,
+      hasExternalUsage: false,
+      hasPendingDrop: false,
+      hasTentativeLease: false,
+      hasPendingRecalibration: false,
+      unpricedCalls: 0,
+      rateSamples: 0,
+      localScanIncomplete: Boolean(localScanIncomplete),
+    };
+  }
+  const cleanWinLen = Array.isArray(st.rateWindow) ? st.rateWindow.length : 0;
+  const rateSamples = Math.max(cleanWinLen, Math.floor(Number(st.rateSamples) || 0));
+  const isCalibrated = Boolean(
+    cleanWinLen >= QR_MODEL_RATE_MIN_UI_SAMPLES &&
+      Number.isFinite(st.ratePctPerUsd) &&
+      st.ratePctPerUsd > 0 &&
+      (Number(st.lastUnpricedCalls) || 0) === 0
+  );
+  const hasTentativeLease =
+    Array.isArray(st.activeLeases) && st.activeLeases.some((l) => Boolean(l?.tentative));
+  return {
+    hasBaseline: st.lastOfficialUsedPct !== null && Number.isFinite(st.lastOfficialUsedPct),
+    isCalibrated,
+    hasExternalUsage: Boolean(
+      detectExternalUsage &&
+        (st.hasExternalUsage || Number(out?.externalUsedPct || 0) >= QR_MIN_DISPLAY_RESERVED_PCT)
+    ),
+    hasPendingDrop: Boolean(st.pendingDrop),
+    hasTentativeLease,
+    hasPendingRecalibration: Boolean(st.pendingRecalibration),
+    unpricedCalls: Math.max(0, Number(st.lastUnpricedCalls) || 0),
+    rateSamples,
+    localScanIncomplete: Boolean(localScanIncomplete),
+  };
 }
 
 /**
@@ -618,6 +666,18 @@ export function createQuotaReservationTracker({
         poolObj.weeklyExternalUsedPct = allowExternal ? resWk.externalUsedPct : 0;
         poolObj.weeklySafetyReviewUsedPct = resWk.safetyReviewUsedPct;
         poolObj.rateEstimate = qrBuildPoolRateEstimate(st5hNow, stWkNow, nowMs, { out5h: res5h, outWk: resWk, detectExternalUsage: allowExternal });
+        poolObj.attributionMeta = {
+          win5h: qrBuildWindowAttributionMeta(st5hNow, res5h, {
+            hasWindow: used5hExact !== null,
+            localScanIncomplete,
+            detectExternalUsage: allowExternal,
+          }),
+          weekly: qrBuildWindowAttributionMeta(stWkNow, resWk, {
+            hasWindow: usedWkExact !== null,
+            localScanIncomplete,
+            detectExternalUsage: allowExternal,
+          }),
+        };
       }
     } finally {
       batchingDepth = Math.max(0, batchingDepth - 1);
@@ -709,4 +769,304 @@ export function flushQuotaReservationStateNow(nowMs = Date.now()) {
 
 export function resetQuotaReservationState() {
   defaultQuotaReservationTracker.reset();
+}
+
+// ---------------------------------------------------------------------------
+// 家庭组个人额度提醒状态机（按账号/模型池/官方周期独立持久化去重）
+// ---------------------------------------------------------------------------
+
+const PQ_ALERT_STATE_SCHEMA_VERSION = 1;
+const PQ_MAX_TRACKED_ALERT_KEYS = 64;
+
+function pqSanitizePersistedAlertEntry(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const resetTimeMs = Math.max(0, Number(raw.resetTimeMs) || 0);
+  const lastOfficialUsedPct =
+    raw.lastOfficialUsedPct !== undefined &&
+    raw.lastOfficialUsedPct !== null &&
+    Number.isFinite(Number(raw.lastOfficialUsedPct))
+      ? qrClamp(Number(raw.lastOfficialUsedPct), 0, 100)
+      : null;
+  return {
+    resetTimeMs,
+    resetTimeIso: typeof raw.resetTimeIso === 'string' ? raw.resetTimeIso : '',
+    lastOfficialUsedPct,
+    warned: raw.warned === true,
+    exceeded: raw.exceeded === true,
+    warnedAtMs: Math.max(0, Number(raw.warnedAtMs) || 0),
+    exceededAtMs: Math.max(0, Number(raw.exceededAtMs) || 0),
+    updatedAtMs: Math.max(0, Number(raw.updatedAtMs) || 0),
+  };
+}
+
+function pqIsNewAlertCycle(prevEntry, nextResetMs, nextOfficialUsedPct, windowKind) {
+  if (!prevEntry) return false;
+  if (
+    nextResetMs > 0 &&
+    prevEntry.resetTimeMs > 0 &&
+    Math.abs(nextResetMs - prevEntry.resetTimeMs) > QR_CYCLE_RESET_SHIFT_MS
+  ) {
+    return true;
+  }
+  if (
+    prevEntry.lastOfficialUsedPct !== null &&
+    prevEntry.lastOfficialUsedPct >= 5 &&
+    nextOfficialUsedPct < 1
+  ) {
+    return true;
+  }
+  if (
+    windowKind === 'weekly' &&
+    prevEntry.lastOfficialUsedPct !== null &&
+    prevEntry.lastOfficialUsedPct >= 15 &&
+    nextOfficialUsedPct <= prevEntry.lastOfficialUsedPct * 0.25 &&
+    prevEntry.lastOfficialUsedPct - nextOfficialUsedPct >= 15
+  ) {
+    return true;
+  }
+  return false;
+}
+
+/**
+ * 创建可独立测试的个人额度提醒状态追踪器。
+ */
+export function createPersonalQuotaAlertTracker({ loadState = null, saveState = null } = {}) {
+  const entries = new Map();
+  let hydrated = typeof loadState !== 'function';
+  let dirty = false;
+
+  function ensureHydrated() {
+    if (hydrated) return;
+    hydrated = true;
+    try {
+      const persisted = loadState?.();
+      if (!persisted || typeof persisted !== 'object') return;
+      if (Number(persisted.version) !== PQ_ALERT_STATE_SCHEMA_VERSION) return;
+      if (persisted.entries && typeof persisted.entries === 'object') {
+        for (const [k, raw] of Object.entries(persisted.entries).slice(-PQ_MAX_TRACKED_ALERT_KEYS)) {
+          const clean = pqSanitizePersistedAlertEntry(raw);
+          if (k && clean) entries.set(k, clean);
+        }
+      }
+    } catch {
+      // 忽略损坏的持久化状态，自动重建
+    }
+  }
+
+  function serializeState(nowMs = Date.now()) {
+    const out = {};
+    for (const [k, rec] of entries.entries()) {
+      out[k] = {
+        resetTimeMs: rec.resetTimeMs,
+        resetTimeIso: rec.resetTimeIso,
+        lastOfficialUsedPct: rec.lastOfficialUsedPct,
+        warned: Boolean(rec.warned),
+        exceeded: Boolean(rec.exceeded),
+        warnedAtMs: rec.warnedAtMs || 0,
+        exceededAtMs: rec.exceededAtMs || 0,
+        updatedAtMs: rec.updatedAtMs || 0,
+      };
+    }
+    return {
+      version: PQ_ALERT_STATE_SCHEMA_VERSION,
+      savedAt: new Date(nowMs).toISOString(),
+      entries: out,
+    };
+  }
+
+  function flush(nowMs = Date.now()) {
+    if (typeof saveState !== 'function' || !dirty) return false;
+    dirty = false;
+    try {
+      saveState(serializeState(nowMs));
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  function setEntry(key, val) {
+    if (entries.has(key)) entries.delete(key);
+    entries.set(key, val);
+    while (entries.size > PQ_MAX_TRACKED_ALERT_KEYS) {
+      const oldest = entries.keys().next().value;
+      if (oldest === undefined) break;
+      entries.delete(oldest);
+    }
+  }
+
+  function evaluateAndDispatch({
+    quotas,
+    settings,
+    accountScope = '',
+    endpointId = 'local',
+    isRemote = false,
+    nowMs = Date.now(),
+    notifyFn = null,
+  } = {}) {
+    ensureHydrated();
+    const evalSummary = evaluatePersonalQuotaPools(quotas, settings, { nowMs });
+    if (!evalSummary.enabled || isRemote) {
+      return { triggered: [], resetKeys: [] };
+    }
+    const scopePrefix = `${String(endpointId || 'local')}::${String(accountScope || '').trim().toLowerCase()}`;
+    const triggered = [];
+    const resetKeys = [];
+
+    for (const item of evalSummary.entries) {
+      if (item.reliability !== 'ready' || !item.metrics) continue;
+      const key = `${scopePrefix}::${item.poolKey}::${item.windowKind}`;
+      const resetMs = parseIsoMs(item.resetTime);
+      let rec = entries.get(key) || null;
+
+      if (rec && pqIsNewAlertCycle(rec, resetMs, item.metrics.totalUsed, item.windowKind)) {
+        rec = {
+          resetTimeMs: resetMs,
+          resetTimeIso: String(item.resetTime || ''),
+          lastOfficialUsedPct: item.metrics.totalUsed,
+          warned: false,
+          exceeded: false,
+          warnedAtMs: 0,
+          exceededAtMs: 0,
+          updatedAtMs: nowMs,
+        };
+        setEntry(key, rec);
+        resetKeys.push(key);
+        dirty = true;
+      } else if (!rec) {
+        rec = {
+          resetTimeMs: resetMs,
+          resetTimeIso: String(item.resetTime || ''),
+          lastOfficialUsedPct: item.metrics.totalUsed,
+          warned: false,
+          exceeded: false,
+          warnedAtMs: 0,
+          exceededAtMs: 0,
+          updatedAtMs: nowMs,
+        };
+        setEntry(key, rec);
+        dirty = true;
+      } else {
+        if (resetMs > 0 && rec.resetTimeMs === 0) {
+          rec.resetTimeMs = resetMs;
+          rec.resetTimeIso = String(item.resetTime || '');
+          dirty = true;
+        }
+        if (
+          rec.lastOfficialUsedPct === null ||
+          Math.abs(rec.lastOfficialUsedPct - item.metrics.totalUsed) >= 0.5
+        ) {
+          rec.lastOfficialUsedPct = item.metrics.totalUsed;
+          rec.updatedAtMs = nowMs;
+        }
+      }
+
+      if (!item.isAlertEligible) continue;
+      const level = item.metrics.alertLevel;
+      if (!level) continue;
+
+      if (level === 'exceeded') {
+        if (!rec.exceeded) {
+          // 一次刷新从 70% 直接跳到 105% 时，同时标记 warned=true 并只发送超额通知
+          rec.warned = true;
+          rec.exceeded = true;
+          rec.exceededAtMs = nowMs;
+          rec.updatedAtMs = nowMs;
+          dirty = true;
+          const event = {
+            key,
+            level: 'exceeded',
+            poolKey: item.poolKey,
+            poolLabel: item.poolLabel,
+            windowKind: item.windowKind,
+            resetTime: item.resetTime,
+            metrics: item.metrics,
+          };
+          const copy = formatPersonalQuotaNotificationCopy(event, settings);
+          triggered.push({ ...event, copy });
+          if (evalSummary.desktopNotify && typeof notifyFn === 'function') {
+            notifyFn(copy.title, copy.body, event);
+          }
+        }
+      } else if (level === 'warn') {
+        if (!rec.warned && !rec.exceeded) {
+          rec.warned = true;
+          rec.warnedAtMs = nowMs;
+          rec.updatedAtMs = nowMs;
+          dirty = true;
+          const event = {
+            key,
+            level: 'warn',
+            poolKey: item.poolKey,
+            poolLabel: item.poolLabel,
+            windowKind: item.windowKind,
+            resetTime: item.resetTime,
+            metrics: item.metrics,
+          };
+          const copy = formatPersonalQuotaNotificationCopy(event, settings);
+          triggered.push({ ...event, copy });
+          if (evalSummary.desktopNotify && typeof notifyFn === 'function') {
+            notifyFn(copy.title, copy.body, event);
+          }
+        }
+      }
+    }
+
+    if (dirty) flush(nowMs);
+    return { triggered, resetKeys };
+  }
+
+  function reset() {
+    entries.clear();
+    dirty = false;
+    hydrated = true;
+  }
+
+  return {
+    evaluateAndDispatch,
+    flush,
+    reset,
+    serializeState,
+    _entries: entries,
+  };
+}
+
+const defaultPersonalQuotaAlertTracker = createPersonalQuotaAlertTracker({
+  loadState: () => (qrIsTestRuntime() ? null : loadJson(PERSONAL_QUOTA_ALERT_STATE_FILE, null)),
+  saveState: (payload) => {
+    if (!qrIsTestRuntime()) saveJson(PERSONAL_QUOTA_ALERT_STATE_FILE, payload, { indent: 0 });
+  },
+});
+
+export function syncPersonalQuotaDesktopAlerts(
+  payload,
+  {
+    endpointId = 'local',
+    isRemote = false,
+    nowMs = Date.now(),
+    notifyFn = null,
+  } = {}
+) {
+  if (!payload || typeof payload !== 'object' || !payload.quotas || !payload.settings) {
+    return { triggered: [], resetKeys: [] };
+  }
+  const effectiveNotifyFn =
+    qrIsTestRuntime() && typeof notifyFn !== 'function' ? null : notifyFn;
+  return defaultPersonalQuotaAlertTracker.evaluateAndDispatch({
+    quotas: payload.quotas,
+    settings: payload.settings,
+    accountScope: payload.account?.email || payload.account?.name || '',
+    endpointId,
+    isRemote,
+    nowMs,
+    notifyFn: effectiveNotifyFn,
+  });
+}
+
+export function flushPersonalQuotaAlertStateNow(nowMs = Date.now()) {
+  return defaultPersonalQuotaAlertTracker.flush(nowMs);
+}
+
+export function resetPersonalQuotaAlertState() {
+  defaultPersonalQuotaAlertTracker.reset();
 }

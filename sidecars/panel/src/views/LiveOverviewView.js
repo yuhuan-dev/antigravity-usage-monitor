@@ -11,7 +11,7 @@ import { i18nStore } from '../i18n/index.js';
 import { createDynamicWidgetHost } from '../registries/widgetRegistry.js';
 import {
   DEFAULT_OVERVIEW_MODULES as DEFAULT_CLIENT_OVERVIEW_MODULES,
-  normalizeOverviewModules as normalizeClientOverviewModules,
+  resolveEffectiveOverviewModules,
 } from '../../shared/settings-normalization.mjs';
 import { telemetryStore } from '../store/telemetryState.js';
 import { getVisibleMonitorView, uiStore } from '../store/uiStore.js';
@@ -72,7 +72,7 @@ export const LiveOverviewView = defineComponent({
 
     function renderData(data) {
       if (!data) return;
-      const moduleKeys = normalizeClientOverviewModules(data.settings?.overviewModules);
+      const moduleKeys = resolveEffectiveOverviewModules(data.settings);
       const minuteTick = Math.floor(Date.now() / 30000);
       widgetHost.update({
         moduleKeys,

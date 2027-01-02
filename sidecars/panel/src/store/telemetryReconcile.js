@@ -29,6 +29,13 @@ import {
   normalizeOverviewMetricRows,
   normalizeOverviewMetricStyle,
   normalizeOverviewMetricTextMode,
+  normalizePersonalQuotaDesktopNotify,
+  normalizePersonalQuotaEnabled,
+  normalizePersonalQuotaExceedAlertEnabled,
+  normalizePersonalQuotaScope,
+  normalizePersonalQuotaSharePct,
+  normalizePersonalQuotaShowOthers,
+  normalizePersonalQuotaWarnThresholdPct,
   normalizePluginUpdateChannel,
   normalizePopoverWidth,
   normalizePopoverWidthMode,
@@ -406,6 +413,48 @@ export function isEquivalentTelemetry(prev, next) {
     return false;
   }
   if (Boolean(pSet?.trackUploadProgress) !== Boolean(nSet?.trackUploadProgress)) {
+    return false;
+  }
+  if (
+    normalizePersonalQuotaEnabled(pSet?.personalQuotaEnabled) !==
+    normalizePersonalQuotaEnabled(nSet?.personalQuotaEnabled)
+  ) {
+    return false;
+  }
+  if (
+    normalizePersonalQuotaSharePct(pSet?.personalQuotaSharePct) !==
+    normalizePersonalQuotaSharePct(nSet?.personalQuotaSharePct)
+  ) {
+    return false;
+  }
+  if (
+    normalizePersonalQuotaScope(pSet?.personalQuotaScope) !==
+    normalizePersonalQuotaScope(nSet?.personalQuotaScope)
+  ) {
+    return false;
+  }
+  if (
+    normalizePersonalQuotaWarnThresholdPct(pSet?.personalQuotaWarnThresholdPct) !==
+    normalizePersonalQuotaWarnThresholdPct(nSet?.personalQuotaWarnThresholdPct)
+  ) {
+    return false;
+  }
+  if (
+    normalizePersonalQuotaExceedAlertEnabled(pSet?.personalQuotaExceedAlertEnabled) !==
+    normalizePersonalQuotaExceedAlertEnabled(nSet?.personalQuotaExceedAlertEnabled)
+  ) {
+    return false;
+  }
+  if (
+    normalizePersonalQuotaDesktopNotify(pSet?.personalQuotaDesktopNotify) !==
+    normalizePersonalQuotaDesktopNotify(nSet?.personalQuotaDesktopNotify)
+  ) {
+    return false;
+  }
+  if (
+    normalizePersonalQuotaShowOthers(pSet?.personalQuotaShowOthers) !==
+    normalizePersonalQuotaShowOthers(nSet?.personalQuotaShowOthers)
+  ) {
     return false;
   }
   if (!sameArr(pSet?.topbarCapsuleSlots, nSet?.topbarCapsuleSlots)) return false;
@@ -1218,7 +1267,8 @@ export function isEquivalentTelemetry(prev, next) {
 
   if (
     prev.quotas?.meta?.refreshFailed !== next.quotas?.meta?.refreshFailed ||
-    prev.quotas?.meta?.isStale !== next.quotas?.meta?.isStale
+    prev.quotas?.meta?.isStale !== next.quotas?.meta?.isStale ||
+    prev.quotas?.meta?.hasOfficialData !== next.quotas?.meta?.hasOfficialData
   ) {
     return false;
   }
@@ -1250,12 +1300,14 @@ export function isEquivalentTelemetry(prev, next) {
       pPools[i]?.reservedPct !== nPools[i]?.reservedPct ||
       pPools[i]?.reservedLeaseCount !== nPools[i]?.reservedLeaseCount ||
       pPools[i]?.externalUsedPct !== nPools[i]?.externalUsedPct ||
+      pPools[i]?.safetyReviewUsedPct !== nPools[i]?.safetyReviewUsedPct ||
       pPools[i]?.resetTime !== nPools[i]?.resetTime ||
       pPools[i]?.weeklyUsedPct !== nPools[i]?.weeklyUsedPct ||
       pPools[i]?.weeklyRemainingPct !== nPools[i]?.weeklyRemainingPct ||
       pPools[i]?.weeklyReservedPct !== nPools[i]?.weeklyReservedPct ||
       pPools[i]?.weeklyReservedLeaseCount !== nPools[i]?.weeklyReservedLeaseCount ||
       pPools[i]?.weeklyExternalUsedPct !== nPools[i]?.weeklyExternalUsedPct ||
+      pPools[i]?.weeklySafetyReviewUsedPct !== nPools[i]?.weeklySafetyReviewUsedPct ||
       pPools[i]?.weeklyResetTime !== nPools[i]?.weeklyResetTime ||
       pPools[i]?.cycle5h?.tokens !== nPools[i]?.cycle5h?.tokens ||
       pPools[i]?.cycle5h?.costUsd !== nPools[i]?.cycle5h?.costUsd ||
@@ -1264,7 +1316,9 @@ export function isEquivalentTelemetry(prev, next) {
       pPools[i]?.cycleWeekly?.costUsd !== nPools[i]?.cycleWeekly?.costUsd ||
       pPools[i]?.cycleWeekly?.calls !== nPools[i]?.cycleWeekly?.calls ||
       JSON.stringify(pPools[i]?.rateEstimate || null) !==
-        JSON.stringify(nPools[i]?.rateEstimate || null)
+        JSON.stringify(nPools[i]?.rateEstimate || null) ||
+      JSON.stringify(pPools[i]?.attributionMeta || null) !==
+        JSON.stringify(nPools[i]?.attributionMeta || null)
     ) {
       return false;
     }

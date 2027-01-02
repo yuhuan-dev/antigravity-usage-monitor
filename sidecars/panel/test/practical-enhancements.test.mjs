@@ -3003,7 +3003,7 @@ test('P2 regressions: bundler regex-after-paren lexer, shared URI/prompt/atomic 
     accountQuotaRefreshMinutes: 180,
   });
   const parsedExport = JSON.parse(exported);
-  assert.equal(Object.keys(parsedExport.settings).length, 84);
+  assert.equal(Object.keys(parsedExport.settings).length, 91);
   assert.equal(parsedExport.settings.pluginUpdateChannel, 'stable');
   assert.equal(parsedExport.settings.enableVsCodeIntegration, true);
   assert.deepEqual(parsedExport.settings.extraScanRoots, []);
@@ -3017,6 +3017,13 @@ test('P2 regressions: bundler regex-after-paren lexer, shared URI/prompt/atomic 
   assert.equal('experimentalModernUi' in parsedExport.settings, false);
   assert.equal(parsedExport.settings.enableCliUsageHook, false);
   assert.equal(parsedExport.settings.detectExternalQuotaUsage, false);
+  assert.equal(parsedExport.settings.personalQuotaEnabled, false);
+  assert.equal(parsedExport.settings.personalQuotaSharePct, 50);
+  assert.equal(parsedExport.settings.personalQuotaScope, 'weekly');
+  assert.equal(parsedExport.settings.personalQuotaWarnThresholdPct, 80);
+  assert.equal(parsedExport.settings.personalQuotaExceedAlertEnabled, true);
+  assert.equal(parsedExport.settings.personalQuotaDesktopNotify, true);
+  assert.equal(parsedExport.settings.personalQuotaShowOthers, true);
   assert.equal(parsedExport.settings.promptCacheAlertEnabled, false);
   assert.equal('enableSafetyMonitor' in parsedExport.settings, false);
   assert.equal(parsedExport.settings.displayCurrency, 'MYR');

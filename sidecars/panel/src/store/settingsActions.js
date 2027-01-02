@@ -47,6 +47,13 @@ import {
   normalizeOverviewMetricTextMode,
   normalizeOverviewMetrics,
   normalizeOverviewModules,
+  normalizePersonalQuotaDesktopNotify,
+  normalizePersonalQuotaEnabled,
+  normalizePersonalQuotaExceedAlertEnabled,
+  normalizePersonalQuotaScope,
+  normalizePersonalQuotaSharePct,
+  normalizePersonalQuotaShowOthers,
+  normalizePersonalQuotaWarnThresholdPct,
   normalizePluginUpdateChannel,
   normalizePopoverWidth,
   normalizePopoverWidthMode,
@@ -447,6 +454,43 @@ export async function saveSettingsPatch(patch, { debounceMs = 0, immediate = fal
       safePatch.promptCacheAutoCompactEnabled = false;
       safePatch.trackUploadProgress = false;
     }
+  }
+  if (Object.prototype.hasOwnProperty.call(safePatch, 'personalQuotaEnabled')) {
+    safePatch.personalQuotaEnabled = normalizePersonalQuotaEnabled(safePatch.personalQuotaEnabled);
+    if (
+      safePatch.personalQuotaEnabled &&
+      !Object.prototype.hasOwnProperty.call(safePatch, 'detectExternalQuotaUsage')
+    ) {
+      safePatch.detectExternalQuotaUsage = true;
+    }
+  }
+  if (Object.prototype.hasOwnProperty.call(safePatch, 'personalQuotaSharePct')) {
+    safePatch.personalQuotaSharePct = normalizePersonalQuotaSharePct(
+      safePatch.personalQuotaSharePct
+    );
+  }
+  if (Object.prototype.hasOwnProperty.call(safePatch, 'personalQuotaScope')) {
+    safePatch.personalQuotaScope = normalizePersonalQuotaScope(safePatch.personalQuotaScope);
+  }
+  if (Object.prototype.hasOwnProperty.call(safePatch, 'personalQuotaWarnThresholdPct')) {
+    safePatch.personalQuotaWarnThresholdPct = normalizePersonalQuotaWarnThresholdPct(
+      safePatch.personalQuotaWarnThresholdPct
+    );
+  }
+  if (Object.prototype.hasOwnProperty.call(safePatch, 'personalQuotaExceedAlertEnabled')) {
+    safePatch.personalQuotaExceedAlertEnabled = normalizePersonalQuotaExceedAlertEnabled(
+      safePatch.personalQuotaExceedAlertEnabled
+    );
+  }
+  if (Object.prototype.hasOwnProperty.call(safePatch, 'personalQuotaDesktopNotify')) {
+    safePatch.personalQuotaDesktopNotify = normalizePersonalQuotaDesktopNotify(
+      safePatch.personalQuotaDesktopNotify
+    );
+  }
+  if (Object.prototype.hasOwnProperty.call(safePatch, 'personalQuotaShowOthers')) {
+    safePatch.personalQuotaShowOthers = normalizePersonalQuotaShowOthers(
+      safePatch.personalQuotaShowOthers
+    );
   }
   if (Object.prototype.hasOwnProperty.call(safePatch, 'networkProxyMode')) {
     safePatch.networkProxyMode = normalizeNetworkProxyMode(safePatch.networkProxyMode);

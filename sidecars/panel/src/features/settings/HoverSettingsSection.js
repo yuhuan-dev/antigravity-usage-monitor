@@ -343,7 +343,7 @@ export function HoverSettingsSection({
       anchorEl,
       modules: draftHoverModules,
       minModules: 0,
-      allModuleOptions: getOverviewModuleOptions(),
+      allModuleOptions: getOverviewModuleOptions({ includePersonalQuota: false }),
       onSelectModule: (nextVal) => {
         const next = applyCanvasSlotSelection(draftHoverModules, moduleIdx, nextVal);
         if (next) commitHoverModules(next);
@@ -417,7 +417,7 @@ export function HoverSettingsSection({
         align: 'center',
         title: t('settings.str.canvasAddModuleTitle'),
         items: draftHoverModules,
-        options: getOverviewModuleOptions(),
+        options: getOverviewModuleOptions({ includePersonalQuota: false }),
         onSelect: (nextVal) => {
           if (draftHoverModules.length >= 4 || draftHoverModules.includes(nextVal)) return;
           commitHoverModules([...draftHoverModules, nextVal]);
@@ -638,7 +638,7 @@ export function HoverSettingsSection({
     const effectiveRows = getEffectiveHoverMetricRows();
     const effectiveTextMode = getEffectiveHoverMetricTextMode();
     const metricsEnabled = draftHoverModules.includes('metrics');
-    const moduleOpts = getOverviewModuleOptions();
+    const moduleOpts = getOverviewModuleOptions({ includePersonalQuota: false });
     const isEmptyHover = draftHoverModules.length === 0;
 
     hoverMetricRowsSwitch.setProps({

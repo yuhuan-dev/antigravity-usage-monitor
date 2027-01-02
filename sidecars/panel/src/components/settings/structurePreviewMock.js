@@ -1860,7 +1860,13 @@ export function buildStructurePreviewTelemetry(
           weeklyRemainingPct: 52,
           weeklyReservedPct: 0.5,
           weeklyReservedLeaseCount: 1,
+          weeklyExternalUsedPct: 16.5,
           weeklyResetTime: resetWkIso,
+          externalUsedPct: 8.5,
+          attributionMeta: {
+            win5h: { hasBaseline: true, isCalibrated: true, hasExternalUsage: true, rateSamples: 18 },
+            weekly: { hasBaseline: true, isCalibrated: true, hasExternalUsage: true, rateSamples: 92 },
+          },
           cycle5h: { tokens: 1754800, costUsd: 1.28, calls: 24 },
           cycleWeekly: { tokens: 14200000, costUsd: 11.4, calls: 186 },
           rateEstimate: {
@@ -1907,10 +1913,16 @@ export function buildStructurePreviewTelemetry(
           family: 'Claude & GPT',
           usedPct: 68,
           remainingPct: 32,
+          externalUsedPct: 14.0,
           resetTime: resetClaude5hIso,
           weeklyUsedPct: 41,
           weeklyRemainingPct: 59,
+          weeklyExternalUsedPct: 10.0,
           weeklyResetTime: resetWkIso,
+          attributionMeta: {
+            win5h: { hasBaseline: true, isCalibrated: true, hasExternalUsage: true, rateSamples: 11 },
+            weekly: { hasBaseline: true, isCalibrated: true, hasExternalUsage: true, rateSamples: 64 },
+          },
           cycle5h: { tokens: 620000, costUsd: 2.15, calls: 11 },
           cycleWeekly: { tokens: 5800000, costUsd: 18.6, calls: 92 },
           rateEstimate: {

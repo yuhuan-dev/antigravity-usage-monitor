@@ -3,10 +3,22 @@
  */
 
 import {
+  DEFAULT_PERSONAL_QUOTA_EXCEED_ALERT_ENABLED,
+  DEFAULT_PERSONAL_QUOTA_SCOPE,
+  DEFAULT_PERSONAL_QUOTA_SHARE_PCT,
+  DEFAULT_PERSONAL_QUOTA_SHOW_OTHERS,
+  DEFAULT_PERSONAL_QUOTA_WARN_THRESHOLD_PCT,
   DEFAULT_TOKEN_UNIT_MODE,
   METRIC_STAGE_FAMILY_DEFS,
   isPromptCacheAutoCompactActive,
   isPromptCacheAutoCompactGateOpen,
+  normalizePersonalQuotaDesktopNotify,
+  normalizePersonalQuotaEnabled,
+  normalizePersonalQuotaExceedAlertEnabled,
+  normalizePersonalQuotaScope,
+  normalizePersonalQuotaSharePct,
+  normalizePersonalQuotaShowOthers,
+  normalizePersonalQuotaWarnThresholdPct,
   normalizePromptCacheAlertEnabled,
   normalizePromptCacheAutoCompactBeforeSec,
   normalizePromptCacheAutoCompactEnabled,
@@ -1360,4 +1372,439 @@ export function resolveCongestionTier(score) {
   if (v < 50) return 'moderate';
   if (v < 75) return 'warn';
   return 'danger';
+}
+
+// ---------------------------------------------------------------------------
+// 家庭组个人额度管理：纯计算与归因可靠性评估（0~100 统一百分比单位）
+// ---------------------------------------------------------------------------
+
+export const PERSONAL_QUOTA_MIN_SEGMENT_PCT = 0.05;
+export const PERSONAL_QUOTA_STALE_MAX_AGE_MS = 30 * 60 * 1000;
+
+function pqClamp(val, min, max) {
+  return Math.max(min, Math.min(max, val));
+}
+
+function pqReadPct100(rawPct, rawRemainingFraction = null) {
+  if (rawPct !== undefined && rawPct !== null && rawPct !== '' && Number.isFinite(Number(rawPct))) {
+    return pqClamp(Number(rawPct), 0, 100);
+  }
+  if (
+    rawRemainingFraction !== undefined &&
+    rawRemainingFraction !== null &&
+    rawRemainingFraction !== '' &&
+    Number.isFinite(Number(rawRemainingFraction))
+  ) {
+    const remFrac = pqClamp(Number(rawRemainingFraction), 0, 1);
+    return pqClamp((1 - remFrac) * 100, 0, 100);
+  }
+  return null;
+}
+
+/**
+ * 与 `QuotaPoolsWidget` 完全一致的单窗配额分段拆解（0~100 百分比单位）。
+ * 优先复用已有预占、安全审查与非本机外部消耗字段，导出 `selfUsedVal`。
+ */
+export function computeQuotaWindowBreakdown({
+  usedPct,
+  reservedPct = 0,
+  safetyReviewUsedPct = 0,
+  externalUsedPct = 0,
+  showReserved = true,
+  showSafety = true,
+  showExternal = true,
+  hasData = true,
+} = {}) {
+  const numUsed = Number(usedPct);
+  const usedVal = hasData && Number.isFinite(numUsed) ? pqClamp(numUsed, 0, 100) : 0;
+  const numReserved = showReserved && hasData ? Number(reservedPct || 0) : 0;
+  const rsvVal =
+    Number.isFinite(numReserved) && numReserved >= PERSONAL_QUOTA_MIN_SEGMENT_PCT
+      ? Math.min(usedVal, numReserved)
+      : 0;
+  const numSafety = showSafety && hasData ? Number(safetyReviewUsedPct || 0) : 0;
+  const safetyVal =
+    Number.isFinite(numSafety) && numSafety >= PERSONAL_QUOTA_MIN_SEGMENT_PCT
+      ? Math.min(Math.max(0, usedVal - rsvVal), numSafety)
+      : 0;
+  const numExternal = showExternal && hasData ? Number(externalUsedPct || 0) : 0;
+  const extVal =
+    Number.isFinite(numExternal) && numExternal >= PERSONAL_QUOTA_MIN_SEGMENT_PCT
+      ? Math.min(Math.max(0, usedVal - rsvVal - safetyVal), numExternal)
+      : 0;
+  const selfUsedVal = Math.max(0, usedVal - rsvVal - safetyVal - extVal);
+  return {
+    usedVal,
+    rsvVal,
+    safetyVal,
+    extVal,
+    selfUsedVal,
+  };
+}
+
+/**
+ * 纯函数：基于单池单周期的 0~100 百分比归因结果计算本人与其他家庭成员的个人预算指标。
+ * 绝不截断真实预算进度（超额可大于 100%），同时提供限制在 [0, 100] 的进度条绘制长度，
+ * 并严格防护 `otherShare === 0` 的除零情况。
+ */
+export function calculatePersonalQuotaMetrics({
+  totalUsed,
+  reserved = 0,
+  safety = 0,
+  externalUsed = 0,
+  selfUsedOverride = null,
+  personalShare = DEFAULT_PERSONAL_QUOTA_SHARE_PCT,
+  warnThreshold = DEFAULT_PERSONAL_QUOTA_WARN_THRESHOLD_PCT,
+  exceedAlertEnabled = DEFAULT_PERSONAL_QUOTA_EXCEED_ALERT_ENABLED,
+} = {}) {
+  const safeTotalUsed = pqReadPct100(totalUsed);
+  if (safeTotalUsed === null) return null;
+
+  const safePersonalShare = normalizePersonalQuotaSharePct(personalShare);
+  const safeOtherShare = Number(Math.max(0, 100 - safePersonalShare).toFixed(2));
+  const safeWarnThreshold = normalizePersonalQuotaWarnThresholdPct(warnThreshold);
+  const safeExceedEnabled = normalizePersonalQuotaExceedAlertEnabled(exceedAlertEnabled);
+
+  const breakdown = computeQuotaWindowBreakdown({
+    usedPct: safeTotalUsed,
+    reservedPct: reserved,
+    safetyReviewUsedPct: safety,
+    externalUsedPct: externalUsed,
+    showReserved: true,
+    showSafety: true,
+    showExternal: true,
+    hasData: true,
+  });
+
+  const selfUsed =
+    selfUsedOverride !== null &&
+    selfUsedOverride !== undefined &&
+    Number.isFinite(Number(selfUsedOverride))
+      ? pqClamp(Number(selfUsedOverride), 0, 100)
+      : breakdown.selfUsedVal;
+  const safeExternalUsed = breakdown.extVal;
+
+  const selfRemaining = Math.max(0, safePersonalShare - selfUsed);
+  const selfOverage = Math.max(0, selfUsed - safePersonalShare);
+  const selfProgress = safePersonalShare > 0 ? Math.max(0, (selfUsed / safePersonalShare) * 100) : 0;
+  const selfBarPct = pqClamp(selfProgress, 0, 100);
+  const selfTone =
+    selfProgress >= 100 - 1e-9
+      ? 'danger'
+      : selfProgress >= safeWarnThreshold - 1e-9
+        ? 'warn'
+        : 'normal';
+
+  const hasOtherShare = safeOtherShare > 0;
+  const otherRemaining = hasOtherShare ? Math.max(0, safeOtherShare - safeExternalUsed) : 0;
+  const otherOverage = Math.max(0, safeExternalUsed - safeOtherShare);
+  const otherProgress = hasOtherShare
+    ? Math.max(0, (safeExternalUsed / safeOtherShare) * 100)
+    : null;
+  const otherBarPct = hasOtherShare
+    ? pqClamp(otherProgress, 0, 100)
+    : safeExternalUsed >= PERSONAL_QUOTA_MIN_SEGMENT_PCT
+      ? 100
+      : 0;
+  const otherTone = !hasOtherShare
+    ? safeExternalUsed >= PERSONAL_QUOTA_MIN_SEGMENT_PCT
+      ? 'danger'
+      : 'normal'
+    : otherProgress >= 100 - 1e-9
+      ? 'danger'
+      : otherProgress >= safeWarnThreshold - 1e-9
+        ? 'warn'
+        : 'normal';
+
+  const alertLevel =
+    safeExceedEnabled && selfProgress >= 100 - 1e-9
+      ? 'exceeded'
+      : selfProgress >= safeWarnThreshold - 1e-9
+        ? 'warn'
+        : null;
+
+  return {
+    totalUsed: safeTotalUsed,
+    reserved: breakdown.rsvVal,
+    safety: breakdown.safetyVal,
+    externalUsed: safeExternalUsed,
+    personalShare: safePersonalShare,
+    otherShare: safeOtherShare,
+    hasOtherShare,
+    warnThreshold: safeWarnThreshold,
+    selfUsed,
+    selfRemaining,
+    selfOverage,
+    selfProgress,
+    selfBarPct,
+    selfTone,
+    otherUsed: safeExternalUsed,
+    otherRemaining,
+    otherOverage,
+    otherProgress,
+    otherBarPct,
+    otherTone,
+    alertLevel,
+  };
+}
+
+/**
+ * 评估单个配额池的单个周期窗口（`'weekly'` 或 `'5h'`）的个人额度状态及归因可靠性。
+ */
+export function evaluatePersonalQuotaWindow(
+  pool,
+  windowKind,
+  settings = null,
+  {
+    quotasMeta = null,
+    nowMs = Date.now(),
+    isPending = false,
+  } = {}
+) {
+  const win = windowKind === '5h' ? '5h' : 'weekly';
+  const s = settings && typeof settings === 'object' ? settings : {};
+  const poolKey = String(pool?.poolKey || pool?.family || pool?.poolLabel || 'Other');
+  const poolLabel = String(pool?.poolLabel || pool?.family || poolKey);
+  const personalShare = normalizePersonalQuotaSharePct(s.personalQuotaSharePct);
+  const otherShare = Number(Math.max(0, 100 - personalShare).toFixed(2));
+  const warnThreshold = normalizePersonalQuotaWarnThresholdPct(s.personalQuotaWarnThresholdPct);
+  const exceedAlertEnabled = normalizePersonalQuotaExceedAlertEnabled(
+    s.personalQuotaExceedAlertEnabled
+  );
+  const showOthers = normalizePersonalQuotaShowOthers(s.personalQuotaShowOthers);
+  const detectExternal = s.detectExternalQuotaUsage === true;
+  const showReserved = s.experimentalQuotaReservation !== false;
+
+  const isWeekly = win === 'weekly';
+  const rawUsed = isWeekly ? pool?.weeklyUsedPct : pool?.usedPct;
+  const rawRemFrac = isWeekly ? pool?.weeklyRemainingFraction : pool?.remainingFraction;
+  const totalUsed = pqReadPct100(rawUsed, rawRemFrac);
+  const resetTime = (isWeekly ? pool?.weeklyResetTime : pool?.resetTime) || null;
+  const rawReserved = showReserved
+    ? Number((isWeekly ? pool?.weeklyReservedPct : pool?.reservedPct) || 0)
+    : 0;
+  const rawSafety = Number((isWeekly ? pool?.weeklySafetyReviewUsedPct : pool?.safetyReviewUsedPct) || 0);
+  const rawExternal = detectExternal
+    ? Number((isWeekly ? pool?.weeklyExternalUsedPct : pool?.externalUsedPct) || 0)
+    : 0;
+  const attrMeta = isWeekly ? pool?.attributionMeta?.weekly : pool?.attributionMeta?.win5h;
+
+  const baseResult = {
+    key: `${poolKey}:${win}`,
+    poolKey,
+    poolLabel,
+    windowKind: win,
+    resetTime,
+    personalShare,
+    otherShare,
+    warnThreshold,
+    showOthers,
+    reliability: 'waiting',
+    waitingReason: null,
+    isAlertEligible: false,
+    metrics: null,
+  };
+
+  if (isPending || !pool || pool.isAvailable === false || totalUsed === null) {
+    return { ...baseResult, waitingReason: 'no_quota_data' };
+  }
+
+  if (quotasMeta) {
+    if (quotasMeta.hasOfficialData === false) {
+      return { ...baseResult, waitingReason: 'no_quota_data' };
+    }
+    if (quotasMeta.isStale === true) {
+      return { ...baseResult, waitingReason: 'stale_data' };
+    }
+    const fetchedAtMs = Number(quotasMeta.fetchedAtMs) || 0;
+    if (fetchedAtMs > 0 && nowMs > fetchedAtMs && nowMs - fetchedAtMs > PERSONAL_QUOTA_STALE_MAX_AGE_MS) {
+      return { ...baseResult, waitingReason: 'stale_data' };
+    }
+  }
+
+  if (!detectExternal) {
+    return { ...baseResult, waitingReason: 'external_detect_disabled' };
+  }
+
+  if (attrMeta && typeof attrMeta === 'object') {
+    if (attrMeta.localScanIncomplete === true) {
+      return { ...baseResult, waitingReason: 'scan_incomplete' };
+    }
+    if (attrMeta.hasPendingDrop === true) {
+      return { ...baseResult, reliability: 'unstable', waitingReason: 'pending_drop' };
+    }
+    if (attrMeta.hasTentativeLease === true) {
+      return { ...baseResult, reliability: 'unstable', waitingReason: 'attribution_unstable' };
+    }
+    const hasSignificantUsed = totalUsed >= 0.5;
+    const hasExternalEvidence =
+      attrMeta.hasExternalUsage === true || rawExternal >= PERSONAL_QUOTA_MIN_SEGMENT_PCT;
+    if (hasSignificantUsed && !hasExternalEvidence) {
+      if (attrMeta.hasBaseline === false) {
+        return { ...baseResult, waitingReason: 'uncalibrated' };
+      }
+      if (attrMeta.isCalibrated === false) {
+        return { ...baseResult, waitingReason: 'uncalibrated' };
+      }
+    }
+  }
+
+  const metrics = calculatePersonalQuotaMetrics({
+    totalUsed,
+    reserved: rawReserved,
+    safety: rawSafety,
+    externalUsed: rawExternal,
+    personalShare,
+    warnThreshold,
+    exceedAlertEnabled,
+  });
+  if (!metrics) {
+    return { ...baseResult, waitingReason: 'no_quota_data' };
+  }
+
+  const hasRecal = Boolean(attrMeta?.hasPendingRecalibration);
+  const hasMatureAttribution =
+    !attrMeta ||
+    typeof attrMeta !== 'object' ||
+    totalUsed < 2.0 ||
+    attrMeta.hasExternalUsage === true ||
+    rawExternal >= PERSONAL_QUOTA_MIN_SEGMENT_PCT ||
+    Number(attrMeta.rateSamples || 0) >= 5;
+  return {
+    ...baseResult,
+    reliability: 'ready',
+    waitingReason: null,
+    isAlertEligible: !hasRecal && hasMatureAttribution,
+    metrics,
+  };
+}
+
+/**
+ * 按用户配置的周期范围（仅周限 / 仅 5h / 两种同时管理）分别评估各独立配额池，
+ * 严禁将不同模型池或不同周期窗口直接相加。
+ */
+export function evaluatePersonalQuotaPools(
+  quotas,
+  settings = null,
+  { nowMs = Date.now(), isPending = false } = {}
+) {
+  const s = settings && typeof settings === 'object' ? settings : {};
+  const enabled = normalizePersonalQuotaEnabled(s.personalQuotaEnabled);
+  const scope = normalizePersonalQuotaScope(s.personalQuotaScope);
+  const personalShare = normalizePersonalQuotaSharePct(s.personalQuotaSharePct);
+  const otherShare = Number(Math.max(0, 100 - personalShare).toFixed(2));
+  const warnThreshold = normalizePersonalQuotaWarnThresholdPct(s.personalQuotaWarnThresholdPct);
+  const exceedAlertEnabled = normalizePersonalQuotaExceedAlertEnabled(
+    s.personalQuotaExceedAlertEnabled
+  );
+  const desktopNotify = normalizePersonalQuotaDesktopNotify(s.personalQuotaDesktopNotify);
+  const showOthers = normalizePersonalQuotaShowOthers(s.personalQuotaShowOthers);
+  const detectExternal = s.detectExternalQuotaUsage === true;
+
+  const rawPools = Array.isArray(quotas?.pools) ? quotas.pools : [];
+  const hasUsablePool = (p) =>
+    Boolean(
+      p &&
+        p.isAvailable !== false &&
+        (p.usedPct != null ||
+          p.remainingPct != null ||
+          p.weeklyUsedPct != null ||
+          p.weeklyRemainingPct != null)
+    );
+  const candidatePools =
+    !isPending && rawPools.some(hasUsablePool) ? rawPools.filter(hasUsablePool) : rawPools;
+
+  const targetWindows = scope === 'both' ? ['weekly', '5h'] : [scope];
+  const entries = [];
+  for (const pool of candidatePools) {
+    if (!pool || typeof pool !== 'object') continue;
+    const poolHas5h = pool.usedPct != null || pool.remainingFraction != null || pool.has5h === true;
+    const poolHasWk =
+      pool.weeklyUsedPct != null || pool.weeklyRemainingFraction != null || pool.hasWeekly === true;
+    for (const win of targetWindows) {
+      if (win === '5h' && !poolHas5h && poolHasWk && scope === 'both') continue;
+      if (win === 'weekly' && !poolHasWk && poolHas5h && scope === 'both') continue;
+      entries.push(
+        evaluatePersonalQuotaWindow(pool, win, s, {
+          quotasMeta: quotas?.meta || null,
+          nowMs,
+          isPending,
+        })
+      );
+    }
+  }
+
+  return {
+    enabled,
+    scope,
+    personalShare,
+    otherShare,
+    warnThreshold,
+    exceedAlertEnabled,
+    desktopNotify,
+    showOthers,
+    detectExternal,
+    entries,
+  };
+}
+
+/**
+ * 格式化个人额度占比/告警百分比（去除无意义的尾随 `.0`，如 `65` -> `65`，`65.5` -> `65.5`，`47.69` -> `47.7`）。
+ */
+export function formatCleanPersonalQuotaPct(value, { withSymbol = false, maxDecimals = 1 } = {}) {
+  const num = Number(value);
+  if (!Number.isFinite(num)) return withSymbol ? '0%' : '0';
+  const digits = Math.max(0, Math.min(2, Math.floor(Number(maxDecimals) || 0)));
+  const str = formatFixedTrim(num, digits);
+  return withSymbol ? `${str}%` : str;
+}
+
+/**
+ * 生成个人额度预警/超额桌面通知文案（简体中文 / English）。
+ */
+export function formatPersonalQuotaNotificationCopy(alertEvent, settings = null) {
+  const lang = String(settings?.language || 'auto').toLowerCase();
+  const isZh = lang.startsWith('zh') || lang === 'auto';
+  const poolLabel = String(alertEvent?.poolLabel || alertEvent?.poolKey || 'Quota');
+  const is5h = alertEvent?.windowKind === '5h';
+  const m = alertEvent?.metrics || {};
+  const progressStr = formatCleanPersonalQuotaPct(m.selfProgress ?? 0);
+  const selfUsedStr = formatCleanPersonalQuotaPct(m.selfUsed ?? 0);
+  const shareStr = formatCleanPersonalQuotaPct(
+    m.personalShare ?? DEFAULT_PERSONAL_QUOTA_SHARE_PCT,
+    { maxDecimals: 2 }
+  );
+  const remStr = formatCleanPersonalQuotaPct(m.selfRemaining ?? 0);
+  const overageNum = Number(m.selfOverage || 0);
+  const overageStr = formatCleanPersonalQuotaPct(overageNum);
+
+  if (alertEvent?.level === 'exceeded') {
+    if (isZh) {
+      const winZh = is5h ? '5 小时' : '周';
+      const overagePart = overageNum >= 0.05 ? `（已超额 ${overageStr}%）` : '';
+      return {
+        title: `${poolLabel} 个人${winZh}额度已用完`,
+        body: `你已用完分配的 ${shareStr}% 额度${overagePart}，请注意为其他家庭成员保留额度。`,
+      };
+    }
+    const winEn = is5h ? '5h' : 'Weekly';
+    const overagePart = overageNum >= 0.05 ? ` (+${overageStr}% over)` : '';
+    return {
+      title: `${poolLabel} Personal ${winEn} Quota Reached`,
+      body: `You have used your allocated ${shareStr}% share${overagePart}. Please leave remaining quota for other family members.`,
+    };
+  }
+
+  if (isZh) {
+    const winZh = is5h ? '5 小时' : '周';
+    return {
+      title: `${poolLabel} ${winZh}额度预警`,
+      body: `你已使用个人预算的 ${progressStr}%，已消耗家庭额度 ${selfUsedStr}% / ${shareStr}%，个人剩余 ${remStr}%。`,
+    };
+  }
+  const winEn = is5h ? '5h' : 'Weekly';
+  return {
+    title: `${poolLabel} ${winEn} Quota Warning`,
+    body: `You have used ${progressStr}% of your personal budget (${selfUsedStr}% / ${shareStr}% of family quota), with ${remStr}% remaining.`,
+  };
 }

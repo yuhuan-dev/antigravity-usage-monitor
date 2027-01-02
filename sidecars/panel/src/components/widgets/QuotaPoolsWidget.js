@@ -35,6 +35,7 @@ import {
   normalizeQuotaPaceMarker,
   resolveEffectiveModuleConfigs,
 } from '../../../shared/settings-normalization.mjs';
+import { computeQuotaWindowBreakdown } from '../../../shared/telemetry-display-rules.mjs';
 
 const QUOTA_RING_R = 6;
 const QUOTA_RING_CIRC = +(2 * Math.PI * QUOTA_RING_R).toFixed(2);
@@ -613,20 +614,16 @@ function syncQuotaWindowMeter({
   const remVal = Number.isFinite(Number(remainingVal))
     ? Math.max(0, Math.min(100, Number(remainingVal)))
     : Math.max(0, Math.min(100, 100 - usedVal));
-  const numReserved = showReserved && hasData ? Number(rawReservedPct || 0) : 0;
-  const rsvVal =
-    Number.isFinite(numReserved) && numReserved >= 0.05 ? Math.min(usedVal, numReserved) : 0;
-  const numSafety = showSafetyReview && hasData ? Number(rawSafetyReviewPct || 0) : 0;
-  const safetyVal =
-    Number.isFinite(numSafety) && numSafety >= 0.05
-      ? Math.min(Math.max(0, usedVal - rsvVal), numSafety)
-      : 0;
-  const numExternal = showExternal && hasData ? Number(rawExternalPct || 0) : 0;
-  const extVal =
-    Number.isFinite(numExternal) && numExternal >= 0.05
-      ? Math.min(Math.max(0, usedVal - rsvVal - safetyVal), numExternal)
-      : 0;
-  const selfUsedVal = Math.max(0, usedVal - rsvVal - safetyVal - extVal);
+  const { rsvVal, safetyVal, extVal, selfUsedVal } = computeQuotaWindowBreakdown({
+    usedPct: usedVal,
+    reservedPct: rawReservedPct,
+    safetyReviewUsedPct: rawSafetyReviewPct,
+    externalUsedPct: rawExternalPct,
+    showReserved,
+    showSafety: showSafetyReview,
+    showExternal,
+    hasData,
+  });
   const nowMs = Date.now();
   const resetStr = hasData ? formatCountdown(resetTime, nowMs, { format: effResetFormat }) : '';
   const altResetTip = hasData ? formatAlternateResetTime(resetTime, effResetFormat, nowMs) : '';

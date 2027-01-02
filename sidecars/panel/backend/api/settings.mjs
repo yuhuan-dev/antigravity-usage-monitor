@@ -294,6 +294,24 @@ export function executeSettingsAction(data) {
   ) {
     mergedForNorm.riskyAutoCompactEnabled = true;
   }
+  // 启用个人额度管理时自动确保「检测非自用额度」处于开启状态（除非调用方显式关闭），并恢复此前隐藏的面板
+  if (payload.personalQuotaEnabled === true && current.personalQuotaEnabled !== true) {
+    if (payload.detectExternalQuotaUsage === undefined) {
+      mergedForNorm.detectExternalQuotaUsage = true;
+    }
+    if (
+      payload.overviewModuleConfigs === undefined &&
+      mergedForNorm.overviewModuleConfigs?.personal_quota?.hidden === true
+    ) {
+      mergedForNorm.overviewModuleConfigs = {
+        ...(mergedForNorm.overviewModuleConfigs || {}),
+        personal_quota: {
+          ...(mergedForNorm.overviewModuleConfigs.personal_quota || {}),
+          hidden: false,
+        },
+      };
+    }
+  }
   const updated = normalizeFullSettings(mergedForNorm);
   if (!saveJson(SETTINGS_FILE, updated)) {
     return {
@@ -361,6 +379,15 @@ export function executeSettingsAction(data) {
     updated.weeklyCostBudget !== current.weeklyCostBudget ||
     updated.pluginUpdateChannel !== current.pluginUpdateChannel ||
     (updated.detectExternalQuotaUsage === true) !== (current.detectExternalQuotaUsage === true) ||
+    (updated.personalQuotaEnabled === true) !== (current.personalQuotaEnabled === true) ||
+    updated.personalQuotaSharePct !== current.personalQuotaSharePct ||
+    updated.personalQuotaScope !== current.personalQuotaScope ||
+    updated.personalQuotaWarnThresholdPct !== current.personalQuotaWarnThresholdPct ||
+    (updated.personalQuotaExceedAlertEnabled !== false) !==
+      (current.personalQuotaExceedAlertEnabled !== false) ||
+    (updated.personalQuotaDesktopNotify !== false) !==
+      (current.personalQuotaDesktopNotify !== false) ||
+    (updated.personalQuotaShowOthers !== false) !== (current.personalQuotaShowOthers !== false) ||
     consumptionComputeChanged ||
     extraScanRootsChanged ||
     riskyGateChanged ||
