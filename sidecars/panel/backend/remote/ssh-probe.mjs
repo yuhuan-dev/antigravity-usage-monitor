@@ -27,20 +27,29 @@ export const IDE_SSH_REMOTE_PROBE_SH = [
   'uid="$(id -u 2>/dev/null)"',
   'ps -u "$uid" -o pid=,args= 2>/dev/null || ps ax -o pid=,args= 2>/dev/null || true',
   `echo "${IDE_SSH_SECTION_SS}"`,
-  'ss -H -lntp 2>/dev/null || true',
+  'um_ss_out="$(ss -H -lntp 2>/dev/null || true)"',
+  'printf "%s\\n" "$um_ss_out"',
   `echo "${IDE_SSH_SECTION_PROC}"`,
-  'for p in $(ps -u "$uid" -o pid= 2>/dev/null); do',
-  '  [ -d "/proc/$p/fd" ] || continue',
-  '  cmd="$(tr "\\0" " " < "/proc/$p/cmdline" 2>/dev/null)"',
-  '  case "$cmd" in *agy*|*antigravity*|*language_server*)',
-  '    for fd in /proc/"$p"/fd/*; do',
-  '      lnk="$(readlink "$fd" 2>/dev/null)"',
-  '      case "$lnk" in socket:\\[*\\]) echo "$p $lnk" ;; esac',
+  'case "$um_ss_out" in',
+  '  *pid=*) ;;',
+  '  *)',
+  '    for p in $(ps -u "$uid" -o pid= 2>/dev/null); do',
+  '      [ -d "/proc/$p/fd" ] || continue',
+  '      cmd="$(tr "\\0" " " < "/proc/$p/cmdline" 2>/dev/null)"',
+  '      case "$cmd" in *agy*|*antigravity*|*language_server*)',
+  '        for fd in /proc/"$p"/fd/*; do',
+  '          lnk="$(readlink "$fd" 2>/dev/null)"',
+  '          case "$lnk" in socket:\\[*\\]) echo "$p $lnk" ;; esac',
+  '        done',
+  '      ;; esac',
   '    done',
-  '  ;; esac',
-  'done',
+  '    ;;',
+  'esac',
   `echo "${IDE_SSH_SECTION_NET}"`,
-  'cat /proc/net/tcp /proc/net/tcp6 2>/dev/null || true',
+  'case "$um_ss_out" in',
+  '  *pid=*) ;;',
+  '  *) cat /proc/net/tcp /proc/net/tcp6 2>/dev/null || true ;;',
+  'esac',
   `echo "${IDE_SSH_SECTION_CAPABILITIES}"`,
   'um_has_cli=0',
   'if command -v agy >/dev/null 2>&1 || [ -x "$HOME/.local/bin/agy" ] || [ -x "$HOME/.gemini/bin/agy" ] || [ -d "$HOME/.gemini/antigravity-cli" ]; then um_has_cli=1; fi',
@@ -349,6 +358,29 @@ function validateIdeSshAuthority(parsedAuthority) {
  * @param {number} [connectTimeoutSec=5]
  * @returns {string[]|null}
  */
+const IDE_SSH_HARDENING_ARGS = Object.freeze([
+  '-o',
+  'BatchMode=yes',
+  '-o',
+  'NumberOfPasswordPrompts=0',
+  '-o',
+  'KbdInteractiveAuthentication=no',
+  '-o',
+  'StrictHostKeyChecking=accept-new',
+  '-o',
+  'ForwardAgent=no',
+  '-o',
+  'ForwardX11=no',
+  '-o',
+  'ForwardX11Trusted=no',
+  '-o',
+  'RemoteCommand=none',
+  '-o',
+  'ControlMaster=no',
+  '-o',
+  'ControlPath=none',
+]);
+
 export function buildSshProbeCommandArgs(parsedAuthority, connectTimeoutSec = 5) {
   const validated = validateIdeSshAuthority(parsedAuthority);
   if (!validated) return null;
@@ -357,14 +389,7 @@ export function buildSshProbeCommandArgs(parsedAuthority, connectTimeoutSec = 5)
 
   return [
     '-T',
-    '-o',
-    'BatchMode=yes',
-    '-o',
-    'NumberOfPasswordPrompts=0',
-    '-o',
-    'KbdInteractiveAuthentication=no',
-    '-o',
-    'StrictHostKeyChecking=accept-new',
+    ...IDE_SSH_HARDENING_ARGS,
     '-o',
     `ConnectTimeout=${timeoutSec}`,
     ...validated.portArgs,
@@ -464,21 +489,38 @@ export async function defaultHandshakeLsOrigin(baseUrl, csrfToken, timeoutMs = 1
   });
 }
 
-async function allocateEphemeralLoopbackPort() {
-  const { net } = await getIdeSshNodeDeps();
-  return new Promise((resolve, reject) => {
-    const srv = net.createServer();
-    srv.unref?.();
-    srv.once('error', reject);
-    srv.listen(0, '127.0.0.1', () => {
+async function allocateEphemeralLoopbackPorts(count, net) {
+  const servers = [];
+  const ports = [];
+  try {
+    for (let i = 0; i < count; i += 1) {
+      const srv = net.createServer();
+      srv.unref?.();
+      await new Promise((resolve, reject) => {
+        srv.once('error', reject);
+        srv.listen(0, '127.0.0.1', () => resolve());
+      });
+      servers.push(srv);
       const addr = srv.address();
       const port = typeof addr === 'object' && addr ? Number(addr.port || 0) : 0;
-      srv.close((err) => {
-        if (err || !port) reject(err || new Error('Failed to allocate loopback port'));
-        else resolve(port);
-      });
-    });
-  });
+      if (!port) throw new Error('Failed to allocate loopback port');
+      ports.push(port);
+    }
+  } finally {
+    await Promise.all(
+      servers.map(
+        (srv) =>
+          new Promise((resolve) => {
+            try {
+              srv.close(() => resolve());
+            } catch {
+              resolve();
+            }
+          })
+      )
+    );
+  }
+  return ports;
 }
 
 async function probeTcpLoopbackOnce(net, port, timeoutMs = 200) {
@@ -501,32 +543,50 @@ async function probeTcpLoopbackOnce(net, port, timeoutMs = 200) {
 
 export async function defaultOpenLoopbackSshTunnel({
   parsedAuthority,
-  remotePort,
+  remotePort = 0,
+  remotePorts = null,
   readyTimeoutMs = 5500,
+  spawnFn = null,
+  allocatePortsFn = null,
+  probeTcpFn = null,
 }) {
   const validated = validateIdeSshAuthority(parsedAuthority);
   if (!validated) {
     throw new Error('Invalid SSH authority for loopback tunnel');
   }
-  if (!Number.isInteger(remotePort) || remotePort <= 0 || remotePort > 65535) {
+  const rawPorts = Array.isArray(remotePorts) && remotePorts.length > 0 ? remotePorts : [remotePort];
+  const normalizedPorts = [];
+  const seenRemote = new Set();
+  for (const p of rawPorts) {
+    if (Number.isInteger(p) && p > 0 && p <= 65535 && !seenRemote.has(p)) {
+      seenRemote.add(p);
+      normalizedPorts.push(p);
+    }
+  }
+  if (normalizedPorts.length === 0) {
     throw new Error('Invalid remote port for loopback tunnel');
   }
-  const { spawn, net } = await getIdeSshNodeDeps();
-  if (typeof spawn !== 'function') {
+  const deps = spawnFn && allocatePortsFn && probeTcpFn ? {} : await getIdeSshNodeDeps();
+  const spawnImpl = spawnFn || deps.spawn;
+  const net = deps.net;
+  if (typeof spawnImpl !== 'function') {
     throw new Error('child_process.spawn unavailable');
   }
-  const localPort = await allocateEphemeralLoopbackPort();
+  const localPorts = allocatePortsFn
+    ? await allocatePortsFn(normalizedPorts.length)
+    : await allocateEphemeralLoopbackPorts(normalizedPorts.length, net);
+  const localPortsByRemotePort = new Map();
+  const forwardArgs = [];
+  for (let i = 0; i < normalizedPorts.length; i += 1) {
+    const rPort = normalizedPorts[i];
+    const lPort = localPorts[i];
+    localPortsByRemotePort.set(rPort, lPort);
+    forwardArgs.push('-L', `127.0.0.1:${lPort}:127.0.0.1:${rPort}`);
+  }
   const args = [
     '-T',
     '-N',
-    '-o',
-    'BatchMode=yes',
-    '-o',
-    'NumberOfPasswordPrompts=0',
-    '-o',
-    'KbdInteractiveAuthentication=no',
-    '-o',
-    'StrictHostKeyChecking=accept-new',
+    ...IDE_SSH_HARDENING_ARGS,
     '-o',
     'ExitOnForwardFailure=yes',
     '-o',
@@ -536,13 +596,12 @@ export async function defaultOpenLoopbackSshTunnel({
     '-o',
     'ConnectTimeout=5',
     ...validated.portArgs,
-    '-L',
-    `127.0.0.1:${localPort}:127.0.0.1:${remotePort}`,
+    ...forwardArgs,
     '--',
     validated.dest,
   ];
 
-  const child = spawn('ssh', args, {
+  const child = spawnImpl('ssh', args, {
     stdio: 'ignore',
     windowsHide: true,
   });
@@ -556,31 +615,43 @@ export async function defaultOpenLoopbackSshTunnel({
     exited = true;
   });
 
-  // OpenSSH 在远端 KEX 与公钥鉴权完成后才在本地绑定 `-L` 端口（WAN 下通常需 400ms~2500ms）
+  // OpenSSH 在远端 KEX 和公钥鉴权完成后才在本地绑定 `-L` 端口（WAN 下通常需 400ms~2500ms）
   const deadline = Date.now() + Math.max(500, Number(readyTimeoutMs) || 5500);
+  const probeImpl = probeTcpFn || ((port, tMs) => probeTcpLoopbackOnce(net, port, tMs));
   let listening = false;
-  while (!exited && Date.now() < deadline) {
-    if (await probeTcpLoopbackOnce(net, localPort, 180)) {
-      listening = true;
-      break;
+  try {
+    while (!exited && Date.now() < deadline) {
+      const results = await Promise.all(localPorts.map((lp) => probeImpl(lp, 180)));
+      if (results.every(Boolean)) {
+        listening = true;
+        break;
+      }
+      if (exited) break;
+      await new Promise((r) => setTimeout(r, 85));
     }
-    if (exited) break;
-    await new Promise((r) => setTimeout(r, 85));
+  } catch (probeErr) {
+    exited = true;
+    try {
+      child.kill();
+    } catch {}
+    throw probeErr;
   }
 
   if (!listening || exited) {
+    const exitedEarly = exited;
     exited = true;
     try {
       child.kill();
     } catch {}
     throw new Error(
-      exited ? 'SSH loopback tunnel exited during startup' : 'SSH loopback tunnel listen timeout'
+      exitedEarly ? 'SSH loopback tunnel exited during startup' : 'SSH loopback tunnel listen timeout'
     );
   }
 
   return {
-    localPort,
-    remotePort,
+    localPort: localPorts[0],
+    remotePort: normalizedPorts[0],
+    localPortsByRemotePort,
     isAlive: () => !exited && child.exitCode === null && !child.killed,
     close: () => {
       exited = true;
@@ -592,6 +663,7 @@ export async function defaultOpenLoopbackSshTunnel({
     },
   };
 }
+defaultOpenLoopbackSshTunnel.supportsMultiPort = true;
 
 /** 按守护端口的协议顺序握手；每个协议保留原 150ms 的第二次尝试。 */
 export async function handshakeIdeSshTunnel(handshakeFn, localPort, remotePort, httpsSet, csrfToken) {

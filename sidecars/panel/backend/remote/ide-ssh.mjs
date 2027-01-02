@@ -21,6 +21,8 @@ const IDE_SSH_CLI_IDLE_RETRY_MS = 15_000;
 
 const IDE_SSH_HEALTHY_CACHE_TTL_MS = 20_000;
 
+const IDE_SSH_REVALIDATE_HANDSHAKE_TIMEOUT_MS = 3_000;
+
 const IDE_SSH_MAX_HOSTS = 32;
 
 const IDE_SSH_MAX_TUNNEL_PORT_ATTEMPTS = 4;
@@ -219,6 +221,8 @@ export function createIdeRemoteSshCoordinator(options = {}) {
     requireCapabilities = false,
     localHubPorts = null,
     localHubTokens = null,
+    lastSuccessfulRpcAtMs = 0,
+    endpoint = null,
   } = {}) {
     const isSsh = Boolean(parsedAuthority?.isSshRemote);
     const isWsl = Boolean(parsedAuthority?.isWslRemote && parsedAuthority.distro);
@@ -256,11 +260,27 @@ export function createIdeRemoteSshCoordinator(options = {}) {
       )
     );
 
+    const readFreshRpcAtMs = () =>
+      Math.max(Number(lastSuccessfulRpcAtMs || 0), Number(endpoint?.lastSuccessfulRpcAtMs || 0));
+    const isConnectionLive = () =>
+      Boolean(st.resolvedBaseUrl && (st.resolvedMode !== 'tunnel' || st.tunnel?.isAlive?.()));
+    const isFreshByRecentRpc = (refNowMs) => {
+      const rpcMs = readFreshRpcAtMs();
+      return (
+        rpcMs > 0 &&
+        rpcMs >= st.verifiedAtMs &&
+        refNowMs - rpcMs < IDE_SSH_HEALTHY_CACHE_TTL_MS
+      );
+    };
+
     if (
-      st.resolvedBaseUrl &&
-      nowMs - st.verifiedAtMs < IDE_SSH_HEALTHY_CACHE_TTL_MS &&
-      (st.resolvedMode !== 'tunnel' || st.tunnel?.isAlive?.())
+      isConnectionLive() &&
+      (nowMs - st.verifiedAtMs < IDE_SSH_HEALTHY_CACHE_TTL_MS || isFreshByRecentRpc(nowMs))
     ) {
+      const rpcMs = readFreshRpcAtMs();
+      if (rpcMs > st.verifiedAtMs && nowMs - rpcMs < IDE_SSH_HEALTHY_CACHE_TTL_MS) {
+        st.verifiedAtMs = rpcMs;
+      }
       return {
         ok: true,
         cached: true,
@@ -325,11 +345,16 @@ export function createIdeRemoteSshCoordinator(options = {}) {
     }
 
     st.inFlight = (async () => {
-      // 若之前已有已验证连接但刚过 TTL，先做一次轻量握手续期，避免每 20s 重复跑 ssh 子进程
+      // 若之前已有已验证连接但刚过 TTL，先做一次轻量握手续期（或复核近期成功 RPC 活跃度），避免重下载期间误拆隧道
       if (
-        st.resolvedBaseUrl &&
-        (st.resolvedMode !== 'tunnel' || st.tunnel?.isAlive?.()) &&
-        (await handshakeFn(st.resolvedBaseUrl, st.resolvedCsrfToken, 1000))
+        isConnectionLive() &&
+        (isFreshByRecentRpc(nowFn()) ||
+          (await handshakeFn(
+            st.resolvedBaseUrl,
+            st.resolvedCsrfToken,
+            IDE_SSH_REVALIDATE_HANDSHAKE_TIMEOUT_MS
+          )) ||
+          (isConnectionLive() && isFreshByRecentRpc(nowFn())))
       ) {
         if (st.disposed) {
           closeHostTunnel(st);
@@ -516,83 +541,38 @@ export function createIdeRemoteSshCoordinator(options = {}) {
       );
       const tier1bDeadlineMs =
         nowFn() + Math.max(500, Number(options.tier1bMaxBudgetMs) || IDE_SSH_TIER1B_MAX_BUDGET_MS);
+      const tier1bAttempts = [];
       const triedTunnelKeys = new Set();
-      let tunnelAttempts = 0;
 
-      outerTunnelLoop: for (const cand of candidates) {
+      outerCollectLoop: for (const cand of candidates) {
         const httpsSet = new Set(cand.httpsPorts || []);
         for (const remotePort of cand.ports) {
           if (!Number.isInteger(remotePort) || remotePort <= 0 || remotePort > 65535) continue;
           const dedupeKey = `${remotePort}:${cand.csrfToken || ''}`;
           if (triedTunnelKeys.has(dedupeKey)) continue;
-          if (tunnelAttempts >= maxTunnelPorts || nowFn() >= tier1bDeadlineMs) {
-            break outerTunnelLoop;
+          if (tier1bAttempts.length >= maxTunnelPorts) {
+            break outerCollectLoop;
           }
           triedTunnelKeys.add(dedupeKey);
-          tunnelAttempts += 1;
-          if (isWsl) {
-            // WSL2 localhostForwarding 可在 Windows 回环直连，但必须避开本机 Windows Hub 端口冲突与令牌串用
-            const collidesWithLocalHub = Boolean(
-              localHubPorts?.has?.(remotePort) &&
-                (!cand.csrfToken || localHubTokens?.has?.(cand.csrfToken))
-            );
-            if (collidesWithLocalHub) continue;
-            try {
-              const candidateBaseUrl = await handshakeIdeSshTunnel(
-                handshakeFn, remotePort, remotePort, httpsSet, cand.csrfToken
-              );
-              if (candidateBaseUrl) {
-                if (st.disposed) {
-                  return {
-                    ok: false,
-                    reason: 'disposed',
-                    baseUrl: '',
-                    csrfToken: '',
-                    mode: '',
-                    capabilities: { ...st.capabilities },
-                  };
-                }
-                closeHostTunnel(st);
-                st.failCount = 0;
-                st.backoffUntilMs = 0;
-                st.triedForwardedInBackoff.clear();
-                st.resolvedBaseUrl = candidateBaseUrl;
-                st.resolvedCsrfToken = cand.csrfToken;
-                st.resolvedMode = 'wsl-loopback';
-                st.verifiedAtMs = nowFn();
-                return {
-                  ok: true,
-                  baseUrl: candidateBaseUrl,
-                  csrfToken: cand.csrfToken,
-                  mode: 'wsl-loopback',
-                  capabilities: { ...st.capabilities },
-                };
-              }
-            } catch {
-              // 忽略单端口直连握手失败，继续尝试候选端口
-            }
-            continue;
-          }
-          let tunnelHandle = null;
+          tier1bAttempts.push({ remotePort, csrfToken: cand.csrfToken, httpsSet });
+        }
+      }
+
+      if (isWsl) {
+        for (const att of tier1bAttempts) {
+          if (nowFn() >= tier1bDeadlineMs) break;
+          // WSL2 localhostForwarding 可在 Windows 回环直连，但必须避开本机 Windows Hub 端口冲突和令牌串用
+          const collidesWithLocalHub = Boolean(
+            localHubPorts?.has?.(att.remotePort) &&
+              (!att.csrfToken || localHubTokens?.has?.(att.csrfToken))
+          );
+          if (collidesWithLocalHub) continue;
           try {
-            tunnelHandle = await openTunnelFn({ parsedAuthority, remotePort });
-            if (st.disposed) {
-              tunnelHandle?.close?.();
-              return {
-                ok: false,
-                reason: 'disposed',
-                baseUrl: '',
-                csrfToken: '',
-                mode: '',
-                capabilities: { ...st.capabilities },
-              };
-            }
             const candidateBaseUrl = await handshakeIdeSshTunnel(
-              handshakeFn, tunnelHandle.localPort, remotePort, httpsSet, cand.csrfToken
+              handshakeFn, att.remotePort, att.remotePort, att.httpsSet, att.csrfToken
             );
             if (candidateBaseUrl) {
               if (st.disposed) {
-                tunnelHandle.close();
                 return {
                   ok: false,
                   reason: 'disposed',
@@ -603,25 +583,155 @@ export function createIdeRemoteSshCoordinator(options = {}) {
                 };
               }
               closeHostTunnel(st);
-              st.tunnel = tunnelHandle;
               st.failCount = 0;
               st.backoffUntilMs = 0;
               st.triedForwardedInBackoff.clear();
               st.resolvedBaseUrl = candidateBaseUrl;
-              st.resolvedCsrfToken = cand.csrfToken;
-              st.resolvedMode = 'tunnel';
+              st.resolvedCsrfToken = att.csrfToken;
+              st.resolvedMode = 'wsl-loopback';
               st.verifiedAtMs = nowFn();
               return {
                 ok: true,
                 baseUrl: candidateBaseUrl,
-                csrfToken: cand.csrfToken,
-                mode: 'tunnel',
+                csrfToken: att.csrfToken,
+                mode: 'wsl-loopback',
                 capabilities: { ...st.capabilities },
               };
             }
-            tunnelHandle.close();
           } catch {
-            tunnelHandle?.close?.();
+            // 忽略单端口直连握手失败，继续尝试候选端口
+          }
+        }
+      } else {
+        const uniqueRemotePorts = Array.from(new Set(tier1bAttempts.map((a) => a.remotePort)));
+        const supportsMultiPort =
+          openTunnelFn === defaultOpenLoopbackSshTunnel || openTunnelFn?.supportsMultiPort === true;
+        let runSinglePortFallback = !(uniqueRemotePorts.length > 1 && supportsMultiPort);
+        if (!runSinglePortFallback && nowFn() < tier1bDeadlineMs) {
+          let multiTunnel = null;
+          let multiOpenFailed = false;
+          try {
+            multiTunnel = await openTunnelFn({
+              parsedAuthority,
+              remotePort: uniqueRemotePorts[0],
+              remotePorts: uniqueRemotePorts,
+            });
+          } catch {
+            multiOpenFailed = true;
+          }
+          if (multiOpenFailed) {
+            runSinglePortFallback = true;
+          } else {
+            try {
+              if (st.disposed) {
+                multiTunnel?.close?.();
+                return {
+                  ok: false,
+                  reason: 'disposed',
+                  baseUrl: '',
+                  csrfToken: '',
+                  mode: '',
+                  capabilities: { ...st.capabilities },
+                };
+              }
+              for (const att of tier1bAttempts) {
+                if (nowFn() >= tier1bDeadlineMs) break;
+                const mappedLocalPort =
+                  multiTunnel?.localPortsByRemotePort?.get?.(att.remotePort) ||
+                  (att.remotePort === multiTunnel?.remotePort ? multiTunnel.localPort : 0);
+                if (!mappedLocalPort) continue;
+                const candidateBaseUrl = await handshakeIdeSshTunnel(
+                  handshakeFn, mappedLocalPort, att.remotePort, att.httpsSet, att.csrfToken
+                );
+                if (candidateBaseUrl) {
+                  if (st.disposed) {
+                    multiTunnel.close();
+                    return {
+                      ok: false,
+                      reason: 'disposed',
+                      baseUrl: '',
+                      csrfToken: '',
+                      mode: '',
+                      capabilities: { ...st.capabilities },
+                    };
+                  }
+                  closeHostTunnel(st);
+                  st.tunnel = multiTunnel;
+                  st.failCount = 0;
+                  st.backoffUntilMs = 0;
+                  st.triedForwardedInBackoff.clear();
+                  st.resolvedBaseUrl = candidateBaseUrl;
+                  st.resolvedCsrfToken = att.csrfToken;
+                  st.resolvedMode = 'tunnel';
+                  st.verifiedAtMs = nowFn();
+                  return {
+                    ok: true,
+                    baseUrl: candidateBaseUrl,
+                    csrfToken: att.csrfToken,
+                    mode: 'tunnel',
+                    capabilities: { ...st.capabilities },
+                  };
+                }
+              }
+              multiTunnel?.close?.();
+            } catch {
+              multiTunnel?.close?.();
+            }
+          }
+        }
+        if (runSinglePortFallback) {
+          for (const att of tier1bAttempts) {
+            if (nowFn() >= tier1bDeadlineMs) break;
+            let tunnelHandle = null;
+            try {
+              tunnelHandle = await openTunnelFn({ parsedAuthority, remotePort: att.remotePort });
+              if (st.disposed) {
+                tunnelHandle?.close?.();
+                return {
+                  ok: false,
+                  reason: 'disposed',
+                  baseUrl: '',
+                  csrfToken: '',
+                  mode: '',
+                  capabilities: { ...st.capabilities },
+                };
+              }
+              const candidateBaseUrl = await handshakeIdeSshTunnel(
+                handshakeFn, tunnelHandle.localPort, att.remotePort, att.httpsSet, att.csrfToken
+              );
+              if (candidateBaseUrl) {
+                if (st.disposed) {
+                  tunnelHandle.close();
+                  return {
+                    ok: false,
+                    reason: 'disposed',
+                    baseUrl: '',
+                    csrfToken: '',
+                    mode: '',
+                    capabilities: { ...st.capabilities },
+                  };
+                }
+                closeHostTunnel(st);
+                st.tunnel = tunnelHandle;
+                st.failCount = 0;
+                st.backoffUntilMs = 0;
+                st.triedForwardedInBackoff.clear();
+                st.resolvedBaseUrl = candidateBaseUrl;
+                st.resolvedCsrfToken = att.csrfToken;
+                st.resolvedMode = 'tunnel';
+                st.verifiedAtMs = nowFn();
+                return {
+                  ok: true,
+                  baseUrl: candidateBaseUrl,
+                  csrfToken: att.csrfToken,
+                  mode: 'tunnel',
+                  capabilities: { ...st.capabilities },
+                };
+              }
+              tunnelHandle.close();
+            } catch {
+              tunnelHandle?.close?.();
+            }
           }
         }
       }

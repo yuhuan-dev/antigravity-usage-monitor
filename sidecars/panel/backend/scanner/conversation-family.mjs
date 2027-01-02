@@ -26,6 +26,7 @@ import {
   sanitizeSubagentSpec,
 } from './trajectory-steps.mjs';
 import { isCloudSubagentKilledByParent } from './cloud-trajectory.mjs';
+import { applyRemoteEphemeralPreviewToConv } from './remote-cold-start.mjs';
 import { hasMissingStepFields } from './trajectory-refresh.mjs';
 import { callLsRpc } from '../upstream/rpc.mjs';
 import { isParkedOnSwarmWait, parseSwarmWorkerRole } from '../metrics/activity.mjs';
@@ -427,6 +428,7 @@ export async function finalizeScannerConversations({
   diskScan,
   sliceYielder,
   snapshotDeferredCascadeIds,
+  remoteHydration = null,
   cacheWriteState,
   persistCacheIfNeeded,
   byId,
@@ -677,6 +679,9 @@ export async function finalizeScannerConversations({
       if (ypTitle) await ypTitle;
     }
     const cid = rootConv.cascadeId.toLowerCase();
+    if (isRemote && endpoint?.remoteEphemeralPreviewMap?.size > 0) {
+      applyRemoteEphemeralPreviewToConv({ conv: rootConv, endpoint, getEntry });
+    }
     const isDeferredRoot = deferredCidSet.has(cid);
     const rootCached = getEntry(rootConv.cascadeId);
     const swarmManifest =
@@ -921,5 +926,6 @@ export async function finalizeScannerConversations({
     activeConvSummary,
     activeCascadeId,
     deferredCascadeIds: snapshotDeferredCascadeIds,
+    remoteHydration,
   };
 }

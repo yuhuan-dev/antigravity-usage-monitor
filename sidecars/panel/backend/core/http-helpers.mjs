@@ -89,6 +89,29 @@ export function isPlainObject(v) {
 }
 
 /**
+ * 判断错误对象是否为超时/中止类 RPC 错误（无状态纯函数，可供轻量模块复用）。
+ *
+ * @param {unknown} err
+ * @returns {boolean}
+ */
+export function isRpcTimeoutError(err) {
+  if (!err || typeof err !== 'object') return false;
+  const name = String(err.name || '');
+  const code = String(err.code || err.cause?.code || '');
+  const msg = String(err.message || '');
+  return (
+    name === 'TimeoutError' ||
+    name === 'AbortError' ||
+    code === 'ABORT_ERR' ||
+    code === 'ETIMEDOUT' ||
+    code === 'UND_ERR_CONNECT_TIMEOUT' ||
+    code === 'UND_ERR_HEADERS_TIMEOUT' ||
+    code === 'UND_ERR_BODY_TIMEOUT' ||
+    /\b(?:timed?\s*out|timeout|etimedout|aborted due to timeout)\b/i.test(msg)
+  );
+}
+
+/**
  * 异步读取 `sidecars/panel` 目录下的静态资源文件（兼容单元测试同步沙箱）。
  *
  * @param {string} relPath 相对路径

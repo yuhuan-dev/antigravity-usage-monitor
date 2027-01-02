@@ -7,6 +7,7 @@
  * 3. 在账号切换、登出或本地 LS 不可用时确定性中止活跃流、清理重连定时器与超时等待回调，防止泄漏和死锁。
  */
 
+import { gunzipSync } from 'node:zlib';
 import { lsRuntimeEndpoint } from '../core/environment.mjs';
 
 const CLOUD_SUMMARIES_BACKEND_CLOUD = 2;
@@ -43,6 +44,22 @@ const cloudSummariesState = {
   initialWaitResolvers: [],
 };
 
+function decodeConnectFramePayload(flags, rawSlice, maxFrameBytes) {
+  if (!rawSlice || rawSlice.length === 0) return {};
+  let payloadBuf = rawSlice;
+  if ((flags & 1) !== 0) {
+    try {
+      payloadBuf = gunzipSync(rawSlice, { maxOutputLength: maxFrameBytes });
+    } catch (err) {
+      throw new Error(
+        `Compressed Connect stream frame failed to decompress: ${err?.message || 'invalid gzip'}`
+      );
+    }
+  }
+  const text = payloadBuf.toString('utf8').trim();
+  return text ? JSON.parse(text) : {};
+}
+
 export function createConnectFrameDecoder(maxFrameBytes = CLOUD_SUMMARIES_MAX_FRAME_BYTES) {
   const headerBuf = Buffer.allocUnsafe(5);
   let headerLen = 0;
@@ -70,9 +87,6 @@ export function createConnectFrameDecoder(maxFrameBytes = CLOUD_SUMMARIES_MAX_FR
           if (frameLen > maxFrameBytes) {
             throw new Error(`Connect stream frame exceeds limit (${frameLen} bytes)`);
           }
-          if ((frameFlags & 1) !== 0) {
-            throw new Error('Compressed Connect stream frame is unsupported');
-          }
           if (frameLen === 0) {
             frames.push({ flags: frameFlags, endStream: (frameFlags & 2) !== 0, message: {} });
             frameLen = -1;
@@ -82,9 +96,7 @@ export function createConnectFrameDecoder(maxFrameBytes = CLOUD_SUMMARIES_MAX_FR
           if (chunk.length - pos >= frameLen) {
             const rawSlice = chunk.subarray(pos, pos + frameLen);
             pos += frameLen;
-            let message = {};
-            const text = rawSlice.toString('utf8').trim();
-            if (text) message = JSON.parse(text);
+            const message = decodeConnectFramePayload(frameFlags, rawSlice, maxFrameBytes);
             frames.push({ flags: frameFlags, endStream: (frameFlags & 2) !== 0, message });
             frameLen = -1;
             continue;
@@ -98,9 +110,7 @@ export function createConnectFrameDecoder(maxFrameBytes = CLOUD_SUMMARIES_MAX_FR
         frameOffset += copyLen;
         pos += copyLen;
         if (frameOffset === frameLen) {
-          let message = {};
-          const text = frameBuf.toString('utf8').trim();
-          if (text) message = JSON.parse(text);
+          const message = decodeConnectFramePayload(frameFlags, frameBuf, maxFrameBytes);
           frames.push({ flags: frameFlags, endStream: (frameFlags & 2) !== 0, message });
           frameBuf = null;
           frameOffset = 0;
@@ -147,19 +157,12 @@ export function drainConnectStreamFrames(inputBuffer, maxFrameBytes = CLOUD_SUMM
     if (msgLen > maxFrameBytes) {
       throw new Error(`Connect stream frame exceeds limit (${msgLen} bytes)`);
     }
-    if ((flags & 1) !== 0) {
-      throw new Error('Compressed Connect stream frame is unsupported');
-    }
     if (buf.length - offset < 5 + msgLen) {
       break;
     }
     const rawSlice = buf.subarray(offset + 5, offset + 5 + msgLen);
     offset += 5 + msgLen;
-    let message = {};
-    if (rawSlice.length > 0) {
-      const text = rawSlice.toString('utf8').trim();
-      if (text) message = JSON.parse(text);
-    }
+    const message = decodeConnectFramePayload(flags, rawSlice, maxFrameBytes);
     frames.push({ flags, endStream: (flags & 2) !== 0, message });
   }
   const remainder = offset === 0 ? buf : offset >= buf.length ? Buffer.alloc(0) : buf.subarray(offset);
@@ -344,6 +347,7 @@ export function openUnrefConnectStream(
   const headers = {
     'Content-Type': 'application/connect+json',
     'Connect-Protocol-Version': '1',
+    'Connect-Accept-Encoding': 'gzip',
     ...(csrfToken ? { 'X-Codeium-Csrf-Token': csrfToken } : {}),
   };
   if (signal?.aborted) {

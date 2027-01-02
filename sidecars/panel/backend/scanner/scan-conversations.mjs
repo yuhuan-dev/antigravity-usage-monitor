@@ -77,9 +77,12 @@ import {
   finalizeScannerConversations,
 } from './conversation-family.mjs';
 import { existsSync } from 'node:fs';
-import { getEndpointCacheStore, getRegisteredRemoteEndpoint, isTrueRemoteEndpoint } from '../upstream/endpoints.mjs';
+import { getEndpointCacheStore, getRegisteredRemoteEndpoint, isTrueRemoteEndpoint, resetRemoteEndpointTransportState, trackEndpointRequestEnd, trackEndpointRequestStart } from '../upstream/endpoints.mjs';
+import { callLsRpc } from '../upstream/rpc.mjs';
 import { hasLocalCloudSummariesAuthority, peekLocalCloudSummariesSnapshot } from '../upstream/cloud-summaries-stream.mjs';
 import { applyCloudUnsummarizedSubagentContext } from './cloud-trajectory.mjs';
+import { clearAllRemoteTimeoutBackoffs, fetchRemoteBackgroundTasksByConversation, isRemoteConvInTimeoutBackoff } from './remote-trajectory.mjs';
+import { collectRemoteHydrationState, partitionRemoteColdStartQueue, scheduleRemoteGiantFullHydration, scheduleRemoteOlderHistoryDrain } from './remote-cold-start.mjs';
 import { hasBuiltinNodeSqlite } from '../storage/sqlite/client.mjs';
 import {
   hasDroppedContextGroups,
@@ -188,6 +191,7 @@ export function clearScannerRuntimeMemos(endpointId = null, { totalHint = 0, arm
   if (endpointId && endpointId !== 'local') {
     const ep = getRegisteredRemoteEndpoint(endpointId);
     if (ep) {
+      resetRemoteEndpointTransportState(ep);
       ep.failedFetchCooldownMap.clear();
       ep.liveActivityMemo.clear();
       ep.lastKnownLiveCascadeIds = null;
@@ -246,6 +250,8 @@ export async function enumerateAndSyncConversations({
   progressiveLocalSync = false,
   expectedGeneration = null,
   endpoint = null,
+  remoteBackgroundTasksByCid: preloadedRemoteBgTasks = undefined,
+  remoteSyncScope = null,
 }) {
   const isRemote = isTrueRemoteEndpoint(endpoint);
   const scanGeneration =
@@ -300,6 +306,10 @@ export async function enumerateAndSyncConversations({
   const nowSweepMs = Date.now();
   if (forceRefresh) {
     activeCooldownMap.clear();
+    if (isRemote) {
+      clearAllRemoteTimeoutBackoffs(endpoint);
+      if (endpoint) endpoint.remoteConsecutiveTimeouts = 0;
+    }
   } else {
     for (const [k, rec] of activeCooldownMap.entries()) {
       const failedAt = typeof rec === 'number' ? rec : rec?.failedAt || 0;
@@ -338,7 +348,12 @@ export async function enumerateAndSyncConversations({
     requestedConvId,
   });
 
-    const normalizedPollAccount = normalizeScannerOwnerAccount(currentAccountName);
+  const remoteBackgroundTasksByCid = !isRemote
+    ? null
+    : preloadedRemoteBgTasks !== undefined
+      ? preloadedRemoteBgTasks
+      : await fetchRemoteBackgroundTasksByConversation(endpoint, (m, p, t) => callLsRpc(m, p, t, endpoint), 2500);
+  const normalizedPollAccount = normalizeScannerOwnerAccount(currentAccountName);
   const STALE_LOCAL_RUNNING_MAX_AGE_MS = 10 * 60_000;
   const reqLower = String(requestedConvId || '').trim().toLowerCase();
   const rawConversations = [];
@@ -495,18 +510,12 @@ export async function enumerateAndSyncConversations({
     }
     let activeBackgroundTasks = [];
     let isBackgroundTaskOnly = false;
-    if (
-      !isRemote &&
-      !isKilled &&
-      dbPath &&
-      sqliteAvailable &&
-      baseConvStatus !== 'CASCADE_RUN_STATUS_RUNNING' &&
-      Boolean(localSum?.notFullyIdle)
-    ) {
+    if (isRemote && !isKilled && remoteBackgroundTasksByCid instanceof Map) {
+      activeBackgroundTasks = remoteBackgroundTasksByCid.get(cidLower) || [];
+      if (activeBackgroundTasks.length > 0 && baseConvStatus !== 'CASCADE_RUN_STATUS_RUNNING') isBackgroundTaskOnly = true;
+    } else if (!isRemote && !isKilled && dbPath && sqliteAvailable && baseConvStatus !== 'CASCADE_RUN_STATUS_RUNNING' && Boolean(localSum?.notFullyIdle)) {
       activeBackgroundTasks = readCachedActiveBackgroundTasks(cidLower, dbPath, diskFileSig);
-      if (activeBackgroundTasks.length > 0) {
-        isBackgroundTaskOnly = true;
-      }
+      if (activeBackgroundTasks.length > 0) isBackgroundTaskOnly = true;
     }
     const resolvedConvStatus =
       activeBackgroundTasks.length > 0 ? 'CASCADE_RUN_STATUS_RUNNING' : baseConvStatus;
@@ -567,6 +576,10 @@ export async function enumerateAndSyncConversations({
       }
     }
 
+    const forkParentCid = isRemote
+      ? String(item?.forkParentConversationId || localSum?.forkParentConversationId || '').trim().toLowerCase()
+      : '';
+    const lastUserInputStepIndex = isRemote ? Number(item?.lastUserInputStepIndex || 0) : 0;
     const baseConv = {
       cascadeId,
       status: resolvedConvStatus,
@@ -582,6 +595,9 @@ export async function enumerateAndSyncConversations({
       fallbackDiskSig,
       appSource,
       ...(cloudFields || {}),
+      ...(isRemote && item?.trajectoryMetadata && typeof item.trajectoryMetadata === 'object' ? { remoteTrajectoryMetadata: item.trajectoryMetadata } : {}),
+      ...(forkParentCid ? { forkParentConversationId: forkParentCid } : {}),
+      ...(lastUserInputStepIndex > 0 ? { lastUserInputStepIndex } : {}),
       ...(workspaceUri ? { workspaceUri } : {}),
       isSubagent,
       isSideQuestion,
@@ -683,14 +699,16 @@ export async function enumerateAndSyncConversations({
     return `${base}${fbSuffix}`;
   }
 
-  function isFetchInCooldown(conv, sig) {
-    if (forceRefresh) return false;
+  function isFetchInCooldown(conv, sig, { liveNow = false, ignoreForceRefresh = false } = {}) {
+    if (forceRefresh && !ignoreForceRefresh) return false;
+    const nowRef = liveNow ? Date.now() : nowPollMs;
+    if (isRemote && isRemoteConvInTimeoutBackoff(endpoint, conv.cascadeId, nowRef)) return true;
     const key = `${conv.cascadeId.toLowerCase()}::${sig}`;
     const rec = activeCooldownMap.get(key);
     if (!rec) return false;
     const failedAt = typeof rec === 'number' ? rec : rec.failedAt;
     const cooldownMs = typeof rec === 'number' ? FAILED_RPC_COOLDOWN_MS : rec.cooldownMs;
-    if (nowPollMs - failedAt >= cooldownMs) {
+    if (nowRef - failedAt >= cooldownMs) {
       activeCooldownMap.delete(key);
       return false;
     }
@@ -736,6 +754,7 @@ export async function enumerateAndSyncConversations({
     isStaleLocalGeneration,
     localSummaryByLower,
     activeCooldownMap,
+    remoteBackgroundTasksByCid,
   });
 
   // 阶段 1：拉取常规新增/变更会话，以及摘要列表中尚未提取 subagentRefs 的会话
@@ -964,40 +983,26 @@ export async function enumerateAndSyncConversations({
   const useProgressiveLocal =
     !isRemote && Boolean(progressiveLocalSync) && lsScanCanYieldMacrotask();
   let deferredConvs = [];
+  let deferredRemoteOlderConvs = [];
+  let deferredAllRemoteConvs = [];
+  const giantPreviewConvs = [];
   const deferredCidSet = new Set();
 
   if (isRemote && toFetch.length > 0) {
-    const priorityConvs = [];
-    const backgroundConvs = [];
-    for (const conv of toFetch) {
-      const lowerCid = conv.cascadeId.toLowerCase();
-      const isPriority =
-        conv.status === 'CASCADE_RUN_STATUS_RUNNING' ||
-        lowerCid === reqLower ||
-        lowerCid === contextTelemetryCascadeId ||
-        lowerCid === selectedRootId ||
-        Boolean(conv.rootConversationId && conv.rootConversationId.toLowerCase() === selectedRootId);
-      if (isPriority) {
-        priorityConvs.push(conv);
-      } else if (remoteFetchBudget.remainingRemoteBackgroundBudget > 0) {
-        backgroundConvs.push(conv);
-        remoteFetchBudget.remainingRemoteBackgroundBudget -= 1;
-      }
-    }
-    fetchQueue = [...priorityConvs, ...backgroundConvs];
+    ({ fetchQueue, deferredOlderConvs: deferredRemoteOlderConvs, deferredAllConvs: deferredAllRemoteConvs } = partitionRemoteColdStartQueue({
+      toFetch, reqLower, contextTelemetryCascadeId, selectedRootId, nowMs: nowPollMs, remoteFetchBudget, endpoint, remoteSyncScope,
+    }));
   } else if (useProgressiveLocal && toFetch.length > 0) {
     ({ fetchQueue, deferredConvs } = partitionProgressiveLocalQueue({
-      toFetch,
-      reqLower,
-      contextTelemetryCascadeId,
-      selectedRootId,
-      scanGeneration,
-      foregroundBudget: LS_SCAN_FOREGROUND_BUDGET,
-      deferredCidSet,
+      toFetch, reqLower, contextTelemetryCascadeId, selectedRootId, scanGeneration,
+      foregroundBudget: LS_SCAN_FOREGROUND_BUDGET, deferredCidSet,
     }));
   }
 
-  await fetchTrajectoryBatch(fetchQueue, { shouldAbort: fgShouldAbort });
+  await fetchTrajectoryBatch(fetchQueue, {
+    shouldAbort: fgShouldAbort, selectedRootId, contextTelemetryCascadeId,
+    allowBackgroundHydration: lsScanCanYieldMacrotask(), giantPreviewOut: giantPreviewConvs,
+  });
 
   await promoteDeferredAncestors({
     rawConversations,
@@ -1081,9 +1086,8 @@ export async function enumerateAndSyncConversations({
   const byId = new Map(rawConversations.map((c) => [c.cascadeId.toLowerCase(), c]));
   convergeSubagentRootChain(rawConversations, byId);
 
-  const hasRunningSessions = rawConversations.some(
-    (c) => c.status === 'CASCADE_RUN_STATUS_RUNNING'
-  );
+  const hasRunningSessions = rawConversations.some((c) => c.status === 'CASCADE_RUN_STATUS_RUNNING');
+  if (isRemote && endpoint) endpoint._remoteHasRunningSessions = hasRunningSessions;
   if (cacheWriteState.cacheDirty || (hasPendingSave() && !hasRunningSessions)) {
     persistCacheIfNeeded({ hasRunningSessions });
     cacheWriteState.cacheDirty = false;
@@ -1124,47 +1128,43 @@ export async function enumerateAndSyncConversations({
     return true;
   }
 
+  if (isRemote && giantPreviewConvs.length > 0 && lsScanCanYieldMacrotask()) {
+    for (const giantConv of giantPreviewConvs) {
+      scheduleRemoteGiantFullHydration({
+        endpoint, conv: giantConv, fetchTrajectoryBatch, reconcileParentSubagentRefs,
+        convergeSubagentRootChain, rawConversations, attemptedFetchIds, cacheWriteState,
+        hasPendingSave, cacheStore, trackRequestStart: trackEndpointRequestStart, trackRequestEnd: trackEndpointRequestEnd,
+      });
+    }
+  }
+  if (isRemote && deferredRemoteOlderConvs.length > 0 && lsScanCanYieldMacrotask()) {
+    scheduleRemoteOlderHistoryDrain({
+      endpoint, deferredOlderConvs: deferredRemoteOlderConvs, remoteFetchBudget,
+      consecutiveTimeoutBreaker: REMOTE_CONSECUTIVE_TIMEOUT_BREAKER,
+      fetchTrajectoryBatch, reconcileParentSubagentRefs, convergeSubagentRootChain,
+      rawConversations, attemptedFetchIds, isDeferredConvAlreadySynced, buildConvSig,
+      isFetchInCooldownLive: (c, s) => isFetchInCooldown(c, s, { liveNow: true, ignoreForceRefresh: true }),
+      cacheWriteState, hasPendingSave, cacheStore,
+      trackRequestStart: trackEndpointRequestStart, trackRequestEnd: trackEndpointRequestEnd,
+    });
+  }
+
   const { snapshotDeferredCascadeIds } = scheduleScannerBackgroundDrain({
-    isRemote,
-    useProgressiveLocal,
-    deferredCidSet,
-    deferredConvs,
-    isDeferredConvAlreadySynced,
-    isFetchInCooldown,
-    buildConvSig,
-    scanGeneration,
-    rawConversations,
-    attemptedFetchIds,
-    fetchTrajectoryBatch,
-    reconcileParentSubagentRefs,
-    convergeSubagentRootChain,
-    cacheWriteState,
-    hasPendingSave,
-    cacheStore,
+    isRemote, useProgressiveLocal, deferredCidSet, deferredConvs, isDeferredConvAlreadySynced,
+    isFetchInCooldown, buildConvSig, scanGeneration, rawConversations, attemptedFetchIds,
+    fetchTrajectoryBatch, reconcileParentSubagentRefs, convergeSubagentRootChain,
+    cacheWriteState, hasPendingSave, cacheStore,
+  });
+  const { remoteDeferredCascadeIds, remoteHydration } = collectRemoteHydrationState({
+    isRemote, deferredAllRemoteConvs, attemptedFetchIds, isDeferredConvAlreadySynced, endpoint, getEntry, byId, nowMs: nowPollMs,
   });
 
     return withBrainScanIndex(diskScan.brainDirsByCascadeId, finalizeScannerConversations, {
-      rawConversations,
-      getEntry,
-      setEntry,
-      isRemote,
-      buildConvSig,
-      activeLiveActivityMemo,
-      canonicalIdByLower,
-      diskScan,
-      sliceYielder,
-      snapshotDeferredCascadeIds,
-      cacheWriteState,
-      persistCacheIfNeeded,
-      byId,
-      deferredCidSet,
-      endpoint,
+      rawConversations, getEntry, setEntry, isRemote, buildConvSig, activeLiveActivityMemo,
+      canonicalIdByLower, diskScan, sliceYielder, cacheWriteState, persistCacheIfNeeded,
+      snapshotDeferredCascadeIds: isRemote ? remoteDeferredCascadeIds : snapshotDeferredCascadeIds,
+      remoteHydration, byId, deferredCidSet, endpoint,
       lsEndpoint: !isRemote && endpoint?.isLocalVsCode ? endpoint : null,
-      getHydratedEntry,
-      getPollSwarmManifest,
-      localSummaryByLower,
-      reqLower,
-      requestedConvId,
-      hiddenArchivedIds,
+      getHydratedEntry, getPollSwarmManifest, localSummaryByLower, reqLower, requestedConvId, hiddenArchivedIds,
     });
 }

@@ -59,6 +59,7 @@ import {
   getContextModelCatalog,
   getLocalQuotaFallbackWhenUserStatusMissing,
   getOfficialQuotaSummary,
+  getRemoteUserStatusCached,
   readCliBillingProviderMode,
 } from '../upstream/rpc.mjs';
 import {
@@ -104,6 +105,8 @@ import {
   getLocalRebuildGeneration,
   setLocalBackgroundRebuildHook,
 } from '../scanner/background-drain.mjs';
+import { fetchRemoteBackgroundTasksByConversation, setRemoteBackgroundDrainHook } from '../scanner/remote-trajectory.mjs';
+import { buildRemoteSyncScope } from '../scanner/remote-cold-start.mjs';
 import { saveCliStatusSnapshotWithPolicy } from '../storage/cache/json-files.mjs';
 import { loadSettings } from '../settings/store.mjs';
 import { localSummaryMemo, readLocalSummarySnapshot } from '../storage/sqlite/native-summary.mjs';
@@ -344,15 +347,13 @@ setLocalBackgroundRebuildHook(({ finished } = {}) => {
   }
 });
 
+setRemoteBackgroundDrainHook((epId) => {
+  if (epId) { clearUsageAggregatorMemo(epId); clearTelemetryBuilderMemo(epId); }
+});
+
 async function readTelemetrySources(
-  requestedConvId,
-  forceQuotaRefresh,
-  currentAccountName,
-  accountScope,
-  userStatus,
-  endpoint = null,
-  progressiveLocalSync = false,
-  expectedGeneration = null
+  requestedConvId, forceQuotaRefresh, currentAccountName, accountScope, userStatus,
+  endpoint = null, progressiveLocalSync = false, expectedGeneration = null, remoteSyncScope = null
 ) {
   const isRemote = Boolean(endpoint && endpoint.isRemote);
   const isTrueRemote = isTrueRemoteEndpoint(endpoint);
@@ -366,15 +367,16 @@ async function readTelemetrySources(
       });
   const missingId = resolveMissingLocalHubSummaryId(isRemote, localSummaries, requestedConvId, forceQuotaRefresh, Date.now(), isRemote ? null : peekLocalCloudSummariesSnapshot());
   const needsHub = !localSummaries.available || endpoint?.isLocalVsCode || Boolean(missingId);
-  const [allTrajRes, officialQuotaInfo, contextModelCatalog, cloudSummariesObj] = await Promise.all([
+  const [allTrajRes, officialQuotaInfo, contextModelCatalog, cloudSummariesObj, remoteBgTasksByCid] = await Promise.all([
     needsHub ? callLsRpc('GetAllCascadeTrajectories', {}, 5000, endpoint).catch(() => null) : null,
     userStatus
-      ? getOfficialQuotaSummary(forceQuotaRefresh, currentAccountName, endpoint)
+      ? getOfficialQuotaSummary(forceQuotaRefresh, currentAccountName, endpoint, userStatus)
       : !isRemote
         ? getLocalQuotaFallbackWhenUserStatusMissing(forceQuotaRefresh, { onUpdate: () => clearTelemetryBuilderMemo(LOCAL_ENDPOINT_ID) })
         : null,
     getContextModelCatalog(endpoint),
     !isRemote ? getLocalCloudSummariesSnapshot({ forceRefresh: forceQuotaRefresh, accountName: currentAccountName, signedOut: accountScope === null }).catch(() => null) : null,
+    isRemote ? fetchRemoteBackgroundTasksByConversation(endpoint, (m, p, t) => callLsRpc(m, p, t, endpoint), 2500) : null,
   ]);
   if (missingId) recordMissingLocalHubSummaryProbe(missingId, allTrajRes?.trajectorySummaries, { rpcFailed: !allTrajRes || typeof allTrajRes !== 'object' });
 
@@ -387,6 +389,7 @@ async function readTelemetrySources(
     : allTrajRes?.trajectorySummaries || {};
   const mergedSummariesObj = isRemote ? baseSummariesObj : mergeCloudSummaries(baseSummariesObj, cloudSummariesObj);
   const hasCloudSummaries = Boolean(!isRemote && cloudSummariesObj && Object.keys(cloudSummariesObj).length > 0);
+  const effectiveRemoteScope = isTrueRemote ? buildRemoteSyncScope(remoteSyncScope, officialQuotaInfo?.data) : null;
   const sessions = await enumerateAndSyncConversations({
     summariesObj: mergedSummariesObj,
     summariesFromLocalDb: localSummaries.available,
@@ -400,39 +403,26 @@ async function readTelemetrySources(
     progressiveLocalSync,
     expectedGeneration,
     endpoint,
+    remoteBackgroundTasksByCid: remoteBgTasksByCid,
+    remoteSyncScope: effectiveRemoteScope,
   });
   return { officialQuotaInfo, contextModelCatalog, sessions };
 }
 
 function getTelemetrySources(
-  requestedConvId,
-  forceQuotaRefresh,
-  currentAccountName,
-  accountScope,
-  userStatus,
-  endpoint = null,
-  progressiveLocalSync = false,
-  expectedGeneration = null
+  requestedConvId, forceQuotaRefresh, currentAccountName, accountScope, userStatus,
+  endpoint = null, progressiveLocalSync = false, expectedGeneration = null, remoteSyncScope = null
 ) {
   const endpointKey = endpoint?.isRemote ? String(endpoint.id || 'remote') : LOCAL_ENDPOINT_ID;
   const read = () => readTelemetrySources(
-    requestedConvId,
-    forceQuotaRefresh,
-    currentAccountName,
-    accountScope,
-    userStatus,
-    endpoint,
-    progressiveLocalSync,
-    expectedGeneration
+    requestedConvId, forceQuotaRefresh, currentAccountName, accountScope, userStatus,
+    endpoint, progressiveLocalSync, expectedGeneration, remoteSyncScope
   );
   if (forceQuotaRefresh) return read();
   const key = JSON.stringify([
-    endpointKey,
-    requestedConvId || '',
-    accountScope,
-    Boolean(userStatus),
-    Boolean(progressiveLocalSync),
-    expectedGeneration,
+    endpointKey, requestedConvId || '', accountScope, Boolean(userStatus),
+    Boolean(progressiveLocalSync), expectedGeneration,
+    endpoint?.isRemote ? remoteSyncScope?.key || '' : '',
   ]);
   const existing = inFlightTelemetrySources.get(key);
   if (existing) return existing;
@@ -466,9 +456,9 @@ export async function buildTelemetryPayloadInternal(
   const buildGeneration = isTrueRemote ? 0 : getLocalRebuildGeneration();
 
   const settings = loadSettings();
-  let userStatus = await callLsRpc('GetUserStatus', {}, 5000, endpoint)
-    .then((data) => data?.userStatus)
-    .catch(() => null);
+  let userStatus = isRemote
+    ? await getRemoteUserStatusCached(endpoint, { forceRefresh: forceQuotaRefresh })
+    : await callLsRpc('GetUserStatus', {}, 5000, endpoint).then((data) => data?.userStatus).catch(() => null);
   if (
     !isRemote &&
     !userStatus &&
@@ -495,14 +485,9 @@ export async function buildTelemetryPayloadInternal(
     userStatus && !userStatus.userTier && !userStatus.planStatus ? 'signedOut' : 'unknown';
   const accountScope = accountStatus === 'signedOut' ? null : currentAccountName;
   const { officialQuotaInfo, contextModelCatalog, sessions } = await getTelemetrySources(
-    requestedConvId,
-    forceQuotaRefresh,
-    currentAccountName,
-    accountScope,
-    userStatus,
-    endpoint,
-    Boolean(filterOpts?.progressiveLocalSync),
-    isTrueRemote ? null : buildGeneration
+    requestedConvId, forceQuotaRefresh, currentAccountName, accountScope, userStatus,
+    endpoint, Boolean(filterOpts?.progressiveLocalSync), isTrueRemote ? null : buildGeneration,
+    isTrueRemote ? buildRemoteSyncScope(filterOpts) : null
   );
   const { conversations, activeConvSummary, activeCascadeId, deferredCascadeIds } = sessions;
 
@@ -983,6 +968,7 @@ export async function buildTelemetryPayloadInternal(
       ...(externalChannels.length > 0 ? { externalChannels } : {}),
     },
     ...(!isTrueRemote ? { cacheRebuild: getLocalCacheRebuildStatus() } : {}),
+    ...(sessions.remoteHydration ? { remoteHydration: sessions.remoteHydration } : {}),
     modelBreakdown: consumptionFlags.modelBreakdown
       ? appendSafetyModelsToBreakdown(modelBreakdown, selectedSafetyRange, selectedWindow.pool)
       : [],

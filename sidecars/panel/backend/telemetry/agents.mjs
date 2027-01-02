@@ -481,7 +481,17 @@ export function buildActiveConversationAssembly({
   cacheStore = null,
   omitSteps = false,
 }) {
-  const activeSteps = activeEntry?.steps || EMPTY_AGENT_STEPS;
+  const isEphemeralPreviewActive = Boolean(
+    !activeEntry && activeConvSummary?.isEphemeralPreview && Array.isArray(activeConvSummary.steps)
+  );
+  const effectiveActiveEntry = isEphemeralPreviewActive
+    ? {
+        steps: activeConvSummary.steps,
+        lastModifiedMs: activeConvSummary.lastModifiedMs || 0,
+        _accountingRev: Number(activeConvSummary.ephemeralPreviewRev || 0),
+      }
+    : activeEntry;
+  const activeSteps = effectiveActiveEntry?.steps || EMPTY_AGENT_STEPS;
   const subagentSummaries = activeConvSummary?.subagents || [];
   const slimAssembly = Boolean(omitSteps && subagentSummaries.length > 0);
   const epKey = String(endpointId || LOCAL_ENDPOINT_ID);
@@ -515,7 +525,7 @@ export function buildActiveConversationAssembly({
     touchActiveHotEntry();
   }
   const subRawStepsList = subEntries.map((entry) => entry?.steps || EMPTY_AGENT_STEPS);
-  const facts = [readTrajectoryModelFacts(activeSteps, activeEntry?._accountingRev),
+  const facts = [readTrajectoryModelFacts(activeSteps, effectiveActiveEntry?._accountingRev),
     ...subRawStepsList.map((steps, i) => readTrajectoryModelFacts(steps, subEntries[i]?._accountingRev))];
   const combinedFallbackKeys = new Set();
   for (const agent of facts) {
@@ -528,7 +538,7 @@ export function buildActiveConversationAssembly({
       ? readSwarmBoardForCascade(activeCascadeId)
       : null;
   const activity = [[
-    activeSteps.at(-1)?.createdAtMs || activeConvSummary?.lastModifiedMs || activeEntry?.lastModifiedMs || 0,
+    activeSteps.at(-1)?.createdAtMs || activeConvSummary?.lastModifiedMs || effectiveActiveEntry?.lastModifiedMs || 0,
     activeConvSummary?.liveActivity || null,
   ]];
   const assemblyMetaSig = JSON.stringify([
@@ -537,10 +547,11 @@ export function buildActiveConversationAssembly({
     activeConvSummary?.title || '',
     activeConvSummary?.swarmTitle || '',
     activeConvSummary?.status || 'IDLE',
-    activeSteps.length, activeEntry?._accountingRev || 0,
-    Boolean(activeEntry?._coldSteps), Boolean(activeSteps._isColdSlimSteps),
-    activeEntry?._coldSteps ? activeEntry._stepFlags?.modelLimits : null,
-    activeEntry?.lastKnownStaticContext || null,
+    isEphemeralPreviewActive,
+    activeSteps.length, effectiveActiveEntry?._accountingRev || 0,
+    Boolean(effectiveActiveEntry?._coldSteps), Boolean(activeSteps._isColdSlimSteps),
+    effectiveActiveEntry?._coldSteps ? effectiveActiveEntry._stepFlags?.modelLimits : null,
+    effectiveActiveEntry?.lastKnownStaticContext || null,
     subagentSummaries.map((subSum, idx) => {
       const subEntry = subEntries[idx];
       const subSpec = subSum.subagentSpec || subEntry?.subagentSpec || null;
@@ -647,15 +658,15 @@ export function buildActiveConversationAssembly({
     agentLabel: '主代理',
     status: activeConvSummary?.status || 'IDLE',
     rawSteps: activeSteps,
-    accountingRev: activeEntry?._accountingRev || 0,
-    fallbackStaticContext: activeEntry?.lastKnownStaticContext || null,
+    accountingRev: effectiveActiveEntry?._accountingRev || 0,
+    fallbackStaticContext: effectiveActiveEntry?.lastKnownStaticContext || null,
     liveActivity: activeConvSummary?.liveActivity || null,
-    fallbackLastModMs: activeConvSummary?.lastModifiedMs || activeEntry?.lastModifiedMs || 0,
+    fallbackLastModMs: activeConvSummary?.lastModifiedMs || effectiveActiveEntry?.lastModifiedMs || 0,
     resolveStepModel,
     knownUpstreamByModelKey,
     includeRecentSteps: false,
     reuseInputs: agentReuseInputs,
-    coldModelLimits: activeEntry?._coldSteps ? activeEntry?._stepFlags?.modelLimits || null : null,
+    coldModelLimits: effectiveActiveEntry?._coldSteps ? effectiveActiveEntry?._stepFlags?.modelLimits || null : null,
   });
 
   const enrichedActiveSteps = mainUnit.taggedSteps;
@@ -889,6 +900,7 @@ export function buildActiveConversationAssembly({
     cascadeId: activeCascadeId,
     title: activeConvSummary?.title || '当前会话',
     ...(activeConvSummary?.swarmTitle ? { swarmTitle: activeConvSummary.swarmTitle } : {}),
+    ...(isEphemeralPreviewActive ? { isEphemeralPreview: true } : {}),
     isRunning: activeConvSummary?.status === 'CASCADE_RUN_STATUS_RUNNING',
     status: activeConvSummary?.status || 'IDLE',
     liveActivity: mainAgentTelemetry.liveActivity || null,

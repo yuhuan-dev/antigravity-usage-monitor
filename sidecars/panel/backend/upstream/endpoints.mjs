@@ -249,7 +249,14 @@ export function registerRemoteEndpoint(info = {}) {
       store: info.isLocalVsCode === true ? null : createRemoteEndpointStore(cacheFilePath, sqliteFilePath),
       quotaSummaryCache: createRemoteQuotaCache(),
       contextModelCatalog: null,
+      userStatusCache: null,
       failedFetchCooldownMap: new Map(),
+      remoteTimeoutBackoffMap: new Map(),
+      remoteEphemeralPreviewMap: new Map(),
+      remoteGiantHydrationSet: new Set(),
+      lastSuccessfulRpcAtMs: 0,
+      remoteDrainGeneration: 0,
+      remoteConsecutiveTimeouts: 0,
       liveActivityMemo: new Map(),
       lastKnownLiveCascadeIds: null,
     };
@@ -276,6 +283,7 @@ export function registerRemoteEndpoint(info = {}) {
       if (cleanBaseUrl) {
         if (baseUrlChanged && !isAlreadyKnownPair) {
           entry.preferTier2UntilMs = 0;
+          resetRemoteEndpointTransportState(entry, { resetCapabilityFlags: true });
           if (!cleanCsrf) {
             // 远端隧道换端口重连且 2.33.0+ 未暴露 csrfToken 时清除旧端口残留令牌
             entry.csrfToken = '';
@@ -475,6 +483,72 @@ export function getEndpointQuotaCache(endpointOrId = null) {
  * @param {{ liveCascadeIds?: Iterable<string> | null }} [options]
  * @returns {boolean}
  */
+/**
+ * 取消远端端点的在途后台历史排空并清理超时退避状态（重建缓存或重连换端口时调用）。
+ *
+ * @param {object|null} ep
+ * @param {{ resetCapabilityFlags?: boolean }} [options]
+ */
+export function getHostLastSuccessfulRpcAtMs(stableHostKey, { endpointId = '', baseUrl = '' } = {}) {
+  if (endpointId) {
+    const exactEp = remoteEndpointRegistry.get(String(endpointId).trim());
+    if (exactEp && exactEp.isLocalVsCode !== true && !shouldRemoteEndpointPreferTier2(exactEp)) {
+      return Number(exactEp.lastSuccessfulRpcAtMs || 0);
+    }
+    return 0;
+  }
+  const norm = String(stableHostKey || '').trim().toLowerCase();
+  if (!norm) return 0;
+  const cleanBase = String(baseUrl || '').trim().replace(/\/+$/, '');
+  let directMax = 0;
+  let hasDirectEp = false;
+  let cliMax = 0;
+  for (const ep of remoteEndpointRegistry.values()) {
+    if (!ep || ep.isLocalVsCode === true || shouldRemoteEndpointPreferTier2(ep)) continue;
+    if (cleanBase && ep.baseUrl !== cleanBase) continue;
+    const k = ep.stableHostKey || '';
+    const ts = Number(ep.lastSuccessfulRpcAtMs || 0);
+    if (k === norm) {
+      hasDirectEp = true;
+      if (ts > directMax) directMax = ts;
+    } else if (k === `ssh-cli:${norm}` || k === `wsl-cli:${norm}`) {
+      if (ts > cliMax) cliMax = ts;
+    }
+  }
+  return hasDirectEp ? directMax : cliMax;
+}
+
+export function resetRemoteEndpointTransportState(ep, { resetCapabilityFlags = false } = {}) {
+  if (!ep || typeof ep !== 'object') return;
+  ep.remoteDrainGeneration = Math.max(0, Number(ep.remoteDrainGeneration || 0)) + 1;
+  ep.remoteConsecutiveTimeouts = 0;
+  ep.lastSuccessfulRpcAtMs = 0;
+  ep.remoteTimeoutBackoffMap?.clear?.();
+  ep.remoteEphemeralPreviewMap?.clear?.();
+  ep.remoteGiantHydrationSet?.clear?.();
+  ep._listBackgroundTasksCooldownUntilMs = 0;
+  ep.userStatusCache = null;
+  if (resetCapabilityFlags) {
+    ep._remoteProdUiUnsupported = false;
+    ep._remoteIncrementalUnsupported = false;
+    ep._listBackgroundTasksUnsupported = false;
+  }
+  if (ep.disposeCallbacks instanceof Map) {
+    for (const [key, fn] of Array.from(ep.disposeCallbacks.entries())) {
+      if (key === 'remote-older-history-drain' || key.startsWith('remote-giant-hydration:')) {
+        ep.disposeCallbacks.delete(key);
+        if (typeof fn === 'function') {
+          try {
+            fn();
+          } catch {
+            // ignore drain cancel errors
+          }
+        }
+      }
+    }
+  }
+}
+
 export function clearRemoteEndpointCaches(endpointId, options = {}) {
   const ep = getRegisteredRemoteEndpoint(endpointId);
   if (!ep) return false;
@@ -484,6 +558,7 @@ export function clearRemoteEndpointCaches(endpointId, options = {}) {
       : ep.lastKnownLiveCascadeIds;
   const ok = ep.store ? ep.store.clearCache({ liveCascadeIds }) : true;
   if (!ok) return false;
+  resetRemoteEndpointTransportState(ep);
   ep.failedFetchCooldownMap.clear();
   ep.liveActivityMemo.clear();
   ep.lastKnownLiveCascadeIds = null;
@@ -517,6 +592,7 @@ export function getRemoteEndpointTargetWsUrls(endpoint) {
 export function markRemoteEndpointPreferTier2(endpoint, cooldownMs = ENDPOINT_TIER2_COOLDOWN_MS) {
   if (endpoint && typeof endpoint === 'object') {
     endpoint.preferTier2UntilMs = Date.now() + Math.max(1000, Number(cooldownMs) || ENDPOINT_TIER2_COOLDOWN_MS);
+    endpoint.lastSuccessfulRpcAtMs = 0;
   }
 }
 

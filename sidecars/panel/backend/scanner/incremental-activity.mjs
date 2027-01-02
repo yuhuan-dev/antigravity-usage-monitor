@@ -363,10 +363,15 @@ export function buildRemoteIncrementalCursor({
   if (!Array.isArray(mergedSteps)) {
     return null;
   }
-  if (!trajRes.incremental && rawSteps.length !== rawStepsUnfilteredLen) {
+  const isForkSkipClean = Boolean(
+    trajRes.forkedPrefixSkipped &&
+      Number.isFinite(Number(trajRes.forkedGenMetaOffset)) &&
+      rawStepsUnfilteredLen - rawSteps.length <= 1
+  );
+  if (!trajRes.incremental && rawSteps.length !== rawStepsUnfilteredLen && !isForkSkipClean) {
     return null;
   }
-  if (!prevCursor && (!Array.isArray(rawSteps) || rawSteps.length < 16)) {
+  if (!prevCursor && (!Array.isArray(rawSteps) || (!isForkSkipClean && rawSteps.length < 16))) {
     return null;
   }
 
@@ -448,6 +453,13 @@ export function buildRemoteIncrementalCursor({
     const gmList = Array.isArray(generatorMeta) ? generatorMeta : [];
     const prevOff = Math.max(0, Math.floor(Number(prevCursor?.stableGenMetaOffset || 0)));
     if (!prevCursor || !trajRes.incremental) {
+      if (isForkSkipClean) {
+        const baseGmOff = Math.max(0, Math.floor(Number(trajRes.forkedGenMetaOffset || 0)));
+        const rawGmLen = Array.isArray(trajRes.trajectory?.generatorMetadata)
+          ? trajRes.trajectory.generatorMetadata.length
+          : gmList.length;
+        return Math.max(0, baseGmOff + rawGmLen - 8);
+      }
       return Math.max(0, gmList.length - 8);
     }
     if (gmList.length === 0) {
