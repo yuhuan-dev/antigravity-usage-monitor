@@ -113,9 +113,11 @@ export async function paginateRemoteStepsRpc({
 }) {
   const collected = [];
   let offset = Math.max(0, Math.floor(Number(startOffset) || 0));
+  let effectiveExpectedTotal = Math.max(0, Math.floor(Number(expectedTotalSteps) || 0));
   let serverIgnoredOffset = false;
   let truncated = false;
   let firstPageSeen = false;
+  let prevPageReportedTruncated = false;
 
   for (let page = 0; page < REMOTE_TRAJ_MAX_STEPS_PAGES; page += 1) {
     if (shouldAbort?.()) {
@@ -123,7 +125,7 @@ export async function paginateRemoteStepsRpc({
     }
     const timeoutMs = getTimeoutMs();
     if (page > 0 && timeoutMs < REMOTE_TRAJ_MIN_PAGE_BUDGET_MS) {
-      truncated = expectedTotalSteps <= 0 || offset < expectedTotalSteps;
+      truncated = prevPageReportedTruncated || effectiveExpectedTotal <= 0 || offset < effectiveExpectedTotal;
       break;
     }
     const payload = {
@@ -141,6 +143,11 @@ export async function paginateRemoteStepsRpc({
     // without poisoning endpoint-wide `_remoteProdUiUnsupported`.
     const hasStepsArray = Array.isArray(res?.steps);
     const isPlainObj = isPlainRemoteRpcObject(res);
+    const totalFromRes = Number(res?.numTotalSteps || 0);
+    if (Number.isFinite(totalFromRes) && totalFromRes > effectiveExpectedTotal) {
+      effectiveExpectedTotal = Math.floor(totalFromRes);
+    }
+    const pageReportedTruncated = Boolean(res?.truncated);
     const pageSteps = hasStepsArray
       ? res.steps
       : isPlainObj && (offset > 0 || (expectedTotalSteps === 0 && allowEmptyInitialPage))
@@ -160,7 +167,7 @@ export async function paginateRemoteStepsRpc({
           aborted: false,
         };
       }
-      if (offset === 0 && pageSteps.length === 0 && expectedTotalSteps > 0) {
+      if (offset === 0 && pageSteps.length === 0 && expectedTotalSteps > 0 && !pageReportedTruncated) {
         return {
           supported: false,
           emptyUnconfirmed: false,
@@ -172,12 +179,16 @@ export async function paginateRemoteStepsRpc({
       }
     }
     if (!pageSteps || pageSteps.length === 0) {
-      if (expectedTotalSteps > 0 && offset < expectedTotalSteps) {
+      if (
+        pageReportedTruncated ||
+        prevPageReportedTruncated ||
+        (effectiveExpectedTotal > 0 && offset < effectiveExpectedTotal)
+      ) {
         truncated = true;
       }
       break;
     }
-    if (detectRemoteOffsetIgnored(pageSteps, offset, expectedTotalSteps)) {
+    if (detectRemoteOffsetIgnored(pageSteps, offset, effectiveExpectedTotal)) {
       serverIgnoredOffset = true;
       if (endpoint && !endpoint._remoteIncrementalUnsupported) {
         endpoint._remoteIncrementalUnsupported = true;
@@ -200,14 +211,25 @@ export async function paginateRemoteStepsRpc({
       }
     }
     if (addedInPage === 0) {
-      if (expectedTotalSteps > 0 && offset < expectedTotalSteps) {
+      if (
+        pageReportedTruncated ||
+        prevPageReportedTruncated ||
+        (effectiveExpectedTotal > 0 && offset < effectiveExpectedTotal)
+      ) {
         truncated = true;
       }
       break;
     }
     offset = maxExplicitAdded >= offset ? maxExplicitAdded + 1 : offset + addedInPage;
-    if (expectedTotalSteps > 0) {
-      if (offset >= expectedTotalSteps) break;
+    prevPageReportedTruncated = pageReportedTruncated;
+    if (pageReportedTruncated) {
+      if (page === REMOTE_TRAJ_MAX_STEPS_PAGES - 1) {
+        truncated = true;
+      }
+      continue;
+    }
+    if (effectiveExpectedTotal > 0) {
+      if (offset >= effectiveExpectedTotal) break;
     } else if (pageSteps.length < REMOTE_TRAJ_UNSUMMARIZED_PAGE_MIN) {
       break;
     } else if (page === REMOTE_TRAJ_MAX_STEPS_PAGES - 1) {
@@ -215,7 +237,7 @@ export async function paginateRemoteStepsRpc({
     }
   }
 
-  if (!serverIgnoredOffset && expectedTotalSteps > 0 && offset < expectedTotalSteps) {
+  if (!serverIgnoredOffset && effectiveExpectedTotal > 0 && offset < effectiveExpectedTotal) {
     truncated = true;
   }
   return {
@@ -544,8 +566,12 @@ export async function fetchRemoteIncrementalTailPaginated({
   }
 
   const usedProdUiSteps = verbosity > 0 && !fellBackToFullVerbosity;
-  const anyTruncated = Boolean(stepsOut.truncated || gmOut.truncated);
   let finalSteps = stepsOut.supported ? stepsOut.steps : null;
+  const hasStepIndexGap = Boolean(
+    finalSteps &&
+      finalSteps.some((step, i) => getRemoteStepExplicitIdx(step) !== startOffset + i)
+  );
+  const anyTruncated = Boolean(stepsOut.truncated || gmOut.truncated || hasStepIndexGap);
   if (
     finalSteps &&
     finalSteps.length > 0 &&

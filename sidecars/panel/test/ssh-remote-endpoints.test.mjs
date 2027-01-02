@@ -4436,6 +4436,20 @@ test('truncated GetCascadeTrajectory paginates missing tail via GetCascadeTrajec
   rpcLog.length = 0;
   await h.executeTelemetryAction({ conversationId: cid, range: 'all' }, { endpointId: ep.id });
   assert.ok(rpcLog.some(c => c.method === 'GetCascadeTrajectorySteps' && c.body.stepOffset === 103));
+  assert.equal(
+    rpcLog.filter((c) => c.method === 'GetCascadeTrajectory').length,
+    0,
+    'incomplete incremental tail retains cached usage without triggering monolithic GetCascadeTrajectory fallback'
+  );
+  assert.equal(store.getCachedTrajectory(cid).signature, previous.signature);
+  assert.equal(store.getCachedTrajectory(cid).steps.length, 102);
+
+  // Also verify monolithic GetCascadeTrajectory fallback rejects responses shorter than summary rawStepCount
+  ep._remoteIncrementalUnsupported = true;
+  ep.remoteTimeoutBackoffMap?.clear();
+  ep.remoteConsecutiveTimeouts = 0;
+  rpcLog.length = 0;
+  await h.executeTelemetryAction({ conversationId: cid, range: 'all', force: '1' }, { endpointId: ep.id });
   assert.ok(rpcLog.some(c => c.method === 'GetCascadeTrajectory'));
   assert.equal(store.getCachedTrajectory(cid).signature, previous.signature);
   assert.equal(store.getCachedTrajectory(cid).steps.length, 102);
