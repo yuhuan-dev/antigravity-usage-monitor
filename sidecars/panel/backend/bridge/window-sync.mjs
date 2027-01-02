@@ -33,7 +33,7 @@ import {
   readDesktopSshWindowsMetadata,
   resolveDevToolsPortCandidates,
 } from './targets.mjs';
-import { pruneStaleRemoteEndpoints } from '../upstream/endpoints.mjs';
+import { getHostLastSuccessfulRpcAtMs, pruneStaleRemoteEndpoints } from '../upstream/endpoints.mjs';
 import { getContextModelCatalog } from '../upstream/rpc.mjs';
 import {
   buildDesktopClassifyExpression,
@@ -878,8 +878,6 @@ export function createWindowSyncRunner({
         }
       }
     }
-
-
     }
     classifyWindowTargets();
 
@@ -917,6 +915,7 @@ export function createWindowSyncRunner({
             requireCapabilities,
             localHubPorts: localHubInfo?.allPorts || null,
             localHubTokens: localHubInfo?.csrfTokens || null,
+            lastSuccessfulRpcAtMs: getHostLastSuccessfulRpcAtMs(group.stableHostKey),
           });
           let budgetTimer = null;
           let timedOut = false;

@@ -290,11 +290,12 @@ export function getContextModelCatalog(endpoint = null) {
   return contextModelCatalog.promise;
 }
 
-async function postLsRpcOnce(baseUrl, csrfToken, method, body, timeoutMs) {
+async function postLsRpcOnce(baseUrl, csrfToken, method, body, timeoutMs, { isRemote = false } = {}) {
   return fetch(`${baseUrl}/exa.language_server_pb.LanguageServerService/${method}`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
+      'Accept-Encoding': isRemote ? 'gzip' : 'identity',
       'x-codeium-csrf-token': csrfToken || '',
     },
     body: JSON.stringify(body),
@@ -333,9 +334,11 @@ async function callRemoteEndpointLsRpc(endpoint, method, body, timeoutMs) {
       const bodyText = JSON.stringify(body || {});
       const res = urlStr.startsWith('https://')
         ? await postLoopbackHttpsJson(urlStr, csrfToken, bodyText, safeTimeoutMs)
-        : await postLsRpcOnce(baseUrl, csrfToken, method, body || {}, safeTimeoutMs);
+        : await postLsRpcOnce(baseUrl, csrfToken, method, body || {}, safeTimeoutMs, { isRemote: !endpoint.isLocalVsCode });
       if (res?.ok) {
-        return await res.json();
+        const data = await res.json();
+        endpoint.lastSuccessfulRpcAtMs = Date.now();
+        return data;
       }
       const status = Number(res?.status || 0);
       const text = await res?.text?.().catch(() => '') || '';

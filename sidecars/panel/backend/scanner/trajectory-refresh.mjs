@@ -28,6 +28,13 @@ import {
   stripUnconfirmedBgTaskStepsForLiveActivity,
 } from './remote-trajectory.mjs';
 import {
+  clearRemoteEphemeralPreview,
+  fetchRemoteEphemeralTailPreview,
+  fetchRemoteForkedOwnTrajectory,
+  getRemoteEphemeralPreview,
+  shouldUseRemoteEphemeralPreview,
+} from './remote-cold-start.mjs';
+import {
   buildRemoteIncrementalCursor,
   buildSeedRemoteIncrementalCursorFromCachedEntry,
   buildSqliteIncrementalCursor,
@@ -158,23 +165,29 @@ export function createTrajectoryBatchFetcher({
    *
    * @param {object[]} targetConvs
    */
-  async function fetchTrajectoryBatch(targetConvs, { shouldAbort = null } = {}) {
+  async function fetchTrajectoryBatch(targetConvs, { shouldAbort = null, bypassEphemeralPreview = false, budgetOverrideMs = 0, selectedRootId = '', contextTelemetryCascadeId = '', allowBackgroundHydration = false, giantPreviewOut = null, budgetOverride = null, cacheWriteStateOverride = null } = {}) {
     if (!Array.isArray(targetConvs) || targetConvs.length === 0) return;
-    if (isRemote && remoteFetchBudget.remoteFetchStartedAtMs <= 0) {
-      remoteFetchBudget.remoteFetchStartedAtMs = Date.now();
-    }
-    for (const c of targetConvs) {
-      attemptedFetchIds.add(c.cascadeId.toLowerCase());
-    }
+    const activeBudget = budgetOverride || remoteFetchBudget;
+    const activeWriteState = cacheWriteStateOverride || cacheWriteState;
+    if (isRemote && activeBudget.remoteFetchStartedAtMs <= 0) activeBudget.remoteFetchStartedAtMs = Date.now();
+    const overrideStartedAtMs = budgetOverrideMs > 0 ? Date.now() : 0;
+    const rpcTimeoutCapMs = budgetOverrideMs > 0 ? Math.min(budgetOverrideMs, 45_000) : REMOTE_TRAJECTORY_RPC_TIMEOUT_MS;
+    const getEffectiveRemainingBudgetMs = () =>
+      budgetOverrideMs > 0
+        ? Math.max(0, budgetOverrideMs - (Date.now() - overrideStartedAtMs))
+        : budgetOverride
+          ? Math.max(0, REMOTE_POLL_TRAJECTORY_BUDGET_MS - (Date.now() - activeBudget.remoteFetchStartedAtMs))
+          : getRemoteRemainingBudgetMs();
+    const isBatchHalted = () =>
+      budgetOverrideMs > 0 || budgetOverride
+        ? isRemote && (activeBudget.remoteConsecutiveTimeouts >= REMOTE_CONSECUTIVE_TIMEOUT_BREAKER || getEffectiveRemainingBudgetMs() < REMOTE_MIN_REMAINING_BUDGET_MS)
+        : isRemoteFetchHalted();
+    for (const c of targetConvs) attemptedFetchIds.add(c.cascadeId.toLowerCase());
     for (let i = 0; i < targetConvs.length; i += maxConcurrentRpc) {
-      if (isRemoteFetchHalted() || shouldAbort?.()) {
-        break;
-      }
+      if (isBatchHalted() || shouldAbort?.()) break;
       const ypBatch = sliceYielder.maybeYield();
       if (ypBatch) await ypBatch;
-      if (shouldAbort?.()) {
-        break;
-      }
+      if (shouldAbort?.()) break;
       const batch = targetConvs.slice(i, i + maxConcurrentRpc);
       await Promise.all(
         batch.map(async (conv) => {
@@ -359,11 +372,7 @@ export function createTrajectoryBatchFetcher({
                   Number(conv.rawStepCount || 0) >= candCursor.stableRawStepOffset
               );
               if (canUseRemoteIncremental) {
-                const getIncTimeoutMs = () =>
-                  Math.min(
-                    REMOTE_TRAJECTORY_RPC_TIMEOUT_MS,
-                    Math.max(REMOTE_MIN_REMAINING_BUDGET_MS, getRemoteRemainingBudgetMs())
-                  );
+                const getIncTimeoutMs = () => Math.min(rpcTimeoutCapMs, Math.max(REMOTE_MIN_REMAINING_BUDGET_MS, getEffectiveRemainingBudgetMs()));
                 try {
                   const incOut = await fetchRemoteIncrementalTailPaginated({
                     conv,
@@ -371,7 +380,7 @@ export function createTrajectoryBatchFetcher({
                     endpoint,
                     isRunning,
                     getTimeoutMs: getIncTimeoutMs,
-                    shouldAbort: () => Boolean(shouldAbort?.() || isRemoteFetchHalted()),
+                    shouldAbort: () => Boolean(shouldAbort?.() || isBatchHalted()),
                     callRpc: (method, payload, tMs) => callLsRpc(method, payload, tMs, endpoint),
                   });
                   if (incOut.aborted || shouldAbort?.()) return;
@@ -431,38 +440,44 @@ export function createTrajectoryBatchFetcher({
             }
             if (!trajRes && isRemote) {
               const getRemoteRpcTimeoutMs = () =>
-                Math.min(
-                  REMOTE_TRAJECTORY_RPC_TIMEOUT_MS,
-                  Math.max(REMOTE_MIN_REMAINING_BUDGET_MS, getRemoteRemainingBudgetMs())
-                );
-              const prodUiOut = await fetchRemoteTrajectoryViaProdUiSteps({
-                conv,
-                endpoint,
-                isRunning,
-                getTimeoutMs: getRemoteRpcTimeoutMs,
-                shouldAbort,
-                callRpc: (method, payload, tMs) => callLsRpc(method, payload, tMs, endpoint),
-              });
-              if (prodUiOut?.aborted || shouldAbort?.()) return;
-              if (prodUiOut?.trajRes) {
-                trajRes = prodUiOut.trajRes;
+                Math.min(rpcTimeoutCapMs, Math.max(REMOTE_MIN_REMAINING_BUDGET_MS, getEffectiveRemainingBudgetMs()));
+              const callRemoteRpc = (method, payload, tMs) => callLsRpc(method, payload, tMs, endpoint);
+              if (!prev || conv.isSideQuestion || Boolean(conv.forkParentConversationId)) {
+                const forkOut = await fetchRemoteForkedOwnTrajectory({ conv, endpoint, isRunning, allowVelocityHeuristic: !prev, getCachedEntry: getEntry, getTimeoutMs: getRemoteRpcTimeoutMs, shouldAbort, callRpc: callRemoteRpc });
+                if (forkOut?.aborted || shouldAbort?.()) return;
+                if (forkOut?.trajRes) trajRes = forkOut.trajRes;
+              }
+              const isSelectedActiveRoot = Boolean(
+                !conv.isSubagent && !conv.isSideQuestion &&
+                  (cidLower === selectedRootId || cidLower === reqLower || cidLower === contextTelemetryCascadeId)
+              );
+              if (!trajRes && !bypassEphemeralPreview && shouldUseRemoteEphemeralPreview({ conv, prev, isRemote, forceRefresh, isSelectedActiveRoot, endpoint, allowBackgroundHydration })) {
+                const existingPreview = getRemoteEphemeralPreview(endpoint, conv.cascadeId);
+                if (existingPreview && existingPreview.signature === sig && endpoint?.remoteGiantHydrationSet?.has(cidLower) && !isRunning) return;
+                const previewOut = await fetchRemoteEphemeralTailPreview({ conv, sig, endpoint, isRunning, remoteBackgroundTasksByCid, getTimeoutMs: getRemoteRpcTimeoutMs, shouldAbort, callRpc: callRemoteRpc });
+                if (previewOut?.aborted || shouldAbort?.()) return;
+                if (previewOut?.preview) {
+                  if (isRunning && previewOut.preview.liveActivity) {
+                    conv.liveActivity = previewOut.preview.liveActivity;
+                    activeLiveActivityMemo.set(cidLower, previewOut.preview.liveActivity);
+                  }
+                  giantPreviewOut?.push(conv);
+                  return;
+                }
+              }
+              if (!trajRes) {
+                const prodUiOut = await fetchRemoteTrajectoryViaProdUiSteps({ conv, endpoint, isRunning, getTimeoutMs: getRemoteRpcTimeoutMs, shouldAbort, callRpc: callRemoteRpc });
+                if (prodUiOut?.aborted || shouldAbort?.()) return;
+                if (prodUiOut?.trajRes) trajRes = prodUiOut.trajRes;
               }
             }
             if (!trajRes) {
-              if (isRemoteFetchHalted() || shouldAbort?.()) return;
+              if (isBatchHalted() || shouldAbort?.()) return;
               const rpcTimeoutMs = isRemote
-                ? Math.min(
-                    REMOTE_TRAJECTORY_RPC_TIMEOUT_MS,
-                    Math.max(REMOTE_MIN_REMAINING_BUDGET_MS, getRemoteRemainingBudgetMs())
-                  )
+                ? Math.min(rpcTimeoutCapMs, Math.max(REMOTE_MIN_REMAINING_BUDGET_MS, getEffectiveRemainingBudgetMs()))
                 : 5000;
               try {
-                trajRes = await callLsRpc(
-                  'GetCascadeTrajectory',
-                  { cascadeId: conv.cascadeId },
-                  rpcTimeoutMs,
-                  endpoint
-                );
+                trajRes = await callLsRpc('GetCascadeTrajectory', { cascadeId: conv.cascadeId }, rpcTimeoutMs, endpoint);
               } catch (trajErr) {
                 if (!isRemote && isCloudProxyGetTrajectoryUnsupportedError(trajErr)) {
                   conv.isCloud = true;
@@ -479,17 +494,10 @@ export function createTrajectoryBatchFetcher({
             }
             if (!loadedViaSqlite && !usedIncrementalRemote && !trajRes?.usedProdUiSteps) {
               const cont = await continueTruncatedTrajectory({
-                trajRes,
-                cascadeId: conv.cascadeId,
-                isRemote,
-                endpoint,
-                shouldAbort,
+                trajRes, cascadeId: conv.cascadeId, isRemote, endpoint, shouldAbort,
                 callRpc: (method, payload) => {
                   const contTimeoutMs = isRemote
-                    ? Math.min(
-                        REMOTE_TRAJECTORY_RPC_TIMEOUT_MS,
-                        Math.max(REMOTE_MIN_REMAINING_BUDGET_MS, getRemoteRemainingBudgetMs())
-                      )
+                    ? Math.min(rpcTimeoutCapMs, Math.max(REMOTE_MIN_REMAINING_BUDGET_MS, getEffectiveRemainingBudgetMs()))
                     : 5000;
                   return callLsRpc(method, payload, contTimeoutMs, endpoint);
                 },
@@ -498,7 +506,7 @@ export function createTrajectoryBatchFetcher({
               trajRes = cont.trajRes;
             }
             const rawStepsUnfiltered = trajRes.trajectory.steps;
-            if (!loadedViaSqlite && !usedIncrementalRemote && (
+            if (!loadedViaSqlite && !usedIncrementalRemote && !trajRes?.forkedPrefixSkipped && (
               Number(trajRes.numTotalSteps) > rawStepsUnfiltered.length ||
               (isRemote && (trajRes.truncated || Number(conv.rawStepCount || 0) > rawStepsUnfiltered.length))
             )) {
@@ -512,7 +520,7 @@ export function createTrajectoryBatchFetcher({
               throw new Error('Incomplete trajectory; retaining cached usage');
             }
             if (isRemote) {
-              remoteFetchBudget.remoteConsecutiveTimeouts = 0;
+              activeBudget.remoteConsecutiveTimeouts = 0;
               if (endpoint) endpoint.remoteConsecutiveTimeouts = 0;
               clearRemoteTimeoutBackoff(endpoint, conv.cascadeId);
             }
@@ -905,6 +913,7 @@ export function createTrajectoryBatchFetcher({
             };
             const noop = isNoopEntryUpdate();
             if (!noop) setEntry(conv.cascadeId, cacheEntry);
+            if (isRemote) clearRemoteEphemeralPreview(endpoint, conv.cascadeId);
             if (!isRemote && loadedViaSqlite) {
               const nextCursor = buildSqliteIncrementalCursor({
                 trajRes,
@@ -916,14 +925,14 @@ export function createTrajectoryBatchFetcher({
                 rpcSwarmMeta,
                 prevCursor: usedIncrementalSqlite ? prevCursorForInc : null,
               });
-              setSqliteIncrementalCursor(cidLower, nextCursor, cacheStore, cacheWriteState.background);
+              setSqliteIncrementalCursor(cidLower, nextCursor, cacheStore, activeWriteState.background);
             } else if (useRemoteCursor && effectiveRemoteCursorKey) {
               setRemoteIncrementalCursor(effectiveRemoteCursorKey, nextRemoteCursor);
             } else {
               sqliteIncrementalCursorMap.delete(cidLower);
             }
             if (stepsChanged || remoteIncMetaChanged) {
-              cacheWriteState.cacheDirty = true;
+              activeWriteState.cacheDirty = true;
             }
           } catch (err) {
             let offlineRecovered = false;
@@ -1070,7 +1079,7 @@ export function createTrajectoryBatchFetcher({
                 if (!changed) offlineEntry.steps = prev.steps;
                 setEntry(conv.cascadeId, offlineEntry);
                 if (changed) {
-                  cacheWriteState.cacheDirty = true;
+                  activeWriteState.cacheDirty = true;
                 }
               }
             }
@@ -1101,11 +1110,11 @@ export function createTrajectoryBatchFetcher({
             const isOversizedRemoteErr = isRemote && err?.code === 'ERR_REMOTE_RESPONSE_TOO_LARGE';
             if (isRemote && (isTimeoutErr || isIncompleteRemoteTraj || isOversizedRemoteErr)) {
               if (isTimeoutErr || isIncompleteRemoteTraj) {
-                remoteFetchBudget.remoteConsecutiveTimeouts += 1;
+                activeBudget.remoteConsecutiveTimeouts += 1;
                 if (endpoint) {
                   endpoint.remoteConsecutiveTimeouts = Math.max(
                     Number(endpoint.remoteConsecutiveTimeouts || 0) + 1,
-                    remoteFetchBudget.remoteConsecutiveTimeouts
+                    activeBudget.remoteConsecutiveTimeouts
                   );
                 }
               }
@@ -1157,14 +1166,14 @@ export function createTrajectoryBatchFetcher({
               !Array.isArray(prev.subagentRefs)
             ) {
               setEntry(conv.cascadeId, { ...prev, subagentRefs: [] });
-              cacheWriteState.cacheDirty = true;
+              activeWriteState.cacheDirty = true;
             }
           }
         })
       );
       if (
         !isRemote &&
-        cacheWriteState.cacheDirty &&
+        activeWriteState.cacheDirty &&
         cacheStore.isSqliteBacked &&
         typeof cacheStore.getDirtySessionCount === 'function' &&
         cacheStore.getDirtySessionCount() >= LS_SCAN_CHUNK_FLUSH_SIZE &&
@@ -1172,7 +1181,7 @@ export function createTrajectoryBatchFetcher({
         !isStaleLocalGeneration()
       ) {
         if (cacheStore.flushTrajectoryCacheNow()) {
-          cacheWriteState.cacheDirty = false;
+          activeWriteState.cacheDirty = false;
         }
         await sliceYielder.forceYield();
       }

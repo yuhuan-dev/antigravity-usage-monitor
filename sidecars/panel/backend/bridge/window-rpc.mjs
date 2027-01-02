@@ -104,7 +104,7 @@ export function buildWindowRemoteRpcExpression(method, body = {}, timeoutMs = 50
           const slimRetryInfo = (ri) => {
             if (!ri || typeof ri !== 'object') return ri;
             const out = {};
-            for (const k of ['delay', 'retryDelay', 'backoffDelay', 'reason', 'status', 'code', 'httpStatus', 'usage']) {
+            for (const k of ['delay', 'retryDelay', 'backoffDelay', 'reason', 'reasonCode', 'status', 'code', 'httpStatus', 'usage']) {
               if (ri[k] !== undefined) out[k] = ri[k];
             }
             for (const ek of ['error', 'errorMessage', 'message']) {
@@ -155,12 +155,16 @@ export function buildWindowRemoteRpcExpression(method, body = {}, timeoutMs = 50
               if (g.chatModel && typeof g.chatModel === 'object') {
                 const cm = g.chatModel;
                 const scm = {};
-                for (const k of ['model', 'responseModel', 'modelDisplayName', 'timeToFirstToken', 'streamingDuration', 'usage']) {
+                for (const k of ['model', 'responseModel', 'modelDisplayName', 'timeToFirstToken', 'streamingDuration', 'usage', 'retryCount']) {
                   if (cm[k] !== undefined) scm[k] = cm[k];
                 }
                 const customMeta = cm.customMetadata || cm.extraMeta;
-                if (customMeta && typeof customMeta === 'object' && customMeta.model_enum !== undefined) {
-                  scm.customMetadata = { model_enum: customMeta.model_enum };
+                if (customMeta && typeof customMeta === 'object') {
+                  const scmMeta = {};
+                  for (const ck of ['model_enum', 'cascade_id', 'last_step_index']) {
+                    if (customMeta[ck] !== undefined) scmMeta[ck] = customMeta[ck];
+                  }
+                  if (Object.keys(scmMeta).length > 0) scm.customMetadata = scmMeta;
                 }
                 if (Array.isArray(cm.retryInfos) && cm.retryInfos.length) {
                   scm.retryInfos = cm.retryInfos.map(slimRetryInfo);
@@ -268,8 +272,11 @@ export function buildWindowRemoteRpcExpression(method, body = {}, timeoutMs = 50
               const tcName = String(m?.toolCall?.name || m?.toolCall?.toolName || m?.toolCall?.function?.name || '').trim();
               const hasKeepTool = Boolean(tcName && KEEP_TOOL_RE.test(tcName));
               const stepRenderInfo = s.generic?.result?.stepRenderInfo;
-              const hasSwarmRenderInfo = Boolean(stepRenderInfo && typeof stepRenderInfo === 'object');
+              const hasSwarmRenderInfo = Boolean(/^(?:default_api:)?swarm$/i.test(tcName) && stepRenderInfo && typeof stepRenderInfo === 'object');
               if (!isTail && !hasUsage && !isBoundary && !hasKeepTool && !hasSwarmRenderInfo) {
+                if (methodName === 'GetCascadeTrajectorySteps' && i === 0 && m?.sourceTrajectoryStepInfo?.cascadeId) {
+                  return { metadata: { sourceTrajectoryStepInfo: m.sourceTrajectoryStepInfo } };
+                }
                 return {};
               }
               const out = {};
@@ -344,11 +351,19 @@ export function buildWindowRemoteRpcExpression(method, body = {}, timeoutMs = 50
                 if (uiCascadePc) sui.cascadeConfig = { plannerConfig: uiCascadePc };
                 out.userInput = sui;
               }
+              const slimSystemText = (rawText) => {
+                const text = String(rawText || '');
+                const stripped = text.replace(/<CONTEXT_SUMMARY>[\\s\\S]*?<\\/CONTEXT_SUMMARY>/gi, '').trim();
+                if (stripped) return stripped.slice(0, 1200);
+                return /<CONTEXT_SUMMARY>/i.test(text) ? '<CONTEXT_SUMMARY></CONTEXT_SUMMARY>' : '';
+              };
               if (s.systemMessage && typeof s.systemMessage === 'object') {
-                out.systemMessage = { message: String(s.systemMessage.message || '').slice(0, 600) };
+                out.systemMessage = { message: slimSystemText(s.systemMessage.message) };
               }
               if (typeof s.content === 'string' && (isTail || isBoundary)) {
-                out.content = s.content.slice(0, 600);
+                out.content = /<CONTEXT_SUMMARY>/i.test(s.content)
+                  ? slimSystemText(s.content)
+                  : s.content.slice(0, 600);
               }
               if (s.plannerResponse && typeof s.plannerResponse === 'object') {
                 const pr = s.plannerResponse;
@@ -362,7 +377,7 @@ export function buildWindowRemoteRpcExpression(method, body = {}, timeoutMs = 50
               }
               if (m) {
                 const sm = {};
-                for (const k of ['createdAt', 'startedAt', 'completedAt', 'finishedGeneratingAt', 'viewableAt', 'generatorModel', 'responseModel', 'source', 'modelUsage', 'sourceTrajectoryStepInfo', 'executionId']) {
+                for (const k of ['createdAt', 'startedAt', 'completedAt', 'finishedGeneratingAt', 'viewableAt', 'generatorModel', 'responseModel', 'modelInfo', 'source', 'modelUsage', 'sourceTrajectoryStepInfo', 'executionId']) {
                   if (m[k] !== undefined) sm[k] = m[k];
                 }
                 if (Array.isArray(m.retryInfos) && m.retryInfos.length) {

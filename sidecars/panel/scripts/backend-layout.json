@@ -413,6 +413,10 @@
       "wave": 8,
       "loader": "vm"
     },
+    "backend/scanner/remote-cold-start.mjs": {
+      "wave": 8,
+      "loader": "vm"
+    },
     "backend/scanner/transcript-recovery.mjs": {
       "wave": 8,
       "loader": "vm"
@@ -944,6 +948,7 @@
     "backend/scanner/trajectory-steps.mjs",
     "backend/scanner/cloud-trajectory.mjs",
     "backend/scanner/remote-trajectory.mjs",
+    "backend/scanner/remote-cold-start.mjs",
     "backend/scanner/transcript-recovery.mjs",
     "backend/scanner/live-tail-probe.mjs",
     "backend/scanner/incremental-activity.mjs",

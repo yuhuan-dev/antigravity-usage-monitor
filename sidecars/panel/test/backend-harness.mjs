@@ -13,7 +13,7 @@ import {
   timingSafeEqual,
 } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
-import { gunzip, inflateRawSync } from 'node:zlib';
+import { gunzip, gunzipSync, inflateRawSync } from 'node:zlib';
 import {
   MEASUREMENT_VERSION,
   MODEL_IDENTITY_VERSION,
@@ -215,6 +215,7 @@ export const BACKEND_MODULE_FILES = [
   '../backend/scanner/trajectory-steps.mjs',
   '../backend/scanner/cloud-trajectory.mjs',
   '../backend/scanner/remote-trajectory.mjs',
+  '../backend/scanner/remote-cold-start.mjs',
   '../backend/scanner/transcript-recovery.mjs',
   '../backend/scanner/live-tail-probe.mjs',
   '../backend/scanner/incremental-activity.mjs',
@@ -322,7 +323,7 @@ export function backendHarness({
     }
   };
   const ctx={
-    ...DEFAULT_METRICS_BINDINGS, ...metricsImplementation, URL, AbortSignal, Buffer, TextDecoder, ...timerApi, isDeepStrictEqual, gunzip, inflateRawSync, createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, randomUUID, scrypt, timingSafeEqual,
+    ...DEFAULT_METRICS_BINDINGS, ...metricsImplementation, URL, AbortSignal, Buffer, TextDecoder, ...timerApi, isDeepStrictEqual, gunzip, gunzipSync, inflateRawSync, createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, randomUUID, scrypt, timingSafeEqual,
     ...(clock ? { Date: class extends Date {
       constructor(...args) { super(...(args.length ? args : [clock()])); }
       static now() { return clock(); }

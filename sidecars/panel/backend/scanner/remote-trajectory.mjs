@@ -16,14 +16,9 @@ const REMOTE_TRAJ_MAX_STEPS_PAGES = 64;
 const REMOTE_TRAJ_MAX_GM_PAGES = 8;
 const REMOTE_TRAJ_UNSUMMARIZED_PAGE_MIN = 50;
 const REMOTE_TRAJ_MIN_PAGE_BUDGET_MS = 2_500;
-const REMOTE_TRAJ_RECENT_WINDOW_MS = 7 * 24 * 3600 * 1000;
 const REMOTE_TRAJ_TIMEOUT_BACKOFF_BASE_MS = 30_000;
 const REMOTE_TRAJ_TIMEOUT_BACKOFF_MAX_MS = 5 * 60_000;
 const REMOTE_TRAJ_TIMEOUT_BACKOFF_MAX_ENTRIES = 256;
-const REMOTE_TRAJ_BG_DRAIN_DELAY_MS = 1_500;
-const REMOTE_TRAJ_BG_DRAIN_BUSY_WAIT_MS = 1_000;
-const REMOTE_TRAJ_BG_DRAIN_MAX_BUSY_WAITS = 6;
-const REMOTE_TRAJ_BG_DRAIN_MAX_CONVS = 40;
 const REMOTE_LIST_BG_TASKS_COOLDOWN_MS = 30_000;
 
 const REMOTE_CONV_NOT_FOUND_RE =
@@ -41,6 +36,10 @@ export function setRemoteBackgroundDrainHook(hook) {
   remoteBackgroundDrainHook = typeof hook === 'function' ? hook : null;
 }
 
+export function notifyRemoteBackgroundDrainHook(endpointId) {
+  remoteBackgroundDrainHook?.(endpointId);
+}
+
 export function isRemoteTrajUnsupportedError(err) {
   const msg = String(err?.message || '');
   if (!msg || REMOTE_CONV_NOT_FOUND_RE.test(msg)) return false;
@@ -53,7 +52,7 @@ export function isRemoteVerbosityUnsupportedError(err) {
   return REMOTE_TRAJ_VERBOSITY_UNSUPPORTED_RE.test(msg);
 }
 
-function getRemoteStepExplicitIdx(step) {
+export function getRemoteStepExplicitIdx(step) {
   const raw = step?.metadata?.sourceTrajectoryStepInfo?.stepIndex;
   if (raw === undefined || raw === null || raw === '') return null;
   const num = Number(raw);
@@ -101,7 +100,7 @@ function isPlainRemoteRpcObject(res) {
   return Boolean(res && typeof res === 'object' && !Array.isArray(res));
 }
 
-async function paginateRemoteStepsRpc({
+export async function paginateRemoteStepsRpc({
   cascadeId,
   startOffset = 0,
   expectedTotalSteps = 0,
@@ -207,7 +206,7 @@ async function paginateRemoteStepsRpc({
   };
 }
 
-async function paginateRemoteGeneratorMetadataRpc({
+export async function paginateRemoteGeneratorMetadataRpc({
   cascadeId,
   startOffset = 0,
   explicitOffset = false,
@@ -270,7 +269,7 @@ async function paginateRemoteGeneratorMetadataRpc({
   };
 }
 
-async function overlayRunningFullTailSteps({
+export async function overlayRunningFullTailSteps({
   cascadeId,
   baseOffset = 0,
   steps,
@@ -820,252 +819,4 @@ export function isRemoteConvInTimeoutBackoff(endpoint, cascadeId, nowMs = Date.n
     map.delete(cidLower);
   }
   return false;
-}
-
-/**
- * Partitions remote conversations to fetch into:
- * 1. Foreground `fetchQueue`: active/selected family & running convs first, plus up to
- *    `backgroundBudget` recent-window (`<= 7d`) convs (never cold-fetching `> 7d` history
- *    in the same foreground poll as priority convs or while background drain is already active);
- * 2. `deferredOlderConvs`: older (`> 7d`) unsynced history suitable for non-blocking background drain.
- */
-export function partitionRemoteColdStartQueue({
-  toFetch = [],
-  reqLower = '',
-  contextTelemetryCascadeId = '',
-  selectedRootId = '',
-  nowMs = Date.now(),
-  remoteFetchBudget = null,
-  endpoint = null,
-  recentWindowMs = REMOTE_TRAJ_RECENT_WINDOW_MS,
-} = {}) {
-  const priorityConvs = [];
-  const recentWindowConvs = [];
-  const olderHistoryConvs = [];
-  const cutoffMs = nowMs - recentWindowMs;
-
-  for (let i = 0; i < toFetch.length; i += 1) {
-    const conv = toFetch[i];
-    const lowerCid = conv.cascadeId.toLowerCase();
-    const isPriority =
-      conv.status === 'CASCADE_RUN_STATUS_RUNNING' ||
-      lowerCid === reqLower ||
-      lowerCid === contextTelemetryCascadeId ||
-      lowerCid === selectedRootId ||
-      Boolean(conv.rootConversationId && conv.rootConversationId.toLowerCase() === selectedRootId);
-    if (isPriority) {
-      priorityConvs.push(conv);
-      continue;
-    }
-    const modMs = Number(conv.lastModifiedMs || conv.createdTimeMs || 0);
-    if (modMs <= 0 || modMs >= cutoffMs) {
-      recentWindowConvs.push(conv);
-    } else {
-      olderHistoryConvs.push(conv);
-    }
-  }
-
-  const fgBackground = [];
-  let remaining = remoteFetchBudget ? Number(remoteFetchBudget.remainingRemoteBackgroundBudget || 0) : 0;
-  for (let i = 0; i < recentWindowConvs.length && remaining > 0; i += 1) {
-    fgBackground.push(recentWindowConvs[i]);
-    remaining -= 1;
-  }
-  const deferredOlderConvs = [];
-  const bgDrainActive = Boolean(endpoint?._remoteBgDrainActive);
-  if (!bgDrainActive && priorityConvs.length === 0 && fgBackground.length === 0 && remaining > 0) {
-    for (let i = 0; i < olderHistoryConvs.length; i += 1) {
-      if (remaining > 0) {
-        fgBackground.push(olderHistoryConvs[i]);
-        remaining -= 1;
-      } else {
-        deferredOlderConvs.push(olderHistoryConvs[i]);
-      }
-    }
-  } else {
-    for (let i = 0; i < olderHistoryConvs.length; i += 1) {
-      deferredOlderConvs.push(olderHistoryConvs[i]);
-    }
-  }
-
-  if (remoteFetchBudget) {
-    remoteFetchBudget.remainingRemoteBackgroundBudget = remaining;
-  }
-
-  return {
-    fetchQueue: [...priorityConvs, ...fgBackground],
-    deferredOlderConvs,
-  };
-}
-
-/**
- * Schedules a single non-blocking, serial (`concurrency = 1`) background drain for older
- * (`> 7d`) remote history conversations with calm pacing (`1.5s` between items) that yields
- * whenever a foreground poll or active running session is present on the SSH host.
- * Automatically cancels on endpoint dispose, cache rebuild, reconnect, or timeout breaker.
- */
-export function scheduleRemoteOlderHistoryDrain({
-  endpoint,
-  deferredOlderConvs = [],
-  remoteFetchBudget = null,
-  consecutiveTimeoutBreaker = 2,
-  fetchTrajectoryBatch,
-  reconcileParentSubagentRefs,
-  convergeSubagentRootChain,
-  rawConversations,
-  attemptedFetchIds,
-  isDeferredConvAlreadySynced,
-  isFetchInCooldownLive,
-  buildConvSig,
-  cacheWriteState,
-  hasPendingSave,
-  cacheStore,
-  trackRequestStart = null,
-  trackRequestEnd = null,
-  onBatchUpdated = null,
-  delayMs = REMOTE_TRAJ_BG_DRAIN_DELAY_MS,
-  busyWaitMs = REMOTE_TRAJ_BG_DRAIN_BUSY_WAIT_MS,
-}) {
-  if (
-    !endpoint ||
-    !Array.isArray(deferredOlderConvs) ||
-    deferredOlderConvs.length === 0 ||
-    endpoint._remoteBgDrainActive ||
-    endpoint._remoteBgDrainDisposed ||
-    typeof setTimeout !== 'function'
-  ) {
-    return false;
-  }
-
-  const drainGeneration = Number(endpoint.remoteDrainGeneration || 0);
-  let cancelled = false;
-  let abortTimer = null;
-  let wakeTimer = null;
-  const stopDrain = () => {
-    cancelled = true;
-    if (abortTimer) {
-      clearTimeout(abortTimer);
-      abortTimer = null;
-    }
-    if (wakeTimer) {
-      const wake = wakeTimer;
-      wakeTimer = null;
-      wake();
-    }
-  };
-  if (endpoint.disposeCallbacks instanceof Map) {
-    endpoint.disposeCallbacks.set('remote-older-history-drain', stopDrain);
-  } else if (endpoint.disposeCallbacks instanceof Set) {
-    endpoint.disposeCallbacks.add(stopDrain);
-  }
-
-  const queue = deferredOlderConvs.slice(0, REMOTE_TRAJ_BG_DRAIN_MAX_CONVS);
-  endpoint._remoteBgDrainActive = true;
-  const shouldAbortBg = () =>
-    cancelled ||
-    Boolean(endpoint._remoteBgDrainDisposed) ||
-    Number(endpoint.remoteDrainGeneration || 0) !== drainGeneration ||
-    Number(endpoint.remoteConsecutiveTimeouts || 0) >= consecutiveTimeoutBreaker;
-
-  const waitDelay = (ms) =>
-    new Promise((resolve) => {
-      if (shouldAbortBg()) {
-        resolve();
-        return;
-      }
-      wakeTimer = resolve;
-      abortTimer = setTimeout(() => {
-        abortTimer = null;
-        wakeTimer = null;
-        resolve();
-      }, ms);
-      abortTimer?.unref?.();
-    });
-
-  void (async () => {
-    try {
-      for (let i = 0; i < queue.length; i += 1) {
-        if (shouldAbortBg()) return;
-        await waitDelay(delayMs);
-        if (shouldAbortBg()) return;
-
-        // Yield while a foreground poll is active or remote agent sessions are running so
-        // older-history backfill never competes with live SSH telemetry or active agent work.
-        let busyWaits = 0;
-        while (
-          !shouldAbortBg() &&
-          (Number(endpoint.inFlightCount || 0) > 0 || Boolean(endpoint._remoteHasRunningSessions))
-        ) {
-          if (busyWaits >= REMOTE_TRAJ_BG_DRAIN_MAX_BUSY_WAITS) {
-            return;
-          }
-          busyWaits += 1;
-          await waitDelay(busyWaitMs);
-        }
-        if (shouldAbortBg()) return;
-
-        const conv = queue[i];
-        if (!conv || isDeferredConvAlreadySynced(conv)) continue;
-        const sig = buildConvSig(conv);
-        if (typeof isFetchInCooldownLive === 'function' && isFetchInCooldownLive(conv, sig)) {
-          continue;
-        }
-
-        trackRequestStart?.(endpoint);
-        try {
-          if (remoteFetchBudget) {
-            remoteFetchBudget.remoteFetchStartedAtMs = Date.now();
-            remoteFetchBudget.remainingRemoteBackgroundBudget = 2;
-            remoteFetchBudget.remoteConsecutiveTimeouts = Number(
-              endpoint.remoteConsecutiveTimeouts || 0
-            );
-          }
-          attemptedFetchIds.delete(conv.cascadeId.toLowerCase());
-          const rawLenBefore = rawConversations.length;
-          await fetchTrajectoryBatch([conv], { shouldAbort: shouldAbortBg });
-          if (shouldAbortBg()) return;
-          await reconcileParentSubagentRefs({
-            candidateParents: [conv],
-            shouldAbort: shouldAbortBg,
-          });
-          if (shouldAbortBg()) return;
-          const touchedSubs = rawConversations.slice(rawLenBefore);
-          if (conv.isSubagent) touchedSubs.unshift(conv);
-          if (touchedSubs.length > 0) {
-            const latestById = new Map(
-              rawConversations.map((c) => [c.cascadeId.toLowerCase(), c])
-            );
-            convergeSubagentRootChain(touchedSubs, latestById);
-          }
-          if (cacheWriteState.cacheDirty || hasPendingSave()) {
-            cacheStore.flushTrajectoryCacheNow?.();
-            cacheWriteState.cacheDirty = false;
-            onBatchUpdated?.(endpoint.id);
-            remoteBackgroundDrainHook?.(endpoint.id);
-          }
-        } finally {
-          trackRequestEnd?.(endpoint);
-        }
-      }
-    } catch {
-      // Background drain errors stay isolated from foreground polling
-    } finally {
-      endpoint._remoteBgDrainActive = false;
-      if (abortTimer) {
-        clearTimeout(abortTimer);
-        abortTimer = null;
-      }
-      wakeTimer = null;
-      if (
-        endpoint.disposeCallbacks instanceof Map &&
-        endpoint.disposeCallbacks.get('remote-older-history-drain') === stopDrain
-      ) {
-        endpoint.disposeCallbacks.delete('remote-older-history-drain');
-      } else if (endpoint.disposeCallbacks instanceof Set) {
-        endpoint.disposeCallbacks.delete(stopDrain);
-      }
-    }
-  })();
-
-  return true;
 }
